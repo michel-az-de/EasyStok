@@ -107,7 +107,7 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
       const encontrada = conversaDaApi(resumoEncontrado, null, lerSessao()?.usuario)
       despachar({ tipo: acao.SINCRONIZAR_CONVERSAS, conversas: [...estadoRef.current.conversas, encontrada], semMensagens: [id] })
     }
-    despachar({ tipo: acao.SELECIONAR_CONVERSA, id, reter })
+    despachar({ tipo: acao.SELECIONAR_CONVERSA, id, reter, confirmadaEm: proximoInstante() })
     marcarLida(id).catch(() => {})
     // Conversa com cliente e Ficha ainda não lida do EasyStok: o dossiê preenche (#1276).
     const c = estadoRef.current.conversas.find((x) => x.id === id)

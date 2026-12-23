@@ -149,8 +149,13 @@ try {
     await page.getByRole('button', { name: /^Todas/ }).click()
     assert.match(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), /piscaDoNovo/)
     await cartao(page, 'c-bia').click()
-    await page.getByText(/^Visto · WhatsApp direto$/).first().waitFor()
+    await cartao(page, 'c-bia').getByText(/^Visto · WhatsApp direto$/).waitFor()
     assert.equal(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), 'none', 'visto fica parado')
+    // O cartão aberto segue verde (o visto vence o "selecionado" e o hover), no mesmo fundo do cartão visto que não está aberto.
+    const fundo = (id) => cartao(page, id).evaluate((el) => getComputedStyle(el).backgroundColor)
+    assert.equal(await fundo('c-bia'), await fundo('c-ana-w'), 'aberto e visto: verde, não o âmbar do selecionado')
+    await cartao(page, 'c-bia').hover()
+    assert.equal(await fundo('c-bia'), await fundo('c-ana-w'), 'com o mouse em cima continua verde')
     assert.match(await cartao(page, 'c-bia').innerText(), /Visto/)
   })
 

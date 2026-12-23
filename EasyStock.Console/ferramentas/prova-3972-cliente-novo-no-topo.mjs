@@ -31,6 +31,7 @@ const { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, grupoDosNovos
 const { marcaDoPedido, pilulasDaLinha } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
 const { contextoDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
+const { mesclarDoServidor } = await import('../src/aplicacao/reducer/mesclaDoServidor.js')
 const { casosAtendimento } = await import('../src/aplicacao/casos/atendimento.js')
 const { SELECIONAR_CONVERSA } = await import('../src/aplicacao/acoes.js')
 
@@ -286,6 +287,14 @@ confere('abrir a conversa é vê-la: o cartão de quem abriu fica "Visto" na hor
   assert.equal(estadoDoClienteNovo(depois.conversas[0], AGORA), ESTADO_DO_NOVO.VISTO)
   assert.equal(depois.conversas[1].naoLidas, 2)
   assert.equal(depois.conversas[1], estado.conversas[1], 'a outra conversa é o mesmo objeto')
+})
+
+confere('abrir guarda o zero: a leitura do polling que saiu antes da abertura não faz o cartão piscar de novo; a que saiu depois vale', () => {
+  const estado = { conversas: [{ ...NAO_VISTA }], filtros: {} }
+  const aberta = casosAtendimento[SELECIONAR_CONVERSA](estado, { id: 'nova-recente', confirmadaEm: 100 }).conversas[0]
+  assert.equal(aberta.naoLidas, 0)
+  assert.equal(mesclarDoServidor(aberta, { ...NAO_VISTA, naoLidas: 1, mensagens: NAO_VISTA.mensagens }, false, 90).naoLidas, 0, 'leitura anterior à abertura não vale para o naoLidas')
+  assert.equal(mesclarDoServidor(aberta, { ...NAO_VISTA, naoLidas: 2, mensagens: NAO_VISTA.mensagens }, false, 110).naoLidas, 2, 'fala nova depois da abertura volta a piscar')
 })
 
 console.log(`\n${passou} provas ok`)

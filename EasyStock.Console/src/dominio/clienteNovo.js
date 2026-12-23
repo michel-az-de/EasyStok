@@ -4,12 +4,11 @@
 // Quando ela espera resposta, a conversa vira o "cliente novo" da fila: dos 17 novos em 60 dias, 2 compraram.
 // O texto da tela nunca usa a palavra "Lead" (ADR-0063, D1).
 
-import { ultimaSemResposta } from './atencao'
+import { ESTADO_DO_NOVO, ultimaSemResposta } from './atencao'
 import { diaMes, diasDeCalendarioEntre, duracao, horaCurta } from './formato'
 
 // A regra do cliente novo mora em atencao.js (a fila "Precisa de você" e os contadores a usam); aqui só se reexporta.
 export { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, semPedido } from './atencao'
-import { ESTADO_DO_NOVO } from './atencao'
 
 // "espera 6 min": desde a última fala da pessoa sem resposta. O cartão pinta de vermelho depois do prazo de resposta.
 export function esperaDoNovo(conversa, agora) {
