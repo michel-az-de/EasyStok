@@ -23,9 +23,6 @@ public class SilenciarAlertasEstoqueCasaDaBaba4046MigrationTests(PostgreSqlDatab
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
         await using var db = fixture.CreateDbContext();
-        var (anterior, nova) = Migracoes(db);
-        var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync(anterior);
         await SemearLojaAsync(db, LojaDaCasa);
         var original = ConfiguracaoLoja.CriarPadrao(LojaDaCasa);
         original.DiasAlertaParado = 45;
@@ -35,7 +32,7 @@ public class SilenciarAlertasEstoqueCasaDaBaba4046MigrationTests(PostgreSqlDatab
         await db.SaveChangesAsync();
         var antes = await LerAsync(db);
 
-        await migrator.MigrateAsync(nova);
+        await ExecutarUpAsync(db, db);
 
         var depois = await LerAsync(db);
         depois.NotificarEstoqueCritico.Should().BeFalse();
@@ -48,11 +45,9 @@ public class SilenciarAlertasEstoqueCasaDaBaba4046MigrationTests(PostgreSqlDatab
         await ExecutarUpAsync(db, db);
         (await LerAsync(db)).Should().BeEquivalentTo(depois, "repetir não muda nada");
 
-        await migrator.MigrateAsync(anterior);
+        await ExecutarDownAsync(db, db);
         var voltou = await LerAsync(db);
         voltou.Should().BeEquivalentTo(antes, o => o.Excluding(c => c.AlteradoEm));
-
-        await db.Database.MigrateAsync();
     }
 
     [SkippableFact]
@@ -72,7 +67,6 @@ public class SilenciarAlertasEstoqueCasaDaBaba4046MigrationTests(PostgreSqlDatab
 
         await ExecutarUpAsync(db, db);
         (await LerAsync(db)).Should().BeEquivalentTo(criada, "repetir não muda nada");
-
     }
 
     [SkippableFact]
@@ -102,23 +96,36 @@ public class SilenciarAlertasEstoqueCasaDaBaba4046MigrationTests(PostgreSqlDatab
             new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql(fixture.RlsClientConnectionString).Options);
 
         await ExecutarUpAsync(db, sujeito);
+        ConferirInterruptores(await LerAsync(db), ligados: false);
 
-        (await LerAsync(db)).NotificarEstoqueCritico.Should().BeFalse();
+        await ExecutarDownAsync(db, sujeito);
+        ConferirInterruptores(await LerAsync(db), ligados: true);
+
+        await ExecutarUpAsync(db, sujeito);
+        ConferirInterruptores(await LerAsync(db), ligados: false);
     }
 
-    private static (string Anterior, string Nova) Migracoes(DbContext db)
-    {
-        var migracoes = db.Database.GetMigrations().ToList();
-        var nova = migracoes.Single(m => m.EndsWith("_" + Migracao, StringComparison.Ordinal));
-        return (migracoes[migracoes.IndexOf(nova) - 1], nova);
-    }
+    private static void ConferirInterruptores(ConfiguracaoLoja configuracao, bool ligados) =>
+        new[] { configuracao.NotificarEstoqueCritico, configuracao.NotificarReposicao, configuracao.NotificarParado }
+            .Should().AllBeEquivalentTo(ligados);
 
-    /// <summary>Roda o SQL do Up de novo, sem o histórico do EF, na conexão de <paramref name="alvo"/>.</summary>
-    private static async Task ExecutarUpAsync(DbContext modelo, DbContext alvo)
+    private static Task ExecutarUpAsync(DbContext modelo, DbContext alvo) =>
+        ExecutarAsync(modelo, alvo, m => m.UpOperations);
+
+    private static Task ExecutarDownAsync(DbContext modelo, DbContext alvo) =>
+        ExecutarAsync(modelo, alvo, m => m.DownOperations);
+
+    /// <summary>
+    /// Roda o SQL da migração, sem o histórico do EF, na conexão de <paramref name="alvo"/>. O esquema fica no mais
+    /// recente: voltar até a migração anterior desfaria também as posteriores.
+    /// </summary>
+    private static async Task ExecutarAsync(
+        DbContext modelo, DbContext alvo, Func<Migration, IReadOnlyList<MigrationOperation>> operacoes)
     {
         var assembly = modelo.GetService<IMigrationsAssembly>();
-        var migracao = assembly.CreateMigration(assembly.Migrations[Migracoes(modelo).Nova], modelo.Database.ProviderName!);
-        foreach (var operacao in migracao.UpOperations.Cast<SqlOperation>())
+        var id = modelo.Database.GetMigrations().Single(m => m.EndsWith("_" + Migracao, StringComparison.Ordinal));
+        var migracao = assembly.CreateMigration(assembly.Migrations[id], modelo.Database.ProviderName!);
+        foreach (var operacao in operacoes(migracao).Cast<SqlOperation>())
             await alvo.Database.ExecuteSqlRawAsync(operacao.Sql);
     }
 
