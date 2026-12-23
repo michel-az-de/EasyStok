@@ -216,16 +216,24 @@ confere('faixa e bloco só aparecem com o que contar (origem, ou mais de um cana
   assert.ok(caminhoParaMostrar({ ...zap, canal: 'Chat do site' }, []), '"Origem não informada" é uma origem')
 })
 
+// Textos com "Lead" que a atendente lê: strings e texto de JSX, fora de comentário. Divide por /\r?\n/: em checkout com CRLF o "\r" do fim da linha
+// impedia o regex de comentário de casar e um "Lead" num comentário `//` virava achado (no CI, com LF, passava).
+const leadsVisiveis = (conteudo, nome) => conteudo.replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/)
+  .map((linha) => linha.replace(/(^|\s)\/\/.*$/, '')).join('\n')
+  .matchAll(/(['"`])((?:(?!\1).)*\bLeads?\b(?:(?!\1).)*)\1|>[^<>{}]*\bLeads?\b[^<>{}]*</g)
+  .map((m) => `${nome}: ${m[0].slice(0, 60)}`).toArray()
+
+confere('a busca pela palavra "Lead" ignora comentário também em texto com CRLF', () => {
+  const fonte = ["// o texto 'Lead' só no comentário", "const a = 1 // outro 'Lead' aqui", "const t = 'Lead na tela'", ''].join('\r\n')
+  assert.deepEqual(leadsVisiveis(fonte, 'x.jsx'), ["x.jsx: 'Lead na tela'"], 'CRLF: só o texto visível é achado')
+  assert.deepEqual(leadsVisiveis(fonte.replaceAll('\r\n', '\n'), 'x.jsx'), ["x.jsx: 'Lead na tela'"], 'LF: o mesmo resultado')
+})
+
 confere('nenhuma palavra "Lead" nos textos de Atendimento, Caixa de entrada, Ficha e componentes (em subpastas também)', () => {
   const src = join(import.meta.dirname, '../src')
   const arquivos = ['features/atendimento', 'features/caixa-de-entrada', 'features/ficha-cliente', 'componentes'].flatMap((pasta) =>
     readdirSync(join(src, pasta), { recursive: true }).filter((f) => /\.jsx?$/.test(f)).map((f) => join(src, pasta, f)))
-  const achados = []
-  for (const arquivo of arquivos) {
-    const texto = readFileSync(arquivo, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('\n')
-      .map((linha) => linha.replace(/(^|\s)\/\/.*$/, '')).join('\n')
-    for (const m of texto.matchAll(/(['"`])((?:(?!\1).)*\bLeads?\b(?:(?!\1).)*)\1|>[^<>{}]*\bLeads?\b[^<>{}]*</g)) achados.push(`${arquivo.split(/[\\/]/).at(-1)}: ${m[0].slice(0, 60)}`)
-  }
+  const achados = arquivos.flatMap((arquivo) => leadsVisiveis(readFileSync(arquivo, 'utf8'), arquivo.split(/[\\/]/).at(-1)))
   assert.deepEqual(achados, [], 'a palavra "Lead" não aparece para a atendente (ADR-0063, D1)')
 })
 
