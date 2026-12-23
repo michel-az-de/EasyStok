@@ -114,10 +114,10 @@ public class PromptAssistenteTests
     }
 
     [Fact]
-    public void OrientaSaudarPelaHoraEOferecerProximoPasso()
+    public void OrientaSaudarPeloBlocoAgoraEFecharComProximoPassoSemPressionar()
     {
         var prompt = PromptAssistente.Montar(Contexto());
 
-        prompt.Should().ContainAll("bom dia", "boa tarde", "boa noite", "próximo passo");
+        prompt.Should().ContainAll("bom dia", "boa tarde", "boa noite", "## Agora", "próximo passo", "sem pressionar");
     }
 }
