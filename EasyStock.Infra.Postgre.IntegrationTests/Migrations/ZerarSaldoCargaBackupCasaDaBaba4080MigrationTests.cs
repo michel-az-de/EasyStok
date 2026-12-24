@@ -178,6 +178,32 @@ public class ZerarSaldoCargaBackupCasaDaBaba4080MigrationTests(PostgreSqlDatabas
         (await MarcadoresAsync(db, intocado.Id)).Should().ContainSingle().Which.Quantidade.Value.Should().Be(3m);
     }
 
+    [SkippableFact]
+    public async Task Saldo_novo_depois_do_Up_sobrevive_ao_Down_e_a_um_novo_Up()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        await using var db = fixture.CreateDbContext();
+        var casa = await SemearCasaAsync(db);
+        var recontado = await SemearItemAsync(db, casa, atual: 3m);
+        var semMovimento = await SemearItemAsync(db, casa, atual: 2m);
+        var ids = new[] { recontado.Id, semMovimento.Id };
+        await ExecutarUpAsync(db, db);
+        db.MovimentacoesEstoque.Add(Movimento(recontado, TipoMovimentacaoEstoque.Entrada, NaturezaMovimentacaoEstoque.Ajuste,
+            5m, null, DateTime.UtcNow.AddSeconds(5)));
+        foreach (var item in await db.ItensEstoque.IgnoreQueryFilters().Where(i => ids.Contains(i.Id)).ToListAsync())
+            item.QuantidadeAtual = Quantidade.From(5);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var antes = await LerVariosAsync(db, ids);
+
+        await ExecutarDownAsync(db, db);
+        await ExecutarUpAsync(db, db);
+
+        (await LerVariosAsync(db, ids)).Should().BeEquivalentTo(antes);
+        (await MarcadoresAsync(db, recontado.Id)).Should().ContainSingle();
+        (await MarcadoresAsync(db, semMovimento.Id)).Should().ContainSingle();
+    }
+
     /// <summary>Papel sem superuser e sem BYPASSRLS: o SQL enxerga as linhas e devolve o bypass como achou.</summary>
     [SkippableFact]
     public async Task Vale_para_papel_sujeito_a_RLS_e_restaura_o_bypass()
