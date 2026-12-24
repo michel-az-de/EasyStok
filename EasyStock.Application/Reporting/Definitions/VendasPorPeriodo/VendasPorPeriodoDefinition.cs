@@ -13,7 +13,7 @@ public sealed class VendasPorPeriodoDefinition : IReportDefinition
     public string          Label               => "Vendas por período";
     public string          Descricao           => "Pedidos entregues e vendas avulsas do intervalo, com totais e formas de pagamento. Pedido não tem vendedor: o filtro por vendedor mostra só vendas avulsas.";
     public string          PermissaoRequerida  => "relatorios.vendas.consultar";
-    public string          SemanticVersion     => "1.2";
+    public string          SemanticVersion     => "2.0";
     public string          IconKey             => "bar-chart-2";
     public int             MaxTentativas       => 3;
     public long?           EstimatedMaxRows    => null;

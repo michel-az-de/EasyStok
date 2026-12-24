@@ -189,6 +189,127 @@ public sealed class VendasPorPeriodoRegraUnicaTests(PostgreSqlDatabaseFixture fi
         linhas.Select(l => (l.ValorTotal, l.VendedorNome)).Should().Equal((30m, null), (20m, "Vendedora Daqui"));
     }
 
+    [SkippableFact]
+    public async Task Filtro_de_loja_traz_so_a_loja_pedida()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+        await using var db = NovoContexto();
+        var empresaId = await NovaEmpresaAsync(db);
+        var lojaA = NovaLoja(db, empresaId, "Loja A");
+        var lojaB = NovaLoja(db, empresaId, "Loja B");
+        NovoPedido(db, empresaId, 57m, Meio).LojaId = lojaA.Id;
+        NovoPedido(db, empresaId, 41m, Meio).LojaId = lojaB.Id;
+        NovaVenda(db, empresaId, 30m, Meio).LojaId = lojaB.Id;
+        await db.SaveChangesAsync();
+
+        var linhas = await ListarAsync(db, empresaId, loja: lojaA.Id);
+
+        linhas.Select(l => (l.ValorTotal, l.LojaNome)).Should().Equal((57m, "Loja A"));
+    }
+
+    [SkippableFact]
+    public async Task Pedido_sem_loja_entra_no_filtro_da_loja_unica()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+        await using var db = NovoContexto();
+        var empresaId = await NovaEmpresaAsync(db);
+        var loja = NovaLoja(db, empresaId, "Loja unica");
+        NovoPedido(db, empresaId, 57m, Meio);
+        await db.SaveChangesAsync();
+
+        var linhas = await ListarAsync(db, empresaId, loja: loja.Id);
+        var (ini, fim) = HorarioBrasil.JanelaPeriodoUtc(Dia, Dia);
+        var daRegra = await db.LancamentosDeFaturamentoAsync(empresaId, ini, fim, loja.Id);
+
+        using var escopo = new AssertionScope();
+        daRegra.Select(l => l.Valor).Should().Equal(57m);
+        linhas.Select(l => (l.ValorTotal, l.LojaNome)).Should().Equal((57m, null));
+    }
+
+    [SkippableFact]
+    public async Task Estorno_parcial_sai_pelo_valor_liquido()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+        await using var db = NovoContexto();
+        var empresaId = await NovaEmpresaAsync(db);
+        Estornar(db, NovaVenda(db, empresaId, 100m, Meio), 40m);
+        await db.SaveChangesAsync();
+
+        var linhas = await ListarAsync(db, empresaId);
+        var (ini, fim) = HorarioBrasil.JanelaPeriodoUtc(Dia, Dia);
+        var faturado = (await db.LancamentosDeFaturamentoAsync(empresaId, ini, fim, null)).Sum(l => l.Valor);
+
+        using var escopo = new AssertionScope();
+        linhas.Select(l => l.ValorTotal).Should().Equal(60m);
+        linhas.Sum(l => l.ValorTotal).Should().Be(faturado);
+    }
+
+    [SkippableFact]
+    public async Task Venda_toda_estornada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+        await using var db = NovoContexto();
+        var empresaId = await NovaEmpresaAsync(db);
+        Estornar(db, NovaVenda(db, empresaId, 100m, Meio), 100m);
+        NovaVenda(db, empresaId, 20m, Meio);
+        await db.SaveChangesAsync();
+
+        var linhas = await ListarAsync(db, empresaId);
+        var (ini, fim) = HorarioBrasil.JanelaPeriodoUtc(Dia, Dia);
+        var daRegra = await db.LancamentosDeFaturamentoAsync(empresaId, ini, fim, null);
+
+        using var escopo = new AssertionScope();
+        daRegra.Select(l => l.Valor).Should().Equal(20m);
+        linhas.Select(l => l.ValorTotal).Should().Equal(20m);
+    }
+
+    [SkippableFact]
+    public async Task Pedido_com_desconto_sai_com_subtotal_desconto_e_total()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+        await using var db = NovoContexto();
+        var empresaId = await NovaEmpresaAsync(db);
+        NovoPedido(db, empresaId, 90m, Meio).AplicarDescontoDoCanal(subtotalDosPratos: 100m, valor: 10m);
+        await db.SaveChangesAsync();
+
+        var linhas = await ListarAsync(db, empresaId);
+
+        linhas.Select(l => (l.Subtotal, l.ValorDesconto, l.ValorTotal)).Should().Equal((100m, 10m, 90m));
+    }
+
+    private static Loja NovaLoja(EasyStockDbContext db, Guid empresaId, string nome)
+    {
+        var loja = new Loja { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = nome, Ativa = true, CriadoEm = Meio, AlteradoEm = Meio };
+        db.Add(loja);
+        return loja;
+    }
+
+    // O estorno do Web marca so a saida da venda, e a saida pede produto e lote.
+    private static void Estornar(EasyStockDbContext db, Venda venda, decimal valor)
+    {
+        var loja = NovaLoja(db, venda.EmpresaId, "Loja do lote");
+        var categoria = new Categoria { Id = Guid.NewGuid(), EmpresaId = venda.EmpresaId, Nome = "Categoria", CriadoEm = Meio, AlteradoEm = Meio };
+        var produto = new Produto
+        {
+            Id = Guid.NewGuid(), EmpresaId = venda.EmpresaId, CategoriaId = categoria.Id, Nome = "Produto", Tipo = TipoProduto.Fisico,
+            SkuBase = CodigoSku.From("SKU" + Guid.NewGuid().ToString("N")[..8]), Status = StatusProduto.Ativo, CriadoEm = Meio, AlteradoEm = Meio
+        };
+        var item = new ItemEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = venda.EmpresaId, ProdutoId = produto.Id, LojaId = loja.Id,
+            QuantidadeAtual = Quantidade.From(10), QuantidadeInicial = Quantidade.From(10),
+            CustoUnitario = Dinheiro.FromDecimal(5m), PrecoVendaSugerido = Dinheiro.FromDecimal(10m),
+            EntradaEm = Meio, Status = StatusItemEstoque.Ok, CriadoEm = Meio, AlteradoEm = Meio
+        };
+        db.AddRange(categoria, produto, item, new MovimentacaoEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = venda.EmpresaId, VendaId = venda.Id, ItemEstoqueId = item.Id, ProdutoId = produto.Id,
+            Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Venda, Quantidade = Quantidade.From(1),
+            ValorUnitario = Dinheiro.FromDecimal(valor), ValorTotal = Dinheiro.FromDecimal(valor), DataMovimentacao = Meio,
+            EstornadaEm = Meio, CriadoEm = Meio
+        });
+    }
+
     private static void Vincular(EasyStockDbContext db, Usuario usuario, Guid empresaId, bool ativo = true) =>
         db.Add(new UsuarioEmpresa { Id = Guid.NewGuid(), UsuarioId = usuario.Id, EmpresaId = empresaId, Ativo = ativo, CriadoEm = Meio });
 
@@ -230,13 +351,13 @@ public sealed class VendasPorPeriodoRegraUnicaTests(PostgreSqlDatabaseFixture fi
     }
 
     private static async Task<List<VendasPorPeriodoRow>> ListarAsync(
-        EasyStockDbContext db, Guid empresaId, string? forma = null, Guid? vendedor = null, ITenantScopedQueryBuilder? builder = null)
+        EasyStockDbContext db, Guid empresaId, string? forma = null, Guid? vendedor = null, ITenantScopedQueryBuilder? builder = null, Guid? loja = null)
     {
         var scope = new ReportExecutionContext();
         using var _ = scope.Begin(empresaId, Guid.NewGuid(), ReportContexto.Tenant);
         var handler = new VendasPorPeriodoHandler(db, builder ?? new TenantScopedQueryBuilder(db, scope), scope);
         var linhas = new List<VendasPorPeriodoRow>();
-        await foreach (var l in handler.StreamAsync(new VendasPorPeriodoParams(Dia, Dia, FormaPagamento: forma, VendedorId: vendedor), default))
+        await foreach (var l in handler.StreamAsync(new VendasPorPeriodoParams(Dia, Dia, LojaId: loja, FormaPagamento: forma, VendedorId: vendedor), default))
             linhas.Add(l);
         return linhas;
     }
