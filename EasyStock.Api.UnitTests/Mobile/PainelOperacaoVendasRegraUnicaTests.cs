@@ -30,6 +30,8 @@ public sealed class PainelOperacaoVendasRegraUnicaTests : IDisposable
     {
         _currentUser.IsAuthenticated.Returns(true);
         _currentUser.EmpresaId.Returns(_empresaId);
+        // SuperAdmin desliga o filtro global do EF: só o filtro explícito por empresa segura a outra empresa fora.
+        _currentUser.Nivel.Returns(NivelAcesso.SuperAdmin);
         _db = new EasyStockDbContext(
             new DbContextOptionsBuilder<EasyStockDbContext>()
                 .UseInMemoryDatabase($"painel-regra-unica-{Guid.NewGuid()}").Options,
@@ -59,6 +61,23 @@ public sealed class PainelOperacaoVendasRegraUnicaTests : IDisposable
             Id = Guid.NewGuid().ToString(), EmpresaId = _empresaId, Type = "income", Amount = 5m, Description = "teste",
             CreatedAt = DateTime.UtcNow
         });
+        // ini é 00h00 de Brasília: 23h30 de ontem fica fora, 00h10 de hoje entra.
+        foreach (var (empresa, total, em) in new[]
+        {
+            (_empresaId, 900m, ini.AddMinutes(-30)),
+            (_empresaId, 8m, ini.AddMinutes(10)),
+            (Guid.NewGuid(), 100m, ini.AddMinutes(1))
+        })
+        {
+            var p = Domain.Entities.Pedido.Criar(empresa);
+            (p.Status, p.Total, p.EntreguEm) = ("entregue", Dinheiro.FromDecimal(total), em);
+            _db.Add(p);
+        }
+        _db.Add(new Venda
+        {
+            Id = Guid.NewGuid(), EmpresaId = Guid.NewGuid(), Natureza = NaturezaMovimentacaoEstoque.Venda,
+            DataVenda = ini.AddMinutes(2), ValorTotal = Dinheiro.FromDecimal(200m), CriadoEm = ini
+        });
         await _db.SaveChangesAsync();
         var controller = new OperationController(_db, new OperacaoEventBroker(NullLogger<OperacaoEventBroker>.Instance),
             _currentUser, Substitute.For<IConfiguration>(), NullLogger<OperationController>.Instance);
@@ -66,8 +85,8 @@ public sealed class PainelOperacaoVendasRegraUnicaTests : IDisposable
         var painel = (OperationDashboard)((OkObjectResult)(await controller.GetDashboard(_empresaId, null, default)).Result!).Value!;
 
         using var escopo = new AssertionScope();
-        painel.VendasHojeValor.Should().Be(87m);
-        painel.VendasHojeCount.Should().Be(2);
+        painel.VendasHojeValor.Should().Be(95m);
+        painel.VendasHojeCount.Should().Be(3);
         painel.CaixaSaldoHoje.Should().Be(45m);
     }
 }

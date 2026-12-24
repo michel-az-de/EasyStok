@@ -99,7 +99,7 @@ public class OperationController(
         var saldo = sold + cashIn - cashOut;
 
         // #3809: as vendas de hoje seguem a regra única do faturamento; o saldo do caixa continua o do aparelho.
-        var faturamento = await _db.FaturamentoAsync(empresaId, todayStart, todayEnd, lojaId);
+        var faturamento = await _db.FaturamentoAsync(empresaId, todayStart, todayEnd, lojaId, ct);
 
         // Devices ativos (last seen <30min) — criterio compartilhado com a frota.
         var devicesQ = _db.Set<MobileDevice>().AsNoTracking()

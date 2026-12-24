@@ -91,21 +91,21 @@ public static class FaturamentoQueries
 
     /// <summary>O faturamento da janela, somado no banco por loja.</summary>
     public static async Task<IReadOnlyList<FaturamentoLoja>> FaturamentoAsync(
-        this EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null)
+        this EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null, CancellationToken ct = default)
     {
         var entregues = await PedidosEntregues(db, empresaId, iniUtc, fimUtc, lojaId).GroupBy(l => l.LojaId)
-            .Select(g => new FaturamentoLoja(g.Key, g.Count(), 0, g.Sum(l => l.Valor))).ToListAsync();
+            .Select(g => new FaturamentoLoja(g.Key, g.Count(), 0, g.Sum(l => l.Valor))).ToListAsync(ct);
         var avulsas = await VendasAvulsas(db, empresaId, iniUtc, fimUtc, lojaId).GroupBy(l => l.LojaId)
-            .Select(g => new FaturamentoLoja(g.Key, 0, g.Count(), g.Sum(l => l.Valor))).ToListAsync();
+            .Select(g => new FaturamentoLoja(g.Key, 0, g.Count(), g.Sum(l => l.Valor))).ToListAsync(ct);
         return [.. entregues, .. avulsas];
     }
 
     /// <summary>Cada pedido entregue e cada venda avulsa da janela, para agrupar por dia ou mês no fuso de quem pede.</summary>
     public static async Task<IReadOnlyList<LancamentoFaturado>> LancamentosDeFaturamentoAsync(
-        this EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId) =>
+        this EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId, CancellationToken ct = default) =>
     [
-        .. await PedidosEntregues(db, empresaId, iniUtc, fimUtc, lojaId).ToListAsync(),
-        .. await VendasAvulsas(db, empresaId, iniUtc, fimUtc, lojaId).ToListAsync()
+        .. await PedidosEntregues(db, empresaId, iniUtc, fimUtc, lojaId).ToListAsync(ct),
+        .. await VendasAvulsas(db, empresaId, iniUtc, fimUtc, lojaId).ToListAsync(ct)
     ];
 
     public static decimal Total(this IEnumerable<FaturamentoLoja> faturamento) => faturamento.Sum(f => f.Valor);

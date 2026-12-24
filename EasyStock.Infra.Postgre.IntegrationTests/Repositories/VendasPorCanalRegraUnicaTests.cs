@@ -27,20 +27,25 @@ public sealed class VendasPorCanalRegraUnicaTests(PostgreSqlDatabaseFixture fixt
         var empresaId = Guid.NewGuid();
         db.Empresas.Add(new Empresa { Id = empresaId, Nome = "Canais", Documento = empresaId.ToString("N")[..14] });
         await db.SaveChangesAsync();
-        var agora = DateTime.UtcNow.AddMinutes(-5);
+        var outraEmpresaId = Guid.NewGuid();
+        db.Empresas.Add(new Empresa { Id = outraEmpresaId, Nome = "Outra", Documento = outraEmpresaId.ToString("N")[..14] });
+        await db.SaveChangesAsync();
+        // Segundo cheio: o timestamptz guarda microssegundo e as bordas da janela precisam bater.
+        var agora = new DateTime(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc).AddMinutes(-5);
+        var (ini, fim) = (agora.AddDays(-1), agora.AddDays(1));
 
-        void Pedido(decimal total, string? canal, Guid? vendaId = null)
+        void Pedido(decimal total, string? canal, Guid? vendaId = null, Guid? empresa = null, DateTime? em = null)
         {
-            var p = Domain.Entities.Pedido.Criar(empresaId);
-            (p.Status, p.Total, p.EntreguEm, p.Canal, p.VendaId) = ("entregue", Dinheiro.FromDecimal(total), agora, canal, vendaId);
+            var p = Domain.Entities.Pedido.Criar(empresa ?? empresaId);
+            (p.Status, p.Total, p.EntreguEm, p.Canal, p.VendaId) = ("entregue", Dinheiro.FromDecimal(total), em ?? agora, canal, vendaId);
             db.Add(p);
         }
 
-        Guid Venda(decimal total, CanalVenda canal)
+        Guid Venda(decimal total, CanalVenda canal, Guid? empresa = null)
         {
             var v = new Venda
             {
-                Id = Guid.NewGuid(), EmpresaId = empresaId, Canal = canal, Natureza = NaturezaMovimentacaoEstoque.Venda,
+                Id = Guid.NewGuid(), EmpresaId = empresa ?? empresaId, Canal = canal, Natureza = NaturezaMovimentacaoEstoque.Venda,
                 DataVenda = agora, ValorTotal = Dinheiro.FromDecimal(total), CriadoEm = agora
             };
             db.Add(v);
@@ -52,15 +57,22 @@ public sealed class VendasPorCanalRegraUnicaTests(PostgreSqlDatabaseFixture fixt
         Pedido(20m, canal: null);
         Pedido(7m, "ifood-manual");
         Pedido(11m, "instagram", vendaId: Venda(11m, CanalVenda.LojaPropria)); // a venda do pedido não conta de novo
+        Pedido(100m, "whatsapp", empresa: outraEmpresaId);
+        Venda(200m, CanalVenda.Instagram, outraEmpresaId);
+        Pedido(3m, "whatsapp", em: ini); // a janela é [ini, fim)
+        Pedido(400m, "whatsapp", em: fim);
         await db.SaveChangesAsync();
 
-        var canais = await new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db))).GetVendasPorCanalAsync(empresaId, agora.AddDays(-1), agora.AddDays(1));
+        var repo = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
+        var canais = await repo.GetVendasPorCanalAsync(empresaId, ini, fim);
+        var semVendas = await repo.GetVendasPorCanalAsync(empresaId, ini.AddDays(-10), ini.AddDays(-9));
 
         canais.Select(c => (c.Canal, c.TotalVendas, c.ReceitaTotal)).Should().BeEquivalentTo(new[]
         {
-            (CanalVenda.WhatsApp, 1, 50m),
+            (CanalVenda.WhatsApp, 2, 53m),
             (CanalVenda.Instagram, 2, 41m),
             (CanalVenda.Outro, 2, 27m)
         });
+        semVendas.Should().BeEmpty();
     }
 }
