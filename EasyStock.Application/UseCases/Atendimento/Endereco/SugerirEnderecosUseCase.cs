@@ -4,7 +4,7 @@ using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Atendimento.Endereco;
 
-public sealed record SugerirEnderecosInput(Guid EmpresaId, string? Texto);
+public sealed record SugerirEnderecosInput(Guid EmpresaId, string? Texto, bool SemCoordenada = false);
 
 /// <summary><see cref="Origem"/>: <c>cep</c> ou <c>busca</c>.</summary>
 public sealed record SugestaoEnderecoResult(
@@ -41,7 +41,7 @@ public sealed class SugerirEnderecosUseCase(
 
         var texto = input.Texto?.Trim() ?? string.Empty;
         if (EhCep(texto))
-            return await PorCepAsync(input.EmpresaId, EnderecoBr.NormalizarCep(texto), ct);
+            return await PorCepAsync(input, EnderecoBr.NormalizarCep(texto), ct);
 
         if (texto.Length < MinimoDeCaracteres)
             return new([]);
@@ -57,26 +57,26 @@ public sealed class SugerirEnderecosUseCase(
         texto.All(c => char.IsAsciiDigit(c) || c is '-' or '.' || char.IsWhiteSpace(c))
         && EnderecoBr.CepValido(texto);
 
-    /// <summary>O CEP não traz coordenada: ela vem, se der, da busca pela rua na mesma cidade.</summary>
-    private async Task<SugerirEnderecosResult> PorCepAsync(Guid empresaId, string cep, CancellationToken ct)
+    /// <summary>O CEP não traz coordenada: ela vem, se pedida e se der, da busca pela mesma rua e cidade.</summary>
+    private async Task<SugerirEnderecosResult> PorCepAsync(SugerirEnderecosInput input, string cep, CancellationToken ct)
     {
         var porCep = await sugestoes.PorCepAsync(cep, ct);
         if (porCep.Itens is not [var achado, ..])
             return new([], porCep.Indisponivel);
 
-        if (achado.Logradouro is not null && achado.Cidade is not null)
+        if (!input.SemCoordenada && achado.Logradouro is not null && achado.Cidade is not null)
         {
             // Só a coordenada depende desta busca: se ela cair, o endereço do CEP vale do mesmo jeito.
             var naRua = (await sugestoes.PorTextoAsync(
-                $"{achado.Logradouro}, {achado.Cidade}", await CozinhaAsync(empresaId, ct), ct)).Itens;
-            if (naRua.Count > 0 && MesmaCidade(naRua[0].Cidade, achado.Cidade))
+                $"{achado.Logradouro}, {achado.Cidade}", await CozinhaAsync(input.EmpresaId, ct), ct)).Itens;
+            if (naRua.Count > 0 && Mesmo(naRua[0].Logradouro, achado.Logradouro) && Mesmo(naRua[0].Cidade, achado.Cidade))
                 achado = achado with { Lat = naRua[0].Lat, Lng = naRua[0].Lng };
         }
 
         return new([Resultado(achado, "cep")]);
     }
 
-    private static bool MesmaCidade(string? a, string b) =>
+    private static bool Mesmo(string? a, string b) =>
         EnderecoBr.NormalizarBairro(a) == EnderecoBr.NormalizarBairro(b);
 
     private async Task<(double Lat, double Lng)?> CozinhaAsync(Guid empresaId, CancellationToken ct) =>

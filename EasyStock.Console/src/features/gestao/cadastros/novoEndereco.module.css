@@ -16,8 +16,6 @@
 /* Altura estável da busca: cabe o campo, a dica e 5 sugestões sem rolagem, e o modal não pula ao abrir a lista. */
 .etapaBusca { min-height: calc(var(--toque) * 11); align-content: start; }
 .dica { margin: 0; color: var(--tinta-3); font-size: var(--t-apoio); line-height: var(--lh-compacto); }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
 /* Campo de busca: lupa à esquerda, espera e X à direita. */
 .busca { position: relative; display: grid; gap: var(--e-2); }
 .rotulo { color: var(--tinta-2); font-weight: 600; font-size: var(--t-apoio); line-height: var(--lh-compacto); }

@@ -56,7 +56,7 @@ export function useConferenciaDeCep(sugestao, contexto) {
     if (!precisaConferir) return undefined
     const abortar = new AbortController()
     const teto = setTimeout(() => { abortar.abort(); definir({ alvo: sugestao, cep: null }) }, TETO_DA_CONFERENCIA)
-    sugerirEnderecos(sugestao.cep, { empresaId, identidade }, abortar.signal).then(
+    sugerirEnderecos(sugestao.cep, { empresaId, identidade }, abortar.signal, { semCoordenada: true }).then(
       ({ itens }) => { if (!abortar.signal.aborted) { clearTimeout(teto); definir({ alvo: sugestao, cep: cepConferido(sugestao, itens) }) } },
       () => { if (!abortar.signal.aborted) { clearTimeout(teto); definir({ alvo: sugestao, cep: null }) } },
     )
