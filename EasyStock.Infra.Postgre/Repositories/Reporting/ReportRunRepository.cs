@@ -64,7 +64,8 @@ public sealed class ReportRunRepository(EasyStockDbContext db) : IReportRunRepos
     {
         IQueryable<ReportRun> q = db.ReportRuns
             .AsNoTracking()
-            .Where(r => r.EmpresaId == empresaId && r.UsuarioSolicitanteId == usuarioId);
+            // #4082: sem empresa (SuperAdmin) lista as próprias runs de qualquer empresa e as de plataforma.
+            .Where(r => r.UsuarioSolicitanteId == usuarioId && (empresaId == null || r.EmpresaId == empresaId));
 
         if (filter.Categoria.HasValue)
             q = q.Where(r => r.Categoria == filter.Categoria.Value);

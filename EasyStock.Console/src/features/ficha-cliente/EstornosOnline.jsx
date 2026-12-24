@@ -86,7 +86,7 @@ export function EstornosOnline({ pedidoId, aoAlterado = null }) {
       <output className={css.corpoBloco}>Solicitação de {moeda(semResposta.valor)} sem resposta conclusiva. Atualize ou retome esta mesma solicitação. Não devolva por outro meio.</output>
       {podeSolicitar && <Botao disabled={ocupado} onClick={() => solicitar(semResposta)}>Retomar solicitação sem resposta</Botao>}
     </>}
-    {!podeSolicitar && <p className={css.corpoBloco}>Só a dona ou um gerente pode solicitar o estorno.</p>}
+    {!podeSolicitar && <p className={css.corpoBloco}>Somente a gerência pode solicitar o estorno.</p>}
     {podeSolicitar && !semResposta && !aberto && disponiveis.length > 0 && <Botao disabled={ocupado} onClick={() => { escolher(disponiveis[0].id); setAberto(true) }}>Solicitar estorno pelo Mercado Pago</Botao>}
     {podeSolicitar && !semResposta && aberto && <form className={css.acoesPedido} onSubmit={salvar}>
       <CampoSelecao rotulo="Recebimento do Mercado Pago" value={pagamentoId} disabled={ocupado} onChange={(e) => escolher(e.target.value)} opcoes={disponiveis.map((p) => ({ valor: p.id, rotulo: `${data(p.pagoEm)} · ${p.metodo} · disponível ${moeda(p.disponivel)}` }))} />

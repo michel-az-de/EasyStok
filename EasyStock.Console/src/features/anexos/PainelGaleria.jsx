@@ -88,7 +88,7 @@ function FormularioPeca({ peca, aoFechar, aoIncluir, aoEditar }) {
 
   return (
     <Modal
-      titulo={peca ? `Editar ${peca.nome}` : 'Nova peça'}
+      titulo={peca ? `Editar ${peca.nome}` : 'Nova foto'}
       aoFechar={aoFechar}
       rodape={(
         <>
@@ -170,7 +170,7 @@ export function PainelGaleria({ aoFechar }) {
 
   return (
     <Modal
-      titulo="Fotos e peças"
+      titulo="Fotos"
       descricao={fonteApi
         ? 'Fotos dos pratos do cardápio, prontas para enviar na conversa.'
         : 'Fotos prontas para enviar na conversa: prato, horário de funcionamento, ou o que você cadastrar.'}
@@ -182,8 +182,8 @@ export function PainelGaleria({ aoFechar }) {
 
       {galeria.length === 0 ? (
         <Vazio
-          titulo={fonteApi ? 'Nenhum prato com foto' : 'Nenhuma peça cadastrada'}
-          acao={!fonteApi && <Botao variante="primario" onClick={() => setModal({ modo: 'novo' })}>Nova peça</Botao>}
+          titulo={fonteApi ? 'Nenhum prato com foto' : 'Nenhuma foto cadastrada'}
+          acao={!fonteApi && <Botao variante="primario" onClick={() => setModal({ modo: 'novo' })}>Nova foto</Botao>}
         >
           {/* #1474: no modo API não há cadastro de peça aqui; prometer isso era um beco sem saída. */}
           {fonteApi
@@ -235,7 +235,7 @@ export function PainelGaleria({ aoFechar }) {
           ))}
           {!fonteApi && <li>
             <button type="button" onClick={() => setModal({ modo: 'novo' })}>
-              <Icone nome="plus" /> Nova peça
+              <Icone nome="plus" /> Nova foto
             </button>
           </li>}
         </ul>

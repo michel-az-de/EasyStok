@@ -29,6 +29,11 @@ public sealed class TenantScopedQueryBuilder(
         EnsureSet();
         var empresaId = scope.EmpresaId;
 
+        // Falha fechada: filtrar por empresa vazia devolveria relatório em branco como sucesso.
+        if (empresaId is null || empresaId == Guid.Empty)
+            throw new InvalidOperationException(
+                "Execução de relatório sem empresa: não é possível consultar os dados. Gere o relatório novamente.");
+
         var filter = (Expression<Func<T, bool>>)_filterCache.GetOrAdd(
             typeof(T),
             static _ => BuildEmpresaIdFilter<T>());
@@ -106,7 +111,7 @@ public sealed class TenantScopedQueryBuilder(
         protected override Expression VisitConstant(ConstantExpression node)
         {
             if (node.Value is Guid g && g == oldValue)
-                return Expression.Constant(newValue, node.Type); // #3809: Guid ou Guid?, como a propriedade
+                return Expression.Constant(newValue, node.Type);
             return base.VisitConstant(node);
         }
     }

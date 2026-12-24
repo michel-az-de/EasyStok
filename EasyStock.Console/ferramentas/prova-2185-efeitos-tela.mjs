@@ -755,7 +755,7 @@ try {
     const { ctx, p } = await abrir('inicial=livre&aviso=1&dois=1')
     await esperarPainel(p)
     const pilha = p.getByRole('status', { name: 'Avisos do atendimento' })
-    await pilha.getByRole('button', { name: 'Avisar também com o console minimizado' }).click()
+    await pilha.getByRole('button', { name: 'Avisar também com o sistema minimizado' }).click()
     await p.mouse.move(2, 2)
     await p.waitForTimeout(300)
     const eventos = (await chamadasDe(p)).map((c) => c[0]).filter((n) => n.endsWith('Avisos'))
