@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { adicionarEnderecoCliente, adicionarTelefoneCliente, obterCadastro, removerEnderecoCliente, removerTelefoneCliente } from '../../../aplicacao/cadastros'
 import { listarPedidosDoCliente, obterPedido } from '../../../aplicacao/pedidosCadastro'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
@@ -14,15 +14,12 @@ import { abasDaFicha, aplicarNaFicha, corpoDoEndereco, corpoDoTelefone, ENDERECO
 import { dataHora, mascaraCep, moeda } from '../../../dominio/formato'
 import { rotuloDaSituacao, tituloDoPedido } from '../../../dominio/pedidosCadastro'
 import { DetalhePedido } from './DetalhePedido'
+import { NovoEndereco } from './NovoEndereco'
 import css from './cadastros.module.css'
 import perfil from './perfilDoCliente.module.css'
 
 // #2495 (S6, I4): ficha do cliente existente no editor de Cadastros. Grava sozinha, fora do formulário: adicionar
 // ou remover endereço e telefone não mexe no que a pessoa digitou acima nem marca o cadastro como alterado.
-const CAMPOS_ENDERECO = [
-  ['logradouro', 'Rua ou avenida', true], ['numero', 'Número'], ['complemento', 'Complemento'], ['bairro', 'Bairro'],
-  ['cidade', 'Cidade'], ['estado', 'UF'], ['cep', 'CEP'], ['referencia', 'Ponto de referência'],
-]
 const TITULO = { endereco: 'Novo endereço', telefone: 'Novo telefone', removerEndereco: 'Remover endereço?', removerTelefone: 'Remover telefone?' }
 const CONFIRMAR = { endereco: 'Adicionar endereço', telefone: 'Adicionar telefone', removerEndereco: 'Remover', removerTelefone: 'Remover' }
 const SUCESSO = { endereco: 'Endereço adicionado.', telefone: 'Telefone adicionado.', removerEndereco: 'Endereço removido.', removerTelefone: 'Telefone removido.' }
@@ -65,6 +62,11 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   const [listas, definirListas] = useState({ enderecos: detalhe?.enderecos ?? [], telefones: detalhe?.telefones ?? [] })
   const [intencao, escolher] = useState(null)
   const [form, definirForm] = useState(ENDERECO_VAZIO)
+  // #4043: o Novo endereço começa na busca (etapa "buscar") e guarda o texto digitado para o descarte.
+  const [etapaEndereco, definirEtapaEndereco] = useState('buscar')
+  const [busca, definirBusca] = useState('')
+  const irParaEtapaEndereco = useCallback((etapa, campos) => { definirEtapaEndereco(etapa); if (campos) definirForm(atual => ({ ...atual, ...campos })) }, [])
+  const preencherEndereco = useCallback(campos => definirForm(atual => (Object.entries(campos).every(([chave, valor]) => atual[chave] === valor) ? atual : { ...atual, ...campos })), [])
   const [whatsapp, marcarWhatsapp] = useState(false)
   const [erros, definirErros] = useState({})
   const [erro, falhar] = useState(null)
@@ -97,9 +99,10 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   // Só abre daqui a conversa que o Atendimento já carregou; as outras ficam como registro.
   const noAtendimento = new Set(conversasNoAtendimento ?? [])
   const digitando = Boolean(intencao) && !intencao.acao.startsWith('remover')
-  const comTexto = digitando && Object.values(form).some(valor => String(valor ?? '').trim())
+  const buscandoEndereco = intencao?.acao === 'endereco' && etapaEndereco === 'buscar'
+  const comTexto = digitando && (Object.values(form).some(valor => String(valor ?? '').trim()) || busca.trim() !== '')
 
-  const abrir = (acao, alvo = null) => { falhar(null); avisar(null); definirErros({}); definirForm(acao === 'telefone' ? { numero: '' } : ENDERECO_VAZIO); marcarWhatsapp(false); escolher({ acao, alvo }) }
+  const abrir = (acao, alvo = null) => { falhar(null); avisar(null); definirErros({}); definirForm(acao === 'telefone' ? { numero: '' } : ENDERECO_VAZIO); definirEtapaEndereco('buscar'); definirBusca(''); marcarWhatsapp(false); escolher({ acao, alvo }) }
   const fechar = () => { if (!emVoo.current) escolher(null) }
   const mudar = (chave, valor) => { definirForm(atual => ({ ...atual, [chave]: comMascara(intencao?.acao, chave, valor) })); definirErros(atual => ({ ...atual, [chave]: null })) }
 
@@ -204,11 +207,9 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
     </section>}
     </div>
     {intencao && <Modal titulo={TITULO[intencao.acao]} largura={intencao.acao === 'endereco' ? 'md' : 'sm'} focarCampo={digitando} aoFechar={ocupado ? undefined : fechar} segurarFechamento={ocupado} confirmarDescarte={comTexto && !ocupado}
-      rodape={<><Botao disabled={ocupado} onClick={digitando ? pedirFechamento : fechar}>Cancelar</Botao><Botao variante={intencao.acao.startsWith('remover') ? 'perigo' : 'primario'} disabled={ocupado} {...(intencao.acao.startsWith('remover') ? { onClick: confirmar } : { tipo: 'submit', form: ids.form })}>{ocupado ? 'Salvando…' : CONFIRMAR[intencao.acao]}</Botao></>}>
-      {intencao.acao === 'endereco' && <form id={ids.form} ref={formRef} onSubmit={confirmar} className={css.formulario} noValidate>
-        {CAMPOS_ENDERECO.map(([chave, rotulo, obrigatorio]) => <CampoTexto key={chave} rotulo={rotulo} obrigatorio={obrigatorio} value={form[chave] ?? ''} erro={erros[chave]} disabled={ocupado}
-          inputMode={chave === 'cep' ? 'numeric' : undefined} autoComplete={chave === 'cep' ? 'postal-code' : undefined} onChange={e => mudar(chave, e.target.value)} />)}
-      </form>}
+      rodape={<><Botao disabled={ocupado} onClick={digitando ? pedirFechamento : fechar}>Cancelar</Botao><Botao variante={intencao.acao.startsWith('remover') ? 'perigo' : 'primario'} disabled={ocupado || buscandoEndereco} motivo={buscandoEndereco ? 'Escolha um endereço ou preencha à mão.' : undefined} {...(intencao.acao.startsWith('remover') ? { onClick: confirmar } : { tipo: 'submit', form: ids.form })}>{ocupado ? 'Salvando…' : CONFIRMAR[intencao.acao]}</Botao></>}>
+      {intencao.acao === 'endereco' && <NovoEndereco etapa={etapaEndereco} irPara={irParaEtapaEndereco} preencher={preencherEndereco} busca={busca} aoMudarBusca={definirBusca}
+        form={form} mudar={mudar} erros={erros} ocupado={ocupado} contexto={contexto} formId={ids.form} formRef={formRef} aoEnviar={confirmar} />}
       {intencao.acao === 'telefone' && <form id={ids.form} ref={formRef} onSubmit={confirmar} noValidate>
         <CampoTexto rotulo="Telefone" obrigatorio tipo="tel" inputMode="tel" value={form.numero ?? ''} erro={erros.numero} disabled={ocupado} onChange={e => mudar('numero', e.target.value)} />
         <label className={css.check}><input type="checkbox" checked={whatsapp} disabled={ocupado} onChange={e => marcarWhatsapp(e.target.checked)} />Tem WhatsApp</label>

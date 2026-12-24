@@ -108,6 +108,7 @@ try {
   await secaoEnderecos.getByText('Nenhum endereço cadastrado.').waitFor()
   await secaoEnderecos.getByRole('button', { name: 'Adicionar endereço', exact: true }).click()
   let modal = pagina.getByRole('dialog', { name: 'Novo endereço', exact: true }); await modal.waitFor()
+  await modal.getByRole('button', { name: 'Preencher à mão', exact: true }).click() // #4043: a busca começa antes do formulário
   await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).fill('Rua das Flores')
   await modal.getByRole('textbox', { name: 'Número', exact: true }).fill('10')
   await modal.getByRole('textbox', { name: 'CEP', exact: true }).fill('0123')

@@ -36,6 +36,11 @@ export async function buscarClientesParecidos(termo, contexto, sinal) {
   const r = await chamarApi(`${rotas.clientes}?${query({ empresaId: contexto.empresaId, search: termo, pageSize: 10 })}`, { ...opcoes(contexto, sinal), envelope: true })
   return Array.isArray(r?.data) ? r.data : []
 }
+// #4043: sugestões de endereço para o Novo endereço. Texto com 8 dígitos é busca por CEP (0 ou 1 item).
+export async function sugerirEnderecos(texto, contexto, sinal) {
+  const r = await chamarApi(`/api/enderecos/sugestoes?${query({ texto, empresaId: contexto.empresaId })}`, { ...opcoes(contexto, sinal), envelope: true })
+  return Array.isArray(r?.data) ? r.data : []
+}
 // #2495 (S6): a ficha do cliente só adiciona e remove endereço e telefone extra; a API devolve só o id.
 const subrecurso = (clienteId, sub, id) => `${rotas.clientes}/${encodeURIComponent(clienteId)}/${sub}${id ? `/${encodeURIComponent(id)}` : ''}`
 export const adicionarEnderecoCliente = (clienteId, corpo, contexto) => chamarApi(subrecurso(clienteId, 'enderecos'), { ...opcoes(contexto), metodo: 'POST', corpo })
