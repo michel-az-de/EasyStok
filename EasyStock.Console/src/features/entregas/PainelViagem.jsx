@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { Anel } from '../../componentes/Anel'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { EscolhaDeProvedorEntrega } from '../../componentes/EscolhaDeProvedorEntrega'
 import { Icone } from '../../componentes/Icone'
 import { Pilula } from '../../componentes/Pilula'
@@ -198,20 +199,16 @@ export function PainelViagem({
               )}
               {!saiu && (
                 <span className={css.botoesOrdem}>
-                  <Botao
-                    className={css.botaoOrdem} aria-label={'Subir ' + conversa.nome}
+                  <BotaoIcone
+                    rotulo={'Subir ' + conversa.nome} icone="chevron-up" tom="secundario" tamanhoIcone={16}
                     disabled={indiceParada === 0}
                     onClick={() => acoes.reordenarParada(viagem.id, indiceParada, indiceParada - 1)}
-                  >
-                    <Icone nome="chevron-up" tamanho={16} />
-                  </Botao>
-                  <Botao
-                    className={`${css.botaoOrdem} ${css.baixo}`} aria-label={'Descer ' + conversa.nome}
+                  />
+                  <BotaoIcone
+                    rotulo={'Descer ' + conversa.nome} icone="chevron-up" tom="secundario" tamanhoIcone={16} className={css.baixo}
                     disabled={indiceParada === viagem.paradas.length - 1}
                     onClick={() => acoes.reordenarParada(viagem.id, indiceParada, indiceParada + 1)}
-                  >
-                    <Icone nome="chevron-up" tamanho={16} />
-                  </Botao>
+                  />
                 </span>
               )}
               <Botao variante="texto" onClick={() => acoes.tirarDaViagem(conversa.id)}>Tirar</Botao>

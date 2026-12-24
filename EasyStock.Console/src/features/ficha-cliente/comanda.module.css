@@ -114,11 +114,12 @@
   border: 0; border-radius: var(--r-pilula); padding: var(--e-1);
   background: var(--papel);
 }
-.contador button {
+/* #4060: só os botões de texto (ComandaDoCliente); o BotaoIcone da ficha traz a própria caixa. */
+.contador button:where(:not([data-botao-icone])) {
   background: none; border: 0; color: var(--tinta-2); border-radius: var(--r-pilula);
   min-width: var(--toque); min-height: var(--toque); display: grid; place-items: center;
 }
-.contador button:hover { background: var(--elevado); color: var(--tinta); }
+.contador button:where(:not([data-botao-icone])):hover { background: var(--elevado); color: var(--tinta); }
 /* #3506: quantidade digitável. Largura fixa para "9999"; --t-forte (17 px) evita o iPhone ampliar ao focar. */
 .contador input {
   flex: none; width: calc(4ch + 2 * var(--e-2)); min-height: var(--toque); padding: 0 var(--e-1);
