@@ -28,6 +28,7 @@ public sealed class PreviewReportUseCase(
             return null;
 
         ReportAcesso.GarantirLeitura(currentUser, definition);
+        ReportAcesso.GarantirEmpresa(currentUser, definition);
 
         // Dynamic dispatch — resolve handler pelo tipo concreto de TParams/TRow
         var handlerType = typeof(IReportHandler<,>)

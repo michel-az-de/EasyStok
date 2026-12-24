@@ -1,3 +1,5 @@
+using EasyStock.Domain.Reporting;
+
 namespace EasyStock.Application.Reporting;
 
 /// <summary>
@@ -22,6 +24,17 @@ public static class ReportAcesso
     {
         if (usuario.Nivel != NivelAcesso.SuperAdmin && !usuario.TemPermissao(Permissao.VisualizarRelatorios))
             throw new UnauthorizedAccessException($"Sem permissão para o relatório '{definicao.Key}'.");
+    }
+
+    /// <summary>
+    /// Relatório de contexto Tenant é da empresa do token (#4082). Sem ela o filtro apontaria para uma empresa
+    /// que não existe e o resultado sairia vazio, sem aviso.
+    /// </summary>
+    public static void GarantirEmpresa(ICurrentUserAccessor usuario, IReportDefinition definicao)
+    {
+        if (definicao.Contexto == ReportContexto.Tenant && usuario.EmpresaId == Guid.Empty)
+            throw new ArgumentException(
+                "Este relatório é por empresa. Seu usuário não tem empresa, então o arquivo sairia vazio.");
     }
 
     // Permissão simples via NivelAcesso ou Claims — verifica por nome

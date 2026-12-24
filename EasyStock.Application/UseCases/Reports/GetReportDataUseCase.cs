@@ -30,6 +30,7 @@ public sealed class GetReportDataUseCase(
             return null;
 
         ReportAcesso.GarantirLeitura(currentUser, definition);
+        ReportAcesso.GarantirEmpresa(currentUser, definition);
 
         int pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
         int page     = Math.Max(1, query.Page);
