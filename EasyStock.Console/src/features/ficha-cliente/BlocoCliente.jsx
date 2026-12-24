@@ -242,8 +242,9 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     if (primeiroComErro === 'nome' && !cadastroForcado) nomeRef.current?.querySelector('button')?.click()
     else document.getElementById(idDoCampo(primeiroComErro))?.focus()
   }
+  // Sem tirar o foco do campo ao apertar: a frase de erro que chega na saída empurra o botão e o clique se perde.
   const botaoSalvarCadastro = (
-    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar}>
+    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar} onMouseDown={(e) => e.preventDefault()}>
       {salvandoCadastro ? 'Salvando…' : 'Salvar cadastro'}
     </Botao>
   )
@@ -279,7 +280,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       }}
       placeholder={form.peloCep ? 'Rua e bairro' : 'Rua, número, complemento e bairro'}
       dica={dicaDaRua}
-      onBlur={(e) => { if (e.relatedTarget?.tagName !== 'BUTTON') marcarTocado('numero') }} // indo para um botão, a frase empurraria o botão e o clique se perderia
+      onBlur={() => marcarTocado('numero')}
     />
   )
   const campoCep = (<>
