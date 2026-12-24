@@ -27,21 +27,28 @@ namespace EasyStock.Domain.Entities
         // Alérgenos comuns, por palavra inteira: "novo" contém "ovo" ("sem_ovo", "nao_come_camarao").
         private static readonly HashSet<string> Alergenos =
             ["ovo", "ovos", "amendoim", "castanha", "castanhas", "noz", "nozes", "leite", "laticinio", "laticinios", "soja", "trigo", "peixe", "peixes",
-             "frutos", "frutos_do_mar", "camarao", "camaroes", "crustaceo", "crustaceos", "marisco", "mariscos", "gergelim", "acucar"];
+             "frutos", "camarao", "camaroes", "crustaceo", "crustaceos", "marisco", "mariscos", "gergelim", "acucar"];
 
-        /// <summary>Restrição ou preferência alimentar, pela tag já normalizada.</summary>
+        // Começo das palavras de marcador de equipe ("reclamou", "pagou", "atrasou") e o que faz delas uma restrição.
+        private static readonly string[] RadicaisDeEquipe = ["reclam", "pag", "devol", "atras", "cheg", "falt", "troc", "retir"];
+        private static readonly HashSet<string> Negacoes = ["sem", "nao", "evita", "evitar", "restricao", "restricoes", "zero", "nunca"];
+
+        /// <summary>Restrição ou preferência alimentar, pela tag já normalizada. Na dúvida, é: a restrição tem de chegar.</summary>
         public static bool EhAlimentar(string tagNormalizada)
         {
-            if (RadicaisAlimentares.Any(r => tagNormalizada.Contains(r, StringComparison.Ordinal))
-                || Alergenos.Contains(tagNormalizada))
+            if (RadicaisAlimentares.Any(r => tagNormalizada.Contains(r, StringComparison.Ordinal)))
                 return true;
 
             var palavras = tagNormalizada.Split('_');
-            // Dentro de frase o alérgeno não basta: "reclamou_do_peixe" e "nao_pagou_o_camarao" são marcadores de equipe.
-            return !palavras.Any(p => p.StartsWith("pag", StringComparison.Ordinal))
-                && palavras.SkipWhile(p => p is not ("sem" or "nao" or "evita" or "evitar" or "restricao" or "zero" or "nunca"))
-                    .Any(Alergenos.Contains);
+            if (!palavras.Any(Alergenos.Contains)) return false;
+
+            // "reclamou_do_peixe" é da equipe; "sem_leite_paga_no_pix" continua restrição.
+            return !palavras.Any(DeEquipe)
+                || palavras.Zip(palavras.Skip(1)).Any(par => Negacoes.Contains(par.First) && !DeEquipe(par.Second));
         }
+
+        private static bool DeEquipe(string palavra) =>
+            RadicaisDeEquipe.Any(r => palavra.StartsWith(r, StringComparison.Ordinal));
 
         public Guid Id { get; private set; }
         public Guid EmpresaId { get; private set; }

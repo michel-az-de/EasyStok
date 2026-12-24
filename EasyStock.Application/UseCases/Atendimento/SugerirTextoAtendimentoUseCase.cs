@@ -121,8 +121,9 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
     private static bool ValorSemOrigem(string texto, IReadOnlyList<ItemCardapioPrompt> itens, PedidoDaConversaAssistente? pedido,
         IReadOnlyList<string> daLoja)
     {
-        // Para valor, só a oferta negada ("não consigo por R$ 50") deixa de ser origem: resumo de pedido e "vou verificar" têm o preço.
-        var ditos = daLoja.Select(linha => Negacao().Replace(SemAcento(linha), o => OfertaNegada().IsMatch(o.Value) ? "" : o.Value));
+        // Para valor, só o preço recusado ("não dá por R$ 50") ou em consulta ("vou ver se") deixa de ser origem: resumo de pedido e "vou verificar" têm o preço.
+        var ditos = daLoja.Select(linha => Negacao().Replace(ConsultaSe().Replace(SemAcento(linha), ""),
+            o => PrecoRecusado().IsMatch(o.Value) ? "" : o.Value));
         var conhecidos = itens.Select(i => i.Preco).Concat(ditos.SelectMany(GuardaDeValorAssistente.ValoresDitos)).ToList();
         if (pedido is not null) conhecidos.AddRange([pedido.Total, pedido.Frete, pedido.TotalPago, Falta(pedido)]);
         return GuardaDeValorAssistente.ValoresSemOrigem(texto, conhecidos).Count > 0;
@@ -154,12 +155,12 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
     private static partial Regex LojaVaiConfirmar();
 
     /// <summary>Hora marcada ("15h", "18 horas", "15:30", "às 15", "3 da tarde"). "48 horas" não é hora do dia.</summary>
-    [GeneratedRegex(@"\b(?<h>[01]?[0-9]|2[0-3])(?:(?:\s?h(?:oras?|rs?|s)?)?\s+da\s+(?<periodo>manh[ãa]|tarde|noite)|\s?h(?:[0-5][0-9]|rs?|s|oras?)?|:[0-5][0-9])\b" +
-        @"|(?<!quanto\s)\bàs\s+(?<h>[01]?[0-9]|2[0-3])\b(?!\s+da\s+(?:manh[ãa]|tarde|noite))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<!\bpor\s)(?:\b(?<h>[01]?[0-9]|2[0-3])(?:(?:\s?h(?:oras?|rs?|s)?)?\s+da\s+(?<periodo>manh[ãa]|tarde|noite)|\s?h(?:[0-5][0-9]|rs?|s|oras?)?|:[0-5][0-9])\b" +
+        @"|(?<!quanto\s)\bàs\s+(?<h>[01]?[0-9]|2[0-3])\b(?!\s+da\s+(?:manh[ãa]|tarde|noite)))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HoraMarcada();
 
     /// <summary>Jeitos de escrever a hora que só valem como origem: na sugestão, "as 10 esfihas" não é hora.</summary>
-    [GeneratedRegex(@"\bas\s+(?<h>[01]?[0-9]|2[0-3])\b(?=\s*(?:[.,;!?)]|$|(?:e|ou|tá|ta|pode|por)\b))|\bdas\s+(?<h>[01]?[0-9]|2[0-3])\b(?=\s+[àa]s\s)|\bmeio[- ]dia\b",
+    [GeneratedRegex(@"\bas\s+(?<h>[01]?[0-9]|2[0-3])\b(?!\s+(?:da\s+(?:manh[ãa]|tarde|noite)\b|\p{L}+s\b))|\bdas\s+(?<h>[01]?[0-9]|2[0-3])\b(?=\s+[àa]s\s)|\bmeio[- ]dia\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HoraSoNaOrigem();
 
@@ -182,10 +183,23 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
         RegexOptions.CultureInvariant)]
     private static partial Regex Negacao();
 
+    private const string Recusa = @"\bnao\s+(?:temos|tem|ha|trabalhamos|fazemos|damos|oferecemos|conseguimos|consigo|podemos|posso";
+
     /// <summary>Na sugestão, só a negação de oferta sai: "não trabalhamos com desconto" não promete desconto.</summary>
-    [GeneratedRegex(@"\bnao\s+(?:temos|tem|ha|trabalhamos|fazemos|damos|oferecemos|conseguimos|consigo|podemos|posso)\b(?!\s+problema)(?:(?!\s(?:mas|e|so|porem)\s)[^.,:;!?(\n])*",
+    [GeneratedRegex(Recusa + @")\b(?!\s+(?:\w+\s+)?problema)(?:(?!\s(?:(?:mas|e|so|porem|alem)|mais (?:de|que|do que))\s)[^.,:;!?(\n])*",
         RegexOptions.CultureInvariant)]
     private static partial Regex OfertaNegada();
+
+    /// <summary>Na fala da loja, recusar o preço usa mais verbos: "por R$ 50 não dá", "não faço por R$ 50".</summary>
+    [GeneratedRegex(Recusa + @"|da|dou|faco|aceito|vendo|sai|e)\b(?!\s+(?:\w+\s+)?problema)", RegexOptions.CultureInvariant)]
+    private static partial Regex PrecoRecusado();
+
+    /// <summary>Preço em consulta ("vou ver se consigo por R$ 150") ainda não é preço.</summary>
+    [GeneratedRegex(@"\bvou (?:confirmar|verificar|ver) se\b(?:[^.,;!?\n]|(?<=[0-9])[.,](?=[0-9]))*", RegexOptions.CultureInvariant)]
+    private static partial Regex ConsultaSe();
+
+    [GeneratedRegex(@"(?:pelo menos|no m[íi]nimo|m[íi]nimo de)\s+48 horas", RegexOptions.CultureInvariant)]
+    private static partial Regex Antecedencia();
 
     [GeneratedRegex(@"\s*(?<![a-z])min(?:uto)?s?\b", RegexOptions.CultureInvariant)]
     private static partial Regex Minutos();
@@ -194,10 +208,10 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
     private static bool PromessaSemOrigem(string texto, IReadOnlyList<ItemCardapioPrompt> itens, PedidoDaConversaAssistente? pedido,
         IReadOnlyList<Mensagem> mensagens, IReadOnlyList<string> daLoja)
     {
-        // "48 horas" de antecedência é regra do prompt, então é origem sempre.
         var origem = Minutos().Replace(string.Join('\n', itens.Select(i => SemNegacao($"{i.Nome} {i.Descricao}"))
-            .Concat(daLoja.Select(linha => SemNegacao(LojaVaiConfirmar().Replace(linha, "")))).Append("48 horas")), " min");
-        var prometido = OfertaNegada().Replace(SemAcento(SoVaiConfirmar().Replace(texto, "")), "");
+            .Concat(daLoja.Select(linha => SemNegacao(LojaVaiConfirmar().Replace(linha, ""))))), " min");
+        // A antecedência mínima é regra do prompt: repeti-la não é prometer prazo.
+        var prometido = Antecedencia().Replace(OfertaNegada().Replace(SemAcento(SoVaiConfirmar().Replace(texto, "")), ""), "");
         // Palavra inteira: "15%" ou "12,5%" da loja não libera "5%". "Reais" por extenso não tem valor a conferir: barra sempre.
         // No prazo, a origem é número e unidade: a loja não precisa ter usado o mesmo verbo.
         if (Vantagem().Matches(prometido).Any(m => m.Value == "reais" || !Regex.IsMatch(origem,
@@ -205,7 +219,7 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
                 RegexOptions.CultureInvariant)))
             return true;
 
-        var horas = mensagens.Select(Fala).Concat(itens.Select(i => $"{i.Nome} {i.Descricao}"))
+        var horas = mensagens.Select(Fala)
             .SelectMany(fala => HoraMarcada().Matches(fala).Concat(HoraSoNaOrigem().Matches(fala)))
             .SelectMany(Candidatas).ToHashSet();
         if (pedido?.AgendadoParaEm is { } dia) horas.Add(NoFuso(dia).Hour);

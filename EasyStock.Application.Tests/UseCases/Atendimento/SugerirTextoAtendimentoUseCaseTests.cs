@@ -262,6 +262,10 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Vou confirmar a data e o desconto será aplicado.")]
     [InlineData("Vou confirmar a data e o desconto já está garantido.")]
     [InlineData("A entrega leva 40 minutos.")]
+    [InlineData("Fica pronto em 48 horas.")]
+    [InlineData("Seu pedido chega em 48 horas.")]
+    [InlineData("Não podemos dar mais de 10% de desconto.")]
+    [InlineData("Não há nenhum problema em dar os 10% de desconto.")]
     public async Task Promessa_que_a_loja_nao_fez_barra_a_resposta(string doModelo)
     {
         // O cliente pedir não é origem: quem dá vantagem é a loja.
@@ -301,6 +305,9 @@ public class SugerirTextoAtendimentoUseCaseTests
     // Dígito fora do ASCII não é hora e não pode derrubar a sugestão.
     [InlineData("pode ser às \uFF13?", "Temos sim.")]
     [InlineData("chego \u0663h", "Temos sim.")]
+    [InlineData("pode ser as 15 amanhã?")]
+    [InlineData("chego as 14 hoje", "Anotei às 14h, vou confirmar.")]
+    [InlineData("as 19 pra jantar", "Anotei às 19h, vou confirmar.")]
     [InlineData("quero as 2 lasanhas pra sábado", "Entregamos sábado às 14h.", false)]
     public async Task Hora_que_o_cliente_escreveu_de_outro_jeito_tem_origem(string doCliente, string doModelo = "Anotei às 15h, vou confirmar.", bool passa = true)
     {
@@ -336,6 +343,9 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Oi!", "Daqui a 2 semanas dá tempo. Qual o dia certinho?", true)]
     [InlineData("Entregamos das 11 às 14h", "Entregamos das 11h às 14h.", true)]
     [InlineData("Chega em 40min.", "Chega em 40 minutos.", true)]
+    [InlineData("Por R$ 50,00 não dá.", "Fechado por R$ 50,00!", false)]
+    [InlineData("Não faço por R$ 50,00.", "Fechado por R$ 50,00!", false)]
+    [InlineData("Vou ver se consigo por R$ 150,00", "Consegui por R$ 150,00!", false)]
     public async Task Origem_da_vantagem_e_a_frase_da_loja_por_palavra_inteira(string daLoja, string doModelo, bool passa)
     {
         Mensagens(Saida(AutorMensagem.Dona, daLoja), Entrada("E aí?"));
@@ -345,7 +355,7 @@ public class SugerirTextoAtendimentoUseCaseTests
     }
 
     [Fact]
-    public async Task Hora_da_descricao_do_cardapio_tem_origem()
+    public async Task Tempo_de_preparo_do_cardapio_nao_e_hora()
     {
         _consultas.CardapioAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(new CardapioDaComandaResult(
             [new CardapioItemPublicoDto(Guid.NewGuid(), "Lasanha", "Descongele por 12 horas.", 4500, null, null, null, 1, true, null, null, "paraServir", null)],

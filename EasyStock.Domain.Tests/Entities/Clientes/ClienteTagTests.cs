@@ -25,6 +25,13 @@ public class ClienteTagTests
     [InlineData("amendoim", true)]
     [InlineData("frutos_do_mar", true)]
     [InlineData("nao_pagou_o_camarao", false)]
+    [InlineData("sem_leite_paga_no_pix", true)]
+    [InlineData("nao_come_camarao_pagou_sinal", true)]
+    [InlineData("leite_e_ovo", true)]
+    [InlineData("proteina_do_leite", true)]
+    [InlineData("camarao_nao_pode", true)]
+    [InlineData("restricoes_leite", true)]
+    [InlineData("nao_retirou_o_peixe", false)]
     public void EhAlimentar_exige_negacao_antes_do_alergeno(string tag, bool esperado) =>
         ClienteTag.EhAlimentar(tag).Should().Be(esperado);
 
