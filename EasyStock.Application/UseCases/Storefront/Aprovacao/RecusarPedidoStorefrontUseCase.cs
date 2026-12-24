@@ -201,21 +201,27 @@ public sealed class RecusarPedidoStorefrontUseCase(
                 Avisos: efeitosAplicados.Aviso is null ? null : [efeitosAplicados.Aviso]);
         }, ct);
 
-        // #1265-8: depois do commit, a operação (cozinha, Balcão) move o card sem recarregar.
-        await operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, input.EmpresaId,
-                new PedidoMudouStatusOperacao(resultado.PedidoId, StatusPedidoMapper.AguardandoAprovacaoBaba, resultado.Status), ct);
-
-        // Aviso ao cliente só depois do commit; best-effort, não desfaz a recusa se falhar.
-        if (conversaAviso is { } conversaId)
+        try
         {
-            var enviado = await aviso.EnviarAsync(input.EmpresaId, conversaId,
-                AvisoCobrancaConversa.TextoPedidoRecusadoEstornado(input.MensagemCliente), DateTime.UtcNow, ct);
-            resultado = resultado with { NotificacaoCliente = resultado.NotificacaoCliente with { Enfileirada = enviado } };
-        }
+            // #1265-8: depois do commit, a operação (cozinha, Balcão) move o card sem recarregar.
+            await operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, input.EmpresaId,
+                    new PedidoMudouStatusOperacao(resultado.PedidoId, StatusPedidoMapper.AguardandoAprovacaoBaba, resultado.Status), ct);
 
-        // #4031: o Pix do resto da conta com baixa sai da Efí só depois do commit; a falha só loga e avisa a operação.
-        // #4032: por último, para a Efí lenta não atrasar a cozinha nem o aviso ao cliente.
-        if (remocaoPix is not null && pixARemover.Count > 0) await remocaoPix.Value.RemoverAsync(pixARemover);
+            // Aviso ao cliente só depois do commit; best-effort, não desfaz a recusa se falhar.
+            if (conversaAviso is { } conversaId)
+            {
+                var enviado = await aviso.EnviarAsync(input.EmpresaId, conversaId,
+                    AvisoCobrancaConversa.TextoPedidoRecusadoEstornado(input.MensagemCliente), DateTime.UtcNow, ct);
+                resultado = resultado with { NotificacaoCliente = resultado.NotificacaoCliente with { Enfileirada = enviado } };
+            }
+        }
+        finally
+        {
+            // #4031: o Pix do resto da conta com baixa sai da Efí só depois do commit; a falha só loga e avisa a operação.
+            // #4032: por último, para a Efí lenta não atrasar a cozinha nem o aviso; no finally e sem o ct, porque a recusa
+            // já foi gravada e fechar a aba durante o aviso deixaria a cobrança ativa.
+            if (remocaoPix is not null && pixARemover.Count > 0) await remocaoPix.Value.RemoverAsync(pixARemover);
+        }
 
         return resultado;
     }
