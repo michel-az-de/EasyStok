@@ -150,12 +150,12 @@ try {
   }
 
   if (roda('H')) {
-    const { medidaDaLinha, pilulasDaLinha } = await servidor.ssrLoadModule('/src/features/caixa-de-entrada/apresentacaoDoCartao.js')
+    const { medidaDaLinha } = await servidor.ssrLoadModule('/src/features/caixa-de-entrada/apresentacaoDoCartao.js')
     const f = typeof medidaDaLinha === 'function'
     cobrar(f && medidaDaLinha(null) === 0 && medidaDaLinha({}) === 0 && medidaDaLinha({ getBoundingClientRect: () => ({ height: 22 }) }) === 22,
       'reserva da linha de contexto: zero sem linha ou sem DOM real, a altura medida quando há')
-    const vazios = pilulasDaLinha(null, false, [{ chave: 'a' }, { chave: 'b' }, { texto: 'Pago' }, { texto: ' pago ' }])
-    cobrar(vazios.length === 3, `chips repetidos: só descarta o que tem texto (restaram ${vazios.length} de 4, esperado 3)`)
+    const cartao = (await import('node:fs')).readFileSync(new URL('../src/features/caixa-de-entrada/CartaoConversa.jsx', import.meta.url), 'utf8')
+    cobrar(/const avisos = \[\.\.\.new Set\(\[/.test(cartao), 'avisos repetidos na linha 3 aparecem uma vez só')
   }
 } finally {
   await navegador.close()

@@ -105,13 +105,17 @@ await confere('salvarNota grava pela API do cliente e relê o dossiê', async ()
   assert.ok(despachados.some((a) => a.tipo === acao.CLIENTE_DA_API), 'Ficha não atualizou')
 })
 
-await confere('lead sem cadastro recebe aviso e não chama a API', async () => {
+// #4071: sem cadastro, a nota vai para a conversa (antes, só um aviso); nunca para um cadastro de cliente.
+await confere('lead sem cadastro grava a nota na conversa e relê o dossiê', async () => {
   const { acoes, chamadas, despachados } = montar({ id: 'conv-2', clienteId: null, cliente: { notas: [] } })
-  await acoes.salvarNota('conv-2', 'qualquer')
-  assert.equal(chamadas.length, 0)
-  const aviso = despachados.find((a) => a.tipo === acao.AVISO_API)
-  assert.ok(aviso)
-  assert.match(aviso.mensagem, /cadastr/i)
+  await acoes.salvarNota('conv-2', '  qualquer  ')
+  const post = chamadas.find((c) => c.metodo === 'POST')
+  assert.ok(post, 'não houve POST')
+  assert.match(post.url, /\/conv-2\/notas$/)
+  assert.doesNotMatch(post.url, /\/api\/clientes\//)
+  assert.deepEqual(post.corpo, { texto: 'qualquer' })
+  assert.ok(chamadas.some((c) => c.url.endsWith('/conv-2/dossie')), 'não releu o dossiê')
+  assert.ok(!despachados.some((a) => a.tipo === acao.AVISO_API))
 })
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

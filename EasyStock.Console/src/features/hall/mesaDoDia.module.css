@@ -28,7 +28,7 @@ p.apoio { margin: 0; }
 }
 .linha:hover { background: var(--preenchimento); }
 .linha:hover .acao { text-decoration: underline; }
-.linha:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.linha:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .acao {
   display: inline-flex; align-items: center; gap: var(--e-1);
   font-size: var(--t-apoio); font-weight: 700; color: var(--marca-forte);

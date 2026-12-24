@@ -8,28 +8,16 @@ function Rosto({ rosto }) {
   return <Avatar nome={rosto.nome} foto={foto.url ?? null} tamanho="pequeno" />
 }
 
-function Grupo({ rotulo, fila }) {
-  if (!fila.total) return null
-  return (
-    <span className={css.grupoRostos}>
-      {/* Os rostos são para quem olha; o leitor de tela ouve o rótulo e o total. */}
-      <span className={css.pilhaRostos} aria-hidden="true">
-        {fila.rostos.map((rosto) => <Rosto key={rosto.id} rosto={rosto} />)}
-        {fila.resto && <span className={css.maisRostos}>{fila.resto}</span>}
-      </span>
-      <span className={css.rotuloRostos}>{rotulo}<span className="sr">: {fila.totalTexto}</span></span>
-    </span>
-  )
-}
-
-// Rostos da fila do Atendimento no cartão: quem precisa de você e quem está com a IA. Nada aqui é link nem botão: o
-// cartão inteiro já leva ao Atendimento.
+// Rostos de quem está aguardando atendimento (#4069). São para quem olha: o leitor de tela ouve o número da linha.
+// Nada aqui é link nem botão: o cartão inteiro já leva ao Atendimento.
 export function RostosDaFila({ rostos }) {
-  if (!rostos || (!rostos.precisa.total && !rostos.leads)) return null
+  if (!rostos?.rostos.length) return null
   return (
     <div className={css.rostos} data-rostos="">
-      <Grupo rotulo={rostos.rotulo} fila={rostos.precisa} />
-      {rostos.leadsTexto && <span className={css.leads}>{rostos.leadsTexto}</span>}
+      <span className={css.pilhaRostos} aria-hidden="true">
+        {rostos.rostos.map((rosto) => <Rosto key={rosto.id} rosto={rosto} />)}
+        {rostos.resto && <span className={css.maisRostos}>{rostos.resto}</span>}
+      </span>
     </div>
   )
 }

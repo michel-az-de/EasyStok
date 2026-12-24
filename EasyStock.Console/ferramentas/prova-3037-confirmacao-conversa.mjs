@@ -94,7 +94,7 @@ async function perguntaAberta(page, nativos) {
 const casos = {
   assumir: {
     deOutra: false,
-    abrir: (page) => page.getByRole('button', { name: 'Assumir conversa' }),
+    abrir: (page) => page.getByRole('button', { name: 'Assumir', exact: true }),
     disparar: (botao) => botao.click(),
     caminho: '/assumir',
   },

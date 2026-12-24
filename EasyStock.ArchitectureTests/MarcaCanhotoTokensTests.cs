@@ -6,7 +6,8 @@ namespace EasyStock.ArchitectureTests;
 /// <summary>
 /// O canhoto da cliente (PNG do resumo do pedido) guarda as cores da marca num arquivo só, <c>MarcaDaCasa.cs</c> (#2954).
 /// As cores que o Console compartilha não podem divergir do <c>tokens.css</c>. Creme, Linha e os tons de texto
-/// (Cacau, Cacau suave) divergem do Console por decisão do dono e ficam fora da comparação.
+/// (Cacau, Cacau suave) divergem do Console por decisão do dono e ficam fora da comparação. Desde 23/12/2026 (#4067)
+/// o Console é grafite: Marca, MarcaForte e MarcaClaro do canhoto seguem a marca, não o Console.
 /// </summary>
 [Trait("Category", "Architecture")]
 public class MarcaCanhotoTokensTests
@@ -15,9 +16,6 @@ public class MarcaCanhotoTokensTests
 
     [Theory]
     [InlineData("Papel", "papel")]
-    [InlineData("Marca", "marca")]
-    [InlineData("MarcaForte", "marca-forte")]
-    [InlineData("MarcaClaro", "marca-claro")]
     [InlineData("Trigo", "trigo")]
     public void MarcaDaCasa_NaoDiverge_DoTokensCss_NasCoresCompartilhadas(string constante, string token)
     {
@@ -31,6 +29,17 @@ public class MarcaCanhotoTokensTests
         noCanhoto.Success.Should().BeTrue($"MarcaDaCasa deve declarar {constante}");
         noConsole.Success.Should().BeTrue($"tokens.css deve declarar --{token}");
         noCanhoto.Groups[1].Value.ToUpperInvariant().Should().Be(noConsole.Groups[1].Value.ToUpperInvariant());
+    }
+
+    [Theory]
+    [InlineData("Marca", "#A25803")]
+    [InlineData("MarcaForte", "#874902")]
+    [InlineData("MarcaClaro", "#FFF0D8")]
+    public void MarcaDaCasa_FicaNaCorDaMarca_ComOConsoleEmGrafite(string constante, string cor)
+    {
+        var marca = ArchTestPaths.ReadAppFile(Pdf[0], Pdf[1], "MarcaDaCasa.cs");
+
+        marca.Should().Contain($"const string {constante} = \"{cor}\"");
     }
 
     [Fact]

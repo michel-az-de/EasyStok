@@ -31,7 +31,7 @@ async function escolherTema(page, nome) {
 // #2258 (F4): com algo digitado, o Esc pergunta antes de descartar.
 async function descartarDigitado(page, modal) {
   await page.keyboard.press('Escape')
-  await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+  await modal.getByRole('button', { name: 'Sair', exact: true }).click()
   await modal.waitFor({ state: 'hidden' })
 }
 

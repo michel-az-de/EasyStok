@@ -107,8 +107,10 @@ ok('conversa sem nada captado devolve campos vazios, sem quebrar')
 // 3. A tela: um botão principal, sem os caminhos duplicados
 const cartao = readFileSync(new URL('../src/features/ficha-cliente/CartaoDoCliente.jsx', import.meta.url), 'utf8')
 assert.doesNotMatch(cartao, /Conferir cadastros/)
-assert.match(cartao, /ROTULO_CADASTRAR_CLIENTE/)
-assert.match(cartao, /acoes\.vincular && <CorrecaoVinculoCliente/)
+// #4071: o rótulo vem de `botaoDaSituacao`; o vínculo manual foi para o menu da ficha.
+assert.match(cartao, /botaoDaSituacao\(conversa/)
+assert.doesNotMatch(cartao, /<CorrecaoVinculoCliente/)
+assert.match(readFileSync(new URL('../src/features/ficha-cliente/apresentacaoDaFicha.js', import.meta.url), 'utf8'), /podeVincular && \{ chave: 'vincular', rotulo: 'Vincular a um cadastro'/)
 const painel = readFileSync(new URL('../src/features/ficha-cliente/PainelFicha.jsx', import.meta.url), 'utf8')
 assert.doesNotMatch(painel, />Cadastrar cliente</)
 assert.match(painel, /aoCadastrar=\{editavel \? abrirCadastroDoLead/)

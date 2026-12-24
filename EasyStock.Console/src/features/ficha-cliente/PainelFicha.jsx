@@ -14,18 +14,18 @@ import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { useADevolver } from '../../aplicacao/useADevolver'
 import { conversaEncerrada, estaBloqueada } from '../../dominio/conversa'
 import { acoesDaConversa } from '../../dominio/acoesDaConversa'
-import { faltaDaCobranca, situacaoDaCobranca, valorSugeridoParaBaixa } from '../../dominio/cobranca'
+import { faltaDaCobranca } from '../../dominio/cobranca'
 import { faixaDoPedido } from '../../dominio/entrega'
 import { faixasDeDistancia, situacaoDoCep } from '../../dominio/areaEntrega'
-import { bannerDoEnderecoCapturado } from '../../dominio/cadastroDoLead'
+import { bannerDoEnderecoCapturado, leadSemCadastro } from '../../dominio/cadastroDoLead'
 import { ROTULOS, rotuloDoPedido } from '../../dominio/rotulos'
-import { comandaTravada, numeroDaComanda, pedidoEncerrado, rotuloDoResumo, totalDoPedido } from '../../dominio/pedido'
-import { faltaPagar, totalPago } from '../../dominio/pagamento'
+import { comandaTravada, numeroDaComanda, pedidoEncerrado, totalDoPedido } from '../../dominio/pedido'
+import { faltaPagar } from '../../dominio/pagamento'
 import { moeda } from '../../dominio/formato'
 import { ALVOS_DO_MOTIVO, pendenciaAntesDeCobrar } from '../../dominio/resumoPedido'
 import { pedidoMudou } from '../../dominio/cicloDaFicha'
 import { permissaoDeEscrita } from '../../dominio/janela'
-import { canalDaConversa, fotoDoCliente } from '../../dominio/canal'
+import { canalDaConversa } from '../../dominio/canal'
 import { chavesDaFicha, primeiroPassoAntesDaVenda } from '../../dominio/ficha'
 import { BarraProximoPasso } from './BarraProximoPasso'
 import { ConferenciaPessoaDaComanda } from './ConferenciaPessoaDaComanda'
@@ -40,7 +40,12 @@ import { BlocoEntrega } from './BlocoEntrega'
 import { BlocoFreteApi } from './BlocoFreteApi'
 import { BlocoPedido } from './BlocoPedido'
 import { CartaoDoCliente } from './CartaoDoCliente'
-import { BlocoDeOndeVeio } from './BlocoDeOndeVeio'
+import { Tooltip } from '../../componentes/Tooltip'
+import { LinhaDoTopo } from './LinhaDoTopo'
+import { ConferenciaVinculo } from './CorrecaoVinculoCliente'
+import { fraseDoPedido } from '../../dominio/fraseDoPedido'
+import { apresentacaoDoNome, nomeDaConversa } from '../../dominio/nomeDoContato'
+import { itemPorSku } from '../../dominio/cardapio'
 import { NotasDoCliente } from './NotasDoCliente'
 import { MenuDaFicha } from './MenuDaFicha'
 import { useBaixarFicha } from './useBaixarFicha'
@@ -51,7 +56,7 @@ import { useViagemDoCliente } from '../../aplicacao/useViagemDoCliente'
 import { ExtratoDoPedido } from './ExtratoDoPedido'
 import { ComandaDoCliente } from './ComandaDoCliente'
 import {
-  acoesDoPedido, bairroDoEndereco, itensDoMenuDaFicha, linhaDoResumo, resumoDaEntrega, resumoDoPagamento, saldoEmDestaque,
+  acoesDoPedido, bairroDoEndereco, itensDoMenuDaFicha, resumoDaEntrega, resumoDoPagamento, saldoEmDestaque,
 } from './apresentacaoDaFicha'
 import css from './ficha.module.css'
 
@@ -74,7 +79,7 @@ export function PainelFicha(props) {
 function AcessoDaFicha({ titulo, resumo, icone, aoAbrir, painel, focoReserva = painel }) {
   return <button type="button" className={css.acessoFicha} onClick={aoAbrir} aria-haspopup={painel ? undefined : 'dialog'} data-foco-reserva={focoReserva}>
     {icone && <Icone nome={icone} tamanho={20} />}
-    <span><strong>{titulo}</strong><small>{resumo}</small></span>
+    <span><strong>{titulo}</strong><Tooltip texto={resumo} soSeCortado><small>{resumo}</small></Tooltip></span>
     <Icone nome="chevron-right" tamanho={20} />
   </button>
 }
@@ -139,6 +144,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   const disponivel = useAcaoDisponivel()
   const { acoes: capacidades } = useAcessoModulos()
   const pdfDaFicha = useBaixarFicha({ clienteId: selecionada?.clienteId, fonteApi })
+  const [vinculando, setVinculando] = useState(false)
   const [pedidoDeAcao, setPedidoDeAcao] = useState({ chave: null, n: 0 })
   const [blocosSoltos, setBlocosSoltos] = useState([])
   const [freteAberto, setFreteAberto] = useState(false)
@@ -192,11 +198,6 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   const total = pedido?.totalApi ?? totalDoPedido(pedido, cardapio)
   const saldo = faltaPagar(pedido, cardapio)
   // #3386 (revisão): com cobrança emitida, o resumo diz o mesmo nome da barra e do cartão (por meio); sem ela, o do pedido.
-  const situacaoDaCob = pedido?.estado === 'aguardando' && pedido.cobranca ? situacaoDaCobranca(pedido.cobranca, agora) : null
-  const estadoDoResumo = situacaoDaCob?.chave === 'aguardando' ? situacaoDaCob.rotulo
-    : situacaoDaCob?.chave === 'expirada' ? situacaoDaCob.rotuloVencido
-      : rotuloDoResumo(pedido?.estado, saldo, Array.isArray(pedido?.pagamentosApi) ? totalPago(pedido) : null)
-  const itens = pedido?.itens?.reduce((soma, item) => soma + item.qtd, 0) ?? 0
   // #1868: o saldo ganha linha própria no Resumo; o acesso Pagamento não repete o valor.
   const destacaSaldo = saldoEmDestaque({ editavel, pedidoCriado, saldo, cancelado: pedido?.estado === 'cancelado' })
   const resumoPagamento = resumoDoPagamento({ cancelado: pedido?.estado === 'cancelado', saldo, destaque: destacaSaldo, aDevolver })
@@ -210,12 +211,11 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
     : null
   const prerequisito = pendencia?.motivo ?? null
   // #2232 (F3): com o sinal da encomenda a receber, a linha de apoio diz o sinal e o destaque diz o saldo.
-  const sinalDoResumo = pedido?.sinalNaReserva && pedido.statusApi === 'aguardando_pagamento' && pedido.cobranca && !pedido.cobranca.pagaEm
-    ? valorSugeridoParaBaixa(pedido) : null
   // #2232 (F7): o que o ⋮ da barra oferecia, agora no menu do cabeçalho.
   const acoesDoMenu = acoesDoPedido({ pedido: editavel ? pedido : null, fonteApi, disponivel, capacidades })
   const escolherNoMenu = (chave) => {
     if (chave === 'editar') abrirFichaEditando()
+    else if (chave === 'vincular') setVinculando(true)
     else if (chave === 'baixar') pdfDaFicha.baixar()
     else if (chave === 'encerrar') aoEncerrarAtendimento?.()
     else setPedidoDeAcao(({ n }) => ({ chave, n: n + 1 }))
@@ -252,10 +252,21 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   })
   // #1761 (L10): sem pedido, "Adicionar itens" é o próximo passo e mora no bloco da comanda.
   // #1806: lead sem cadastro cadastra primeiro, com o formulário já preenchido pela conversa.
+  const nomeNoTopo = apresentacaoDoNome(nomeDaConversa(selecionada), { comanda: selecionada.numeroComanda })
+  const titulo = /^visitante/i.test(nomeNoTopo.rotulo) ? 'Visitante' : nomeNoTopo.completo || nomeNoTopo.rotulo
+  // #4071: quem nunca comprou não tem histórico nem pós-venda para ver.
+  const semCompra = leadSemCadastro(selecionada) || (cliente.pedidos === 0 && !pedidoCriado)
+  // #4071: pedido feito no site não reenvia link à mão; a cobrança leva a origem até quem a descreve.
+  const doSite = selecionada.pedidoDoSite ?? selecionada.canal === 'Chat do site'
+  const pedidoCobrado = pedido?.cobranca ? { ...pedido, cobranca: { ...pedido.cobranca, doSite } } : pedido
+  const frase = pedido && fraseDoPedido({
+    pedido: { ...pedido, itens: pedido.itens.map((i) => ({ ...i, nome: itemPorSku(cardapio, i.sku)?.nome ?? i.nome })) },
+    total, saldo, entrega: pedido.frete > 0, emMontagem: !pedidoCriado,
+  })
   const cadastrarPrimeiro = primeiroPassoAntesDaVenda({ conversa: selecionada, pedido, fonteApi }) === 'cadastro'
   const acaoMontar = !clienteEscolhendo && (!pedido || (!pedidoCriado && !comandaTravada(pedido, { fonteApi })))
     // #3265 (R2): primário só com pedido em montagem; sem pedido (ou com o cadastro antes da venda) é secundário.
-    ? <Botao largo variante={pedido && !cadastrarPrimeiro ? 'primario' : 'secundario'} icone="plus" aria-label="Adicionar itens" disabled={!editavel} onClick={aoAbrirCardapio}>Itens</Botao>
+    ? <Botao largo variante={pedido && !cadastrarPrimeiro ? 'primario' : 'secundario'} icone="plus" aria-label="Adicionar itens" disabled={!editavel} onClick={aoAbrirCardapio}>{pedido?.itens?.length ? 'Itens' : 'Montar pedido'}</Botao>
     : null
   const comandaCompartilhada = <ComandaDoCliente key={chaves.comandaCompartilhada} conversaId={selecionada.id} compacta
     nomeCliente={selecionada.nome}
@@ -265,9 +276,12 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   return (
     <div className={css.painel}>
       <header className={css.cabecalhoFicha} data-cabecalho-ficha>
-        <h2>Cliente</h2>
+        <div className={css.topo}>
+          <h2><button type="button" onClick={abrirFicha} aria-label={`Abrir ficha de ${titulo}`}>{titulo}</button></h2>
+          <LinhaDoTopo conversa={selecionada} conversas={conversas} />
+        </div>
         <span className={css.ferramentasFicha}>
-          <MenuDaFicha itens={itensDoMenuDaFicha({ acoes: acoesDoMenu, comPedido: Boolean(pedido && editavel), podeConcluir: Boolean(aoEncerrarAtendimento) })} pdf={pdfDaFicha}
+          <MenuDaFicha itens={itensDoMenuDaFicha({ acoes: acoesDoMenu, comPedido: Boolean(pedido && editavel), podeConcluir: Boolean(aoEncerrarAtendimento), podeVincular: Boolean(fonteApi && editavel && leadSemCadastro(selecionada)) })} pdf={pdfDaFicha}
             aoEscolher={escolherNoMenu} />
           {acoesCabecalho}
         </span>
@@ -286,18 +300,13 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
 
       <div className={css.conteudo} ref={refConteudo}>
         {/* #1839: o cliente sempre à vista (resumo da IA, total de pedidos, tags e a última nota). */}
-        <CartaoDoCliente conversa={selecionada} fonteApi={fonteApi} mostrarEntrega={false} foto={fotoDoCliente(canalDaConversa(canais, selecionada), cliente)} aoAbrir={abrirFicha} aoCadastrar={editavel ? abrirCadastroDoLead : undefined}
+        <CartaoDoCliente conversa={selecionada} fonteApi={fonteApi} mostrarEntrega={false} aoAbrir={abrirFicha} aoVincular={() => setVinculando(true)} aoCadastrar={editavel ? abrirCadastroDoLead : undefined}
           aoVerEntrega={pedidoCriado ? abrirComanda : undefined} aoVerAoLado={abrirMapaAoLado} focoFrete={mapaMovel.chave}
           aoConsultarFrete={() => setFreteAberto(true)} />
-        <BlocoDeOndeVeio conversa={selecionada} conversas={conversas} />
 
         <section ref={receberPrato} className={css.resumoAtual} data-recebendo-prato={recebendoPrato || undefined} aria-label="Resumo do atendimento">
           <h3>{!editavel ? 'Conversa concluída' : numero ? rotuloDoPedido(numero) : ROTULOS.PEDIDO}</h3>
-          <p>{!editavel ? 'O histórico está guardado.'
-            : pedido ? linhaDoResumo({ estado: pedidoCriado ? estadoDoResumo : 'Em montagem', itens, total, saldo, destaque: destacaSaldo, sinal: sinalDoResumo })
-              : cadastrarPrimeiro ? 'Cadastre o cliente para montar o pedido.'
-                : 'Adicione itens ou envie o cardápio ao cliente.'}</p>
-          {destacaSaldo && <p className={css.saldoFicha}>Falta {moeda(saldo)}</p>}
+          <p>{!editavel ? 'O histórico está guardado.' : frase || 'Nenhum pedido ainda.'}</p>
           {aDevolver > 0 && <p className={css.saldoFicha}>{moeda(aDevolver)} a devolver</p>}
           {/* #2420: a ação de montar mora dentro do cartão da comanda. */}
           {editavel && acaoMontar && <div className={css.acaoMontar}>{acaoMontar}</div>}
@@ -310,22 +319,22 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
         </section>
         <nav className={css.acessosFicha} aria-label="Detalhes do atendimento">
           {pedido && <AcessoDaFicha painel={comandaMovel.chave} icone="shopping-cart" titulo={editavel ? tituloPedido : 'Consultar pedido vinculado'}
-            resumo={editavel ? faixa || 'Itens, horário e acompanhamento' : 'Consultar sem alterar o pedido'} aoAbrir={abrirComanda} />}
+            resumo={editavel ? faixa || 'Itens e horário' : 'Só consulta'} aoAbrir={abrirComanda} />}
           {(pedidoCriado || (fonteApi && selecionada.clienteId)) && <AcessoDaFicha icone="map-pin" titulo="Entrega" focoReserva={mapaMovel.chave}
             resumo={resumoDaEntrega({ faixa: pedido ? faixa : null, endereco: cliente.endereco, bairro: bairroDoEndereco(cliente.endereco) })} aoAbrir={() => cliente.endereco ? setFreteAberto(true) : abrirFichaEditando()} />}
           {editavel && pedidoCriado && <AcessoDaFicha icone="credit-card" titulo="Pagamento" resumo={resumoPagamento} aoAbrir={() => setSecao('pagamento')} />}
-          <AcessoDaFicha icone="historico" titulo="Histórico do cliente"
-            resumo={cliente.pedidos != null ? `${cliente.pedidos} ${cliente.pedidos === 1 ? 'compra válida' : 'compras válidas'}` : 'Pedidos, notas e conversas'} aoAbrir={abrirFicha} />
-          {editavel && pedidoCriado && (fonteApi || posVenda || pedido.ocorrencia) && <AcessoDaFicha icone="undo-2" titulo="Pós-venda"
+          {!semCompra && <AcessoDaFicha icone="historico" titulo="Histórico do cliente"
+            resumo={cliente.pedidos != null ? `${cliente.pedidos} ${cliente.pedidos === 1 ? 'compra' : 'compras'}` : 'Notas e conversas'} aoAbrir={abrirFicha} />}
+          {editavel && pedidoCriado && !leadSemCadastro(selecionada) && (fonteApi || posVenda || pedido.ocorrencia) && <AcessoDaFicha icone="undo-2" titulo="Pós-venda"
             resumo={pedido.ocorrencia ? 'Acompanhar problema relatado' : 'Ocorrências e devoluções'} aoAbrir={() => setSecao('pos-venda')} />}
         </nav>
         <div className={css.notasDaFicha}>
           <NotasDoCliente key={selecionada.id} conversaId={selecionada.id} clienteId={selecionada.clienteId ?? selecionada.id}
             clienteNome={selecionada.nome} fonteApi={fonteApi && Boolean(selecionada.clienteId)} notas={cliente.notas ?? []} observacao={cliente.observacoes ?? null}
-            aoCriarNota={editavel ? aoAbrirNota : undefined} podeCriarNota={!fonteApi || Boolean(selecionada.clienteId)} />
+            aoCriarNota={editavel ? aoAbrirNota : undefined} podeCriarNota />
         </div>
-        {editavel && fonteApi && <details className={css.linkCompartilhado}><summary>Link do cliente<Icone nome="chevron-down" tamanho={16} /></summary>{comandaCompartilhada}</details>}
-        {fonteApi && editavel && <AreaColaborativaIa conversaId={selecionada.id}
+        {editavel && fonteApi && (pedido || !semCompra) && <details className={css.linkCompartilhado}><summary>Link do cliente<Icone nome="chevron-down" tamanho={16} /></summary>{comandaCompartilhada}</details>}
+        {fonteApi && editavel && (pedido || !semCompra) && <AreaColaborativaIa conversaId={selecionada.id}
           aoAbrirComanda={pedido ? abrirComanda : undefined} aoProporNota={aoAbrirNota}
           aoCalcularFrete={() => setFreteAberto(true)} aoAbrirCardapio={aoAbrirCardapio} aoRascunho={aoRascunho}
           blocosSoltos={blocosSoltos.map((b) => `${b.geracaoId}:${b.id}`)}
@@ -333,6 +342,8 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
 
 
       </div>
+
+      {vinculando && <ConferenciaVinculo key={selecionada.id} conversa={selecionada} aoFechar={() => setVinculando(false)} />}
 
       {secao === 'cliente' && <FichaDoClienteNoAtendimento key={`ficha:${selecionada.id}:${selecionada.clienteId ?? ''}`} conversa={selecionada} editarAoAbrir={editarFicha} cadastrarLead={cadastrarLead} aoFechar={() => { setSecao(null); setEditarFicha(false); setCadastrarLead(false) }}>
 
@@ -396,7 +407,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
         {fonteApi && <ExtratoDoPedido pedido={pedido} aDevolver={aDevolver} />}
         <BlocoCobranca
           key={chaves.cobranca}
-          pedido={pedido}
+          pedido={pedidoCobrado}
           agora={agora}
           editavel={editavel && !pedido.statusDesconhecido}
           nomeCliente={primeiroNome}
@@ -438,7 +449,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
           key={`${selecionada.id}:${avancoEm ?? 'sem-avanco'}`}
           emDesfazer={Boolean(avancoEm)}
           simulacao={simulacao}
-          pedido={pedido}
+          pedido={pedidoCobrado}
           conversaId={selecionada.id}
           agora={agora}
           nomeCliente={primeiroNome}

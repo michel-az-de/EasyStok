@@ -65,20 +65,20 @@ try {
     for (const tema of TEMAS) for (const w of [1280, 1440]) {
       const p = await abrir(w, tema)
       const m = await p.evaluate(() => {
-        const nav = [...document.querySelectorAll('nav')].find((n) => /Atendimento/.test(n.innerText) && /Ajuda/.test(n.innerText))
+        const nav = [...document.querySelectorAll('nav')].find((n) => /Atendimento/.test(n.innerText) && n.querySelector('[aria-label="Ajuda"]'))
         const lista = [...nav.querySelectorAll('*')].find((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && /Atendimento/.test(e.innerText))
         const lr = lista.getBoundingClientRect()
         const filhos = [...lista.children].filter((e) => e.getBoundingClientRect().width > 0)
         const fora = filhos.filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > lr.bottom + 1 || r.top < lr.top - 1 }).map((e) => e.innerText.trim() || e.getAttribute('aria-label') || e.title)
-        const aj = [...nav.querySelectorAll('button')].find((b) => /^Ajuda$/.test(b.innerText.trim()))
+        const aj = [...nav.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Ajuda')
         const ar = aj?.getBoundingClientRect()
         return { rolagem: lista.scrollHeight - lista.clientHeight, n: filhos.length, fora, texto: lista.innerText, ajudaNaTela: Boolean(ar && ar.top >= 0 && ar.bottom <= innerHeight) }
       })
       contagem[`${w}${tema}`] = m.n
       cobrar(m.rolagem <= 1 && m.fora.length === 0, `${w} px ${tema}: trilho sem rolagem escondida (sobra ${m.rolagem} px; fora: ${m.fora.join(', ') || 'nenhum'})`)
-      // #3419: a Disposição saiu do trilho (só lugares) e mora no topo do Atendimento.
-      const disposicaoNoTopo = await p.evaluate(() => [...document.querySelectorAll('header button')].some((b) => b.textContent.trim() === 'Disposição' && b.getBoundingClientRect().width > 0))
-      cobrar(!/Disposição/.test(m.texto) && disposicaoNoTopo && m.ajudaNaTela, `${w} px ${tema}: Disposição no topo do Atendimento e Ajuda à vista`)
+      // #3419: o Espaço de trabalho (#4069, antes Disposição) mora no topo do Atendimento, fora do trilho.
+      const disposicaoNoTopo = await p.evaluate(() => [...document.querySelectorAll('header button')].some((b) => b.getAttribute('aria-label') === 'Espaço de trabalho' && b.getBoundingClientRect().width > 0))
+      cobrar(!/Disposição|Espaço de trabalho/.test(m.texto) && disposicaoNoTopo && m.ajudaNaTela, `${w} px ${tema}: Espaço de trabalho no topo do Atendimento e Ajuda à vista`)
       await p.close()
     }
     const valores = new Set(Object.values(contagem))
@@ -93,7 +93,7 @@ try {
         return { cardapio: x(/Enviar cardápio/) }
       })
       const antes = await pos()
-      await p.getByRole('button', { name: /^Assumir conversa/ }).click()
+      await p.getByRole('button', { name: /^Assumir$/ }).click()
       await p.waitForTimeout(800)
       const depois = await pos()
       cobrar(antes.cardapio !== null && antes.cardapio === depois.cardapio,

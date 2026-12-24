@@ -129,42 +129,39 @@ try {
   }
 
   for (const largura of [1280, 1440]) {
-    await caso(`D ${largura}: ficha: nenhuma seta e o ultimo item visual da linha`, async () => {
+    await caso(`D ${largura}: ficha: a origem do topo cabe numa linha, sem seta pendurada`, async () => {
       const page = await abrir(largura)
       await abrirConversa(page, 'c-ana-w')
-      const bloco = page.locator('[data-de-onde-veio]')
-      await bloco.waitFor()
-      const r = await bloco.evaluate((el) => {
-        const setas = [...el.querySelectorAll('svg')].filter((s) => s.nextElementSibling)
-        const itens = [...el.querySelectorAll('p svg, p span, p strong')].map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0)
-        const penduradas = setas.filter((s) => {
-          const b = s.getBoundingClientRect()
-          const linha = itens.filter((o) => Math.abs((o.top + o.height / 2) - (b.top + b.height / 2)) < b.height / 2)
-          return linha.some((o) => o.right > b.right + 1) ? false : true
-        })
-        return { setas: setas.length, penduradas: penduradas.length }
-      })
-      assert.ok(r.setas >= 2, `ficha com ${r.setas} seta(s)`)
-      assert.equal(r.penduradas, 0, `${r.penduradas} seta(s) como ultimo item da linha`)
+      const linha = page.locator('[data-linha-do-topo]')
+      await linha.locator('[data-de-onde-veio]').waitFor()
+      const r = await linha.evaluate((el) => ({
+        altura: el.getBoundingClientRect().height,
+        linha: parseFloat(getComputedStyle(el).lineHeight),
+        setas: el.querySelectorAll('[data-de-onde-veio] svg + svg').length,
+      }))
+      assert.ok(r.altura <= r.linha * 1.5, `linha do topo com ${r.altura}px para linha de ${r.linha}px`)
+      assert.equal(r.setas, 0)
     })
   }
 
   for (const largura of [1280, 1440]) {
     for (const n of [1, 12]) {
-      await caso(`I ${largura}: ${n} lembrete(s) novo(s): o contador nao cruza o rotulo "Lembretes"`, async () => {
-        const page = await abrir(largura, { lembretes: n })
-        const sino = page.locator('button[class*="sino"][class*="comRotulo"]').first()
+      // #4069: o rótulo "Lembretes" saiu do topo (só ícone); o nome fica no aria-label e o número, no canto do botão.
+      await caso(`I ${largura}: ${n} lembrete(s) vencido(s): o contador fica no canto do sino de lembretes, sem cobrir ícone`, async () => {
+        const page = await abrir(largura, { lembretes: n, movimento: false })
+        const sino = page.getByRole('button', { name: `Lembretes, ${n} ${n === 1 ? 'vencido' : 'vencidos'}`, exact: true }).first()
         await sino.locator('[data-contador-sino]').waitFor()
         const r = await sino.evaluate((el) => {
-          const rotulo = [...el.querySelectorAll('span')].find((s) => s.textContent === 'Lembretes')
-          const faixa = document.createRange(); faixa.selectNodeContents(rotulo.firstChild)
-          const t = faixa.getBoundingClientRect(), c = el.querySelector('[data-contador-sino]').getBoundingClientRect()
-          const cEsq = c.left - 2, cDir = c.right + 2, cTopo = c.top - 2, cBase = c.bottom + 2
-          const cruzaV = cTopo < t.bottom && cBase > t.top
-          return { contador: el.querySelector('[data-contador-sino]').textContent, cDir, tEsq: t.left, cEsq, tDir: t.right, folga: cruzaV ? Math.max(t.left - cDir, cEsq - t.right) : Infinity }
+          const b = el.getBoundingClientRect(), c = el.querySelector('[data-contador-sino]').getBoundingClientRect(), i = el.querySelector('svg').getBoundingClientRect()
+          return { contador: el.querySelector('[data-contador-sino]').textContent, texto: el.innerText.trim(), sobraDir: c.right - b.right, sobraTopo: b.top - c.top, janela: window.innerWidth - c.right, topo: c.top,
+            cobertos: [...document.querySelectorAll('button svg')].filter((o) => !el.contains(o)).map((o) => o.getBoundingClientRect()).filter((o) => o.width && o.left < c.right && o.right > c.left && o.top < c.bottom && o.bottom > c.top).length, baseContador: c.bottom, meioIcone: i.top + i.height / 2 }
         })
         assert.equal(r.contador, n > 9 ? '9+' : String(n))
-        assert.ok(r.folga >= 2, `contador a ${r.folga}px do rotulo: ${JSON.stringify(r)}`)
+        assert.equal(r.texto, r.contador, `o botão só mostra o número: ${JSON.stringify(r)}`)
+        // pendurado no canto por no máximo --e-2 à direita e --e-1 no topo
+        assert.ok(r.sobraDir <= 8.5 && r.sobraTopo <= 4.5 && r.janela >= 0 && r.topo >= 0, `contador solto do botao: ${JSON.stringify(r)}`)
+        assert.equal(r.cobertos, 0, `contador sobre o icone vizinho: ${JSON.stringify(r)}`)
+        assert.ok(r.baseContador <= r.meioIcone + 4, `contador cobre o icone: ${JSON.stringify(r)}`)
       })
     }
   }

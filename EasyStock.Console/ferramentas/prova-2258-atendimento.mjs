@@ -290,10 +290,11 @@ caso('T6  o motivo no cartão cabe em 18 caracteres e a frase inteira fica no ti
   assert.match(ler('features/caixa-de-entrada/CartaoConversa.jsx'), /motivoResumido\(/)
 })
 
-caso('T7  borda de prazo ganha ícone com texto acessível (cor não é o único sinal)', () => {
+caso('T7  o prazo estourado vai no nome acessível do cartão (cor não é o único sinal)', () => {
   const jsx = ler('features/caixa-de-entrada/CartaoConversa.jsx')
-  assert.match(jsx, /Prazo de resposta estourado/)
-  assert.match(jsx, /className=\{css\.sinalPrazo\}/)
+  assert.match(jsx, /atrasada, pagamentoNaoVisto/)
+  assert.match(jsx, /css\.horaAtrasada/)
+  assert.match(ler('features/caixa-de-entrada/apresentacaoDoCartao.js'), /atrasada \? 'prazo de resposta estourado'/)
 })
 
 // --- T11, T17, T18: ficha e cadastro ------------------------------------------------------------------

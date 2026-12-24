@@ -10,7 +10,7 @@
 }
 .atalho:hover { border-color: var(--marca); background: var(--preenchimento); }
 .atalho:active { background: var(--preenchimento-forte); }
-.atalho:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.atalho:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .icone { grid-row: 1 / span 2; display: flex; color: var(--marca-forte); }
 .nome { font-family: var(--f-corpo); font-size: var(--t-forte); font-weight: 700; line-height: var(--lh-compacto); }
 .estado { grid-column: 2; font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-2); overflow-wrap: anywhere; }

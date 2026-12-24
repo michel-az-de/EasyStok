@@ -344,7 +344,7 @@ await confere('E pelo botão, o clique insere, fecha a lista e só então chama 
   const aberto = desenhar()
   assert.equal(aberto.aberto, true)
   assert.equal(aberto.pelaBarra, false)
-  aberto.inserir(aberto.itens[0], aoInserido)
+  aberto.inserir(aberto.itens.find((r) => !r.pergunta), aoInserido)
   assert.deepEqual(estado.ordem, ['texto', 'foco'])
   assert.equal(estado.rascunho, 'Oi Olá, Ana! Como posso ajudar?')
   assert.equal(desenhar().aberto, false)

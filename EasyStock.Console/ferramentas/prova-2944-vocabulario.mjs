@@ -20,7 +20,7 @@ const casos = [
   ['features/ficha-cliente/BlocoEntrega.jsx', /rotulo: 'Saiu para entrega'/, /rotulo: 'Saiu',/],
   ['app/NovoPedidoJanela.jsx', /'Registrar pedido'/, /: 'Registrar'\}/],
   ['features/ficha-cliente/BarraProximoPasso.jsx', /Entregar e cobrar depois/, /Marcar entregue mesmo assim/],
-  ['features/caixa-de-entrada/NaoEntregues.jsx', /titulo="Mensagens não entregues"/, /titulo="Não entregues"/],
+  ['features/caixa-de-entrada/NaoEntregues.jsx', /titulo="Mensagens que não chegaram"/, /titulo="Não entregues"/],
   ['features/gestao/cadastros/CelularDoPedido.jsx', /rotulo="Celular com DDD \(para enviar o resumo\)"/, /rotulo="Celular com DDD"/],
 ]
 for (const [arquivo, novo, velho] of casos) {

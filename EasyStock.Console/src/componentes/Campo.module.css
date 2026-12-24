@@ -3,8 +3,8 @@
   display: block; font-size: var(--t-apoio); font-weight: 600;
   color: var(--tinta-2); margin-bottom: var(--e-2); line-height: var(--lh-compacto);
 }
-/* Campo e botão compartilham o alvo mínimo. A linha ganha cor no foco;
-   o anel externo identifica a navegação por teclado. */
+/* Campo e botão compartilham o alvo mínimo. #4067: no foco o campo clareia e a própria linha engrossa,
+   sem moldura solta por fora. */
 .controle {
   width: 100%; min-width: 0; max-width: 100%; min-height: var(--toque); padding: var(--e-2) var(--e-3);
   border: var(--b-1) solid var(--linha-media); border-radius: var(--r-1);
@@ -29,8 +29,8 @@ select.controle {
   background-repeat: no-repeat;
 }
 .controle:hover:not(:disabled) { background-color: var(--preenchimento-forte); }
-.controle:focus { outline: none; background-color: var(--preenchimento-forte); border-color: var(--marca); }
-.controle:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.controle:focus { outline: none; background-color: var(--papel); border-color: var(--tinta-3); }
+.controle:focus-visible { outline: var(--b-1) solid var(--tinta-3); outline-offset: 0; }
 /* #2621: o desabilitado segue o do Botao (#2258): sem preenchimento e com a linha tracejada, em vez de
    só clarear o texto sobre o mesmo fundo do campo ativo. */
 .controle:disabled {

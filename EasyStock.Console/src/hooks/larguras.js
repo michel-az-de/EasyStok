@@ -14,12 +14,12 @@ const PADRAO_ANTERIOR = { balcao: 360, ficha: 420, cardapio: 460 }
 const NOTEBOOK = 1400
 // #3265 (C6) revê a tela larga da #1697, que dava a sobra à conversa: em 1920 ela ficava com 1176 px e o balão do
 // cliente a ~1.130 px do da loja. A conversa para na largura de leitura e a sobra vai, metade para cada lado, ao
-// Balcão e à Ficha até o máximo das alças (`Moldura.jsx`). Acima disso (~1980 px), o `max-width` da thread segura.
+// Balcão e à Ficha até o máximo das alças (`Moldura.jsx`). Acima disso (~1992 px), o `max-width` da thread segura.
 export const LEITURA = 880
 export const MAXIMO = { balcao: 480, ficha: 520 }
-// Trilho e as duas alças da moldura de três colunas (`dominio/paineis.js`: TRILHO + 2 * VAO; `.palcoTres` não tem
-// padding). Hooks não importam do domínio (`verificar-camadas.mjs`); a `prova-1697` confere que é o mesmo número.
-export const TRILHO_E_VAOS = 100
+// Trilho, as duas alças e a folga à direita da moldura de três colunas (`dominio/paineis.js`: TRILHO + 3 * VAO). Hooks
+// não importam do domínio (`verificar-camadas.mjs`); a `prova-1697` confere que é o mesmo número.
+export const TRILHO_E_VAOS = 112
 
 export function padraoPorTela(larguraDaTela) {
   if (larguraDaTela < NOTEBOOK) return { ...PADRAO, balcao: 260, ficha: 292 }
@@ -55,7 +55,7 @@ export const fichaComCardapio = ({ ficha, cardapio }) => Math.max(ficha, Math.ma
 export const largurasDaTela = (escolhidas, larguraDaTela) => ({ ...padraoPorTela(larguraDaTela), ...escolhidas })
 
 // #3265 (revisão da PR #3266): `null` é restaurar. A escolha sai e a coluna volta a acompanhar a tela; gravar o
-// padrão da tela de agora levava o 450/490 de 1920 para o notebook. Arrastar, mesmo até o padrão, é escolha.
+// padrão da tela de agora levava o 444/484 de 1920 para o notebook. Arrastar, mesmo até o padrão, é escolha.
 export function escolher(escolhidas, chave, valor) {
   const novo = { ...escolhidas }
   if (valor == null) delete novo[chave]

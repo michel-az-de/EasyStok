@@ -77,7 +77,8 @@ provar('contato sem cadastro abre novo pedido e aponta cadastro incompleto', () 
   const html = renderizar({ conta: 'lead', clienteId: null, pedido: null, cliente: { tags: [], notas: [] } }, false)
   assert.match(html, /<h3>Pedido/)
   assert.match(html, /Adicionar itens/)
-  assert.match(html, /Contato sem cadastro/)
+  // #4071: sem a frase repetida; o que diz que não há cadastro é o botão da situação.
+  assert.match(html, /data-botao-da-situacao/)
   // #2232 (F1, F7): editar e baixar saíram dos botões só de ícone para o menu "Ações da ficha".
   assert.match(html, /aria-label="Ações da ficha"/)
   assert.equal(itensDoMenuDaFicha({ comPedido: false })[0].rotulo, 'Editar cadastro')
@@ -93,21 +94,23 @@ provar('pedido com sinal mostra saldo do pedido inteiro incluindo frete', () => 
   assert.match(html, /Falta R\$\s43,00/)
   assert.doesNotMatch(html, /a receber<\/p>/, 'a Ficha não diz mais "a receber" ao lado do valor')
   assert.match(html, /Revisar pedido/)
-  assert.doesNotMatch(html, /Lasanha da compra anterior|<dialog|Histórico financeiro/)
+  // #4071: o item do pedido aberto entra só na frase do resumo, uma vez.
+  assert.equal(html.match(/Lasanha da compra anterior/g).length, 1)
+  assert.doesNotMatch(html, /<dialog|Histórico financeiro/)
 })
 provar('só uma cobrança criada e em aberto aparece como "Aguardando Pix" no resumo, igual à barra', () => {
   const cobranca = { expiraEm: Date.parse('2026-10-14T12:30:00Z') }
   const vezes = (html, re) => (html.match(re) ?? []).length
-  // Duas vezes: o resumo e a barra dizem o mesmo nome (#3386, revisão), e a palavra antiga não volta.
+  // #4071: o resumo virou a frase do pedido; o estado é dito uma vez, pela barra (#3386, revisão), e a palavra antiga não volta.
   const aberta = renderizar({ pedido: { ...pedido, cobranca } })
-  assert.equal(vezes(aberta, /Aguardando Pix/g), 2)
+  assert.equal(vezes(aberta, /Aguardando Pix/g), 1)
   assert.doesNotMatch(aberta, /Cobrança pendente/)
   const link = renderizar({ pedido: { ...pedido, cobranca: { ...cobranca, meio: 'cartao-link' } } })
-  assert.equal(vezes(link, /Aguardando cartão/g), 2)
+  assert.equal(vezes(link, /Aguardando cartão/g), 1)
   assert.doesNotMatch(link, /Aguardando Pix/)
-  // Vencida: resumo e barra dizem "Pix vencido", e o pedido deixa de dizer que aguarda.
+  // Vencida: a barra diz "Pix vencido", e o pedido deixa de dizer que aguarda.
   const vencida = renderizar({ pedido: { ...pedido, cobranca: { ...cobranca, expiraEm: 0 } } })
-  assert.equal(vezes(vencida, /Pix vencido/g), 2)
+  assert.equal(vezes(vencida, /Pix vencido/g), 1)
   for (const detalhe of [{ comprovanteEm: 1 }, { pagaEm: 1 }, { canceladaEm: 1 }, { estornadaEm: 1 }]) {
     // O resumo não diz "Aguardando Pix" (no máximo a barra, que nesses casos ainda cai no rótulo padrão).
     assert.ok(vezes(renderizar({ pedido: { ...pedido, cobranca: { ...cobranca, ...detalhe } } }), /Aguardando Pix/g) < 2, JSON.stringify(detalhe))

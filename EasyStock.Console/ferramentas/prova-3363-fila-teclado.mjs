@@ -99,7 +99,6 @@ async function abrirApi({ quantas = 35, naoLidas = 11, todas = true, abrir = 'Pe
   const pagina = await contexto.newPage()
   pagina.setDefaultTimeout(15_000)
   await pagina.goto(`${origemApi}/#/m/atendimento/balcao`, { waitUntil: 'networkidle', timeout: 120_000 })
-  if (todas) await pagina.getByRole('button', { name: /^Todas/ }).click()
   await pagina.getByText(abrir, { exact: true }).first().click()
   await pagina.getByLabel('Mensagem para o cliente').waitFor()
   await pagina.waitForTimeout(500)
@@ -271,19 +270,19 @@ try {
       mensagens: [{ id: `${id}-1`, dir: 'in', texto: 'Tem ravióli hoje?', em: atras(minutos) }], passagem: { motivo: 'x', assumida: false }, ...extra })
     const filtros = { canais: [], busca: '', responsavel: 'todas', aba: 'todas', ordenacao: 'urgencia' }
     const fila = [conversa('recente', 7, { slaMinutos: 30 }), conversa('antiga', 20, { slaMinutos: 30 }), conversa('estourada', 6, { slaMinutos: 5 })]
-    // o mesmo topo da aba (ordenarBalcao): SLA estourado primeiro, depois quem espera há mais tempo
-    assert.equal(proximaDaFila(fila, 'recente', filtros, AGORA), 'estourada')
+    // #4068: o mesmo topo do grupo "Aguardando": quem espera há mais tempo; o prazo estourado só pinta a hora, não fura a fila
+    assert.equal(proximaDaFila(fila, 'recente', filtros, AGORA), 'antiga')
     // exclui a atual e segue a ordem
     assert.equal(proximaDaFila(fila, 'estourada', filtros, AGORA), 'antiga')
-    assert.equal(proximaDaFila(fila, 'antiga', filtros, AGORA), 'estourada')
+    assert.equal(proximaDaFila(fila, 'antiga', filtros, AGORA), 'recente')
     assert.equal(proximaDaFila(fila, 'estourada', { ...filtros, ordenacao: 'recentes' }, AGORA), 'recente')
     // sem candidata: fila vazia, só a atual, ou só quem não entra na fila (encerrada e bloqueada)
     assert.equal(proximaDaFila([], 'x', filtros, AGORA), null)
     assert.equal(proximaDaFila([fila[0]], 'recente', filtros, AGORA), null)
     assert.equal(proximaDaFila([fila[0], conversa('fechada', 30, { estado: 'Encerrado' }), conversa('barrada', 40, { bloqueio: { motivo: 'x' } })], 'recente', filtros, AGORA), null)
     // ignora a aba exibida e a busca
-    assert.equal(proximaDaFila(fila, 'recente', { ...filtros, aba: 'precisa' }, AGORA), 'estourada')
-    assert.equal(proximaDaFila(fila, 'recente', { ...filtros, busca: 'zzzz' }, AGORA), 'estourada')
+    assert.equal(proximaDaFila(fila, 'recente', { ...filtros, aba: 'precisa' }, AGORA), 'antiga')
+    assert.equal(proximaDaFila(fila, 'recente', { ...filtros, busca: 'zzzz' }, AGORA), 'antiga')
     // respeita o canal e o responsável ligados
     const mista = [conversa('zap', 20), conversa('insta', 30, { canal: 'Instagram' }), conversa('dela', 40, { responsavel: 'Dona' })]
     assert.equal(proximaDaFila(mista, 'zap', filtros, AGORA), 'dela', 'sem filtro, a mais antiga é a de Dona')
@@ -304,7 +303,6 @@ try {
       assert.equal(await campoDe(pagina).inputValue(), '', 'o campo da conversa nova veio com texto')
       assert.equal(await textoNoFio(pagina, FRASE), 0, 'a mensagem apareceu no fio da conversa nova')
       // a mensagem saiu: está no fio da conversa de antes
-      await pagina.getByRole('button', { name: /^Todas/ }).click()
       await pagina.locator(`${CARTOES}[data-conversa-id="${atual}"]`).click()
       await pagina.locator('[role=log]', { hasText: FRASE }).first().waitFor({ timeout: 5000 })
     } finally { await contexto.close() }
@@ -406,6 +404,16 @@ try {
   // S4: a conversa respondida fica no lugar, atenuada, até a troca de conversa.
   const posicoes = (pagina) => pagina.evaluate((c) => Object.fromEntries([...document.querySelectorAll(c)].map((x) => [x.dataset.conversaId, Math.round(x.getBoundingClientRect().top * 10) / 10])), CARTOES)
   const corDoNome = (pagina, id) => pagina.evaluate(([c, alvo]) => getComputedStyle(document.querySelector(`${c}[data-conversa-id="${alvo}"] strong`)).color, [CARTOES, id])
+  // #4068: a respondida não some da fila, ela muda de grupo. Devolve { idDoCartão: título do grupo }.
+  const gruposDos = (pagina) => pagina.evaluate(() => {
+    let grupo = ''
+    return Object.fromEntries([...document.querySelectorAll('[role=list] [role=listitem]')].flatMap((item) => {
+      const titulo = item.querySelector('h3, button[aria-expanded]')
+      if (titulo) { grupo = titulo.textContent; return [] }
+      return [[item.querySelector('[data-conversa-id]')?.dataset.conversaId, grupo]]
+    }))
+  })
+  const esperando = (grupos) => Object.values(grupos).filter((g) => g.startsWith('Aguardando atendimento')).length
   const rotuloDe = (pagina, id) => pagina.locator(`${CARTOES}[data-conversa-id="${id}"]`).getAttribute('aria-label')
 
   await confere('S4a (demonstração): ao responder, nenhum cartão se desloca e o da conversa aberta fica atenuado, com o estado no nome acessível', async () => {
@@ -441,14 +449,17 @@ try {
       const aberta = await idAberto(pagina)
       await digitarEPressionar(pagina, FRASE, 'Enter')
       const parada = await posicoes(pagina)
+      const gruposAntes = await gruposDos(pagina)
       const outra = Object.keys(parada).find((id) => id !== aberta)
       await pagina.locator(`${CARTOES}[data-conversa-id="${outra}"]`).click()
       await pagina.mouse.move(1, 1)
       await pagina.waitForTimeout(900)
       const depois = await posicoes(pagina)
-      assert.ok(!(aberta in depois), 'o cartão respondido continuou na lista depois da troca de conversa')
+      const grupos = await gruposDos(pagina)
+      assert.ok(!grupos[aberta]?.startsWith('Aguardando atendimento'), 'o cartão respondido continuou em Aguardando depois da troca de conversa')
       assert.equal(await idAberto(pagina), outra, 'a conversa nova não ficou aberta')
-      assert.equal(Object.keys(depois).length, Object.keys(parada).length - 1, 'a lista não reordenou na troca')
+      assert.equal(esperando(grupos), esperando(gruposAntes) - 1, 'a lista não reordenou na troca')
+      assert.ok(Object.keys(depois).length >= Object.keys(parada).length - 1, 'sumiram cartões na troca')
     } finally { await contexto.close() }
   })
 
@@ -456,10 +467,12 @@ try {
     const { contexto, pagina } = await abrirDemo({ comSessao: true, confirmado: true })
     try {
       await digitarEPressionar(pagina, FRASE, 'Enter')
-      await pagina.getByRole('button', { name: /^Todas/ }).click()
       await pagina.waitForTimeout(500)
-      assert.equal(await pagina.locator(`${CARTOES}[aria-label*="saiu desta lista"]`).count(), 0, 'sobrou cartão marcado como fora da lista depois de mudar a aba')
-      assert.ok((await pagina.locator(CARTOES).count()) >= 35, 'a aba Todas não mostrou as 35 conversas')
+      await pagina.getByRole('button', { name: /^Filtrar conversas/ }).click()
+      await pagina.locator('[class*=itemOrdem][aria-pressed="false"]').first().click()
+      await pagina.waitForTimeout(500)
+      assert.equal(await pagina.locator(`${CARTOES}[aria-label*="saiu desta lista"]`).count(), 0, 'sobrou cartão marcado como fora da lista depois de mudar o filtro')
+      assert.ok((await pagina.locator(CARTOES).count()) >= 35, 'a fila não mostrou as 35 conversas')
     } finally { await contexto.close() }
   })
   await confere('S1e (API): depois de andar pelas setas, o Tab sai da lista (a parada é o cartão focado, não o aberto)', async () => {

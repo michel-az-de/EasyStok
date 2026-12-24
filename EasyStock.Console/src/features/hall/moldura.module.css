@@ -49,7 +49,7 @@
 }
 .telaNaBarra:hover { background: var(--preenchimento); color: var(--tinta); }
 /* A faixa rola (overflow) e cortaria o anel de fora: o de dentro tem a mesma espessura do global. */
-.telaNaBarra:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: -2px; }
+.telaNaBarra:focus-visible { outline: var(--anel-foco); outline-offset: -2px; }
 .telaAtiva, .telaAtiva:hover { background: var(--preenchimento-forte); color: var(--tinta); }
 .abrirMenu { display: none; }
 .nomeNoMenu { display: none; }
@@ -96,7 +96,6 @@
   /* Os pontos do sino ficam nos cantos do ícone, como no trilho (#2256): o do aparelho à esquerda, o de "sem
      atualizar" à direita. Soltos ao lado do sino eles alargavam o botão e liam como reticências. */
   .avisos > button { position: relative; }
-  .avisos > button > :global([data-aparelho-desligado]) { position: absolute; top: 6px; left: 6px; margin: 0; }
   .avisos > button > :global([data-aviso-erro]) { position: absolute; top: 6px; right: 6px; margin: 0; }
   .telasNaBarra {
     order: 2; flex: 0 0 auto; width: calc(100% + 2 * var(--e-2)); margin: 0 calc(-1 * var(--e-2)); padding-inline: var(--e-3);

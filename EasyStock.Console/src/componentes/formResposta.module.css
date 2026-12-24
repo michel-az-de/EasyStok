@@ -9,12 +9,12 @@
 /* Recusa do servidor: contorno uniforme de 1px, sem barra de um lado só. */
 .erro { margin: 0; padding: var(--e-2) var(--e-3); border: var(--b-1) solid var(--erro); border-radius: var(--r-1); background: var(--erro-pastel); color: var(--erro); font-size: var(--t-apoio); }
 
-/* Pergunta de descarte do formulário em linha: mesma cara da do Modal (confirmarDescarte). */
-.descarte {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2);
-  padding: var(--e-3); border-radius: var(--r-2); background: var(--erro-pastel); color: var(--tinta);
-}
-.descarte p { margin: 0; font-weight: 600; }
+/* #4071: a pergunta ocupa o lugar de Salvar/Cancelar, como no rodapé do Modal. */
+.pe { display: grid; grid-template-columns: minmax(0, 1fr); }
+.pe > * { grid-area: 1 / 1; }
+.encoberto { visibility: hidden; }
+.pergunta { align-items: center; justify-content: flex-end; }
+.pergunta p { margin: 0 auto 0 0; font-weight: 600; }
 
 @media (max-width: 759px) {
   .duas { grid-template-columns: minmax(0, 1fr); }

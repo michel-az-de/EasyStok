@@ -89,40 +89,34 @@ const cartao = (page, id) => page.locator(`button[data-conversa-id="${id}"]`)
 try {
   await caso('a fila: cliente novo no topo, com selo, espera e chip de origem; sem a palavra "Lead"', async () => {
     const page = await abrir(1440, { movimento: true }) // sem o movimento reduzido, para medir a animação de verdade
-    await page.getByRole('button', { name: /^Todas/ }).click()
     await page.locator('button[data-conversa-id]').first().waitFor()
     const ordem = await page.locator('button[data-conversa-id]').evaluateAll((els) => els.map((el) => el.dataset.conversaId))
-    assert.deepEqual(ordem.slice(0, 3), ['c-ana-s', 'c-bia', 'c-ana-w'], `os novos abrem a fila, os não vistos antes do visto (#4040), quem espera há mais tempo primeiro em cada grupo: ${ordem}`)
-    // Estado e origem juntos, numa linha só: "Novo · Instagram" (não visto) ou "Visto · WhatsApp direto" (alguém abriu).
-    const linhaDeEstado = { 'c-ana-s': 'Novo · Instagram', 'c-ana-w': 'Visto · WhatsApp direto', 'c-bia': 'Novo · WhatsApp direto' }
-    for (const [id, linha] of Object.entries(linhaDeEstado)) {
+    assert.deepEqual(ordem.slice(0, 3), ['c-ana-s', 'c-ana-w', 'c-bia'], `em Aguardando atendimento quem espera há mais tempo vem primeiro, visto ou não (#4068): ${ordem}`)
+    // #4068: a terceira linha só diz a origem; sem "Novo", "Visto" nem tempo de espera no lugar da hora.
+    const origens = { 'c-ana-s': 'Instagram', 'c-ana-w': null, 'c-bia': null }
+    for (const [id, origem] of Object.entries(origens)) {
       const texto = await cartao(page, id).innerText()
-      assert.match(texto, /espera \d+ min/, `${id}: tempo de espera no lugar da hora`)
-      assert.match(await cartao(page, id).getAttribute('aria-label'), /espera \d+ min/, `${id}: o nome acessível diz a espera que a tela mostra`)
-      const chips = await cartao(page, id).locator('[class*="contextoLinha"] > *').allInnerTexts()
-      assert.deepEqual(chips.map((t) => t.trim()), [linha], `${id}: uma linha só de estado e origem`)
-      assert.doesNotMatch(texto, /sem pedido/i, `${id}: o cartão não repete "sem pedido"`)
+      assert.doesNotMatch(texto, /Novo|Visto|espera \d+|sem pedido/i, `${id}: sem selo, sem "Visto" e sem espera escrita`)
+      const linha = await cartao(page, id).locator('[class*="contextoLinha"]').allInnerTexts()
+      if (origem) assert.deepEqual(linha.map((t) => t.trim()), [origem], `${id}: uma linha só de origem`)
     }
-    // O tempo só fica vermelho depois do prazo de resposta (5 min): 1 min não tem a classe; 6 e 8 min têm.
-    const vermelho = (id) => cartao(page, id).locator('time').evaluate((el) => /esperaDoNovo/.test(el.className))
-    assert.equal(await vermelho('c-bia'), false, 'com 1 min de espera o tempo não é vermelho')
-    assert.match(await cartao(page, 'c-bia').locator('time').innerText(), /^espera 1 min$/)
-    assert.equal(await vermelho('c-ana-w'), true, 'com 6 min, depois do prazo, é vermelho')
+    // A hora só fica vermelha depois do prazo de resposta (5 min), e o nome acessível diz o mesmo.
+    const vermelho = (id) => cartao(page, id).locator('time').evaluate((el) => /horaAtrasada/.test(el.className))
+    assert.equal(await vermelho('c-bia'), false, 'com 1 min de espera a hora não é vermelha')
+    assert.equal(await vermelho('c-ana-w'), true, 'com 6 min, depois do prazo, é vermelha')
     assert.equal(await vermelho('c-ana-s'), true)
-    // Primeira linha sem pílula espremida ao lado do tempo de espera.
+    assert.match(await cartao(page, 'c-ana-s').getAttribute('aria-label'), /prazo de resposta estourado/)
+    assert.doesNotMatch(await cartao(page, 'c-bia').getAttribute('aria-label'), /prazo de resposta estourado/)
+    // Primeira linha sem pílula espremida ao lado da hora.
     assert.equal(await cartao(page, 'c-bia').locator('strong [class*="capsula"], strong [class*="pilula"]').count(), 0, 'sem pílula espremida ao lado do nome')
-    assert.match(await cartao(page, 'c-quatro').innerText(), /Google \(anúncio Verão\)/)
-    // Fora do cliente novo a origem só aparece quando informa algo; "Origem não informada", "Site direto" e "WhatsApp direto" ficam na conversa e na Ficha.
-    for (const id of ['c-vis-1', 'c-vis-2', 'c-tres']) assert.doesNotMatch(await cartao(page, id).innerText(), /Origem não informada|Site direto|WhatsApp direto/, `${id}: sem pílula de origem vazia`)
+    // Quem já não espera fica em "Vencidos e encerrados", recolhido: abre para conferir.
+    const recolhido = page.getByRole('button', { name: /Vencidos e encerrados/, expanded: false })
+    if (await recolhido.count()) await recolhido.click()
+    // Fora do cliente novo esperando, origem vazia não aparece.
+    for (const id of ['c-vis-1', 'c-vis-2', 'c-tres']) if (await cartao(page, id).count()) assert.doesNotMatch(await cartao(page, id).innerText(), /Origem não informada|Site direto|WhatsApp direto|Novo|Visto/, `${id}: sem origem vazia`)
     assert.equal(await page.getByText('Origem não informada').count(), 0, 'nenhuma pílula "Origem não informada" na fila')
-    const tha = await cartao(page, 'c-tres').innerText()
-    assert.match(tha, /Sem pedido/)
-    assert.doesNotMatch(tha, /Novo|Visto/, 'quem tem cadastro e não espera não ganha o destaque')
     assert.equal(await page.getByText(/\bLead\b/).count(), 0, 'a palavra Lead não aparece na tela')
-    // O aviso "Completar nome" não fica espremido ao lado do nome: desce para a linha de baixo.
-    assert.equal(await cartao(page, 'c-vis-2').locator('strong').getByText(/Completar/).count(), 0, 'sem pílula ao lado do nome')
-    assert.doesNotMatch(await cartao(page, 'c-quatro').innerText(), /Novo|Visto/)
-    assert.match(await page.getByText(/^Novos sem pedido · 3$/).innerText(), /3/, 'título do grupo dos clientes novos')
+    assert.equal(await page.getByRole('button', { name: /^(Todas|Precisa de você)/ }).count(), 0, 'os chips saíram')
     // ADR-0063 D4 (exceção do Felipe, 22/12/2026): só o cartão do novo NÃO visto pisca, sem parar; visto e os demais ficam parados.
     const anima = (id) => cartao(page, id).evaluate((el) => { const c = getComputedStyle(el); return { nome: c.animationName, vezes: c.animationIterationCount, duracao: c.animationDuration } })
     const naoVisto = await anima('c-ana-s')
@@ -133,19 +127,15 @@ try {
     for (const id of ['c-ana-w', 'c-quatro', 'c-tres']) assert.equal((await anima(id)).nome.includes('piscaDoNovo'), false, `${id}: parado`)
     // O texto não pisca: o relógio da animação só mexe no fundo e no contorno.
     assert.equal(await cartao(page, 'c-ana-s').locator('time').evaluate((el) => getComputedStyle(el).animationName), 'none')
-    // Visto: fundo e contorno verdes (tokens de sucesso); não visto: âmbar da marca. Sem traço lateral.
-    const cor = (id) => cartao(page, id).evaluate((el) => { const c = getComputedStyle(el); return { contorno: c.outlineStyle, bordaEsquerda: c.borderLeftWidth, fundo: c.backgroundColor } })
-    const visto = await cor('c-ana-w'), nao = await cor('c-ana-s')
-    assert.equal(visto.contorno, 'solid')
-    assert.equal(visto.bordaEsquerda, '0px')
-    assert.notEqual(visto.fundo, nao.fundo, 'verde e âmbar são cores diferentes')
+    // #4068: sem contorno nem traço lateral; o visto perde o fundo que o não visto tem no pisca.
+    const cor = (id) => cartao(page, id).evaluate((el) => { const c = getComputedStyle(el); return { contorno: c.outlineStyle, bordaEsquerda: c.borderLeftWidth } })
+    for (const id of ['c-ana-w', 'c-ana-s']) assert.deepEqual(await cor(id), { contorno: 'none', bordaEsquerda: '0px' }, id)
     const ponto = await cartao(page, 'c-ana-w').locator('[class*="pontoNaoVisto"]').count()
-    assert.equal(ponto, 0, 'o verde do visto não é o ponto de pagamento não visto')
+    assert.equal(ponto, 0, 'sem o ponto de pagamento não visto')
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(pasta, 'fila-cliente-novo.png') })
     // Com movimento reduzido o não visto segue piscando no mesmo ciclo (#4034); o visto segue parado.
     const reduzido = await abrir(1440)
-    await reduzido.getByRole('button', { name: /^Todas/ }).click()
     const animacao = (id) => cartao(reduzido, id).evaluate((el) => { const c = getComputedStyle(el); return { nome: c.animationName, iteracoes: c.animationIterationCount, duracao: c.animationDuration } })
     const piscando = await animacao('c-ana-s')
     assert.match(piscando.nome, /piscaDoNovo/, 'o novo não visto pisca com movimento reduzido')
@@ -156,42 +146,34 @@ try {
     await cartao(reduzido, 'c-ana-s').focus()
     await reduzido.keyboard.press('Shift+Tab'); await reduzido.keyboard.press('Tab')
     const comFocoReduzido = await animacao('c-ana-s')
-    assert.match(comFocoReduzido.nome, /piscaDoNovoComFoco/, `com foco e movimento reduzido o pisca não apaga o anel (leu "${comFocoReduzido.nome}")`)
+    assert.match(comFocoReduzido.nome, /piscaDoNovo/, 'com foco e movimento reduzido o pisca segue (só mexe no fundo)')
     assert.equal(comFocoReduzido.iteracoes, 'infinite', 'com foco e movimento reduzido o pisca segue em laço')
-    // Aba "Precisa de você": o novo entra desde o primeiro minuto, no topo, e o contador bate com a lista.
-    await page.getByRole('button', { name: /^Precisa de você/ }).click()
-    await page.waitForTimeout(300)
-    const daAba = await page.locator('button[data-conversa-id]').evaluateAll((els) => els.map((el) => el.dataset.conversaId))
-    assert.deepEqual(daAba, ['c-ana-s', 'c-bia', 'c-ana-w'], `aba Precisa de você: ${daAba}`)
-    assert.match(await page.getByRole('button', { name: /^Precisa de você/ }).innerText(), /\b3\b/, 'o contador da aba bate com a lista')
+    // #4068: o número do título do grupo conta os três novos que esperam.
+    const titulo = await page.getByRole('heading', { name: /^Aguardando atendimento/ }).innerText()
+    assert.ok(Number(titulo.replace(/\D/g, '')) >= 3, `título do grupo: ${titulo}`)
   })
 
-  await caso('fala nova de quem já estava visto: o cartão volta a ser "Novo" e a piscar', async () => {
+  await caso('fala nova de quem já estava visto: o cartão volta a piscar', async () => {
     const page = await abrir(1440, { movimento: true })
-    await page.getByRole('button', { name: /^Todas/ }).click()
-    assert.match(await cartao(page, 'c-ana-w').innerText(), /Visto · WhatsApp direto/)
     assert.equal(await cartao(page, 'c-ana-w').evaluate((el) => getComputedStyle(el).animationName), 'none')
     page.mock.falar('c-ana-w') // a cliente escreve de novo: o servidor devolve naoLidas 1
-    await cartao(page, 'c-ana-w').getByText(/^Novo · WhatsApp direto$/).waitFor({ timeout: 20000 })
+    await page.waitForFunction(() => /piscaDoNovo/.test(getComputedStyle(document.querySelector('[data-conversa-id="c-ana-w"]')).animationName), null, { timeout: 20000 })
     assert.match(await cartao(page, 'c-ana-w').evaluate((el) => getComputedStyle(el).animationName), /piscaDoNovo/, 'volta a piscar')
   })
 
   await caso('foco de teclado: o anel padrão aparece no cartão do novo, visto, não visto e aberto, e o pisca não o apaga', async () => {
     const page = await abrir(1440, { movimento: true })
-    await page.getByRole('button', { name: /^Todas/ }).click()
     const leitura = (id) => cartao(page, id).evaluate((el) => { const c = getComputedStyle(el); return { largura: c.outlineWidth, cor: c.outlineColor, estilo: c.outlineStyle, animacao: c.animationName } })
     const focarPorTeclado = async (id) => {
       await cartao(page, id).focus()
       await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab') // foco por teclado: ativa :focus-visible
     }
-    // O não visto com foco usa o keyframe SEM contorno (piscaDoNovoComFoco), não o piscaDoNovo que apaga o anel.
-    // O módulo CSS põe hash no nome, então a conferência é pelo sufixo: "ComFoco" só existe no keyframe do foco, e o nome do outro termina em piscaDoNovo.
+    // #4068: o pisca só mexe no fundo, então o mesmo keyframe vale com foco e não apaga o anel (conferido abaixo).
     const nomeDe = async (id) => (await leitura(id)).animacao
-    assert.match(await nomeDe('c-bia'), /piscaDoNovo(?!ComFoco)/, 'sem foco o não visto usa o piscaDoNovo')
-    assert.doesNotMatch(await nomeDe('c-bia'), /ComFoco/, 'sem foco não usa o keyframe do foco')
+    assert.match(await nomeDe('c-bia'), /piscaDoNovo/, 'sem foco o não visto usa o piscaDoNovo')
     await focarPorTeclado('c-ana-s')
     const comFoco = await nomeDe('c-ana-s')
-    assert.match(comFoco, /piscaDoNovoComFoco/, `não visto com foco anima só o fundo (leu "${comFoco}")`)
+    assert.match(comFoco, /piscaDoNovo/, `não visto com foco segue piscando, só no fundo (leu "${comFoco}")`)
     for (const id of ['c-ana-s', 'c-ana-w']) {
       await focarPorTeclado(id)
       const um = await leitura(id)
@@ -212,30 +194,21 @@ try {
     assert.notEqual(aberto.cor, 'rgba(0, 0, 0, 0)', 'cartão aberto: o anel não é transparente')
   })
 
-  await caso('abrir a conversa é vê-la: o cartão fica verde na hora e para de piscar', async () => {
+  await caso('abrir a conversa é vê-la: o cartão para de piscar na hora', async () => {
     const page = await abrir(1440, { movimento: true })
-    await page.getByRole('button', { name: /^Todas/ }).click()
     assert.match(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), /piscaDoNovo/)
     await cartao(page, 'c-bia').click()
-    await cartao(page, 'c-bia').getByText(/^Visto · WhatsApp direto$/).waitFor()
-    assert.equal(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), 'none', 'visto fica parado')
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-conversa-id="c-bia"]')).animationName === 'none')
     // Espera uma leitura da lista POSTERIOR ao marcar-lida: o servidor já devolve naoLidas 0 e o cartão tem de seguir verde.
     const limite = Date.now() + 15000
     while (page.mock.getsDepoisDoPost < 1 && Date.now() < limite) await page.waitForTimeout(250)
     await page.waitForTimeout(700) // o React aplica a releitura
     assert.ok(page.mock.posts >= 1 && page.mock.getsDepoisDoPost >= 1, `o polling não releu a lista depois do marcar-lida (posts ${page.mock.posts})`)
     assert.equal(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), 'none', 'depois da releitura segue parado')
-    // O cartão aberto segue verde (o visto vence o "selecionado" e o hover), no mesmo fundo do cartão visto que não está aberto.
-    const fundo = (id) => cartao(page, id).evaluate((el) => getComputedStyle(el).backgroundColor)
-    assert.equal(await fundo('c-bia'), await fundo('c-ana-w'), 'aberto e visto: verde, não o âmbar do selecionado')
-    await cartao(page, 'c-bia').hover()
-    assert.equal(await fundo('c-bia'), await fundo('c-ana-w'), 'com o mouse em cima continua verde')
-    assert.match(await cartao(page, 'c-bia').innerText(), /Visto/)
   })
 
   await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra a hora do 1º contato', async () => {
     const page = await abrir()
-    await page.getByRole('button', { name: /^Todas/ }).click() // a aba escolhida no caso anterior fica guardada
     await cartao(page, 'c-vis-3').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
     // #4003: com caminho, a hora do 1º contato é a do primeiro canal, na linha de apoio; o rótulo "1º contato" fica para a conversa sem caminho.
@@ -245,7 +218,7 @@ try {
     assert.match(texto, /#59/, 'o número segue no nome do visitante')
   })
 
-  await caso('a conversa: "Atendimento 57" com o caminho na linha de apoio e o bloco "De onde veio" na Ficha', async () => {
+  await caso('a conversa: "Atendimento 57" com o caminho na linha de apoio e a origem na linha do topo da Ficha', async () => {
     const page = await abrir()
     await cartao(page, 'c-ana-w').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
@@ -256,7 +229,8 @@ try {
     assert.match(texto, /Atendimento 57 · (?:[^·]+ · )?Veio de\s*Instagram\s*,\s*depois\s*chat do site \d{2}:\d{2}\s*,\s*depois\s*WhatsApp \d{2}:\d{2}/, `linha de apoio: ${texto}`)
     const bloco = page.locator('[data-de-onde-veio]')
     await bloco.waitFor()
-    assert.match((await bloco.innerText()).replace(/\s+/g, ' '), /De onde veio\s*Instagram\s*,\s*depois\s*chat do site \d{2}:\d{2}\s*,\s*depois\s*WhatsApp \d{2}:\d{2}/i)
+    // #4071: no painel, só a origem, na linha do topo; o caminho inteiro fica no cabeçalho (acima).
+    assert.match((await bloco.innerText()).replace(/\s+/g, ' '), /veio do\s*Instagram/)
     assert.equal(await page.getByText(/\bLead\b/).count(), 0)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(pasta, 'conversa-veio-de.png') })

@@ -2,6 +2,10 @@ import { caixaDiaDaApi } from './caixaApi'
 import { chamarApi } from './cliente'
 import { contextoCadastro } from './cadastrosApi'
 import { obterResumoDePedidos } from './pedidosCadastroApi'
+import { conversaDaApi } from './traducaoConversas'
+
+// #4068: a conversa no formato da regra da fila, para o Início contar como o Balcão.
+const comConversa = (vistas) => [...vistas.values()].map((item) => ({ ...item, conversa: conversaDaApi(item, [], null) }))
 
 // Só resumos e contagens, sem mensagens nem alterações (da fila vêm nome e foto, para os rostos do cartão). Teto da inbox é explícito.
 export async function lerInboxDoHub(sinal) {
@@ -10,9 +14,9 @@ export async function lerInboxDoHub(sinal) {
     const itens = await chamarApi(`/api/atendimento/conversas?limite=100&pagina=${pagina}`, { sinal })
     if (!Array.isArray(itens) || itens.some((item) => !item?.id || !['Assumida', 'Encerrada'].includes(item.situacao) || typeof item.aguardaResposta !== 'boolean')) throw new Error('Não foi possível conferir as conversas.')
     for (const item of itens) vistas.set(item.id, item)
-    if (itens.length < 100) return { itens: [...vistas.values()], parcial: false }
+    if (itens.length < 100) return { itens: comConversa(vistas), parcial: false }
   }
-  return { itens: [...vistas.values()], parcial: true }
+  return { itens: comConversa(vistas), parcial: true }
 }
 
 export async function lerPedidosDoHub(sinal) {

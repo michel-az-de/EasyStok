@@ -38,7 +38,6 @@ const url = `${process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'}/#/m/aten
 const hash = async valor => { await page.evaluate(v => { location.hash = v }, valor) }
 try {
   await page.goto(url)
-  await page.getByRole('button', { name: /^Todas/ }).click()
   const busca = page.getByPlaceholder('Buscar conversa'); await busca.fill('Pessoa')
   await page.getByText('Pessoa 00', { exact: true }).first().waitFor()
   const lista = page.locator('[class*="rolagem"]').filter({ has: page.getByText('Pessoa 00', { exact: true }) }).first()
@@ -55,7 +54,7 @@ try {
   resultado.buscaAposReload = await busca.inputValue()
   resultado.posicaoAposReload = await lista.count() ? await lista.evaluate(el => el.scrollTop) : 0
   await page.screenshot({ path: resolve(pasta, 'filtros-posicao.png'), fullPage: true })
-  await page.getByRole('button', { name: /^Todas/ }).click(); await busca.fill('Pessoa')
+  await busca.fill('Pessoa')
   await page.getByText('Pessoa 10', { exact: true }).first().click()
   const campo = page.getByPlaceholder(/^Escreva para/)
   const texto = 'Rascunho inteiro sem comanda. Linha 1.\nLinha 2 com acento: João.'

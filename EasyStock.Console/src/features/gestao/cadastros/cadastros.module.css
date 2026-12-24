@@ -29,7 +29,7 @@
 /* #2495 (S1): o cabeçalho Nome ordena; alvo de 44px e foco visível. */
 .ordenar { display: inline-flex; align-items: center; gap: var(--e-2); min-height: 44px; margin: calc(var(--e-1) * -1) 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .ordenar:hover { color: var(--tinta); }
-.ordenar:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; border-radius: var(--r-1); }
+.ordenar:focus-visible { outline: var(--anel-foco); outline-offset: 2px; border-radius: var(--r-1); }
 .lista td small { display: block; margin-top: var(--e-1); color: var(--tinta-2); font-size: var(--t-micro); }
 .clicavel { cursor: pointer; }
 .clicavel:hover td, .clicavel:focus-within td { background: var(--elevado); }
@@ -180,7 +180,7 @@
 .nomeDaLinha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); }
 .nomeFicha { padding: 0; border: 0; background: none; color: var(--tinta); font: inherit; font-weight: 700; line-height: var(--lh-corpo); text-align: start; overflow-wrap: anywhere; cursor: pointer; text-underline-offset: 3px; }
 .nomeFicha:hover:not(:disabled) { text-decoration: underline; }
-.nomeFicha:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; border-radius: var(--r-1); }
+.nomeFicha:focus-visible { outline: var(--anel-foco); outline-offset: 2px; border-radius: var(--r-1); }
 .nomeFicha:disabled { color: var(--tinta-2); cursor: progress; }
 .legendaDaLista { padding: var(--e-2) var(--e-4); border-top: 1px solid var(--linha); }
 /* #3281: as tags moram em Sinais; a lista ocupa a célula inteira para a tag longa cortar com reticência, sem sair dela. */

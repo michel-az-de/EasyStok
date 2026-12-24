@@ -47,8 +47,10 @@ const confere = (descricao, fn) => {
 // Relógio da loja: 04/11/2026 22:00 em Brasília (01:00 UTC do dia 05).
 const AGORA = Date.parse('2026-11-05T01:00:00Z')
 
-confere('L5  o Balcão abre em "Precisa de você"', () => {
-  assert.equal(estadoInicial({ conversas: [] }).filtros.aba, 'precisa')
+confere('L5  o Balcão abre com "Aguardando atendimento" em cima e os vencidos fechados (#4068)', () => {
+  const painel = fonte('features/caixa-de-entrada/PainelConversas.jsx')
+  assert.match(painel, /const SECOES = \[\s*\{ chave: GRUPOS\.AGUARDANDO, titulo: 'Aguardando atendimento' \}/)
+  assert.match(painel, /const FECHADOS = \{ \[GRUPOS\.VENCIDOS\]: false/)
 })
 confere('L5  segmento ligado em realce com contorno de tinta; parado com contorno de botão', () => {
   // #3282: filtro ligado em realce com contorno de tinta (#3374, C2); a cor de ação fica só para botão que age.
@@ -57,8 +59,8 @@ confere('L5  segmento ligado em realce com contorno de tinta; parado com contorn
   assert.match(regra('.chipFiltro'), /border:\s*var\(--b-1\) solid var\(--linha-media\)/)
 })
 
-confere('L6  faixa de não entregues compacta, com "Revisar" e dispensável', () => {
-  assert.match(jsxNaoEntregues, />Revisar</)
+confere('L6  faixa de não entregues compacta, com "Ver" e dispensável', () => {
+  assert.match(jsxNaoEntregues, />Ver</)
   // #2185: o X é o BotaoIcone, que faz do `rotulo` o nome acessível (aria-label) e a dica.
   assert.match(jsxNaoEntregues, /<BotaoIcone icone="x" rotulo="Dispensar aviso de não entregues"/)
   assert.doesNotMatch(regra('.faixaNaoEntregues'), /font-size:\s*1rem/)
@@ -75,29 +77,30 @@ confere('L7  avatar sem "!" e iniciais só de letras', () => {
   assert.doesNotMatch(css, /avatarCartao::after/)
   // #2258 (auditoria T8): as iniciais saem de componentes/iniciaisDoNome.js, não mais do Avatar.
   assert.match(fonte('componentes/iniciaisDoNome.js'), /\\p\{L\}/u, 'iniciais filtram letra')
-  // #2420: o traço lateral saiu; atenção e atraso ficam nos ícones ao lado da hora.
+  // #2420: o traço lateral saiu; #4068: atraso é a hora em erro.
   assert.doesNotMatch(css, /\.cartao[^{}]*::before/)
-  assert.match(regra('.sinalAtencao'), /color:\s*var\(--alerta\)/)
-  // #2427: sem o traço vermelho, o motivo `perigo` (`.atrasada`) mantém a gravidade no ícone.
-  assert.match(regra('.cartao.atrasada .sinalAtencao'), /color:\s*var\(--erro\)/)
+  assert.match(regra('.topo time.horaAtrasada'), /color:\s*var\(--erro\)/)
+  // #2427: sem o traço vermelho, o motivo de precisar fica escrito na linha 3 (#4068).
+  assert.match(jsxCartao, /avisos\.push\(motivoResumido\(motivo\.chave\)/)
 })
 
-confere('L8  hora da lista: "21:48" hoje, "ontem", "26 out"', () => {
+confere('L8  hora da lista: "20:48" hoje, "2 min", "ontem", "20/12" (#4068)', () => {
   assert.equal(typeof horaDaLista, 'function')
-  assert.equal(horaDaLista('2026-11-05T00:48:00Z', AGORA), '21:48')
+  assert.equal(horaDaLista('2026-11-04T23:48:00Z', AGORA), '20:48')
   assert.equal(horaDaLista('2026-11-04T00:48:00Z', AGORA), 'ontem')
-  assert.equal(horaDaLista('2026-10-26T15:00:00Z', AGORA), '26 out')
+  assert.equal(horaDaLista(new Date(new Date(AGORA).getTime() - 120000).toISOString(), new Date(AGORA).getTime()), '2 min')
+  assert.equal(horaDaLista('2026-10-26T15:00:00Z', AGORA), '26/10')
   assert.match(jsxCartao, /horaDaLista\(/)
   assert.doesNotMatch(jsxCartao, /duracao\(/)
 })
 confere('L8  hora neutra; alerta só com o prazo estourado', () => {
   assert.doesNotMatch(css, /horaNova/)
-  // #3436: âmbar e peso no prazo estourado; vermelho só para risco.
-  assert.match(regra('.topo time.horaAtrasada'), /color:\s*var\(--alerta\)/)
+  // #4068: vermelho só no prazo estourado do grupo Aguardando.
+  assert.match(regra('.topo time.horaAtrasada'), /color:\s*var\(--erro\)/)
 })
 
-confere('L9  o cartão usa o chip curto da origem', () => {
-  assert.match(jsxCartao, /origem\?\.chip/)
+confere('L9  o cartão só escreve a origem quando informa algo (#4068)', () => {
+  assert.match(jsxCartao, /origem\?\.relevante \? origem\.texto : null/)
 })
 
 confere('L10 telefone cru vira máscara', () => {
@@ -143,18 +146,12 @@ confere('T3  contador sem a cor da marca', () => {
   assert.doesNotMatch(regra('.naoLidas'), /var\(--acao\)|var\(--marca\)/)
 })
 
-confere('C4  com 3+ pílulas, "Só modelo" e o aviso da passagem não caem fora; o dinheiro vai à frente', () => {
-  const ctx = [
-    { chave: 'origem', texto: 'Site', tom: 'aviso' }, { chave: 'pedido', texto: 'Falta R$ 40,00', tom: 'neutro' },
-    { chave: 'janela', texto: 'Só modelo', tom: 'neutro' }, { chave: 'tag', texto: 'Tag: VIP', tom: 'neutro' },
-  ]
-  // #3386 (r8): a ordem vem de pilulasDaLinha (até duas fileiras no CSS); as duas primeiras continuam dinheiro e aviso.
-  const dois = (estado, etiqueta, c) => cartao.pilulasDaLinha(estado, etiqueta, c).slice(0, 2).map((i) => i.chave)
-  assert.deepEqual(dois(null, false, ctx), ['pedido', 'origem'])
-  assert.deepEqual(dois({ texto: 'Pix vencido', tom: 'erro' }, true, ctx), ['estado', 'pedido'], 'o estado de ação vai antes do dinheiro')
-  const semDinheiro = ctx.filter((i) => i.chave !== 'pedido')
-  assert.deepEqual(dois(null, false, semDinheiro), ['origem', 'janela'])
-  assert.deepEqual(cartao.pilulasDaLinha(null, false, [ctx[3], ctx[2]])[0].chave, 'janela')
+confere('C4  linha 3: nada se perde e o dinheiro vai à frente da origem e da tag (#4068)', () => {
+  const ordem = ["avisos.push([motivo?.chave === 'cobranca'", 'avisos.push(motivoResumido(', 'avisos.push(marca.texto)', 'avisos.push(origem)', '[tagAchada]']
+    .map((trecho) => jsxCartao.indexOf(trecho))
+  assert.ok(ordem.every((i) => i >= 0), `faltou um aviso: ${ordem}`)
+  assert.deepEqual(ordem, [...ordem].sort((a, b) => a - b))
+  assert.match(jsxCartao, /\{avisos\.join\(' · '\)\}/)
 })
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

@@ -76,7 +76,7 @@ try {
   // #2135: a tela abre sem conversa escolhida; a atendente abre a do Renan Okamoto, que está no automático.
   // #2437: a demonstração da Casa da Baba não traz mais o José Moretti, e o botão virou "Assumir conversa" (#2232).
   await page.locator('button[aria-current]', { hasText: 'Renan Okamoto' }).click()
-  await page.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+  await page.getByRole('button', { name: 'Assumir', exact: true }).click()
   const campo = page.getByRole('textbox', { name: 'Mensagem para o cliente', exact: true })
   await campo.fill('/')
   const lista = page.getByRole('listbox', { name: 'Respostas prontas' })

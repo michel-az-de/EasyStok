@@ -22,9 +22,16 @@ registerHooks({
 })
 
 const { pendenciaDoModulo, rostosDoAtendimento, resumoDoAtalho, ROTULO_PRECISA_DE_VOCE } = await import('../src/dominio/pulsoDoHall.js')
+const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const { consultaDoResumo } = await import('../src/dominio/pedidosCadastro.js')
 
-const conversa = (id, campos) => ({ id, situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: 'u1', clienteId: `c-${id}`, contatoNome: `Pessoa ${id}`, contatoIdExterno: '+5511900000000', fotoUrl: null, ...campos })
+const resumo = (id, campos) => ({ id, situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: 'u1', clienteId: `c-${id}`, contatoNome: `Pessoa ${id}`, contatoIdExterno: '+5511900000000', fotoUrl: null, ...campos })
+// #4068: a inbox chega como o hubApi entrega: o resumo da API mais a conversa no formato da regra da fila.
+const conversa = (id, campos) => {
+  const item = { ...resumo(id, campos), ultimaMensagemEm: new Date(Date.now() - 60000).toISOString() }
+  if (item.aguardaResposta) item.ultimaMensagemEntradaEm = item.ultimaMensagemEm
+  return { ...item, conversa: conversaDaApi(item, [], null) }
+}
 const inbox = (itens, extra = {}) => ({ atendimento: { estado: 'ok', dados: { itens, parcial: false, ...extra } } })
 
 {

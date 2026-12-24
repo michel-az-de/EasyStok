@@ -1,5 +1,5 @@
 // #3394: os Avisos saem do Modal e abrem num painel junto ao sino, no jeito das redes (WhatsApp, Instagram,
-// Facebook): abas Não lidas e Todas, grupos Hoje, Ontem e Anteriores, ponto de não lida, leitura na hora com
+// Facebook): abas Novos e Todos (#4069), grupos Hoje, Ontem e Anteriores, ponto de não lida, leitura na hora com
 // volta quando a API falha, Marcar todas com confirmação e folha no celular. Console real com API controlada.
 // PLAYWRIGHT_MODULE aponta uma instalação existente; CONSOLE_URL aponta o Vite em modo API. Não usa dado da loja.
 import assert from 'node:assert/strict'
@@ -131,6 +131,8 @@ const novaPagina = async ({ width = 1440, height = 900, escuro = false } = {}) =
   // Antes do addInitScript: a validade da sessão sai do mesmo relógio.
   await context.clock.setFixedTime(AGORA)
   await context.addInitScript(({ empresaId }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'teste-ui-controlado', expiraEm: Date.now() + 3600000, empresa: { id: empresaId, nome: 'Empresa de teste' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })), { empresaId })
+  // #4069: visto antigo no aparelho, para todos os avisos da prova chegarem como novos a cada carga.
+  await context.addInitScript(({ empresaId }) => localStorage.setItem(`easystok.avisos-vistos.v1:${empresaId}:22222222-2222-4222-8222-222222222222`, '2000-01-01'), { empresaId })
   await context.route('**/api/**', async (route) => {
     const request = route.request(), url = new URL(request.url()), caminho = url.pathname, metodo = request.method()
     if (!caminho.startsWith('/api/')) return route.continue()
@@ -187,7 +189,7 @@ const gravou = async (escrita, prazo = 3000) => {
   return true
 }
 const esperarContador = (page, n) => page.waitForFunction((n) => [...document.querySelectorAll('button')]
-  .some((b) => (b.getAttribute('aria-label') ?? '').includes(`Avisos, ${n} não lidas`)), n, { timeout: 8000 })
+  .some((b) => (b.getAttribute('aria-label') ?? '').includes(`Avisos, ${n} novos`)), n, { timeout: 8000 })
 
 try {
   // 1. Desktop: o painel abre junto ao sino, sem modal nem fundo escuro.
@@ -195,7 +197,7 @@ try {
   await page.goto(origem + '/#/m/atendimento/balcao')
   const sino = sinoVisivel(page)
   await sino.waitFor()
-  await assert.doesNotReject(page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Avisos, 4 não lidas/.test(b.getAttribute('aria-label') ?? '')), null, { timeout: 8000 }), 'o sino conta 4 não lidas')
+  await assert.doesNotReject(page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Avisos, 4 novos/.test(b.getAttribute('aria-label') ?? '')), null, { timeout: 8000 }), 'o sino conta 4 novos')
   await sino.click()
   await painel(page).waitFor({ state: 'visible', timeout: 4000 })
   assert.equal(await page.locator('[aria-modal="true"]').count(), 0, 'abrir os Avisos não pode criar diálogo modal')
@@ -220,11 +222,12 @@ try {
 
   // 3. Ler um aviso tira da lista na hora (a API demora) e o contador cai.
   estado.atrasoMs = 1500
+  await page.reload() // #4069: nova carga, os avisos voltam a ser novos
   await sino.click()
   await painel(page).waitFor({ state: 'visible' })
   await painel(page).getByRole('button', { name: 'Marcar como lido: Estoque baixo: Lasanha da casa', exact: true }).click()
   await painel(page).getByText('Estoque baixo: Lasanha da casa').waitFor({ state: 'detached', timeout: 500 })
-  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Avisos, 3 não lidas/.test(b.getAttribute('aria-label') ?? '')), null, { timeout: 500 })
+  await painel(page).getByRole('tab', { name: 'Novos, 3', exact: true }).waitFor({ timeout: 500 })
   estado.atrasoMs = 0
   await page.waitForTimeout(1700)
   assert.ok(escritas.includes('PATCH a1'))
@@ -238,13 +241,13 @@ try {
   estado.falharLeituraDe = null
   console.log('ok 4: falha da API devolve o aviso e avisa')
 
-  // 5. Aba Todas mostra o lido sem ponto.
-  await painel(page).getByRole('tab', { name: /^Todas/ }).click()
+  // 5. Aba Todos mostra o lido sem ponto.
+  await painel(page).getByRole('tab', { name: /^Todos/ }).click()
   const lido = painel(page).locator('li', { hasText: 'Caixa fechado ontem' })
   await lido.waitFor()
   assert.equal(await lido.locator('[data-nao-lida]').count(), 0, 'lido não leva ponto')
-  await painel(page).getByRole('tab', { name: /^Não lidas/ }).click()
-  console.log('ok 5: aba Todas mostra lidas sem ponto')
+  await painel(page).getByRole('tab', { name: /^Novos/ }).click()
+  console.log('ok 5: aba Todos mostra lidas sem ponto')
 
   // 6. Marcar todas pede confirmação (vale para a equipe) e grava.
   await painel(page).getByRole('button', { name: 'Marcar todas como lidas', exact: true }).click()
@@ -258,11 +261,11 @@ try {
   assert.equal(await focado(), 'Marcar todas como lidas', 'ao cancelar, o foco volta para Marcar todas')
   await painel(page).getByRole('button', { name: 'Marcar todas como lidas', exact: true }).click()
   await confirma.click()
-  await painel(page).getByText('Tudo em dia', { exact: false }).waitFor({ timeout: 3000 })
+  await painel(page).getByText('Nada novo.', { exact: true }).waitFor({ timeout: 3000 })
   assert.ok(escritas.includes('POST marcar-todas'))
   await assentar(page)
   await page.screenshot({ path: `${evidencias}/desktop-vazio.png` })
-  console.log('ok 6: Marcar todas confirma, grava e mostra Tudo em dia')
+  console.log('ok 6: Marcar todas confirma, grava e mostra Nada novo')
   await context.close()
 
   // 7a. Tablet 1100 px: o sino mora no topo; o painel fica inteiro na tela e junto dele.
@@ -286,7 +289,7 @@ try {
   await celular.page.goto(origem + '/#/m/atendimento/balcao')
   const sinoCel = sinoVisivel(celular.page)
   await sinoCel.waitFor()
-  await celular.page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Avisos, 4 não lidas/.test(b.getAttribute('aria-label') ?? '')), null, { timeout: 8000 })
+  await celular.page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Avisos, 4 novos/.test(b.getAttribute('aria-label') ?? '')), null, { timeout: 8000 })
   await sinoCel.click()
   await painel(celular.page).waitFor({ state: 'visible' })
   const caixa = await painel(celular.page).boundingBox()
@@ -297,7 +300,7 @@ try {
   console.log('ok 7: celular 390 px sem rolagem lateral, escuro')
   await celular.context.close()
 
-  // 8. Achados da banca: mais de 10 não lidas, aba Todas lenta e falha do Marcar todas.
+  // 8. Achados da banca: mais de 10 não lidas, aba Todos lenta e falha do Marcar todas.
   estado.naoLidas = [...AVISOS, ...ANTIGOS].map((a) => ({ ...a, lida: false }))
   estado.lidas = [...LIDOS]
   const banca = await novaPagina()
@@ -305,7 +308,7 @@ try {
   await pagina.goto(origem + '/#/m/atendimento/balcao')
   const sinoBanca = sinoVisivel(pagina)
   await sinoBanca.waitFor()
-  await pagina.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Avisos, 12 não lidas/.test(b.getAttribute('aria-label') ?? '')), null, { timeout: 8000 })
+  await pagina.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /Avisos, 9\+ novos/.test(b.getAttribute('aria-label') ?? '')), null, { timeout: 8000 })
   await pagina.evaluate(() => {
     window.__balancou = false
     new MutationObserver(() => {
@@ -314,8 +317,8 @@ try {
   })
   await sinoBanca.click()
   await painel(pagina).waitFor({ state: 'visible' })
-  const abaTodas = painel(pagina).getByRole('tab', { name: /^Todas/ })
-  const abaNaoLidas = painel(pagina).getByRole('tab', { name: /^Não lidas/ })
+  const abaTodas = painel(pagina).getByRole('tab', { name: /^Todos/ })
+  const abaNaoLidas = painel(pagina).getByRole('tab', { name: /^Novos/ })
   await abaTodas.click()
   await painel(pagina).locator('[data-aviso="x8"]').waitFor()
   await abaNaoLidas.click()
@@ -329,33 +332,33 @@ try {
   estado.falharMarcarTodas = false
   estado.atrasoTodasMs = 1500
   await abaTodas.click()
-  assert.equal(await pontos(), 12, 'na volta do Marcar todas, a aba Todas tem de mostrar as 12 não lidas de novo')
+  assert.equal(await pontos(), 12, 'na volta do Marcar todas, a aba Todos tem de mostrar as 12 não lidas de novo')
   await pagina.waitForTimeout(1700)
   assert.equal(await pagina.evaluate(() => window.__balancou), false, 'o sino não balança quando a leitura falha e os avisos voltam')
   console.log('ok 8a: Marcar todas que falha devolve as 12, sem balançar o sino')
 
-  // 8b. Ler na aba Todas enquanto ela recarrega: a resposta velha não traz o aviso lido de volta.
+  // 8b. Ler na aba Todos enquanto ela recarrega: a resposta velha não traz o aviso lido de volta.
   await abaNaoLidas.click()
   await abaTodas.click()
   await painel(pagina).getByRole('button', { name: 'Marcar como lido: Estoque baixo: Lasanha da casa', exact: true }).click()
   await pagina.waitForTimeout(1800)
   assert.ok(escritas.includes('PATCH a1'))
-  assert.equal(await painel(pagina).locator('[data-aviso="a1"] [data-nao-lida]').count(), 0, 'a resposta velha da aba Todas trouxe o aviso lido de volta')
+  assert.equal(await painel(pagina).locator('[data-aviso="a1"] [data-nao-lida]').count(), 0, 'a resposta velha da aba Todos trouxe o aviso lido de volta')
   estado.atrasoTodasMs = 0
-  console.log('ok 8b: resposta velha da aba Todas não desfaz a leitura')
+  console.log('ok 8b: resposta velha da aba Todos não desfaz a leitura')
 
-  // 8e. Atualizar a aba Todas com uma leitura ainda pendente: a resposta, que saiu antes da gravação, não traz
+  // 8e. Atualizar a aba Todos com uma leitura ainda pendente: a resposta, que saiu antes da gravação, não traz
   // o aviso de volta nem agora nem depois que a leitura termina.
   estado.atrasoMs = 1500
   const semPontoEm = async (id) => (await painel(pagina).locator(`[data-aviso="${id}"] [data-nao-lida]`).count()) === 0
   await painel(pagina).getByRole('button', { name: 'Marcar como lido: Validade perto: molho branco', exact: true }).click()
   await painel(pagina).getByRole('button', { name: 'Atualizar avisos', exact: true }).click()
   await pagina.waitForTimeout(400)
-  assert.ok(await semPontoEm('a2'), 'a aba Todas pedida com leitura pendente trouxe o aviso lido de volta')
+  assert.ok(await semPontoEm('a2'), 'a aba Todos pedida com leitura pendente trouxe o aviso lido de volta')
   await pagina.waitForTimeout(1800)
-  assert.ok(await semPontoEm('a2'), 'depois da leitura, a aba Todas ficou com o aviso lido como não lido')
+  assert.ok(await semPontoEm('a2'), 'depois da leitura, a aba Todos ficou com o aviso lido como não lido')
   estado.atrasoMs = 0
-  console.log('ok 8e: aba Todas pedida durante a leitura não desfaz a leitura')
+  console.log('ok 8e: aba Todos pedida durante a leitura não desfaz a leitura')
 
   // 8c. O 11º que sobe para os recentes depois da leitura é antigo: não entra realçado como se tivesse chegado.
   await abaNaoLidas.click()
@@ -428,7 +431,6 @@ try {
   await painel(pd).waitFor({ state: 'detached', timeout: 3000 }).catch(() => assert.fail('tocar no aviso não fechou o painel'))
   await pd.waitForFunction(() => location.hash === '#/m/producao/estoque', null, { timeout: 3000 })
   assert.ok(await gravou('PATCH e1'), 'tocar no aviso marca como lido')
-  await esperarContador(pd, 4)
   await pd.waitForFunction(() => document.activeElement?.matches('main[data-inicio-tela][aria-label="Estoque do dia"]'), null, { timeout: 3000 })
     .catch(async () => assert.fail(`depois do toque, o foco foi para ${await pd.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}`))
   console.log('ok 9a: tocar na linha do aviso de estoque lê, fecha o painel e abre o Estoque do dia com o foco nele')
@@ -436,6 +438,8 @@ try {
   // 9b. Já no Estoque do dia (mesmo hash, sem hashchange): o foco vai ao início da tela, não ao body. A leitura que falha
   //     depois do painel fechado devolve o aviso e o contador, e a mensagem aparece ao reabrir.
   estado.falharLeituraDe = 'e2'
+  await pd.reload() // #4069: nova carga, o que segue não lido volta a estar em Novos
+  await pd.locator('[data-inicio-tela]').waitFor()
   await sinoD.click()
   await painel(pd).waitFor({ state: 'visible' })
   await linha('e2').getByRole('link', { name: 'Validade Próxima', exact: true }).click()
@@ -443,11 +447,16 @@ try {
   await pd.waitForFunction(() => document.activeElement?.matches('[data-inicio-tela]'), null, { timeout: 3000 })
     .catch(async () => assert.fail(`no mesmo hash, o foco foi para ${await pd.evaluate(() => document.activeElement?.tagName)}`))
   assert.ok(await gravou('PATCH e2'), 'tocar no aviso no mesmo hash também lê')
-  await esperarContador(pd, 4)
   await sinoD.click()
   await painel(pd).getByRole('alert').filter({ hasText: 'Validade Próxima' }).waitFor({ timeout: 3000 })
-  await linha('e2').waitFor()
+  await painel(pd).getByRole('tab', { name: /^Todos/ }).click()
+  await linha('e2').locator('[data-nao-lida]').waitFor({ state: 'attached' })
   estado.falharLeituraDe = null
+  // Nova carga: em Novos estão as quatro não lidas (a lida no 9a saiu, a que falhou voltou).
+  await pd.reload()
+  await sinoD.click()
+  await painel(pd).getByRole('tab', { name: 'Novos, 4', exact: true }).waitFor({ timeout: 3000 })
+  await linha('e2').waitFor()
   console.log('ok 9b: mesmo hash leva o foco à tela; leitura que falha com o painel fechado volta e avisa ao reabrir')
 
   // 9c. Ctrl+clique abre noutra aba: lê, mas o painel fica aberto, esta aba não troca de tela e o foco, com o link fora
@@ -473,13 +482,13 @@ try {
   assert.ok(await gravou('PATCH e3'), 'o Ctrl+clique também lê o aviso')
   const ondeFoco = () => pd.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? ''}`)
   await pd.waitForFunction(() => document.activeElement?.matches('[data-aviso="p1"] button'), null, { timeout: 2000 })
-    .catch(async () => assert.fail(`depois do Ctrl+clique em Não lidas, o foco foi para ${await ondeFoco()}, não para o próximo não lido`))
+    .catch(async () => assert.fail(`depois do Ctrl+clique em Novos, o foco foi para ${await ondeFoco()}, não para o próximo não lido`))
   console.log('ok 9c: Ctrl+clique abre outra aba, lê sem fechar o painel nem trocar a tela, e o foco vai ao próximo não lido')
 
-  // 9e. Na aba Todas o aviso lido continua na lista: Ctrl+Enter no link lê e o foco fica no mesmo link, sem pular de
+  // 9e. Na aba Todos o aviso lido continua na lista: Ctrl+Enter no link lê e o foco fica no mesmo link, sem pular de
   //     linha (o teclado não perde o lugar).
   estado.naoLidas.unshift({ ...DE_VERDADE[0], id: 'e4', titulo: 'Farinha acabando', lida: false, createdAt: chegandoAgora() })
-  await painel(pd).getByRole('tab', { name: /^Todas/ }).click()
+  await painel(pd).getByRole('tab', { name: /^Todos/ }).click()
   const linkE4 = linha('e4').getByRole('link', { name: 'Farinha acabando', exact: true })
   await linkE4.waitFor({ timeout: 3000 })
   const abaDoTeclado = destinos.context.waitForEvent('page', { timeout: 3000 }).catch(() => null)
@@ -488,11 +497,11 @@ try {
   await pd.keyboard.press('Shift+Tab')
   assert.ok(await linkE4.evaluate((el) => el === document.activeElement), `Shift+Tab do botão de ler foi para ${await ondeFoco()}, não para o link`)
   await pd.keyboard.press('Control+Enter')
-  assert.ok(await gravou('PATCH e4'), 'o Ctrl+Enter na aba Todas também lê o aviso')
+  assert.ok(await gravou('PATCH e4'), 'o Ctrl+Enter na aba Todos também lê o aviso')
   await (await abaDoTeclado)?.close()
   await pd.waitForTimeout(300)
-  assert.ok(await linkE4.isVisible(), 'na aba Todas o aviso lido tem de continuar na lista com o link')
-  assert.ok(await linkE4.evaluate((el) => el === document.activeElement), `depois do Ctrl+Enter em Todas, o foco foi para ${await ondeFoco()}, não ficou no link`)
+  assert.ok(await linkE4.isVisible(), 'na aba Todos o aviso lido tem de continuar na lista com o link')
+  assert.ok(await linkE4.evaluate((el) => el === document.activeElement), `depois do Ctrl+Enter em Todos, o foco foi para ${await ondeFoco()}, não ficou no link`)
   // O link esticado não tem contorno próprio: quem mostra o foco do teclado é a linha inteira.
   assert.equal(await linha('e4').evaluate((el) => getComputedStyle(el).outlineStyle), 'solid', 'com o foco do teclado no link, a linha do aviso tem de ganhar o contorno')
   // Aviso já lido não grava de novo, e o Shift (outra janela) também deixa o painel aberto.
@@ -502,7 +511,7 @@ try {
   await pd.waitForTimeout(300)
   assert.equal(escritas.filter((e) => e === 'PATCH e4').length, 1, 'tocar com Shift num aviso já lido gravou a leitura de novo')
   assert.ok(await painel(pd).isVisible(), 'o Shift+clique fechou o painel desta aba')
-  console.log('ok 9e: Ctrl+Enter na aba Todas lê e o foco fica no mesmo link; aviso lido não grava de novo')
+  console.log('ok 9e: Ctrl+Enter na aba Todos lê e o foco fica no mesmo link; aviso lido não grava de novo')
   await destinos.context.close()
 
   // 9d. Perfil sem estoque (GerenciarEstoque, `verDesacertosEstoque`): nenhum aviso vira link; a leitura continua.

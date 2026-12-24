@@ -191,7 +191,7 @@
 /* #2762: só o nome é clicável, então só ele reage (o cartão inteiro mudava de fundo sem ser botão). */
 .nomeCartao:hover { background: var(--preenchimento); }
 .nomeCartao:active { background: var(--preenchimento-forte); }
-.nomeCartao:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; border-radius: var(--r-1); }
+.nomeCartao:focus-visible { outline: var(--anel-foco); outline-offset: 2px; border-radius: var(--r-1); }
 .linha2 {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-2); justify-content: space-between;
   padding-left: var(--e-1); font-size: var(--t-apoio); color: var(--tinta-2);

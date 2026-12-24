@@ -147,7 +147,7 @@ try {
       const { ctx } = await contexto({ width, height })
       const p = await abrir(ctx)
       await p.evaluate(() => { const r = document.querySelector('[role="log"]').parentElement; r.scrollTop = r.scrollHeight })
-      const caixa = await p.getByRole('button', { name: 'Assumir conversa', exact: true }).boundingBox() // #2437: o botão é "Assumir conversa" desde a #2232
+      const caixa = await p.getByRole('button', { name: 'Assumir', exact: true }).boundingBox() // #2437: o botão é "Assumir conversa" desde a #2232
       assert.ok(caixa, 'o botão Assumir não existe')
       if (process.env.EVIDENCIAS_2134) await p.screenshot({ path: resolve(process.env.EVIDENCIAS_2134, `assumir-fixo-${width}.png`) })
       assert.ok(caixa.y >= 0 && caixa.y + caixa.height <= height, `Assumir fora da tela: y=${Math.round(caixa.y)} (janela de ${height} px)`)
@@ -186,7 +186,8 @@ try {
     const p = await abrir(ctx)
     await p.getByLabel('Mensagem para o cliente', { exact: true }).fill('Pode ser às 12h')
     const botao = p.getByRole('button', { name: 'Enviar e assumir a conversa', exact: true })
-    assert.match(await botao.innerText(), /Enviar e assumir/, '#3282: o texto do botão diz que assume')
+    await botao.hover() // #4070: o botão é só ícone; o aviso de que assume está na dica e no nome.
+    await p.getByRole('tooltip').filter({ hasText: 'Enviar e assumir a conversa' }).waitFor()
     await botao.click()
     await confirmarEnvio(p)
     await p.waitForFunction(() => window.ordem.length >= 2, null, { timeout: 4000 }).catch(() => {})

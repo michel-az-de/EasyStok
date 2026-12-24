@@ -105,7 +105,7 @@ export async function emFila(itens, limite, fn) {
 
 // Dossiê do cliente (#1276, #1474): a Ficha lê telefone, tags e notas do cadastro. Vale para a
 // conversa aberta por clique e para a que a carga restaurou ou escolheu sozinha.
-export const deveCarregarDossie = (conversa) => Boolean(conversa?.clienteId && !conversa.cliente?.daApi)
+export const deveCarregarDossie = (conversa) => Boolean(conversa && (conversa.clienteId ? !conversa.cliente?.daApi : !conversa.cliente?.notasLidas))
 
 // Aviso da faixa quando o cardápio da vitrine não vem (#1474): a vitrine desligada é um 404
 // com texto técnico; a dona precisa saber o que ligar.

@@ -57,4 +57,4 @@
 }
 .chave input[type='checkbox']:checked { background: var(--sucesso); }
 .chave input[type='checkbox']:checked::after { transform: translateX(18px); }
-.chave input[type='checkbox']:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.chave input[type='checkbox']:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }

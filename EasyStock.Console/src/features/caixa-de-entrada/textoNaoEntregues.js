@@ -4,7 +4,7 @@ export function textoDaFaixaNaoEntregues({ total = 0, erro = false, carregando =
   if (erro) return { visivel: 'Mensagens sem atualizar', complemento: null }
   if (carregando && total === 0) return { visivel: 'Conferindo mensagens…', complemento: null }
   return {
-    visivel: total === 1 ? '1 não entregue' : `${total} não entregues`,
-    complemento: total === 1 ? ', mensagem para o cliente.' : ', mensagens para clientes.',
+    visivel: total === 1 ? '1 mensagem não chegou ·' : `${total} mensagens não chegaram ·`,
+    complemento: null,
   }
 }

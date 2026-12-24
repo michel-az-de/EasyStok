@@ -53,12 +53,13 @@ export function MenuDeAcoes({
         >
           {grupos ? undefined : (
             <div className={css.lista}>
-              {lista.map((item) => {
+              {lista.map((item, n) => {
                 const explicacao = item.motivo ?? item.detalhe
                 const idMotivo = explicacao ? `${prefixo}-${item.chave}` : undefined
                 const chave = typeof item.marcado === 'boolean'
                 return (
                   <div key={item.chave}>
+                    {item.secao && item.secao !== lista[n - 1]?.secao && <p role="presentation" className={css.secao}>{item.secao}</p>}
                     <button
                       type="button" role={chave ? 'menuitemcheckbox' : 'menuitem'} tabIndex={-1}
                       className={[css.item, item.tom === 'perigo' ? css.perigo : ''].filter(Boolean).join(' ')}

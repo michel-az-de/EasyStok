@@ -43,7 +43,7 @@ let achou = false
 for (let i = 0; i < await itens.count() && !achou; i++) {
   await itens.nth(i).locator('button, a').first().click().catch(() => {})
   await p.waitForTimeout(300)
-  achou = (await p.getByRole('button', { name: 'Assumir conversa' }).count()) > 0
+  achou = (await p.getByRole('button', { name: 'Assumir', exact: true }).count()) > 0
 }
 assert.ok(achou, 'a demonstração tem uma conversa com Assumir')
 const enviarPronto = () => p.waitForFunction(() => document.querySelector('button[aria-label="Enviar e assumir a conversa"]')?.disabled === false, null, { timeout: 5000 })
@@ -69,7 +69,7 @@ await caso('anexo sem texto: só o Enviar e assumir é laranja', async () => {
   for (let i = 0; i < await itens.count() && !anexou; i++) {
     await itens.nth(i).locator('button, a').first().click().catch(() => {})
     await p.waitForTimeout(300)
-    if (!(await p.getByRole('button', { name: 'Assumir conversa' }).count())) continue
+    if (!(await p.getByRole('button', { name: 'Assumir', exact: true }).count())) continue
     const enviou = await composer.locator('input[type="file"]').setInputFiles({ name: 'prova.png', mimeType: 'image/png', buffer: PNG }, { timeout: 1500 }).then(() => true, () => false)
     if (!enviou) continue
     anexou = await p.getByRole('button', { name: 'Remover anexo prova.png', exact: true }).waitFor({ timeout: 1500 }).then(() => true, () => false)

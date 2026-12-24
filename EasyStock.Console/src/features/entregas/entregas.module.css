@@ -4,7 +4,9 @@
    arquivo encolheu quando `PainelEntregas.jsx` (rodada 2 a 4) saiu. */
 
 .resumo { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; }
-.chips { display: flex; gap: var(--e-1); flex-wrap: wrap; }
+.chips { display: flex; gap: var(--e-2); flex-wrap: wrap; }
+/* #4069: no topo o aviso de janela é texto miúdo, sem fundo. */
+.resumo .chipCheio { min-height: 0; padding: 0; background: none; font-size: var(--t-micro); }
 
 /* Tela pequena: sobra o botão. Topo virando parede de texto é pior que um toque
    a mais para ver a mesma coisa. */

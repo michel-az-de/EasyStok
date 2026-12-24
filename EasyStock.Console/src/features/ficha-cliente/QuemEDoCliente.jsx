@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
 import { useChegouNaTela } from '../../hooks/useChegouNaTela'
@@ -9,12 +10,13 @@ import { resumoQuemE } from '../../dominio/quemE'
 import css from './ficha.module.css'
 
 // #3209 (S84): telefone, pedidos e mídias do cartão, para bater o olho e saber quem é.
-// #3265 (R1): o telefone fica como texto; copiar está na fileira de ações do cartão (AcoesDoCliente).
-function Telefone({ telefone }) {
+// #4071: o telefone fica como texto, com o copiar pequeno na mesma linha do número.
+function Telefone({ telefone, aoCopiar }) {
   return (
     <p className={css.linhaQuemE}>
       <Icone nome="phone" tamanho={16} />
       <span className={css.textoQuemE}><strong data-quem-e-telefone>{telefone}</strong></span>
+      <BotaoIcone rotulo={`Copiar telefone ${telefone}`} dica="Copiar telefone" icone="copy" tamanhoIcone={16} onClick={() => aoCopiar(telefone)} />
     </p>
   )
 }
@@ -42,7 +44,7 @@ function FotoInteira({ midia, aoFechar }) {
   )
 }
 
-export function QuemEDoCliente({ conversa }) {
+export function QuemEDoCliente({ conversa, aoCopiar }) {
   const [aberta, setAberta] = useState(null)
   const { telefone, pedidos, midias } = resumoQuemE(conversa)
   const linhaPedidos = pedidos.quantidade > 0
@@ -51,7 +53,7 @@ export function QuemEDoCliente({ conversa }) {
   if (!telefone && !linhaPedidos && midias.itens.length === 0) return null
   return (
     <section className={css.quemE} aria-label="Quem é" data-quem-e>
-      {telefone && <Telefone telefone={telefone} />}
+      {telefone && <Telefone telefone={telefone} aoCopiar={aoCopiar} />}
       {linhaPedidos && <p className={css.linhaQuemE} data-quem-e-pedidos><Icone nome="shopping-cart" tamanho={16} /><span className={css.textoQuemE}>{linhaPedidos}</span></p>}
       {midias.itens.length > 0 && (
         <div className={css.midiasQuemE} data-quem-e-midias>

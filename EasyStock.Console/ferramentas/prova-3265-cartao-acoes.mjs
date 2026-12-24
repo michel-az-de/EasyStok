@@ -106,10 +106,10 @@ const ORIGEM = 'http://prova.local'
 const navegador = await chromium.launch({ headless: true })
 const erros = []
 let ultima = null
-// A Ficha mede 316 px em 1440 e 490 px em 1920 (padrão da #3265 B1); 292 é o mínimo da coluna.
+// A Ficha mede 316 px em 1440 e 484 px em 1920 (padrão da #3265 B1); 292 é o mínimo da coluna.
 const TELAS = {
   'desktop-1440-claro': { viewport: { width: 1440, height: 900 }, largura: 316, colorScheme: 'light' },
-  'desktop-1920-escuro': { viewport: { width: 1920, height: 1080 }, largura: 490, colorScheme: 'dark' },
+  'desktop-1920-escuro': { viewport: { width: 1920, height: 1080 }, largura: 484, colorScheme: 'dark' },
   'desktop-minimo': { viewport: { width: 1280, height: 800 }, largura: 292, colorScheme: 'light' },
   celular: { viewport: { width: 390, height: 844 }, largura: 'cheia', colorScheme: 'light' },
 }
@@ -170,12 +170,12 @@ const ehPrimario = (localizador) => localizador.evaluate((el) => {
 })
 const segue = async (antes, depois) => antes.evaluate((a, d) => Boolean(a.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING), await depois.elementHandle())
 
-const ROTULOS = { telefone: 'Telefone', endereco: 'Endereço', mapa: 'Mapa', identidade: 'Identidade' }
+const ROTULOS = { endereco: 'Endereço', mapa: 'Mapa', identidade: 'Identidade' }
 const ESPERADO = {
-  cliente: [ROTULOS.telefone, ROTULOS.endereco, ROTULOS.mapa, ROTULOS.identidade],
-  semendereco: [ROTULOS.telefone, ROTULOS.identidade],
-  montagem: [ROTULOS.telefone, ROTULOS.endereco, ROTULOS.mapa, ROTULOS.identidade],
-  leadwa: [ROTULOS.telefone],
+  cliente: [ROTULOS.endereco, ROTULOS.mapa, ROTULOS.identidade],
+  semendereco: [ROTULOS.identidade],
+  montagem: [ROTULOS.endereco, ROTULOS.mapa, ROTULOS.identidade],
+  leadwa: null,
   lid: null,
 }
 
@@ -190,7 +190,13 @@ try {
       const fileira = cartao.locator('[data-acoes-do-cliente]')
       const esperado = ESPERADO[cena]
       if (!esperado) {
-        assert.equal(await fileira.count(), 0, 'sem telefone nem endereço, a fileira não aparece')
+        assert.equal(await fileira.count(), 0, 'sem endereço nem identidade, a fileira não aparece')
+        // #4071: o lead só com telefone copia na linha do número.
+        if (cena === 'leadwa') {
+          await cartao.getByRole('button', { name: `Copiar telefone ${TELEFONE}`, exact: true }).click()
+          await cartao.getByText('Copiado', { exact: true }).waitFor(T)
+          assert.equal(await p.evaluate(() => window.copiado), TELEFONE)
+        }
       } else {
         // R1: uma fileira só, com as ações na ordem, ícone e rótulo curto visível, numa linha só e sem rótulo cortado.
         assert.equal(await fileira.count(), 1, 'uma fileira de ações do cliente')
@@ -208,11 +214,10 @@ try {
         for (let i = 0; i < controles.length; i += 1) assert.ok(await livre(fileira.locator('button, a').nth(i)), `${controles[i].rotulo} cortado ou coberto (${tela}, ${cena}): ${JSON.stringify(controles)}`)
         // Nomes acessíveis de antes continuam valendo (provas 2395, quem-e e 2232 procuram por eles).
         const nomes = controles.map((c) => c.nome)
-        assert.equal(nomes[0], `Copiar telefone ${TELEFONE}`)
-        if (esperado.includes(ROTULOS.endereco)) assert.deepEqual(nomes.slice(1, 3), ['Copiar endereço', 'Abrir no mapa'])
+        if (esperado.includes(ROTULOS.endereco)) assert.deepEqual(nomes.slice(0, 2), ['Copiar endereço', 'Abrir no mapa'])
         if (esperado.includes(ROTULOS.identidade)) assert.equal(nomes.at(-1), 'Conferir identidade')
         // Nada solto: fora da fileira o cartão não tem outro "Copiar", nem link de mapa, nem "Conferir identidade".
-        assert.equal(await cartao.getByRole('button', { name: /^Copiar/ }).count(), await fileira.getByRole('button', { name: /^Copiar/ }).count(), 'Copiar solto fora da fileira')
+        assert.equal(await cartao.getByRole('button', { name: /^Copiar/ }).count(), await fileira.getByRole('button', { name: /^Copiar/ }).count() + 1, 'fora da fileira, só o copiar da linha do telefone')
         assert.equal(await cartao.getByRole('link').count(), await fileira.getByRole('link').count(), 'link solto fora da fileira')
         assert.equal(await cartao.getByRole('button', { name: 'Conferir identidade', exact: true }).count(), esperado.includes(ROTULOS.identidade) ? 1 : 0)
         // Logo abaixo da identidade: depois do telefone (e do endereço, se houver), antes do resumo do pedido.
@@ -226,8 +231,10 @@ try {
         assert.ok(await segue(fileira, p.locator('section[aria-label="Resumo do atendimento"]')), 'a fileira vem antes do resumo do pedido')
         // Um retorno só para as cópias.
         assert.equal(await cartao.locator('output').count(), 1, 'um output só de retorno')
-        await fileira.getByRole('button', { name: /^Copiar telefone/ }).click()
-        await fileira.getByText('Copiado', { exact: true }).waitFor(T)
+        const copiarTelefone = cartao.getByRole('button', { name: `Copiar telefone ${TELEFONE}`, exact: true })
+        assert.ok(await livre(copiarTelefone), `copiar telefone cortado ou coberto (${tela}, ${cena})`)
+        await copiarTelefone.click()
+        await cartao.getByText('Copiado', { exact: true }).waitFor(T)
         assert.equal(await p.evaluate(() => window.copiado), TELEFONE)
         await foto(p, `${fase}-${cena}-copiado-${tela}`)
         if (esperado.includes(ROTULOS.endereco)) {
@@ -247,9 +254,11 @@ try {
         }
       }
       if (cena === 'leadwa' || cena === 'lid') {
-        // #3207: no lead, "Vincular a um cadastro" segue como ação discreta abaixo de "Cadastrar cliente", fora da fileira.
-        assert.equal(await cartao.getByRole('button', { name: 'Já é cliente? Vincular a um cadastro', exact: true }).count(), 1)
-        assert.equal(await fileira.getByRole('button', { name: /Vincular/ }).count(), 0)
+        // #4071: no lead, o vínculo manual mora no menu da ficha, não no cartão.
+        assert.equal(await cartao.getByRole('button', { name: /Vincular a um cadastro/ }).count(), 0)
+        await p.getByRole('button', { name: 'Ações da ficha', exact: true }).click()
+        await p.getByRole('menuitem', { name: 'Vincular a um cadastro', exact: true }).waitFor(T)
+        await p.keyboard.press('Escape')
       }
       // R2: "Itens" primário só com pedido em montagem; sem pedido, secundário.
       const itens = p.getByRole('button', { name: 'Adicionar itens', exact: true })

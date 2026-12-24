@@ -206,17 +206,17 @@ confere('H10  módulos na ordem de uso, grade completa e Configurações como li
   assert.match(rodape(html), /<a [^>]*href="#\/m\/configuracoes"[^>]*>[^]*?Configurações<\/a>/)
 })
 
-confere('M3  o Início mostra "Hoje · N precisam de você" com as leituras do hall (#2258, auditoria H1)', () => {
+confere('M3  o Início mostra "Hoje · N aguardando atendimento" (#4069) com as leituras do hall (#2258, auditoria H1)', () => {
   const fontes = {
     atendimento: { estado: 'ok', dados: { itens: [{ situacao: 'Assumida' }, { situacao: 'Assumida', assumidaPorUsuarioId: 'eu' }, { situacao: 'Encerrada' }] } },
     pedidos: { estado: 'ok', dados: { itens: [{ status: 'aguardando' }, { status: 'preparando' }, { status: 'pronto' }, { status: 'entregue' }] } },
   }
   // #2258 (auditoria H1): o resumo é a soma dos cartões (1 conversa + 2 na fila + 1 pronto).
-  assert.equal(estado.resumoDoDia(fontes).texto, 'Hoje · 1 precisa de você · 3 em andamento')
+  assert.equal(estado.resumoDoDia(fontes).texto, 'Hoje · 1 aguardando atendimento · 3 em andamento')
   assert.equal(estado.resumoDoDia({}).texto, null, 'sem leitura não há resumo')
   assert.equal(estado.resumoDoDia({ ...fontes, pedidos: { estado: 'erro', dados: fontes.pedidos.dados } }).texto, null, 'leitura que falhou tira o resumo')
-  assert.equal(estado.resumoDoDia({ atendimento: { ...fontes.atendimento, dados: { ...fontes.atendimento.dados, parcial: true } } }, ['atendimento']).texto, 'Hoje · 1+ precisa de você')
-  assert.match(renderToStaticMarkup(h(ResumoDoDia, { fontes })), /Hoje · 1 precisa de você · 3 em andamento/)
+  assert.equal(estado.resumoDoDia({ atendimento: { ...fontes.atendimento, dados: { ...fontes.atendimento.dados, parcial: true } } }, ['atendimento']).texto, 'Hoje · 1+ aguardando atendimento')
+  assert.match(renderToStaticMarkup(h(ResumoDoDia, { fontes })), /Hoje · 1 aguardando atendimento · 3 em andamento/)
   assert.equal(renderToStaticMarkup(h(ResumoDoDia, { fontes: {} })), '')
   assert.match(jsxHall, /<ResumoDoDia fontes=\{fontes\} ids=\{idsDoPulso\} \/>/)
   assert.doesNotMatch(fonte('features/hall/ResumoDoDia.jsx') + fonte('dominio/estadoDoHall.js').replace(/\/\/[^\n]*/g, ''), /esteira/i)

@@ -2,8 +2,8 @@ namespace EasyStock.Infra.Async.Pdf;
 
 /// <summary>
 /// Cores e fontes da marca Casa da Baba no canhoto da cliente (#2954). Origem: design system da marca v1.0.0
-/// (<c>tokens.css</c>). Papel, Marca, MarcaForte, MarcaClaro e Trigo são conferidos contra o Console por teste
-/// de arquitetura; Creme, Linha e o texto (Cacau, Cacau suave) são da marca e divergem do Console.
+/// (<c>tokens.css</c>). Papel e Trigo são conferidos contra o Console por teste de arquitetura; Marca, MarcaForte,
+/// MarcaClaro, Creme, Linha e o texto (Cacau, Cacau suave) são da marca e divergem do Console, que é grafite (#4067).
 /// </summary>
 internal static class MarcaDaCasa
 {

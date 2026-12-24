@@ -1,4 +1,5 @@
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { Icone } from '../../componentes/Icone'
 import { Pilula } from '../../componentes/Pilula'
 import { useAtendimento, useCatalogo } from '../../aplicacao/contextos'
@@ -9,7 +10,7 @@ import css from './entregas.module.css'
 // mais teme estourar (áudio 05, D9), e informação que só existe depois de dois
 // cliques é informação que não existe numa cozinha.
 //
-// Em celular as pílulas somem por CSS e sobra o botão: o topo não pode virar
+// Em tela estreita as pílulas somem por CSS e sobra o botão: o topo não pode virar
 // parede de texto na tela pequena.
 export function ResumoEntregas({ aoAbrir, noTrilho = false, classeItem, classeSelo }) {
   const { conversas, agora } = useAtendimento()
@@ -37,14 +38,12 @@ export function ResumoEntregas({ aoAbrir, noTrilho = false, classeItem, classeSe
     <div className={css.resumo}>
       {/* Ocupação é número, não estado que pede ação: sai em texto, e só a
           janela estourada ganha peso e cor. */}
-      <span className={css.chips}>
+      {apertadas.length > 0 && <span className={css.chips}>
         {apertadas.map((janela) => (
           <span key={janela.id} className={css.chipCheio}>{janela.texto}</span>
         ))}
-      </span>
-      <Botao icone="moto" onClick={aoAbrir}>
-        Entregas
-      </Botao>
+      </span>}
+      <BotaoIcone rotulo="Entregas" icone="bicicleta" onClick={aoAbrir} />
     </div>
   )
 }

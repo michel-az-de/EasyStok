@@ -29,7 +29,7 @@ export function CorrecaoVinculoCliente({ conversa, rotulo = 'Conferir identidade
   </>
 }
 
-function ConferenciaVinculo({ conversa, aoFechar }) {
+export function ConferenciaVinculo({ conversa, aoFechar }) {
   const { corrigirVinculoClienteConversa } = useAcoes()
   const { sessao } = useAtendimento()
   const { acoes } = useAcessoModulos()

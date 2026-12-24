@@ -33,17 +33,17 @@
 
 :root {
   color-scheme: light dark;
-  --fundo: light-dark(#F5F5F1, #1C1917);
-  --papel: light-dark(#FEFEFE, #241A12);
-  --elevado: light-dark(#F7F6F2, #302A24);
-  --creme: light-dark(#F5F5F1, #1C1917);
-  --chao-conversa: light-dark(#F5F5F1, #1C1917);
-  --preenchimento: light-dark(#F0EDE7, #33291F);
-  --preenchimento-forte: light-dark(#E7E2D9, #3D332A);
+  --fundo: light-dark(#F4F4F3, #1A1918);
+  --papel: light-dark(#FEFEFE, #232120);
+  --elevado: light-dark(#F7F7F6, #2C2A28);
+  --creme: light-dark(#F4F4F3, #1A1918);
+  --chao-conversa: light-dark(#FAFAF9, #1D1C1B);
+  --preenchimento: light-dark(#F2F1F0, #2F2D2B);
+  --preenchimento-forte: light-dark(#E7E5E4, #3B3836);
   /* #3374 (C2): as 3 superfícies do Atendimento (chão, painel, realce). Só o palco do Atendimento as usa; os globais acima não mudam. */
-  --atd-fundo: light-dark(#F5F5F1, #1C1917);
-  --atd-superficie: light-dark(#FEFEFE, #241A12);
-  --atd-realce: light-dark(#F0EDE7, #33291F);
+  --atd-fundo: light-dark(#F4F4F3, #1A1918);
+  --atd-superficie: light-dark(#FEFEFE, #232120);
+  --atd-realce: light-dark(#F2F1F0, #2F2D2B);
   /* #3374 (C7): misturas que o CSS do Atendimento usava em literal. Só o Atendimento as usa. */
   --atd-preenchimento-hover: color-mix(in srgb, var(--preenchimento-forte) 90%, var(--tinta));
   --atd-preenchimento-ativo: color-mix(in srgb, var(--preenchimento-forte) 78%, var(--tinta));
@@ -56,24 +56,27 @@
   /* #3678: a comanda (Caveat) e a via impressa não encolhem com o Atendimento de 14 px. */
   --t-comanda: 1rem;
   --t-comandatitulo: 1.25rem;
-  --vidro: light-dark(rgba(254, 254, 254, .94), rgba(36, 26, 18, .94));
+  --vidro: light-dark(rgba(254, 254, 254, .94), rgba(35, 33, 32, .94));
   --desfoque: saturate(180%) blur(20px);
-  --linha: light-dark(#E6E1D8, #594532);
-  --linha-media: light-dark(#81786D, #AA8A69);
-  --linha-forte: light-dark(#81786D, #AA8A69);
-  --tinta: light-dark(#302A25, #F6EBDD);
-  --tinta-2: light-dark(#544C43, #D9C6B0);
-  --tinta-3: light-dark(#6B6258, #C4AB91);
-  --marca: light-dark(#A25803, #F0A960);
-  --marca-forte: light-dark(#874902, #FFC48A);
-  --marca-claro: light-dark(#FFF0D8, #3A2918);
-  /* #3972: o pico do pisca do cliente novo não visto (12% de --marca sobre --marca-claro). Par conferido em verificar-contraste.mjs. */
-  --marca-pico: light-dark(#F4DEBE, #503821);
-  --marca-contraste: light-dark(#FEFEFE, #422814);
-  --acao: light-dark(#A25803, #F0A960);
-  --acao-forte: light-dark(#874902, #FFC48A);
-  --sobre-acao: light-dark(#FEFEFE, #422814);
-  --halo: light-dark(rgba(162, 88, 3, .2), rgba(240, 169, 96, .26));
+  --linha: light-dark(#ECEAE8, #3D3A37);
+  --linha-media: light-dark(#7D7873, #9A948E);
+  --linha-forte: light-dark(#7D7873, #9A948E);
+  --tinta: light-dark(#1F1D1B, #F3F1EF);
+  --tinta-2: light-dark(#544F4A, #D0CBC6);
+  --tinta-3: light-dark(#6B6560, #B5AFA9);
+  --marca: light-dark(#2B2826, #E9E6E3);
+  --marca-forte: light-dark(#141211, #FEFEFE);
+  --marca-claro: light-dark(#EDEBE9, #383532);
+  /* #4067: a única cor quente. Só no que é novo: conversa que ninguém abriu, contador e aviso. O pico é o fundo do pisca (#3972). Pares em verificar-contraste.mjs. */
+  --destaque: light-dark(#C2410C, #FF9B66);
+  --destaque-claro: light-dark(#FFF1EA, #37261D);
+  --destaque-pico: light-dark(#FFE1D2, #4A3123);
+  --sobre-destaque: light-dark(#FEFEFE, #2A1409);
+  --marca-contraste: light-dark(#FEFEFE, #1F1D1B);
+  --acao: light-dark(#2B2826, #E9E6E3);
+  --acao-forte: light-dark(#141211, #FEFEFE);
+  --sobre-acao: light-dark(#FEFEFE, #1F1D1B);
+  --halo: light-dark(rgba(43, 40, 38, .18), rgba(233, 230, 227, .26));
   --trigo: #E3A542; /* somente decoração */
   /* #3627: marca do Excel no botão de exportar (desenho de ícone, nunca texto). */
   --excel: #107C41;
@@ -81,7 +84,7 @@
   --c-whatsapp: light-dark(#1A7A43, #86CFA2);
   --c-instagram: light-dark(#C1306B, #FF9DC2);
   --c-messenger: light-dark(#1A5FD0, #9BC0FF);
-  --c-site: light-dark(#7A4A1E, #E4B88E);
+  --c-site: light-dark(#57514C, #CFC9C3);
   --c-email: light-dark(#5B4FA0, #C2B8F4);
   --c-sms: light-dark(#4A5868, #BECCDA);
   --sucesso: light-dark(#2B6A45, #86CFA2);
@@ -99,10 +102,10 @@
   --branco: #FEFEFE;
   --impressao-tinta: #000000;
   --impressao-papel: #FFFFFF;
-  --avatar-fundo: #5E4128;
+  --avatar-fundo: #57514C;
   --canal-whatsapp-fundo: #1A7A43;
   --canal-instagram-fundo: #C1306B;
-  --canal-site-fundo: #7A4A1E;
+  --canal-site-fundo: #57514C;
   --canal-neutro-fundo: #4A5868;
   --acao-sucesso: #2B6A45;
   /* Largura das colunas Balcão e Ficha, lida e escrita por localStorage pela
@@ -111,16 +114,16 @@
   --largura-ficha:  316px;
 
   /* Sombra só para elevar camadas; sem contorno adicional na superfície. */
-  --cortina: light-dark(rgba(28, 22, 16, .38), rgba(0, 0, 0, .6));
+  --cortina: light-dark(rgba(24, 23, 22, .34), rgba(0, 0, 0, .6));
   --sombra:
-    0 1px 2px light-dark(rgba(48, 42, 37, .06), rgba(0, 0, 0, .4)),
-    0 1px 1px light-dark(rgba(48, 42, 37, .04), rgba(0, 0, 0, .2));
+    0 1px 2px light-dark(rgba(31, 29, 27, .06), rgba(0, 0, 0, .4)),
+    0 1px 1px light-dark(rgba(31, 29, 27, .04), rgba(0, 0, 0, .2));
   --sombra-media:
-    0 8px 20px -6px light-dark(rgba(48, 42, 37, .12), rgba(0, 0, 0, .55)),
-    0 2px 4px light-dark(rgba(48, 42, 37, .05), rgba(0, 0, 0, .3));
+    0 8px 20px -6px light-dark(rgba(31, 29, 27, .12), rgba(0, 0, 0, .55)),
+    0 2px 4px light-dark(rgba(31, 29, 27, .05), rgba(0, 0, 0, .3));
   --sombra-alta:
-    0 20px 48px -16px light-dark(rgba(48, 42, 37, .18), rgba(0, 0, 0, .65)),
-    0 4px 12px -4px light-dark(rgba(48, 42, 37, .08), rgba(0, 0, 0, .35));
+    0 20px 48px -16px light-dark(rgba(31, 29, 27, .18), rgba(0, 0, 0, .65)),
+    0 4px 12px -4px light-dark(rgba(31, 29, 27, .08), rgba(0, 0, 0, .35));
   --brilho: inset 0 1px 0 light-dark(rgba(255, 255, 255, .7), rgba(255, 255, 255, .05));
 
   /* Escala por papel. */
@@ -163,6 +166,8 @@
   --b-1: 1px;
   --b-2: 2px;
   --b-3: 3px;
+  /* #4067: o anel de foco é um só: fino e na tinta de apoio (5:1 ou mais nos dois temas). */
+  --anel-foco: var(--b-2) solid var(--tinta-3);
 
   --trilho: var(--b-3);
   --ponto: 8px;

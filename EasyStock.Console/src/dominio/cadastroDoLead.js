@@ -1,5 +1,6 @@
 import { SITUACOES } from './areaEntrega'
 import { telefoneNaTela } from './cadastros'
+import { ehVisitante } from './nomeDoContato'
 import { mascaraCep, partesDoEndereco, soDigitos } from './formato'
 
 // #3207 (S82): converter lead em cliente tem um caminho só. A lógica mora aqui, sem tela.
@@ -25,6 +26,15 @@ export function acoesDoCartao(conversa, { fonteApi = false } = {}) {
 }
 
 
+// #4071: um botão só, o que a situação pede. `dono` é o nome do cadastro que já tem o telefone.
+export function botaoDaSituacao(conversa, { dono = null } = {}) {
+  if (!leadSemCadastro(conversa)) return null
+  if (dono) return { tipo: 'vincular', rotulo: `Vincular a ${dono}` }
+  const nome = conversa.contatoInformado?.nome || conversa.nome
+  const temNome = Boolean(nome) && !ehVisitante(nome) && soDigitos(nome).length < 10
+  return { tipo: 'cadastrar', rotulo: temNome && telefoneDaConversa(conversa) ? 'Converter em cliente' : ROTULO_CADASTRAR_CLIENTE }
+}
+
 // O que a conversa já captou, na ordem de confiança: cadastro da conversa, contato informado pelo
 // visitante do site, número do canal (só no WhatsApp; nos outros canais o contato é um id externo).
 // No modo API o número do canal é o próprio `contato`; na demonstração vem em `telefoneCanal`. Um id
@@ -46,7 +56,8 @@ export function telefoneDaConversa(conversa) {
 export function valoresIniciaisDoCadastro(conversa) {
   const partes = partesDoEndereco(conversa.cliente?.enderecoCapturado || conversa.cliente?.endereco || '')
   return {
-    nome: conversa.contatoInformado?.nome || conversa.nome || '',
+    // #4071: "visitante-59" é o código do canal, não um nome para gravar.
+    nome: conversa.contatoInformado?.nome || (ehVisitante(conversa.nome) ? '' : conversa.nome),
     telefone: telefoneDaConversa(conversa),
     enderecoSemCep: [partes.rua, partes.numero, partes.complemento, partes.bairro].filter(Boolean).join(', '),
     cep: partes.cep ? mascaraCep(partes.cep) : '',

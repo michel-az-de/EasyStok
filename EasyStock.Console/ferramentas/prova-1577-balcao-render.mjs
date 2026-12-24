@@ -850,7 +850,15 @@ for (const [descricao, saldo, cobranca, sinalNaReserva, esperado] of [
 ]) await confere(`B. rótulo financeiro: ${descricao}`, naTela(() => {
   const conversa = carregarConversas().find(c => c.pedido)
   return [h(CartaoConversa, { key: descricao, conversa: { ...conversa, pedido: { ...conversa.pedido, estado: 'pago', totalApi: 45, alocadoApi: saldo, sinalNaReserva, cobranca } }, selecionada: false, agora: AGORA, aoAbrir: () => {} })]
-}, async (t) => { assert.ok(t.recipiente.textContent.includes(esperado), `rótulo esperado: ${esperado}; tela: ${t.recipiente.textContent}`) }))
+}, async (t) => {
+  // #4068: no cartão o dinheiro só aparece como "Falta"; "Pago" e "Sinal pago" ficam na Ficha (BlocoCobranca), e o domínio segue dizendo qual é.
+  const texto = t.recipiente.textContent
+  if (esperado.startsWith('Falta')) return assert.ok(texto.includes(esperado), `rótulo esperado: ${esperado}; tela: ${texto}`)
+  assert.doesNotMatch(texto, /Falta|Pago|Sinal pago/, `cartão quitado não fala de dinheiro: ${texto}`)
+  const { marcaDoPedido } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
+  const pedido = { ...carregarConversas().find(c => c.pedido).pedido, estado: 'pago', totalApi: 45, alocadoApi: saldo, sinalNaReserva, cobranca }
+  assert.equal(marcaDoPedido({ pedido }, [], {}).texto, esperado)
+}))
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)
 if (falhas.length) process.exit(1)

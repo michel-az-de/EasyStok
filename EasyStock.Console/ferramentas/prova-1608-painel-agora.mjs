@@ -26,7 +26,7 @@ registerHooks({
 })
 
 const { avisoDeResponder, filasDoAgora } = await import('../src/dominio/agora.js')
-const { contarPrecisaDeVoce } = await import('../src/dominio/atencao.js')
+const { contarPrecisaDeVoce } = await import('../src/dominio/grupoDaFila.js')
 
 let passou = 0
 const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + descricao) }
@@ -43,9 +43,9 @@ const conversa = (id, nome, extra = {}) => ({
 const pedido = (numero, estado, janela) => ({ numero, estado, janela })
 
 const CONVERSAS = [
-  conversa('c1', 'Renan', { passagem: { assumida: false, motivo: 'Restrição alimentar' } }),
+  conversa('c1', 'Renan', { ultimaEm: ha(10), passagem: { assumida: false, motivo: 'Restrição alimentar' } }),
   conversa('c2', 'Bianca', { mensagens: [{ dir: 'in', texto: 'Posso retirar aí?', em: ha(40) }] }),
-  conversa('c3', 'Calmo', { mensagens: [{ dir: 'in', texto: 'Obrigado!', em: ha(1) }] }),
+  conversa('c3', 'Calmo', { mensagens: [{ dir: 'in', texto: 'Obrigado!', em: ha(2) }, { dir: 'out', texto: 'Nós que agradecemos.', em: ha(1) }] }), // #4068: loja falou por último
   conversa('c4', 'Noite', { pedido: pedido('0191', 'pago', 'j-noite') }),
   conversa('c5', 'Almoço atrasado', { pedido: pedido('0184', 'pago', 'j-almoco') }),
   conversa('c6', 'No fogo', { pedido: pedido('0187', 'preparo', 'j-almoco') }),

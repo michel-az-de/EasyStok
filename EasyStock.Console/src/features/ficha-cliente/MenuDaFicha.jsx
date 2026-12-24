@@ -24,7 +24,7 @@ export function MenuDaFicha({ itens, aoEscolher, pdf = null }) {
       {/* O menu fecha ao escolher "Baixar": a espera do PDF aparece no gatilho, como no botão antigo. */}
       <MenuDeAcoes
         rotulo={baixando ? `${ROTULO_DO_MENU_DA_FICHA}: preparando PDF` : ROTULO_DO_MENU_DA_FICHA}
-        texto={baixando ? 'Preparando PDF…' : 'Ações'} ocupado={baixando} itens={doMenu} className={css.gatilhoAcoes}
+        texto={baixando ? 'Preparando PDF…' : undefined} ocupado={baixando} itens={doMenu}
       />
       {pdf?.erro && <output role="alert" className={css.erroPdf}>{pdf.erro}</output>}
     </span>

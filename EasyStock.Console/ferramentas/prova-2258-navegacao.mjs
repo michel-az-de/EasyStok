@@ -145,20 +145,22 @@ await caso('K2: módulo com uma tela só no menu filtrado não tem menu lateral'
   assert.doesNotMatch(fonte, /semMenu=\{telasNaBarra\}/)
 })
 
-await caso('A8/H11/A12: botões do sino com cara de botão e ícone; aparelho desligado com legenda e "Ativar" antes da lista', () => {
+await caso('A8/H11/A12: botões do sino com cara de botão e ícone; aparelho desligado com legenda e "Ativar" no pé do painel', () => {
   const sino = ler('features/notificacoes/SinoDaSessao.jsx')
   assert.doesNotMatch(sino, /variante="texto" onClick=\{\(evento\)/, '"Marcar como lido" ainda é botão de texto')
   // #3394: no painel junto ao sino, ler é só ícone e passa pelo BotaoIcone (gramática h), com cara de botão.
   assert.match(sino, /<BotaoIcone icone="check" tom="secundario"/)
-  assert.match(sino, /<Botao icone="bell" onClick=\{aparelho\.ativar\}/)
-  assert.match(sino, /data-aparelho-desligado[^>]*title="Avisos desligados neste aparelho"/)
-  assert.ok(sino.indexOf('{semAvisoNoAparelho && secaoDoAparelho}') < sino.indexOf('<ul className={css.lista}'))
+  assert.match(sino, /<Botao variante="texto" onClick=\{aparelho\.ativar\}/)
+  // #4069: a bolinha saiu do topo; o aparelho é uma linha com legenda no pé do painel, depois da lista.
+  assert.doesNotMatch(sino, /data-aparelho-desligado/)
+  assert.match(sino, /aria-label="Avisos neste aparelho"/)
+  assert.ok(sino.indexOf('{secaoDoAparelho}') > sino.indexOf('<ListaDeAvisos '))
 })
 
 await caso('T9: o relógio do topo largo tem o rótulo "Lembretes" e o botão de Ajuda segue visível', () => {
   const cabecalho = entre(ler('app/Moldura.jsx'), 'function Cabecalho(', 'function DisposicaoConversas')
-  assert.match(cabecalho, /<Sininho comRotulo=\{!compacto\} \/>/)
-  assert.match(cabecalho, /icone="ajuda"[^>]*onClick=\{aoAbrirAjuda\}>Ajuda</)
+  assert.match(cabecalho, /<Sininho \/>/) // #4069: só o ícone, com dica
+  assert.match(cabecalho, /rotulo="Ajuda" icone="ajuda"[^>]*onClick=\{aoAbrirAjuda\}/)
 })
 
 await caso('T10: o título do controle da loja não promete fechar com um toque', () => {

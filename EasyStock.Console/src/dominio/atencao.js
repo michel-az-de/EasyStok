@@ -243,7 +243,7 @@ function esperaDoCliente(conversa, agora, expediente = null) {
 // reclamação de cliente OU entrega que passou do prometido, mesmo slot (só
 // uma ocorrência por pedido de cada vez), rótulo por origem. A ocorrência real
 // mora em `pedido.ocorrencia` (dominio/ocorrencia.js), aberta automaticamente.
-function ocorrenciaPendente(conversa) {
+export function ocorrenciaPendente(conversa) {
   const ocorrencia = conversa.pedido?.ocorrencia
   if (!ocorrenciaAberta(ocorrencia)) return null
   if (ehAtrasoDeEntrega(ocorrencia)) {
@@ -267,7 +267,7 @@ function ocorrenciaPendente(conversa) {
 // de o cliente escrever de novo para acender "Precisa de você". `janelas`
 // chega por parâmetro (mesmo motivo de `dominio/areaEntrega.js`: domínio não
 // lê catálogo sozinho).
-function pedidoAtrasadoVisivel(conversa, janelas, agora) {
+export function pedidoAtrasadoVisivel(conversa, janelas, agora) {
   if (!pedidoAtrasado(conversa.pedido, janelas, agora)) return null
   return {
     chave: 'pedido-atrasado',
@@ -279,7 +279,7 @@ function pedidoAtrasadoVisivel(conversa, janelas, agora) {
 
 // #2185 (F3): pedido de fora da área espera a aprovação da loja. A Ficha já dizia "Esperando sua aprovação";
 // a lista mostrava "Pago" e o chip não contava. Quem decide é a dona, então entra em "Precisa de você".
-function aguardandoAprovacao(conversa) {
+export function aguardandoAprovacao(conversa) {
   if (!aguardaAprovacao(conversa.pedido)) return null
   return {
     chave: 'aprovacao',
@@ -291,7 +291,7 @@ function aguardandoAprovacao(conversa) {
 
 // Pix vencido nos dois mundos: com Pix emitido vale o relógio dele, e sem
 // Pix vale o prazo da comanda gerada, que é o mesmo do lembrete de pagamento.
-function cobrancaVencida(conversa, agora) {
+export function cobrancaVencida(conversa, agora) {
   const pedido = conversa.pedido
   if (!pedido) return null
   const expirou = pedido.cobranca
@@ -309,7 +309,7 @@ function cobrancaVencida(conversa, agora) {
 
 // #3339 (R3R-01): Pix pago a menos que a dona ainda não aceitou ou cobrou sobe na fila. A ficha já
 // mostra "Valor diferente".
-function valorDiferente(conversa, agora) {
+export function valorDiferente(conversa, agora) {
   const cobranca = conversa.pedido?.cobranca
   if (!cobranca || situacaoDaCobranca(cobranca, agora).chave !== 'divergente') return null
   return {
@@ -472,11 +472,6 @@ export function estadoDoClienteNovo(conversa, agora, pausado = true, aberta = tr
   return visto ? ESTADO_DO_NOVO.VISTO : ESTADO_DO_NOVO.NAO_VISTO
 }
 
-// Quem entra na aba "Precisa de você" e nos contadores dela: quem precisa da atendente pela regra comum, mais o cliente novo esperando.
-// É o predicado único da lista, dos contadores e da próxima da fila (Ctrl+Enter).
-export const naFilaPrecisaDeVoce = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
-  precisaDeVoce(conversa, agora, pausado, aberta, janelas, expediente)
-  || clienteNovoEsperando(conversa, agora, pausado, aberta, janelas, expediente)
 
 export const motivoVisivel = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
   motivoDePrecisar(conversa, agora, pausado, aberta, janelas, expediente)?.texto ?? null
@@ -491,7 +486,3 @@ export const esperaAtrasada = (conversa, agora, pausado = true, expediente = nul
     : null
 export const respostaAtrasada = (conversa, agora, pausado = true, expediente = null) =>
   esperaAtrasada(conversa, agora, pausado, expediente) != null
-
-// A Frente A do Balcão (rodada 5) passa o valor real de `assumidas`
-export const contarPrecisaDeVoce = (conversas, agora, assumidas = {}, aberta = true, janelas = [], expediente = null) =>
-  (conversas ?? []).filter((c) => naFilaPrecisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).length

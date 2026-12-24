@@ -1,9 +1,10 @@
-import { ESTADO_DO_NOVO, estadoDoClienteNovo, naFilaPrecisaDeVoce, precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './atencao'
+import { ESTADO_DO_NOVO, estadoDoClienteNovo, precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './atencao'
 import { inicioDoPedidoAtivo } from './entrega'
 import { pedidoEncerrado } from './pedido'
 import { normalizarBuscaCadastro, termoBuscaCadastro, telefoneCadastro } from './cadastros'
 import { rotuloDaTag } from './tag'
 
+import { agruparFila, GRUPOS, naFilaPrecisaDeVoce } from './grupoDaFila.js'
 export const ehLead = (conversa) => conversa.conta === 'lead'
 
 // Rótulo em vez de conteúdo cru (seção 1, rodada 5): mídia vira ícone e
@@ -240,16 +241,22 @@ function ordenarSemSla(lista, agora, { ordenacao, assumidas, janelas, aberta, ex
 // #3363 (S3): a conversa do topo de "Precisa de você" que não é `atualId`, ou `null`. É a mesma lista da aba (mesma regra
 // e mesma ordem, inclusive o SLA estourado no topo), com o canal e o responsável ligados; ignora a aba exibida e a busca,
 // porque Ctrl+Enter vai à próxima que precisa dela e não à que a atendente estava procurando.
+// #4068: a fila da tela, grupo a grupo. "urgencia" é a ordem da spec; as outras reordenam dentro do grupo.
+export function filaEmGrupos(conversas, agora, opcoes = {}) {
+  const grupos = agruparFila(conversas, agora, opcoes)
+  if ((opcoes.ordenacao ?? 'urgencia') === 'urgencia') return grupos
+  for (const chave of Object.keys(grupos)) {
+    grupos[chave] = ordenarBalcao(grupos[chave], agora, { ...opcoes, aba: chave === GRUPOS.AGUARDANDO ? 'precisa' : null })
+  }
+  return grupos
+}
+
 export function proximaDaFila(conversas, atualId, filtros, agora, {
   assumidas = {}, aberta = true, janelas = [], expediente = null, usuario = null,
 } = {}) {
-  const fila = conversasDoBalcao(
-    conversas, { ...filtros, aba: 'precisa', busca: '' }, agora, assumidas, aberta, janelas, expediente, usuario,
-  )
-  const ordenada = ordenarBalcao(fila, agora, {
-    ordenacao: filtros.ordenacao, assumidas, janelas, aberta, expediente, aba: 'precisa',
-  })
-  return ordenada.find((c) => c.id !== atualId)?.id ?? null
+  const abertas = conversasDoBalcao(conversas, { ...filtros, busca: '' }, agora, assumidas, aberta, janelas, expediente, usuario)
+  const { aguardando } = filaEmGrupos(abertas, agora, { ordenacao: filtros.ordenacao, assumidas, janelas, aberta, expediente })
+  return aguardando.find((c) => c.id !== atualId)?.id ?? null
 }
 
 // --- Bloqueio de cadastro (RN-14) -------------------------------------------

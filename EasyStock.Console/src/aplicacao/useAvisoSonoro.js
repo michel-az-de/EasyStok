@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { tocarAviso } from '../infra/som'
-import { motivoVisivel, precisaDeVoce } from '../dominio/atencao'
+import { motivoVisivel } from '../dominio/atencao'
+import { naFilaPrecisaDeVoce } from '../dominio/grupoDaFila'
 import { notificar } from '../infra/notificacaoNavegador'
 import { TIPOS_DE_AVISO, avisosDoRetrato } from '../dominio/aviso'
 import { pagamentoDoRetrato } from '../dominio/avisoSonoro'
@@ -15,11 +16,8 @@ import { pagamentoDoRetrato } from '../dominio/avisoSonoro'
 // Três momentos, da entrevista e de RN-25/UC-04/UC-05:
 //   pedido que virou pago (o "barulhinho do dinheiro" do áudio 06);
 //   mensagem nova do cliente em qualquer conversa (UC-05 passo 1);
-//   conversa que passou a precisar dela: passagem, reclamação aberta, entrega
-//   ou pedido atrasado, ou Pix vencendo, o mesmo motivo que acende "Precisa
-//   de você" no Balcão (`precisaDeVoce`, dominio/atencao.js), não só o
-//   campo `passagem`. O som segue em `precisaDeVoce` de propósito (#3972): o cliente novo entra na aba e no selo desde o
-//   primeiro minuto, mas não toca a cada cliente novo; o aviso vem quando ele passa a precisar dela pela regra comum.
+//   conversa que entrou em "Aguardando atendimento" (#4068): o mesmo predicado da fila e dos contadores
+//   (`naFilaPrecisaDeVoce`, dominio/grupoDaFila.js), não só o campo `passagem`.
 //
 // Rodada 10: chamado também de dentro das janelas espelho (Cozinha,
 // Entregas, achado 1), por isso `janelas` chega por parâmetro em vez de vir
@@ -64,7 +62,7 @@ export function useAvisoSonoro({
       // #2135: a pausa é a da conversa, a mesma que o Balcão usa para contar; um `true` fixo tocava
       // para conversa que o chip não contava.
       const pausado = assumidas[c.id] ?? false
-      const precisa = precisaDeVoce(c, agora, pausado, aberta, janelas, expediente)
+      const precisa = naFilaPrecisaDeVoce(c, agora, pausado, aberta, janelas, expediente)
       return [c.id, {
         ...pagamentoDoRetrato(c.pedido),
         precisa,

@@ -7,12 +7,9 @@ button.sino {
   position: relative; padding: 0; width: var(--toque); height: var(--toque);
   display: grid; place-items: center;
 }
-/* #3419: com o rótulo à vista (topo do Atendimento), ícone e texto lado a lado, como os outros comandos do topo. */
-button.sino.comRotulo { width: auto; grid-auto-flow: column; gap: var(--e-2); padding: 0 var(--e-3); }
-button.sino.comRotulo .badge { right: auto; left: calc(var(--e-3) + 14px); }
-/* #4003: com contador, o rótulo abre espaço. A pílula sai do canto do relógio e encostava no "L" de Lembretes ("9+" cobria 8 px).
-   A folga cobre o "9+" na fonte mais larga do Linux, onde ele mede 31 px. */
-button.sino.comRotulo:has(.badge) { gap: var(--e-5); }
+/* #4069: sem vencido, cinza; com vencido, destaque, número e um pulso discreto. */
+button.sino { color: var(--tinta-2); }
+button.sino[data-vencido] { color: var(--destaque); }
 .balanca { animation: balancar var(--dur-longa) var(--ease-padrao); }
 @keyframes balancar {
   0%, 100% { transform: rotate(0deg); }
@@ -130,4 +127,6 @@ button.pilula { border-radius: var(--r-pilula); min-height: var(--toque); }
 
 
 /* #2185 (R04): o número é a `Pilula contagem`; aqui só o lugar dele no canto do relógio. */
-.badge { position: absolute; top: 4px; right: 6px; box-shadow: 0 0 0 2px var(--fundo); animation: estalar var(--dur-curta) var(--ease-pulo); }
+.badge { position: absolute; top: 4px; right: 6px; box-shadow: 0 0 0 2px var(--fundo); background: var(--destaque); color: var(--sobre-destaque); animation: pulso var(--dur-realce) var(--ease-padrao) infinite; }
+@keyframes pulso { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .badge { animation: none; } }

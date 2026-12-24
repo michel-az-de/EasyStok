@@ -135,14 +135,14 @@ async function receber(id) {
   return modal
 }
 async function assumir() {
-  const botao = page.getByRole('button', { name: 'Assumir conversa', exact: true })
+  const botao = page.getByRole('button', { name: 'Assumir', exact: true })
   if (!await botao.isVisible()) return
   const confirmarNativo = async d => { assert.equal(d.type(), 'confirm'); assert.match(d.message(), /Confirme para assumir/); await d.accept() }
   page.on('dialog', confirmarNativo)
   try {
     await botao.click()
     const modal = page.getByRole('dialog', { name: 'Assumir esta conversa?', exact: true })
-    if (await modal.isVisible()) await modal.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+    if (await modal.isVisible()) await modal.getByRole('button', { name: 'Assumir', exact: true }).click()
     await botao.waitFor({ state: 'hidden' })
   } finally { page.off('dialog', confirmarNativo) }
 }
@@ -352,7 +352,8 @@ try {
     await login('Atendimento', fixture.conversaExcecoesId)
     // #2734: a nota recém-gravada já aparece na prévia; o cabeçalho "Notas" só abre quando há nota escondida.
     const abrirNotas = page.getByRole('button', { name: /^Notas\b/ }).first(); if (await abrirNotas.getAttribute('aria-expanded') === 'false') await abrirNotas.click()
-    await page.getByRole('article').filter({ hasText: recusa }).getByRole('button', { name: 'Destacar nota', exact: true }).click()
+    await page.getByRole('article').filter({ hasText: recusa }).getByRole('button', { name: 'Opções da nota', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Destacar nota', exact: true }).click()
     await page.getByRole('complementary', { name: /^Nota ·/ }).filter({ hasText: recusa }).waitFor()
     await foto('E03-recusa-proximo-passo')
     await assumir()

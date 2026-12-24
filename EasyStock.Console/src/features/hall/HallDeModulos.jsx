@@ -32,7 +32,8 @@ import { ResumoDoDia } from './ResumoDoDia'
 import { PersonalizarHall } from './PersonalizarHall'
 import { MesaDoDia } from './MesaDoDia'
 import { RostosDaFila } from './RostosDaFila'
-import { resumoDoAtalho, rostosDoAtendimento } from '../../dominio/pulsoDoHall'
+import { resumoDoAtalho } from '../../dominio/pulsoDoHall'
+import { rostosDeQuemEspera } from '../../dominio/rostosDoHall'
 import css from './hall.module.css'
 
 // #3459: o número da linha sai maior; o texto lido continua o mesmo ("6 conversas precisam de você").
@@ -40,6 +41,10 @@ function LinhaComNumero({ linha }) {
   if (!linha.numero || !linha.texto.startsWith(linha.numero)) return linha.texto
   return <><strong className={css.numero}>{linha.numero}</strong>{linha.texto.slice(linha.numero.length)}</>
 }
+
+// #4069: um nome só para a fila do Atendimento.
+const linhaDoCartao = (id, linha) => (id !== 'atendimento' ? linha
+  : { ...linha, texto: linha.numero ? `${linha.numero} aguardando atendimento` : 'Ninguém esperando agora' })
 
 function CartaoModulo({ modulo, favorito, organizar, arrastavel, movimentos, indice, total, pendencia, rostos, aoFavoritar, aoMover }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -74,7 +79,7 @@ function CartaoModulo({ modulo, favorito, organizar, arrastavel, movimentos, ind
           <span className={css.nome}>{modulo.nome}</span>
         </a>
         {/* #2232 (H7): o cartão inteiro é o link, então não leva seta. (H8): todo cartão tem linha de estado. */}
-        {pendencia && <span className={css.pendencia} data-atencao={pendencia.atencao || undefined}><LinhaComNumero linha={pendencia} /></span>}
+        {pendencia && <span className={css.pendencia} data-atencao={pendencia.atencao || undefined}><LinhaComNumero linha={linhaDoCartao(modulo.id, pendencia)} /></span>}
         {rostos && !organizar && <RostosDaFila rostos={rostos} />}
         {/* #1810: as telas de cada área ficam na busca e no menu do módulo; o cartão só leva à área. */}
       </> : <>
@@ -304,7 +309,7 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
               {modulos.map((modulo, indice) => <CartaoModulo key={modulo.id} modulo={modulo}
                 favorito={preferencia.favoritos.includes(modulo.id)} organizar={podeOrganizar} arrastavel={!buscando} movimentos={preferencia.movimentos}
                 indice={indice} total={modulos.length} pendencia={estadoDoCartao(modulo.id, fontes)}
-                rostos={modulo.id === 'atendimento' ? rostosDoAtendimento(fontes) : null}
+                rostos={modulo.id === 'atendimento' ? rostosDeQuemEspera(fontes) : null}
                 aoFavoritar={favoritar} aoMover={moverPorBotao} />)}
               {atalhos.map((atalho) => <CartaoAtalho key={`atalho-${atalho.id}`} atalho={atalho} resumo={resumoDoAtalho(atalho.id, fontes)} />)}
             </ul>

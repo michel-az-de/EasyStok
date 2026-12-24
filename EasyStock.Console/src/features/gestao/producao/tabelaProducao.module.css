@@ -77,7 +77,7 @@
   padding: 0 var(--e-3); border: 0; background: var(--papel); color: var(--tinta); font: inherit; line-height: var(--lh-compacto); text-align: left; cursor: pointer;
 }
 .resumo > button:hover { background: var(--preenchimento); }
-.resumo > button:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+.resumo > button:focus-visible { outline: var(--anel-foco); outline-offset: -2px; }
 .resumoRotulo { color: var(--tinta-2); font-size: var(--t-micro); }
 .resumoValor { font-size: var(--t-corpo); font-weight: 750; font-variant-numeric: tabular-nums; }
 /* A dica fica na linha de baixo e quebra: nome de prato e ação não saem cortados. */

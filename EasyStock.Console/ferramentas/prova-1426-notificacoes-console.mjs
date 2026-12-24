@@ -266,9 +266,9 @@ console.log('OK #1755: permissão sem resposta é recuperável e resposta tardia
   assert.match(mensagens.inscricao, /inscri/i, mensagens.inscricao)
   assert.equal(new Set(Object.values(mensagens)).size, 3, 'cada etapa tem a própria mensagem')
 
-  // Aviso discreto no sino para quem ainda não ativou neste aparelho.
+  // #4069: o sino fica só com a novidade; quem não ativou vê a linha do aparelho no pé do painel, com o ícone de bloqueio.
   const sino = readFileSync(new URL('../src/features/notificacoes/SinoDaSessao.jsx', import.meta.url), 'utf8')
   assert.match(sino, /const semAvisoNoAparelho = \['desligado', 'bloqueado'\]\.includes\(aparelho\?\.estado\)/)
-  assert.match(sino, /data-aparelho-desligado/)
+  assert.match(sino, /semAvisoNoAparelho \? 'bloqueio' : 'bell'/)
   console.log('OK #1989: ativação diz a etapa (permissão, preparo, inscrição) e o sino marca quem não ativou.')
 }

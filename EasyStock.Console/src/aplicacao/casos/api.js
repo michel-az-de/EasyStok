@@ -63,6 +63,7 @@ export const casosApi = {
   // #1276: cliente da conversa como o EasyStok tem (cadastro pelo console ou dossiê ao abrir).
   // #2185 (F4): o cadastro é um só. Bloqueio, nome e notas lidos numa conversa valem em todas as do mesmo
   // cliente (WhatsApp e chat do site); antes a outra seguia com o bloqueio antigo e o campo liberado.
+  [acao.NOTAS_DA_CONVERSA]: (estado, { id, notas }) => mapear(estado, id, c => ({ ...c, cliente: { ...c.cliente, notas, notasLidas: true } })),
   [acao.CLIENTE_DA_API]: (estado, { id, clienteId, nome, cliente, bloqueio }) => ({
     ...estado,
     conversas: estado.conversas.map((c) => (c.id !== id && !(clienteId && c.clienteId === clienteId) ? c : {

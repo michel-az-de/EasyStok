@@ -44,6 +44,8 @@ const novaPagina = async ({ width = 1440, height = 900 } = {}) => {
   await context.grantPermissions(['local-network-access'], { origin: origem }).catch(() => {})
   await context.clock.setFixedTime(AGORA)
   await context.addInitScript(({ empresaId }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'teste-ui-controlado', expiraEm: Date.now() + 3600000, empresa: { id: empresaId, nome: 'Empresa de teste' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })), { empresaId })
+  // #4069: visto antigo no aparelho, para todos os avisos da prova chegarem como novos a cada carga.
+  await context.addInitScript(({ empresaId }) => localStorage.setItem(`easystok.avisos-vistos.v1:${empresaId}:22222222-2222-4222-8222-222222222222`, '2000-01-01'), { empresaId })
   await context.route('**/api/**', async (route) => {
     const request = route.request(), url = new URL(request.url()), caminho = url.pathname, metodo = request.method()
     if (!caminho.startsWith('/api/')) return route.continue()
@@ -98,8 +100,13 @@ const novaPagina = async ({ width = 1440, height = 900 } = {}) => {
 }
 const sinoVisivel = (page) => page.getByRole('button', { name: /^Avisos/ }).locator('visible=true').first()
 const painel = (page) => page.locator('[data-painel-avisos]')
-const esperarContador = (page, n) => page.waitForFunction((n) => [...document.querySelectorAll('button')]
-  .some((b) => (b.getAttribute('aria-label') ?? '').includes(`Avisos, ${n} não lidas`)), n, { timeout: 8000 })
+// #4069: o sino conta só os novos. Com o painel aberto, a conta está na aba Novos; fechado, vale o que a API guardou.
+const esperarContador = async (page, n) => {
+  if (await painel(page).count()) return painel(page).getByRole('tab', { name: n ? `Novos, ${n}` : 'Novos', exact: true }).waitFor({ timeout: 8000 })
+  for (const fim = Date.now() + 8000; estado.naoLidas.length !== n; await new Promise((r) => setTimeout(r, 50))) {
+    if (Date.now() > fim) assert.fail(`esperava ${n} não lidas, a API guarda ${estado.naoLidas.length}`)
+  }
+}
 const gravou = async (escrita, prazo = 3000) => {
   for (const fim = Date.now() + prazo; !escritas.includes(escrita); await new Promise((r) => setTimeout(r, 50))) {
     if (Date.now() > fim) return false
@@ -118,7 +125,7 @@ const abrir = async () => {
   await page.goto(origem + '/#/m/atendimento/balcao')
   const sino = sinoVisivel(page)
   await sino.waitFor()
-  await esperarContador(page, 4)
+  await page.getByRole('button', { name: 'Avisos, 4 novos', exact: true }).first().waitFor()
   await sino.click()
   await painel(page).waitFor({ state: 'visible', timeout: 4000 })
   return { context, page, sino }

@@ -108,26 +108,6 @@ const ICONE_DO_PASSO = {
   embalado: 'package', entrega: 'moto', entregue: 'house',
 }
 
-// #3009: selo de dinheiro ("Falta R$ 68,00") do contexto da linha: ele passa à frente na fileira visível.
-export const ehSeloDeDinheiro = (item) => /R\$/.test(item?.texto ?? '')
-
-// #3386 (r8 P1): a linha de contexto mostra até duas fileiras de chips inteiros (o CSS esconde o que não cabe; o texto todo
-// segue no `title` e no aria-label). A ordem é a da prioridade de ação: o estado que pede ação (Diz que pagou, Pix vencido,
-// Aguardando Pix...), depois o dinheiro (Falta R$, Pago), depois o que avisa e "Só modelo", depois o resto. Dentro de cada
-// grupo vale a ordem original. Chip com o mesmo texto de outro aparece uma vez só.
-// #3972: a origem do contato só passa à frente no cliente novo (selo, origem, estado); nos outros cartões vem depois de pedido,
-// entrega e janela, porque a linha corta e a origem não pode tirar do cliente antigo o que ele precisa ver.
-const pesoDaPilula = (item, novo = false) => item?.chave === 'clienteNovo' ? -2 : item?.chave === 'origemContato' ? (novo ? -1 : 4) : item?.chave === 'estado' ? 0 : ehSeloDeDinheiro(item) || item?.chave === 'pedido' && /^Pago$|^Sinal pago$/.test(item.texto) ? 1 : (item?.tom === 'aviso' || item?.tom === 'perigo' || item?.chave === 'janela') ? 2 : 3
-export function pilulasDaLinha(estado, etiqueta, contexto) {
-  const todos = etiqueta && estado ? [{ ...estado, chave: 'estado' }, ...contexto] : [...contexto]
-  const vistos = new Set()
-  const novo = contexto.some((item) => item.chave === 'clienteNovo') // #3972: no cliente novo a origem vem logo depois do selo
-  return todos
-    .map((item, i) => ({ item, i }))
-    .sort((a, b) => pesoDaPilula(a.item, novo) - pesoDaPilula(b.item, novo) || a.i - b.i)
-    .map(({ item }) => item)
-    .filter((item) => { const t = item.texto?.trim().toLowerCase(); if (!t) return true; if (vistos.has(t)) return false; vistos.add(t); return true })
-}
 
 // #3386 (revisão): altura da linha de contexto a reservar quando o cartão fica atenuado. Sem linha, ou sem DOM real
 // (prova de render sem navegador), a reserva é zero.

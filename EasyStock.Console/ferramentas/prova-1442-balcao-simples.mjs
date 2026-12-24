@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 // Prova da issue #1442: Balcão, banner de pausa e Ficha mais simples.
-//   1. o Balcão abre em "Precisa de você" (estado inicial do reducer; #2232 L5 reverteu "Todas");
+//   1. o Balcão abre sem aba: o primeiro grupo da fila é "Aguardando atendimento" (#4068);
 //   2. a linha da conversa diz o estado em uma palavra (automático, com você,
 //      outro atendente, encerrada, bloqueado) e o motivo de precisar vence;
 //   3. o número da linha é o de mensagens sem resposta, com a API de reserva;
@@ -59,12 +59,14 @@ const conversa = (extra = {}) => ({
   ...extra,
 })
 
-// --- 1. Todas é a aba padrão ------------------------------------------------------
-// #2232 (banca UX, L5): a banca pediu a fila de ação primeiro; reverte a decisão de 07/10.
-await confere('1. o Balcão abre em "Precisa de você"', () => {
+// --- 1. A fila de ação vem primeiro -----------------------------------------------
+// #2232 (L5) pediu a fila de ação primeiro; #4068 a mantém como primeiro grupo, sem aba.
+await confere('1. o Balcão abre sem aba, com "Aguardando atendimento" no topo', async () => {
   assert.ok(estadoInicial, 'estadoInicial não exportado')
   const inicio = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } })
-  assert.equal(inicio.filtros.aba, 'precisa')
+  assert.equal(inicio.filtros.aba, undefined)
+  const { agruparFila, GRUPOS } = await import('../src/dominio/grupoDaFila.js')
+  assert.equal(Object.keys(agruparFila([], Date.now()))[0], GRUPOS.AGUARDANDO)
 })
 
 // --- 2. Estado da linha ---------------------------------------------------------

@@ -47,8 +47,9 @@ async function abrirComTexto(motivo) {
   await pagina.goto(`${origem}/#/m/atendimento/balcao`, { waitUntil: 'networkidle', timeout: 120_000 })
   await pagina.waitForSelector('[class*=contextoLinha]', { timeout: 30_000 })
   // #3436: a restrição sobe na fila e a 3ª posição mudou; a prova abre a mesma conversa de antes pelo motivo.
-  await pagina.locator('[class*=contextoLinha]').filter({ hasText: motivo }).first().click()
-  await pagina.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+  // #4068: o cartão novo nem sempre escreve o motivo; o nome acessível dele segue dizendo.
+  await pagina.getByRole('button', { name: new RegExp(motivo) }).first().click()
+  await pagina.getByRole('button', { name: 'Assumir', exact: true }).click()
   await pagina.waitForTimeout(400)
   const campo = pagina.getByRole('textbox', { name: 'Mensagem para o cliente' })
   await campo.click()

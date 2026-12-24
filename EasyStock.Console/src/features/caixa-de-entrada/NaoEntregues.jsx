@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
 import { BotaoIcone } from '../../componentes/BotaoIcone'
-import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
 import { Pilula } from '../../componentes/Pilula'
 import { Vazio } from '../../componentes/Vazio'
@@ -19,10 +18,12 @@ import { assinaturaDaDispensa, chaveDaDispensa, faixaDispensada, gravarDispensa,
 // S59 (#1391): mensagens que não chegaram ao cliente, de todas as conversas. Só aparece no modo API
 // (a massa local não envia de verdade) e só quando há alguma: a faixa abre a lista com Reenviar e
 // Abrir conversa.
+const PRAZO_MS = 24 * 60 * 60 * 1000
+
 function Situacao({ mensagem }) {
   if (mensagem.porSms) return <Pilula tom="info" fina>saiu por SMS</Pilula>
   if (mensagem.aguardaCliente) return <Pilula tom="aviso" fina>aguardando o cliente</Pilula>
-  return <Pilula tom="perigo" fina>não entregue</Pilula>
+  return null
 }
 
 function Item({ item, aoReenviar, aoAbrir, ocupado, reenviando }) {
@@ -31,10 +32,10 @@ function Item({ item, aoReenviar, aoAbrir, ocupado, reenviando }) {
     <li className={css.itemNaoEntregue}>
       <div className={css.topoNaoEntregue}>
         <h3>{item.contato}</h3>
+        <time dateTime={mensagem.em}>{horaCurta(mensagem.em)}</time>
       </div>
       <div className={css.metaNaoEntregue}>
         <Situacao mensagem={mensagem} />
-        <time dateTime={mensagem.em}>{horaCurta(mensagem.em)}</time>
       </div>
       <p className={css.textoNaoEntregue}>{mensagem.texto}</p>
       {/* #1761: o erro cru do canal (em inglês) vira a frase do mapa do domínio. */}
@@ -120,12 +121,15 @@ export function NaoEntregues({ aoAbrir }) {
   const chaveDispensa = useChaveDaSessao(chaveDaDispensa)
   const [guardada, setGuardada] = useState(() => ({ chave: chaveDispensa, vistas: lerDispensa(chaveDispensa) }))
   const vistas = guardada.chave === chaveDispensa ? guardada.vistas : lerDispensa(chaveDispensa)
-  const dispensada = !aberto && !erro && itens.length > 0 && faixaDispensada(itens, vistas)
+  // #4068: a faixa e a janela só falam de falha recente em conversa aberta.
+  const { agora } = useAtendimento()
+  const recentes = itens.filter((i) => i.aberta !== false && agora - new Date(i.mensagem.em).getTime() <= PRAZO_MS)
+  const dispensada = !aberto && !erro && recentes.length > 0 && faixaDispensada(recentes, vistas)
 
-  if (!listarNaoEntregues || (itens.length === 0 && !aberto && !erro && !carregando)) return null
+  if (!listarNaoEntregues || (recentes.length === 0 && !aberto && !erro && !carregando)) return null
 
   function dispensar() {
-    const assinatura = assinaturaDaDispensa(itens)
+    const assinatura = assinaturaDaDispensa(recentes)
     setGuardada({ chave: chaveDispensa, vistas: assinatura })
     gravarDispensa(assinatura, chaveDispensa)
     // O botão some com a faixa: o foco volta ao início da tela em vez de cair no corpo.
@@ -163,42 +167,40 @@ export function NaoEntregues({ aoAbrir }) {
     setAberto(false)
   }
 
-  const textoFaixa = textoDaFaixaNaoEntregues({ total: itens.length, erro: Boolean(erro), carregando })
+  const textoFaixa = textoDaFaixaNaoEntregues({ total: recentes.length, erro: Boolean(erro), carregando })
   return (
     <>
       {!dispensada && (
         <div className={css.faixaNaoEntregues}>
           <button type="button" className={css.abrirNaoEntregues} onFocus={(evento) => { focoFaixaRef.current = evento.currentTarget }} onClick={() => { setAberto(true); carregar() }}>
-            <Icone nome="message-square-warning" tamanho={20} />
             <span className={css.rotuloNaoEntregues}>
               {textoFaixa.visivel}{textoFaixa.complemento && <span className="sr">{textoFaixa.complemento}</span>}
             </span>
-            <span className={css.verNaoEntregues}>Revisar</span>
+            <span className={css.verNaoEntregues}>Ver</span>
           </button>
-          {itens.length > 0 && !erro && (
+          {recentes.length > 0 && !erro && (
             <BotaoIcone icone="x" rotulo="Dispensar aviso de não entregues" dica="Dispensar até chegar outra falha" onClick={dispensar} />
           )}
         </div>
       )}
       {aberto && (
         <Modal
-          titulo="Mensagens não entregues"
+          titulo="Mensagens que não chegaram"
           largura="md"
-          descricao="Mensagens que o WhatsApp não entregou. Falha temporária tenta de novo sozinha por até 6 h."
+          descricao="O WhatsApp não entregou estas mensagens. Reenvie ou fale com a pessoa por outro canal."
           aoFechar={fechar}
-          rodape={<><Botao ref={atualizarRef} disabled={carregando || Boolean(ocupado)} onClick={() => carregar()}>Atualizar lista</Botao><Botao onClick={fechar}>Fechar</Botao></>}
+          rodape={<><Botao ref={atualizarRef} disabled={carregando || Boolean(ocupado)} onClick={() => carregar()}>Atualizar lista</Botao></>}
         >
           {erro && <p className={css.erroNaoEntregue} role="alert">A lista não carregou: {erro}</p>}
           {carregando && <output className={`${css.resumoNaoEntregues} ${css.bloco}`}>Atualizando mensagens…</output>}
           {resultado && (resultado.erro
             ? <p role="alert" className={css.erroNaoEntregue}>{resultado.texto}</p>
             : <output className={`${css.resumoNaoEntregues} ${css.bloco}`}>{resultado.texto}</output>)}
-          {itens.length === 0 && !erro && !carregando && (
+          {recentes.length === 0 && !erro && !carregando && (
             <Vazio titulo="Nenhuma mensagem nesta lista" icone="check" como="output">O estado de cada envio pode ser conferido na conversa.</Vazio>
           )}
-          {itens.length > 0 && <p className={css.resumoNaoEntregues}><strong>{itens.length} {itens.length === 1 ? 'mensagem para conferir' : 'mensagens para conferir'}</strong></p>}
           <ul className={css.listaNaoEntregues} aria-label="Mensagens não entregues" aria-busy={carregando || Boolean(ocupado)}>
-            {itens.map((item) => (
+            {recentes.map((item) => (
               <Item
                 key={item.mensagem.id}
                 item={item}

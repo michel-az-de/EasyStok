@@ -34,7 +34,7 @@
 .fotosEditor { display: grid; gap: 12px; margin-top: 20px; }
 .escolherFoto { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--toque); position: relative; border: 1px solid var(--linha-media); border-radius: var(--r-1); color: var(--marca-forte); font-weight: 700; cursor: pointer; }
 .escolherFoto input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.escolherFoto:focus-within { outline: 3px solid var(--marca); outline-offset: 2px; }
+.escolherFoto:focus-within { outline: var(--anel-foco); outline-offset: 2px; }
 .fotoPendente { display: grid; gap: 8px; font-size: .875rem; overflow-wrap: anywhere; }
 .acoesFoto { display: flex; flex-wrap: wrap; gap: 8px; }
 .acoesFoto > span { align-self: center; }
@@ -43,7 +43,7 @@
 .imagemAcervo > button:first-child { display: grid; gap: 8px; width: 100%; padding: 8px; border: 1px solid var(--linha); border-radius: var(--r-1); background: var(--papel); color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
 .imagemAcervo img, .imagemAcervo > button > span { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-1); }
 .imagemAcervo strong { overflow-wrap: anywhere; }
-.imagemAcervo button:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.imagemAcervo button:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .imagemAcervo button:disabled { cursor: default; opacity: .6; }
 .sucesso { display: flex; align-items: center; gap: 8px; color: var(--sucesso); }
 .galeria { display: grid; gap: 8px; font-size: .875rem; color: var(--tinta-3); }
@@ -53,7 +53,7 @@
 .removerFoto { position: relative; display: block; padding: 0; border: 0; border-radius: var(--r-1); background: none; cursor: pointer; }
 .removerFoto > span { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--linha); border-radius: 50%; background: var(--papel); color: var(--tinta); }
 .removerFoto:hover:not(:disabled) > span, .removerFoto:focus-visible > span { border-color: var(--erro); color: var(--erro); }
-.removerFoto:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.removerFoto:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .removerFoto:disabled { cursor: default; opacity: .6; }
 .confirmacao > img { display: block; width: 64px; height: 64px; margin-bottom: 8px; border-radius: var(--r-1); object-fit: cover; }
 .porcao { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .8fr); gap: 8px 12px; padding: 16px 0; border-bottom: 1px solid var(--linha); }

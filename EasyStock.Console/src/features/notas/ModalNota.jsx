@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
+import { notasRecentes } from '../../dominio/notas'
 import { CampoArea } from '../../componentes/Campo'
 import { limitarPainelMovel, proximaFrentePainel } from '../../hooks/estadoPainelMovel'
 import { janelaDosPaineis, observarAreaDosPaineis } from '../../hooks/areaDosPaineis'
@@ -10,7 +12,7 @@ const focoDoCompositor = () => globalThis.document?.querySelector?.('[data-area-
 
 // #1839: a nota abre como um post-it pequeno logo acima do composer, sem cobrir a conversa. Esc fecha,
 // Ctrl+Enter salva. Salva, ela fica fixa no topo do Resumo, junto das tags e do cadastro.
-export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuardar, rascunho, precisaCadastrar = false, aoCadastrar,
+export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuardar, rascunho, notas = [], aoSugerir = null,
   embutida = false, visivel = true, outraConversa = false, textoInicial = '' }) {
   const [texto, setTexto] = useState(rascunho?.texto ?? textoInicial)
   // #2185 (F29): a nota proposta pela IA é somada ao rascunho por fora (`versao` sobe). O editor já aberto
@@ -31,7 +33,6 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
   // Antes do commit: o efeito de abertura ainda não transferiu o foco ao campo.
   const abridor = useRef(globalThis.document?.activeElement ?? null)
   const montada = useRef(true)
-  const animacao = useRef(null)
   const [confirmada, setConfirmada] = useState(false)
   const contextoAtual = useRef({ visivel, outraConversa })
   contextoAtual.current = { visivel, outraConversa }
@@ -60,8 +61,18 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
       && destino.getClientRects().length > 0) destino.focus({ preventScroll: true })
   }
 
+  const [sugerindo, setSugerindo] = useState(false)
+  async function sugerir() {
+    setSugerindo(true)
+    const sugestao = await aoSugerir()
+    setSugerindo(false)
+    if (!sugestao || !montada.current) return
+    setTexto(sugestao)
+    guardarCampo({ value: sugestao, selectionStart: sugestao.length, selectionEnd: sugestao.length, scrollTop: 0 })
+    campo.current?.focus()
+  }
+
   async function salvar() {
-    if (precisaCadastrar && !emGravacao) { guardarCampo(); aoCadastrar?.(); return }
     if (vazio || salvando.current || rascunho?.gravando) return
     salvando.current = true
     campo.current?.focus()
@@ -72,27 +83,6 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
         setErro('Sem confirmação da nota. Seu texto continua aqui. Confira a ficha antes de tentar de novo.')
       } else {
         setConfirmada(true)
-        // A persistência já foi confirmada. O movimento apenas indica onde a nota fica.
-        if (!embutida && !contextoAtual.current.outraConversa && contextoAtual.current.visivel && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches && postit.current?.animate) {
-          try {
-            await new Promise((resolver) => requestAnimationFrame(resolver))
-            if (contextoAtual.current.outraConversa || !contextoAtual.current.visivel || !postit.current) {
-              fechar()
-              return
-            }
-            const origem = postit.current.getBoundingClientRect()
-            const destino = document.querySelector('[data-destino-nota]')?.getBoundingClientRect()
-            const estilo = getComputedStyle(postit.current)
-            const x = destino?.width ? destino.left + destino.width / 2 : Math.min(innerWidth - 24, origem.right)
-            const y = destino?.height ? destino.top + Math.min(destino.height / 2, 32) : Math.max(24, origem.top - 120)
-            const inicio = estilo.transform === 'none' ? '' : estilo.transform
-            animacao.current = postit.current.animate([
-              { transform: inicio, opacity: 1 },
-              { transform: `${inicio} translate(${x - origem.left - origem.width / 2}px, ${y - origem.top - origem.height / 2}px) scale(.12)`, opacity: 0 },
-            ], { duration: parseFloat(estilo.getPropertyValue('--dur-media')), easing: estilo.getPropertyValue('--ease-saida').trim(), fill: 'forwards' })
-            await animacao.current.finished.catch(() => {})
-          } catch { /* O retorno confirmado não depende da animação. */ }
-        }
         fechar()
       }
     } catch (falha) {
@@ -122,7 +112,11 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
     const ajustar = () => {
       const janela = janelaDosPaineis()
       const altura = postit.current?.scrollHeight ?? 205
-      const proxima = limitarPainelMovel({ x: (janela.largura - 360) / 2, y: (janela.reserva?.y ?? janela.altura - 104) - altura - 8 }, { largura: 360, altura }, janela)
+      // #4070: no mesmo lugar da camada de Mensagens, acima do campo e presa à direita dele.
+      const area = globalThis.document?.querySelector?.('[data-area-envio]')?.getBoundingClientRect?.()
+      const x = area?.width ? area.right - 372 : (janela.largura - 360) / 2
+      const y = (area?.height ? area.top : janela.reserva?.y ?? janela.altura - 104) - altura - 8
+      const proxima = limitarPainelMovel({ x, y }, { largura: 360, altura }, janela)
       if (proxima.altura < 48 && postit.current?.contains(globalThis.document?.activeElement)) {
         focoDoCompositor()?.focus({ preventScroll: true })
       }
@@ -133,7 +127,7 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
   }, [visivel, embutida])
   useEffect(() => {
     montada.current = true
-    return () => { montada.current = false; animacao.current?.cancel() }
+    return () => { montada.current = false }
   }, [])
   // Esc só fecha quando o foco está no post-it: o Esc de um modal ou da barra "/" não apaga a nota.
   const aoTeclar = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); fechar() } }
@@ -141,8 +135,14 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
   return (
     <dialog ref={postit} open={visivel} className={`${css.postit} ${embutida ? css.embutida : ''}`} style={embutida ? undefined : { zIndex: frente, ...(geometria ? { left: geometria.x, top: geometria.y, bottom: 'auto', transform: 'none', width: geometria.largura, maxHeight: geometria.altura, visibility: geometria.altura < 48 ? 'hidden' : undefined } : {}) }} aria-label={`Nota interna de ${nomeCliente}`} onKeyDown={aoTeclar}
       onFocusCapture={() => setFrente(proximaFrentePainel())} onPointerDownCapture={() => setFrente(proximaFrentePainel())}>
-      <p className={css.titulo}>Nota interna <span>· só para a equipe</span></p>
+      <div className={css.cabeca}>
+        <p className={css.titulo}>Nota <span>· só a equipe vê</span></p>
+        <BotaoIcone icone="x" rotulo="Fechar a nota" onClick={fechar} />
+      </div>
       {outraConversa && <p role="status">Esta nota continua na ficha de {nomeCliente}.</p>}
+      {notas.length > 0 && <ul className={css.feitas} aria-label="Notas já feitas">
+        {notasRecentes(notas).map((n) => <li key={n.id}>{n.texto}<small>{[n.autor, n.em].filter(Boolean).join(', ')}</small></li>)}
+      </ul>}
       <CampoArea
         rotulo="Texto da nota"
         rotuloOculto
@@ -159,16 +159,12 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); salvar() } }}
         placeholder="Ex.: prefere a massa mais al dente."
       />
-      {precisaCadastrar ? <p className={css.requisito}>Para salvar a nota, cadastre o cliente.</p>
-        : falha && <p className={css.erro} role="alert">{falha}</p>}
+      {falha && <p className={css.erro} role="alert">{falha}</p>}
       <div className={css.acoes}>
-        <Botao variante="texto" icone={embutida ? 'conversa' : undefined} onClick={fechar}>{embutida ? 'Conversa' : 'Recolher'}</Botao>
-        {embutida && <Botao variante="texto" icone="shopping-cart" onClick={() => { guardarCampo(); aoComanda?.() }}>Pedido</Botao>}
-        <Botao variante="primario" disabled={(!precisaCadastrar && vazio) || emGravacao} onClick={salvar}
-          className={precisaCadastrar ? css.cadastrar : undefined}
-          aria-label={precisaCadastrar ? 'Cadastrar para salvar' : undefined}>
-          {precisaCadastrar ? (embutida ? <span>Cadastrar<br />para salvar</span> : 'Cadastrar para salvar')
-            : confirmada ? 'Nota salva' : emGravacao ? 'Salvando…' : embutida ? 'Salvar' : 'Fixar nota'}
+        {aoSugerir && <Botao variante="texto" icone="sparkles" disabled={sugerindo || emGravacao} onClick={sugerir}>{sugerindo ? 'Pensando…' : 'Sugerir'}</Botao>}
+        <Botao variante="texto" icone="shopping-cart" onClick={() => { guardarCampo(); aoComanda?.() }}>Pedido</Botao>
+        <Botao variante="primario" disabled={vazio || emGravacao} onClick={salvar}>
+          {confirmada ? 'Nota salva' : emGravacao ? 'Salvando…' : 'Adicionar'}
         </Botao>
       </div>
     </dialog>

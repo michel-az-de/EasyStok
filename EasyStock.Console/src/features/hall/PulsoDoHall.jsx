@@ -56,7 +56,7 @@ function Indicador({ item, movimentos, podeFecharCaixa }) {
       <strong key={mudancas} className={mudancas ? `${css.valor} ${css.valorMudou}` : css.valor}>
         {carregando ? <><Esqueleto forma="linha" largura="3ch" altura="var(--t-valor)" /><span className="sr">Carregando…</span></> : valor}
       </strong>
-      <span className={css.cabecaIndicador}><IconeDoModulo modulo={{ id: item.id }} tamanho={20} />{item.rotulo ?? frente.nome}</span>
+      <span className={css.cabecaIndicador}><IconeDoModulo modulo={{ id: item.id }} tamanho={20} />{item.id === 'atendimento' ? 'Aguardando atendimento' : item.rotulo ?? frente.nome}</span>
       {aviso && <span className={css.frescor}><MarcaIcone nome="atencao" tamanho={16} />{aviso}</span>}
       {acao && <span className={css.acaoIndicador}>{acao}</span>}
       {/* #2258 (H4): com a ação à vista ("Fechar caixa") o texto lido é esse; o oculto só entra sem ela. */}

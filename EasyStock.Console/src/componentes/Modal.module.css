@@ -17,13 +17,15 @@
   background: var(--cortina);
   /* #2762 (A7): a cortina era cópia exata do global `esmaecer`. */
   animation: global(esmaecer) var(--dur-media) var(--ease-padrao) both;
+  backdrop-filter: blur(6px);
 }
+@media (prefers-reduced-motion: reduce) { .caixa[open], .caixa::backdrop { animation: none; } }
 
 /* #2762 (VE15): com o miolo rolado, um filete sob o título avisa que há conteúdo escondido acima. A faixa
    `local` (cor do papel) rola com o miolo e cobre o filete enquanto ele está no começo. Embaixo o limite é a
    divisória do rodapé: uma marca só de cada lado. */
 .conteudo {
-  padding: var(--e-2) var(--e-5) var(--e-5); overflow-y: auto; flex: 1; min-height: 0;
+  padding: var(--e-2) var(--e-5) var(--e-6); overflow-y: auto; flex: 1; min-height: 0;
   overscroll-behavior: contain; scrollbar-width: thin;
   scrollbar-color: var(--linha-forte) transparent; background-color: var(--papel);
   background-image: linear-gradient(var(--papel), var(--papel)), linear-gradient(var(--linha), var(--linha));
@@ -41,12 +43,18 @@
   position: sticky; top: 0; z-index: 1; background: var(--papel);
 }
 .sub { margin: 0 0 var(--e-4); color: var(--tinta-2); font-size: var(--t-apoio); }
-.rodape {
-  display: flex; gap: var(--e-2); justify-content: flex-end; flex-wrap: wrap; flex: none;
-  padding: var(--e-3) var(--e-5);
+.pe {
+  display: grid; grid-template-columns: minmax(0, 1fr); flex: none;
   /* #2762 (VA3, VG3, VI3, VC8): sem divisória o miolo rolável morria colado nos botões. */
   border-top: var(--b-1) solid var(--linha); background: var(--papel);
 }
+.pe > * { grid-area: 1 / 1; }
+.rodape, .pergunta {
+  display: flex; gap: var(--e-2); justify-content: flex-end; align-items: center; flex-wrap: wrap;
+  padding: var(--e-3) var(--e-5);
+}
+.encoberto { visibility: hidden; }
+.pergunta p { margin: 0 auto 0 0; font-weight: 600; }
 /* #2762 (VG3, VI3, VF3): o invólucro do `Botao` com `motivo` some do layout e a dica vai para a esquerda dos
    botões, na mesma linha, em vez de ficar solta entre Cancelar e Salvar. Sem linha própria, o rodapé não cresce
    e o miolo não passa a rolar por causa da dica. */
@@ -59,7 +67,7 @@
   }
   .caixa h2.titulo { padding: var(--e-4) 64px var(--e-2) var(--e-4); }
   .conteudo { padding: var(--e-2) var(--e-4) var(--e-4); }
-  .rodape { padding: var(--e-3) var(--e-4) calc(var(--e-3) + env(safe-area-inset-bottom, 0px)); }
+  .rodape, .pergunta { padding: var(--e-3) var(--e-4) calc(var(--e-3) + env(safe-area-inset-bottom, 0px)); }
   .caixa[open] { animation-name: global(deslizarDeBaixo); }
   /* #2762 (VG3, VF3): na folha a dica ganha a linha inteira e os botões dividem a de baixo em partes iguais,
      inclusive o que tem motivo. O piso `fit-content` impede o rótulo de partir em duas linhas: o botão que não
@@ -75,21 +83,11 @@
 .caixa { position: fixed; }
 /* #2185 (R02/R14): o X é o `BotaoIcone`; aqui só a posição. */
 .fecharCanto {
-  position: absolute; top: calc(var(--e-5) + var(--t-titulo) * var(--lh-compacto) / 2 - var(--toque) / 2); right: var(--e-24); z-index: 2;
+  position: absolute; top: calc(var(--e-5) + var(--t-titulo) * var(--lh-compacto) / 2 - var(--toque) / 2); right: calc(var(--e-5) - (var(--toque) - var(--e-5)) / 2); z-index: 2;
 }
 @media (max-width: 759px) {
-  .fecharCanto { top: calc(var(--e-4) + var(--t-titulo) * var(--lh-compacto) / 2 - var(--toque) / 2); right: var(--e-3); }
+  .fecharCanto { top: calc(var(--e-4) + var(--t-titulo) * var(--lh-compacto) / 2 - var(--toque) / 2); right: calc(var(--e-4) - (var(--toque) - var(--e-5)) / 2); }
 }
-
-/* #2258 (F4, T17): a pergunta de descarte fica no topo do miolo, colada ao título, e não some ao rolar. */
-.descarte {
-  position: sticky; top: 0; z-index: 1;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2);
-  margin: 0 0 var(--e-3); padding: var(--e-3); border-radius: var(--r-2);
-  background: var(--erro-pastel); color: var(--tinta);
-}
-.descarte p { margin: 0; font-weight: 600; }
-.descarteAcoes { display: flex; gap: var(--e-2); flex-wrap: wrap; }
 
 .titulo:focus { outline: none; }
 

@@ -1,9 +1,9 @@
 import * as acao from '../acoes'
 import { alterarVinculoCliente, obterVinculoCliente } from '../../infra/api/vinculoClienteApi'
 import {
-  adicionarNotaCliente, bloquearClienteApi, cadastrarClienteDaConversa, desbloquearClienteApi, obterDossie,
+  adicionarNotaCliente, adicionarNotaConversa, bloquearClienteApi, cadastrarClienteDaConversa, desbloquearClienteApi, obterDossie,
 } from '../../infra/api/conversasApi'
-import { clienteDoDossie, contatoInformadoDoDossie, enderecoParaApi } from '../../infra/api/traducaoCliente'
+import { clienteDoDossie, contatoInformadoDoDossie, enderecoParaApi, notaDaApi } from '../../infra/api/traducaoCliente'
 import { deveCarregarDossie } from '../planoDeSincronizacao'
 import { textoNaoLigado } from './naoLigadas'
 import { nomeConhecidoDoLead, nomeGenerico, recusaDoEndereco } from '../../dominio/cliente'
@@ -39,6 +39,7 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
     if ((conversaDe(id)?.vinculoRevisao ?? 0) !== revisao) return
     const cliente = clienteDoDossie(dossie)
     if (cliente) despachar({ tipo: acao.CLIENTE_DA_API, id, ...cliente })
+    else despachar({ tipo: acao.NOTAS_DA_CONVERSA, id, notas: (dossie?.notas ?? []).map(notaDaApi) })
     const contato = contatoInformadoDoDossie(dossie)
     if (contato) despachar({ tipo: acao.CONTATO_INFORMADO_API, id, contato })
   }
@@ -213,11 +214,8 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
     // #1436: nota interna vai ao cadastro do cliente; a Ficha relê o dossiê. Lead não tem cadastro.
     salvarNota: (id, texto) => {
       const clienteId = conversaDe(id)?.clienteId
-      if (!clienteId) {
-        avisar('Cadastre o cliente (Salvar cadastro na Ficha) antes de anotar.')
-        return false
-      }
-      return adicionarNotaCliente(clienteId, texto.trim())
+      // #4070: sem cadastro a nota fica na conversa; o servidor a leva para a ficha quando virar cliente.
+      return (clienteId ? adicionarNotaCliente(clienteId, texto.trim()) : adicionarNotaConversa(id, texto.trim()))
         .then(async () => {
           // A nota já foi gravada: falha na leitura não deve incentivar outro POST.
           try { await carregar(id) }

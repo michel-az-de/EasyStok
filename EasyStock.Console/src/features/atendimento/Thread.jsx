@@ -61,7 +61,7 @@ function ultimaEm(mensagens) {
   return maior
 }
 
-export function Thread({
+export function Thread({ passagem = null,
   mensagens, chaveRolagem, fronteiras = [], agora, aoReenviar, aoAbrirModelos, notas = [], visivel = true,
   temAnteriores = false, abrindoAnteriores = false, aoVerAnteriores, numeroComanda = null, aoReagir, aoApagar,
 }) {
@@ -116,7 +116,12 @@ export function Thread({
   const assuntos = marcarMudancasDeAssunto(mensagens)
   let i = -1
   let diaAnterior = null
+  // #4070: a passagem entra antes da primeira mensagem posterior a ela; sem hora, no fim.
+  const passouEm = passagem?.em ? Date.parse(passagem.em) : NaN
+  let passagemPosta = !passagem
+  const porPassagem = () => { linhas.push({ tipo: 'passagem', chave: 'passagem', texto: passagem.texto }); passagemPosta = true }
   for (const item of intercalarNotas(mensagens, notas)) {
+    if (!passagemPosta && item.tipo === 'mensagem' && Date.parse(item.mensagem.em) > passouEm) porPassagem()
     if (item.tipo === 'nota') {
       linhas.push({ tipo: 'nota', chave: `nota-${item.nota.id}`, nota: item.nota })
       continue
@@ -139,6 +144,7 @@ export function Thread({
       tipo: 'mensagem', chave: m.id, mensagem: m, trocaDeVoz: i > 0 && mensagens[i - 1].dir !== m.dir,
     })
   }
+  if (!passagemPosta) porPassagem()
 
   // #2232 (B3): cada dia é um grupo, para a pílula de data ficar fixa só enquanto o dia dela rola.
   // #3234 (C1): antes, as falhas seguidas iguais viram uma linha só (o grupo não cruza dia, nota nem divisória).
@@ -165,6 +171,7 @@ export function Thread({
   const desenhar = (l) => {
     if (l.tipo === 'divisoria') return <Divisoria key={l.chave} numero={l.numero} />
     if (l.tipo === 'dia') return <SeparadorDeDia key={l.chave} rotulo={l.rotulo} />
+    if (l.tipo === 'passagem') return <p key={l.chave} className={css.linhaDaPassagem} data-linha-passagem>{l.texto}</p>
     if (l.tipo === 'nota') return <PostIt key={l.chave} nota={l.nota} />
     if (l.tipo === 'assunto') return <AssuntoEmail key={l.chave} assunto={l.assunto} noFio />
     const comuns = {

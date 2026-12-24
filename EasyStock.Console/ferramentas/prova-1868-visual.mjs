@@ -83,15 +83,15 @@ confere('1  a terceira linha só existe com etiqueta ou contexto', () => {
 confere('1  sem a etiqueta, o estado vai para o leitor de tela e a atenção ganha marcador no avatar', () => {
   const jsx = fonte('features/caixa-de-entrada/CartaoConversa.jsx')
   // #2232 (X1): o estado sem etiqueta vai no nome acessível composto do cartão.
-  assert.match(jsx, /estado: estado\.texto/)
+  assert.match(jsx, /estado: estadoDaLinha\(conversa, \{ pausado, motivo \}\)\.texto/)
   // #2258 (auditoria T4): o title do nome sai do NomeDoContato (prop `titulo`).
-  assert.match(jsx, /titulo=\{nome\.titulo\}/)
+  assert.match(jsx, /titulo=\{nome\.principal\}/)
   const cssDaLista = fonte('features/caixa-de-entrada/caixa.module.css')
-  // #2420: sem traço lateral e sem "!" no avatar; atenção e atraso são ícones ao lado da hora.
+  // #2420: sem traço lateral e sem "!" no avatar; #4068: atraso é a hora em erro e o motivo é escrito na linha 3.
   assert.doesNotMatch(cssDaLista, /\.cartao[^{}]*::before/)
   assert.doesNotMatch(cssDaLista, /avatarCartao::after/)
-  assert.match(cssDaLista, /\.sinalAtencao\s*\{[^}]*color:\s*var\(--alerta\)/)
-  assert.match(fonte('features/caixa-de-entrada/classesDoCartao.js'), /motivo && motivo\.tom !== 'perigo' \? css\.precisa/) // #2135: todo motivo tem trilho, não só o `aviso`
+  assert.match(cssDaLista, /\.topo time\.horaAtrasada\s*\{[^}]*color:\s*var\(--erro\)/)
+  assert.match(fonte('features/caixa-de-entrada/CartaoConversa.jsx'), /avisos\.push\(motivoResumido\(motivo\.chave\)\?\.texto \?\? motivo\.rotulo\)/) // #2135: todo motivo aparece no cartão, de qualquer tom
 })
 
 // --- 2. Resumo ---------------------------------------------------------------------------------
@@ -110,7 +110,9 @@ confere('2  com o saldo em destaque, o acesso Pagamento não repete o valor; sem
   assert.equal(ficha.resumoDoPagamento({ cancelado: true, saldo: 10 }), 'Confira recebimentos e devoluções')
 })
 confere('2  o saldo aparece no Resumo com o peso do valor (24 px, negrito, tinta cheia)', () => {
-  assert.match(fonte('features/ficha-cliente/PainelFicha.jsx'), /\{destacaSaldo && <p className=\{css\.saldoFicha\}>Falta \{moeda\(saldo\)\}<\/p>\}/)
+  // #4071: o saldo é dito uma vez, na frase do pedido ("Falta R$ ..." e de quê).
+  assert.match(fonte('features/ficha-cliente/PainelFicha.jsx'), /\{!editavel \? 'O histórico está guardado\.' : frase \|\| 'Nenhum pedido ainda\.'\}/)
+  assert.match(fonte('dominio/fraseDoPedido.js'), /Falta \$\{moeda\(saldo\)\}/)
   const regra = fonte('features/ficha-cliente/ficha.module.css').match(/\.resumoAtual \.saldoFicha \{[^}]+\}/)?.[0] ?? ''
   assert.match(regra, /font-size: var\(--t-valor\)/)
   assert.match(regra, /font-weight: 700/)
@@ -179,7 +181,7 @@ confere('5  o motivo da restrição do canal continua escrito embaixo do campo',
 })
 confere('5  a janela continua no acesso "Pedido e entrega" do Resumo e o aviso da janela de 24 h no composer', () => {
   const painel = fonte('features/ficha-cliente/PainelFicha.jsx')
-  assert.match(painel, /resumo=\{editavel \? faixa \|\| 'Itens, horário e acompanhamento'/)
+  assert.match(painel, /resumo=\{editavel \? faixa \|\| 'Itens e horário'/)
   assert.match(fonte('features/atendimento/Composer.jsx'), /fixo acima do campo só perto do fim da janela de 24 h/)
 })
 // #2156 tirou também do tablet o título repetido de Conversas: nenhuma coluna da Moldura tem cabeçalho

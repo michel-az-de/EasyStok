@@ -71,17 +71,17 @@ const exigeFocoNoCampo = async (pagina, depoisDe) => {
 // --- a. Assumir conversa -----------------------------------------------------------------------------------------------
 {
   const { contexto, pagina } = await abrir()
-  await pagina.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+  await pagina.getByRole('button', { name: 'Assumir', exact: true }).click()
   await pagina.waitForTimeout(500)
   await foto(pagina, 'a-assumir')
-  await confere('a. depois de Assumir conversa o foco termina no campo de mensagem', () => exigeFocoNoCampo(pagina, 'Assumir conversa'))
+  await confere('a. depois de Assumir conversa o foco termina no campo de mensagem', () => exigeFocoNoCampo(pagina, 'Assumir'))
   await contexto.close()
 }
 
 // --- b. enviar por clique ----------------------------------------------------------------------------------------------
 {
   const { contexto, pagina } = await abrir()
-  await pagina.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+  await pagina.getByRole('button', { name: 'Assumir', exact: true }).click()
   await pagina.waitForTimeout(400)
   const campo = campoDe(pagina)
   await campo.click()
@@ -98,17 +98,17 @@ const exigeFocoNoCampo = async (pagina, depoisDe) => {
   const { contexto, pagina } = await abrir()
   await pagina.getByRole('button', { name: 'Adicionar nota' }).first().click()
   await pagina.locator('dialog[open] textarea').first().fill('nota da ficha')
-  await pagina.getByRole('button', { name: 'Fixar nota' }).first().click()
+  await pagina.getByRole('button', { name: 'Adicionar' }).first().click()
   await pagina.waitForTimeout(600)
   await foto(pagina, 'c-nota-da-ficha')
-  await confere('c1. depois de Fixar nota (da ficha) o foco termina no campo de mensagem', () => exigeFocoNoCampo(pagina, 'Fixar nota'))
+  await confere('c1. depois de Fixar nota (da ficha) o foco termina no campo de mensagem', () => exigeFocoNoCampo(pagina, 'Adicionar'))
   await contexto.close()
 }
 {
   const { contexto, pagina } = await abrir()
   await pagina.getByRole('button', { name: 'Nota interna' }).first().click()
   await pagina.locator('dialog[open] textarea').first().fill('nota do campo')
-  await pagina.locator('dialog[open]').getByRole('button', { name: /^(Salvar|Fixar nota)/ }).first().click()
+  await pagina.locator('dialog[open]').getByRole('button', { name: /^(Salvar|Adicionar)/ }).first().click()
   await pagina.waitForTimeout(600)
   await confere('c2. depois de salvar a Nota interna o foco termina no campo de mensagem', () => exigeFocoNoCampo(pagina, 'salvar a nota interna'))
   await contexto.close()
@@ -199,7 +199,7 @@ for (const tema of TEMAS) {
 {
   // hasTouch + isMobile fazem o Chromium declarar (pointer: coarse), como num tablet.
   const { contexto, pagina } = await abrir('light', 1000, 800, { hasTouch: true, isMobile: true })
-  await pagina.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+  await pagina.getByRole('button', { name: 'Assumir', exact: true }).click()
   await pagina.waitForTimeout(600)
   await confere('g. com ponteiro de toque o foco não é levado ao campo depois de Assumir', async () => {
     assert.equal(await pagina.evaluate(() => matchMedia('(pointer: fine)').matches), false, 'a emulação de toque não pegou')

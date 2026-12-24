@@ -9,18 +9,19 @@
 .postit {
   position: fixed; margin: 0; border: 0; bottom: 112px; left: 50%; transform: translateX(-50%);
   width: min(360px, calc(100vw - 32px)); display: grid; gap: var(--e-2);
-  padding: var(--e-3) var(--e-4); background: var(--alerta-pastel); color: var(--tinta);
-  border-radius: var(--r-2); overflow-y: auto;
-  box-shadow: var(--sombra-media);
+  padding: var(--e-3); background: var(--elevado); color: var(--tinta);
+  border-radius: var(--r-2); overflow-y: auto; box-shadow: var(--sombra-alta);
 }
-.titulo { margin: 0; font-weight: 700; color: var(--alerta); }
-.titulo span { font-weight: 400; color: var(--tinta-2); }
-.requisito { margin: 0; font-size: var(--t-apoio); line-height: 1.4; color: var(--tinta-2); }
+.cabeca { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); }
+.titulo { margin: 0; font-weight: 700; }
+.titulo span { font-weight: 400; font-size: var(--t-apoio); color: var(--tinta-2); }
+.feitas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-1); max-height: 30dvh; overflow-y: auto; }
+.feitas li { padding: var(--e-2) var(--e-3); background: var(--preenchimento); border-radius: var(--r-2); white-space: pre-line; overflow-wrap: anywhere; font-size: var(--t-apoio); }
+.feitas small { display: block; font-size: var(--t-micro); color: var(--tinta-2); }
 .acoes { display: flex; justify-content: flex-end; gap: var(--e-2); }
-.postit textarea { font-family: var(--f-manuscrita); font-size: var(--t-corpo); line-height: 1.6; border: 0; box-shadow: none; background: transparent; }
-.postit textarea::placeholder { color: var(--tinta-2); font-size: var(--t-corpo); opacity: 1; }
-.postit textarea:focus { outline: none; }
-.postit textarea:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+/* #4070: campo claro, como a busca da camada de Mensagens. */
+.postit textarea { border: var(--b-1) solid var(--linha-media); border-radius: var(--r-1); }
+.postit textarea, .postit textarea:is(:hover, :focus):not(:disabled) { background-color: var(--papel); }
 
 /* #2762: entra só por opacidade; o post-it já usa transform para centralizar. */
 .postit[open]:not(.embutida) { animation: global(esmaecer) var(--dur-curta) var(--ease-saida) both; }
@@ -42,6 +43,4 @@
 .embutida .acoes { display: grid; grid-template-columns: 1fr 1.12fr .86fr; gap: var(--e-1); }
 .embutida .acoes button { min-width: 0; min-height: 48px; padding-inline: var(--e-1); gap: var(--e-1); white-space: nowrap; }
 .embutida .acoes svg { width: 20px; height: 20px; flex: 0 0 20px; }
-.embutida .acoes .cadastrar { padding-inline: 0; }
-.embutida .acoes:has(.cadastrar) { column-gap: 0; }
 .embutida .erro { margin: 0; max-height: 5em; overflow: auto; }

@@ -45,13 +45,10 @@
   padding: var(--e-2) var(--e-2) var(--e-2) var(--e-3); border-radius: var(--r-1);
   overflow-wrap: anywhere; transition: background var(--dur-curta) var(--ease-saida);
 }
-/* Não lido tem o fundo tingido da marca (como o Facebook); o lido só ganha cinza ao passar o mouse, para não
-   parecer não lido. */
+/* #4069: linhas leves, sem bloco cinza; o não lido se vê pelo título forte, e o cinza só aparece sob o mouse. */
 .aviso:hover { background: var(--preenchimento); }
-.naoLida { background: var(--marca-claro); }
-.naoLida:hover { background: var(--preenchimento-forte); }
-/* O que chega entra com um contorno da marca que some; o realce é o contorno, não o fundo, que já diz lido ou não
-   lido. Sem fill-mode: terminada a entrada, vale o estilo da própria linha. */
+.aviso > button { background: transparent; }
+/* O que chega entra com um contorno da marca que some. Sem fill-mode: terminada a entrada, vale o estilo da própria linha. */
 .chegou { animation: chegar 1.4s var(--ease-saida); }
 @keyframes chegar {
   from { box-shadow: inset 0 0 0 var(--b-2) var(--marca); transform: translateY(-4px); }
@@ -60,7 +57,7 @@
 
 .selo {
   display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-pilula);
-  background: var(--preenchimento-forte); color: var(--tinta-2); align-self: start;
+  color: var(--tinta-2); align-self: start;
 }
 .aviso[data-tom='perigo'] .selo { background: var(--erro-pastel); color: var(--erro); }
 .aviso[data-tom='aviso'] .selo { background: var(--alerta-pastel); color: var(--alerta); }
@@ -82,29 +79,24 @@
 .abrir { color: inherit; text-decoration: none; outline: none; }
 .abrir::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .aviso:has(.abrir):hover .abrir { text-decoration: underline; }
-.aviso:has(.abrir:focus-visible) { outline: 3px solid var(--marca); outline-offset: -3px; }
+.aviso:has(.abrir:focus-visible) { outline: var(--anel-foco); outline-offset: -2px; }
 .aviso:has(.abrir) button { position: relative; z-index: 1; }
 /* A hora só fica por cima com mouse, onde o title mostra a data; no toque ela abre o aviso como o resto da linha. */
 @media (hover: hover) { .aviso:has(.abrir) time { position: relative; z-index: 1; } }
 .chamada { font-size: var(--t-apoio); font-weight: 500; color: var(--marca-forte); }
 
-.ponto { width: 10px; height: 10px; border-radius: var(--r-pilula); background: var(--marca); }
+.ponto { width: 10px; height: 10px; border-radius: var(--r-pilula); background: var(--destaque); }
 
 .resumo { margin: var(--e-2); font-size: var(--t-apoio); color: var(--tinta-2); }
 .erro { margin: var(--e-1) var(--e-2) var(--e-2); color: var(--erro); background: var(--erro-pastel); padding: var(--e-3); border-radius: var(--r-1); overflow-wrap: anywhere; }
 
-/* Aparelho: ligado é uma linha discreta no pé; desligado vem antes da lista, com o botão de ativar. */
+/* #4069: o aparelho é uma linha miúda no pé do painel. */
 .aparelho {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2);
-  padding: var(--e-2) var(--e-3) var(--e-2) var(--e-4); border-top: var(--b-1) solid var(--linha);
+  padding: var(--e-1) var(--e-3) var(--e-1) var(--e-4); border-top: var(--b-1) solid var(--linha);
 }
-.aparelho p { flex: 1 1 180px; margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); overflow-wrap: anywhere; }
+.aparelho p { flex: 1 1 180px; margin: 0; font-size: var(--t-micro); color: var(--tinta-2); overflow-wrap: anywhere; }
 .iconeAparelho { color: var(--tinta-2); flex-shrink: 0; }
-.aparelhoDesligado {
-  margin: var(--e-1) var(--e-2) var(--e-2); padding: var(--e-2) var(--e-3);
-  border: var(--b-1) solid var(--alerta); border-radius: var(--r-1); background: var(--alerta-pastel);
-}
-.aparelhoDesligado .iconeAparelho, .aparelhoDesligado p { color: var(--tinta); }
 
 /* O sino balança quando chega aviso; o movimento reduzido de base.css encurta para quase nada. */
 .balanca svg { transform-origin: 50% 2px; animation: balancar .6s var(--ease-saida); }
@@ -118,9 +110,7 @@
 @media (max-width: 759px) {
   .aviso { gap: var(--e-2); }
 }
-/* #1989: ponto discreto no sino de quem ainda não ativou os avisos neste aparelho. */
 .pontoErro { display: inline-block; width: 10px; height: 10px; margin-left: var(--e-1); border-radius: var(--r-pilula); background: var(--erro); vertical-align: middle; }
-.pontoAparelho { display: inline-block; width: 10px; height: 10px; margin-left: var(--e-1); border-radius: var(--r-pilula); background: var(--alerta); vertical-align: middle; }
 
 /* #3418: o toast "Marcado como lido · Desfazer". Com o painel aberto fica no pé dele, na largura do painel; com o
    painel fechado vai para o topo da página, ao centro, sem disputar o canto da pilha do Balcão. */
@@ -128,3 +118,11 @@
 .desfazerNoPainel:not(:empty) { padding: var(--e-2) var(--e-3); border-top: var(--b-1) solid var(--linha); }
 .desfazerNaTela { z-index: 91; }
 @media (min-width: 760px) { .desfazerNaTela { right: auto; left: 50%; translate: -50% 0; } }
+
+/* #4069: sem novidade, sino vazado e cinza; com aviso novo, cheio, na cor de destaque, com número e um pulso discreto. */
+button.sino { position: relative; color: var(--tinta-2); }
+button.sino[data-novidade] { color: var(--destaque); }
+button.sino[data-novidade] > svg { fill: currentColor; }
+button.sino [data-contador-sino] { position: absolute; top: 0; right: 0; background: var(--destaque); color: var(--sobre-destaque); animation: pulso var(--dur-realce) var(--ease-padrao) infinite; }
+@keyframes pulso { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { button.sino [data-contador-sino] { animation: none; } }

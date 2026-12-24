@@ -68,13 +68,13 @@ confere('L1  fechar a loja pede confirmação; abrir não; dentro do horário a 
   assert.match(moldura, /Cancelar/)
   assert.match(moldura, /fechamentoPedeConfirmacao\(/)
 })
-confere('L1  o controle diz "Loja aberta" / "Loja fechada" por escrito, com ponto de estado (no celular, o item do menu Mais, #3282)', () => {
+confere('L1  o controle diz "Loja aberta" / "Loja fechada" por escrito, num interruptor (#4069) (no celular, o item do menu Mais, #3282)', () => {
   const controle = moldura.slice(moldura.indexOf('function ControleLoja'), moldura.indexOf('const MODULO_ATENDIMENTO'))
   assert.match(controle, /Loja/)
   assert.match(controle, /aberta/)
   assert.match(controle, /fechada/)
   assert.ok(!/'Aberta'|'Fechada'/.test(controle), 'a palavra solta "Aberta"/"Fechada" sem a loja continua')
-  assert.match(controle, /css\.lojaPonto/, 'falta o ponto de estado')
+  assert.match(controle, /type="checkbox" role="switch"/, 'o estado da loja é um interruptor')
   assert.ok(!/lojaTextoCurto|lojaTextoLongo/.test(molduraCss + moldura), 'o texto curto sem contexto do celular continua')
 })
 

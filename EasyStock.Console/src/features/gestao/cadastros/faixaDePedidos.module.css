@@ -20,7 +20,7 @@
 .filtro { display: inline-flex; align-items: center; gap: var(--e-2); min-height: 28px; margin-inline: calc(-1 * var(--e-2)); padding: 0 var(--e-2); border: 1px solid transparent; border-radius: var(--r-1); background: none; color: var(--tinta); font: inherit; font-size: var(--t-apoio); text-align: start; cursor: pointer; }
 .filtro.atencao { color: var(--alerta); font-weight: 600; }
 .filtro:hover:not(:disabled) { background: var(--elevado); text-decoration: underline; text-underline-offset: 3px; }
-.filtro:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 1px; }
+.filtro:focus-visible { outline: var(--anel-foco); outline-offset: 1px; }
 .filtro[aria-pressed='true'] { border-color: var(--marca); background: var(--marca-claro); color: var(--tinta); }
 .filtro:disabled { color: var(--tinta-3); cursor: default; }
 .falha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-3); padding: var(--e-3) var(--e-4); border: 1px solid var(--linha); border-radius: var(--r-2); background: var(--alerta-pastel); }

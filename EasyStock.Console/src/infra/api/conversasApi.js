@@ -129,6 +129,10 @@ export const obterResumoDoCliente = (id, sinal) => chamarApi(`${BASE}/${id}/resu
 // #1436: nota interna no cadastro do cliente (o cliente nunca vê).
 export const adicionarNotaCliente = (clienteId, texto) =>
   chamarApi(`/api/clientes/${clienteId}/notas`, { metodo: 'POST', corpo: { texto } })
+
+// #4070: nota de quem ainda não tem cadastro.
+export const adicionarNotaConversa = (conversaId, texto) =>
+  chamarApi(`/api/atendimento/conversas/${conversaId}/notas`, { metodo: 'POST', corpo: { texto } })
 // #1474 (R2): bloqueio do cadastro em todos os canais (policy Gerente na API).
 export const bloquearClienteApi = (clienteId, motivo) =>
   chamarApi(`/api/clientes/${clienteId}/bloquear`, { metodo: 'POST', corpo: { motivo } })
@@ -174,3 +178,7 @@ export const enviarImagemCardapio = (id, { cardapioItemId, indice, legenda }, { 
   comConfirmacaoDeOutra((confirmar) => chamarApi(`${BASE}/${id}/mensagens/imagem-cardapio`, {
     metodo: 'POST', corpo: { cardapioItemId, indice, legenda: legenda?.trim() || null, ...(confirmar && { confirmar }) }, chave,
   }))
+
+// #4070: texto sugerido pela Claude para a conversa. 204 = nada a sugerir; 503 = IA desligada.
+export const sugerirResposta = (conversaId, para) =>
+  chamarApi('/api/atendimento/ia/resposta', { metodo: 'POST', corpo: { conversaId, para } })

@@ -170,6 +170,11 @@ export function conversaDaApi(resumo, mensagensDaApi, usuario, agora = Date.now(
     ultimaEm: instante(resumo.ultimaMensagemEm),
     // Prévia do cartão quando as mensagens não foram carregadas (encerrada, #1287).
     ultimaMensagemTexto: resumo.ultimaMensagemTexto ? notaDeSistema(resumo.ultimaMensagemTexto) : null,
+    // #4068: o que a regra da fila lê da lista (dominio/grupoDaFila.js).
+    ultimaPalavraEm: resumo.ultimaPalavraEm ? instante(resumo.ultimaPalavraEm) : null,
+    pedidoStatus: resumo.pedidoStatus ?? null,
+    pedidoDoSite: resumo.pedidoDoSite ?? null,
+    pedidoLinkExpiraEm: resumo.pedidoLinkExpiraEm ? instante(resumo.pedidoLinkExpiraEm) : null,
     // #1427: SLA de primeira resposta da loja e de onde ele conta.
     slaMinutos: resumo.slaRespostaMinutos ?? null,
     aguardaResposta: resumo.aguardaResposta ?? false,

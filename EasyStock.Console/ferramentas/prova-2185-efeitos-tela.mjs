@@ -707,19 +707,17 @@ try {
   await confere('F25. conversa aberta a partir de "Concluídas" ganha o destaque da selecionada', async () => {
     const { ctx, p } = await abrir('inicial=meu')
     await esperarPainel(p)
-    await p.getByRole('button', { name: /^Todas/ }).click()
-    await p.getByRole('button', { name: /^Concluídas/ }).click()
+    await p.getByRole('button', { name: /Vencidos e encerrados/ }).click()
     await p.getByText('Cliente fechada0').first().click()
     await p.waitForFunction(() => document.querySelector('[aria-current="true"]') !== null)
     assert.match(await p.locator('[aria-current="true"]').first().innerText(), /fechada0/)
     await ctx.close()
   })
-  await confere('F18. chip "Todas" conta abertas sem encerradas nem bloqueadas; título não duplica o número', async () => {
+  await confere('F18. o título do grupo conta quem espera; o título da fila não duplica o número', async () => {
     const { ctx, p } = await abrir('inicial=meu')
     await esperarPainel(p)
-    const abertas = await p.evaluate(() => window.estadoCena().conversas.filter((c) => c.estado !== 'Encerrado' && !c.bloqueio).length)
     assert.equal(await p.locator('h2', { hasText: 'Conversas' }).first().innerText(), 'Conversas')
-    assert.equal((await p.getByRole('button', { name: /^Todas/ }).innerText()).replace(/\D/g, ''), String(abertas))
+    assert.equal(await p.getByRole('button', { name: /^(Todas|Precisa de você)/ }).count(), 0, 'os chips saíram')
     await ctx.close()
   })
 
@@ -860,21 +858,21 @@ try {
     assert.equal((await chamadasDe(p)).filter((c) => c[0] === 'painelNaTela').at(-1)?.[1], true)
     await ctx.close()
   })
-  await confere('F18. a aba "Conversas" do celular conta quem precisa de você, mesmo ao listar todas', async () => {
+  await confere('F18. a aba "Conversas" do celular conta quem precisa de você, o mesmo número do grupo', async () => {
     const { ctx, p } = await abrir('cena=moldura&inicial=nenhuma', celular)
     await aba(p, 'Conversas').waitFor()
-    const esperadas = '10' // Nesta massa, 12 abertas e 10 que precisam da atendente.
-    assert.equal((await p.getByRole('button', { name: /^Precisa de você/ }).innerText()).replace(/[^0-9]/g, ''), esperadas)
+    const esperadas = '8' // #4068: nesta massa, 'janela' e 'leadjanela' falaram há 72 h e vão para Vencidos (linha 6 da tabela).
+    assert.equal((await p.getByRole('heading', { name: /^Aguardando atendimento/ }).innerText()).replace(/[^0-9]/g, ''), esperadas)
     assert.equal((await aba(p, 'Conversas').innerText()).replace(/[^0-9]/g, ''), esperadas)
-    await p.getByRole('button', { name: /^Todas/ }).click()
+    await p.getByRole('button', { name: /Vencidos e encerrados/ }).click().catch(() => {})
     await p.waitForTimeout(100)
-    assert.equal((await aba(p, 'Conversas').innerText()).replace(/[^0-9]/g, ''), esperadas, 'listar todas não muda o total que precisa da atendente')
+    assert.equal((await aba(p, 'Conversas').innerText()).replace(/[^0-9]/g, ''), esperadas, 'abrir os vencidos não muda o total que precisa da atendente')
     await ctx.close()
   })
   // #3265 (C6): em 1920 a conversa tinha 1176 px e o balão do cliente ficava a ~1.130 px do balão da loja. Com o
   // padrão novo a coluna da conversa fica com 880 px; com larguras estreitas salvas (244/292) a coluna é larga, mas a
-  // thread para em 880 px, centrada. (1268 = 1920 - 100 - 260 - 292: o `min-width` de 260 do Balcão vence o 244.)
-  for (const [nome, salvas, coluna] of [['padrão', '', 880], ['244/292 salvos', '&larguras=' + encodeURIComponent('{"balcao":244,"ficha":292}'), 1268]]) {
+  // thread para em 880 px, centrada. (1256 = 1920 - 112 - 260 - 292: o `min-width` de 260 do Balcão vence o 244.)
+  for (const [nome, salvas, coluna] of [['padrão', '', 880], ['244/292 salvos', '&larguras=' + encodeURIComponent('{"balcao":244,"ficha":292}'), 1256]]) {
     await confere(`C6. 1920 com ${nome}: a leitura da conversa para em 880 px, centrada`, async () => {
       // A conversa "longa" tem mensagens do cliente e da loja: os dois lados do fio.
       const { ctx, p } = await abrir('cena=moldura&inicial=longa' + salvas, { width: 1920, height: 1080 })
@@ -918,7 +916,7 @@ try {
     const medir = (p) => p.evaluate(() => {
       const cabecalho = document.querySelector('[data-cabecalho-conversa]')
       const regiao = document.querySelector('[data-controle-conversa]')
-      const assumir = [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Assumir conversa'))
+      const assumir = [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Assumir'))
       const c = cabecalho.getBoundingClientRect()
       const fio = document.querySelector('[role=log]').parentElement.getBoundingClientRect()
       return {

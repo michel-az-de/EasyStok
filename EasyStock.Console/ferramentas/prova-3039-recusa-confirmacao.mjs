@@ -78,7 +78,7 @@ async function preparar(deOutra) {
 
 const dialogo = (page) => page.getByRole('dialog', { name: 'Conversa de outra atendente' })
 const casos = {
-  assumir: { deOutra: false, abrir: (p) => p.getByRole('button', { name: 'Assumir conversa' }), disparar: (b) => b.click(), caminho: '/assumir' },
+  assumir: { deOutra: false, abrir: (p) => p.getByRole('button', { name: 'Assumir', exact: true }), disparar: (b) => b.click(), caminho: '/assumir' },
   responder: { deOutra: true, abrir: (p) => p.getByRole('textbox', { name: 'Mensagem para o cliente' }), disparar: async (c) => { await c.fill('Posso ajudar?'); await c.press('Enter') }, caminho: '/mensagens' },
 }
 

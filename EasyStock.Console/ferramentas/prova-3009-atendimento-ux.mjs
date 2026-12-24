@@ -56,12 +56,15 @@ async function abrirSeletor(pagina) {
 // --- b. selo de dinheiro dentro da caixa visível da .contextoLinha -------------------------------------------------
 for (const [nome, tela] of TELAS) {
   const { contexto, pagina } = await abrir(tela, 'light')
+  // #4068: o cartão novo escreve os avisos numa linha de texto só; mede o trecho do dinheiro dentro dela.
   const medidas = await pagina.evaluate(() => [...document.querySelectorAll('[class*=contextoLinha]')].flatMap((linha) => {
-    const caixa = linha.getBoundingClientRect()
-    return [...linha.children].filter((pilula) => /R\$/.test(pilula.textContent)).map((pilula) => {
-      const r = pilula.getBoundingClientRect()
-      return { texto: pilula.textContent.trim(), dentro: r.top >= caixa.top - 0.5 && r.bottom <= caixa.bottom + 0.5 && r.left >= caixa.left - 0.5 && r.right <= caixa.right + 0.5 }
-    })
+    const achado = linha.textContent.match(/R\$\s*[\d.,]+/)
+    if (!achado) return []
+    const trecho = document.createRange()
+    trecho.setStart(linha.firstChild, achado.index)
+    trecho.setEnd(linha.firstChild, achado.index + achado[0].length)
+    const r = trecho.getBoundingClientRect(), caixa = linha.getBoundingClientRect()
+    return [{ texto: linha.textContent, dentro: r.width > 0 && r.top >= caixa.top - 1 && r.bottom <= caixa.bottom + 1 && r.left >= caixa.left - 0.5 && r.right <= caixa.right + 0.5 }]
   }))
   await foto(pagina, `selo-${nome}`)
   confere(`b ${nome}: há cartões com selo de dinheiro e todos cabem na fileira visível`, () => {
@@ -117,14 +120,21 @@ for (const [nome, tela] of TELAS) {
 for (const [nome, tela] of TELAS) {
   const { contexto, pagina } = await abrir(tela, 'light')
   const cartoes = await pagina.evaluate(() => [...document.querySelectorAll('[class*=contextoLinha]')].map((linha) => {
-    const caixa = linha.getBoundingClientRect()
-    const pilulas = [...linha.children].map((p) => ({ texto: p.textContent.trim(), r: p.getBoundingClientRect() }))
-    const etiquetaVisivel = (re) => pilulas.some((p) => re.test(p.texto) && p.r.bottom <= caixa.bottom + 0.5 && p.r.right <= caixa.right + 0.5)
-    const icone = Boolean(linha.closest('button')?.querySelector('[class*=sinalAtencao]'))
-    return { titulo: linha.title, dinheiro: pilulas.some((p) => /R\$/.test(p.texto)), etiquetaVisivel: etiquetaVisivel(/Diz que pagou|Cobrança venceu|Reclamação|atrasado/i), icone }
+    const botao = linha.closest('button')
+    const motivo = botao?.getAttribute('aria-label') ?? ''
+    const achado = linha.textContent.match(/Diz que pagou|Cobrança venceu|Link vencido|Reclamação|atrasado/i)
+    let etiquetaVisivel = false
+    if (achado) {
+      const trecho = document.createRange()
+      trecho.setStart(linha.firstChild, achado.index)
+      trecho.setEnd(linha.firstChild, achado.index + achado[0].length)
+      const r = trecho.getBoundingClientRect(), caixa = linha.getBoundingClientRect()
+      etiquetaVisivel = r.width > 0 && r.right <= caixa.right + 0.5 && r.bottom <= caixa.bottom + 1
+    }
+    return { titulo: motivo, dinheiro: /R\$/.test(linha.textContent), etiquetaVisivel, icone: Boolean(botao?.querySelector('[class*=sinalAtencao]')) }
   }))
   confere(`d ${nome}: todo cartão com motivo e selo de dinheiro mostra a etiqueta na fileira ou o ícone no topo`, () => {
-    const comMotivo = cartoes.filter((c) => c.dinheiro && /Diz que pagou|Cobrança venceu|Reclamação|atrasado/i.test(c.titulo))
+    const comMotivo = cartoes.filter((c) => c.dinheiro && /Diz que pagou|Cobrança venceu|Link vencido|Reclamação|atrasado/i.test(c.titulo))
     assert.ok(comMotivo.length >= 1, 'a demonstração não tem cartão com motivo e selo de dinheiro')
     const sumidos = comMotivo.filter((c) => !c.etiquetaVisivel && !c.icone).map((c) => c.titulo)
     assert.deepEqual(sumidos, [], `motivo sem sinal visível: ${sumidos.join(' | ')}`)

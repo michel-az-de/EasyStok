@@ -97,6 +97,9 @@ export function mesclarDoServidor(local, lida, semMensagens = false, lidaEm = un
     ...(trocouDeCliente(local, doServidor) ? SO_DO_CLIENTE : null),
     ...doServidor,
     ...(mantido ? { nome: local.nome, cliente: local.cliente } : {}),
+    // #4070: nota de quem não tem cadastro vem do dossiê; o resumo da inbox não a traz.
+    ...(local.cliente?.notasLidas && !local.clienteId && !doServidor.clienteId
+      ? { cliente: { ...doServidor.cliente, notas: local.cliente.notas, notasLidas: true } } : {}),
     ...(rascunhoDoNome ? { nome: local.nome, nomeDaDona: true } : {}),
     pedido,
     mensagens: [...retidas, ...doServidor.mensagens, ...soLocais],

@@ -30,9 +30,7 @@ import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import { Composer } from './Composer'
 import { ModalCompartilharComanda } from './CompartilharComanda'
 import { ModalPassarConversa } from './PassarConversa'
-import { rotuloDoAtendimento } from '../../dominio/rotulos'
-import { caminhoParaMostrar, clienteNovoEsperando, horaDoPrimeiroContato, SELO_CLIENTE_NOVO } from '../../dominio/clienteNovo'
-import { Selo } from '../../componentes/Selo'
+import { caminhoParaMostrar, origemDoContato, clienteNovoEsperando } from '../../dominio/clienteNovo'
 import { Tooltip } from '../../componentes/Tooltip'
 import { CaminhoDaPessoa } from '../../componentes/CaminhoDaPessoa'
 import { Thread } from './Thread'
@@ -42,7 +40,6 @@ import css from './atendimento.module.css'
 // #3374 (C8): selo no cabeçalho medido e recusado. Com a flag ligada, na comanda aberta (prova-1738, 1280x720) o
 // cabeçalho foi a 79 px em 1280 e 1440 (64 em 1920) e a comanda cobriu o "Total dos itens". Regra da banca: só liga se
 // couber em uma linha nas três larguras; senão a faixa (BarraModo) fica abaixo do cabeçalho, em uma linha só.
-const SELO_NO_CABECALHO = false
 
 const textoDoCaminho = (c) => [c.origem?.texto, ...c.passos.map((p) => p.texto)].filter(Boolean).join(' → ')
 
@@ -243,31 +240,27 @@ function PainelDaConversa({
   // #1551: modelo aprovado só existe com a API; na demonstração o botão só devolvia erro.
   // #3206: lead sem cadastro também envia; o servidor decide.
   const podeEnviarModelo = regraPodeEnviarModelo({ fonteApi, podeReabrir, aceitaModelo: canal.aceitaModelo, encerrada, bloqueada })
-  const prazo = prazoNoCabecalho(janela, motivo)
+  // #4070: o prazo só aparece perto do fim (menos de 2 h) ou com a janela fechada.
+  const prazo = prazoFolgado(janela) ? null : prazoNoCabecalho(janela, motivo)
   // #2134: quem responde e o Assumir ficam fora da área que rola. No modo nota a barra sai de cena.
   // Com o Assumir a faixa fica: na coluna de 750 px (1440 com o cliente aberto) selo e botão empurravam a linha
   // da janela para baixo. Sem ação nem frase, a faixa era só a pílula: essa sobe.
   const motivoDaBarraAtual = motivoDaBarra(motivoDaFila, motivo, pausado)
   const esperaDoCabecalho = esperaNoCabecalho(esperaAtrasada(selecionada, agora, pausado, horarioDaLoja)?.espera, motivoDaBarraAtual)
-  // #3374 (C0): o selo no cabeçalho fica desligado até a C8. Ligado, o cabeçalho passou de 64 para 77 px em 1280
-  // e a comanda cobriu o "Total dos itens" (prova-1738), a quebra medida na crítica de 23/11.
   const cardapioNoCabecalho = desktop && Boolean(acoesTela.enviarCardapio)
-  const modoNoCabecalho = SELO_NO_CABECALHO && desktop && !acoesTela.assumir && apresentacaoDoModo(selecionada, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaBarraAtual }).noCabecalho
-  // #3972: "Atendimento 57 · 1º contato 12:20". O selo do cliente novo sai ao lado do nome, como no croqui aprovado.
-  const primeiroContato = horaDoPrimeiroContato(selecionada)
-  // O chat do site já tem o número no nome ("Visitante #57"): o rótulo do atendimento só aparece quando não repete; o 1º contato fica sempre.
-  const numeroJaNoNome = apresentacao.capsula?.texto === `#${selecionada.numeroComanda}`
-  // #4003: com caminho (origem ou mais de um canal) ele vira a segunda linha do cabeçalho e já traz a hora de cada canal.
+  // #4070: o número nunca aparece sozinho; a origem é dita por extenso, e o caminho só quando há mais de um canal.
   const caminho = caminhoParaMostrar(selecionada, conversas)
-  const identificacao = [
-    selecionada.numeroComanda && !numeroJaNoNome && rotuloDoAtendimento(selecionada.numeroComanda),
-    !caminho && primeiroContato && `1º contato ${primeiroContato}`,
-  ].filter(Boolean).join(' · ')
-  const linhaCompleta = [identificacao, !caminho && canal.nome, esperaDoCabecalho, prazo, caminho && textoDoCaminho(caminho)].filter((x) => typeof x === 'string' && x).join(' · ')
+  const variosCanais = (caminho?.passos.length ?? 0) > 1
+  const identificacao = selecionada.numeroComanda ? `Atendimento nº ${String(selecionada.numeroComanda).split('-').at(-1)}` : ''
+  const origem = variosCanais ? null : (origemDoContato(selecionada)?.frase ?? canal.nome)
+  const linhaCompleta = [identificacao, origem, esperaDoCabecalho, prazo, variosCanais && textoDoCaminho(caminho)].filter((x) => typeof x === 'string' && x).join(' · ')
+  const capsula = apresentacao.capsula?.texto?.startsWith('#') ? null : apresentacao.capsula
+  const passagem = apresentacaoDoModo(selecionada, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaBarraAtual }).faixa?.linha ?? null
   const clienteNovo = clienteNovoEsperando(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
-  const barraModo = (
+  const barraModo = (parte) => (
     <div hidden={editorNotaVisivel} style={editorNotaVisivel ? undefined : { display: 'contents' }}>
       <BarraModo
+        parte={parte}
         conversa={selecionada}
         pausado={pausado}
         bloqueada={bloqueada}
@@ -277,7 +270,6 @@ function PainelDaConversa({
         acoes={acoesTela}
         aoAssumir={aoAssumirDaBarra}
         assumirSemRepetir={assumirSemRepetir}
-        noCabecalho={modoNoCabecalho}
       />
     </div>
   )
@@ -301,45 +293,34 @@ function PainelDaConversa({
           />
           <h2 tabIndex={-1} ref={cabecalhoRef} data-foco-reserva>
             <span className={css.nomeCliente}>
-              <NomeDoContato completo={apresentacao.completo} curto={apresentacao.curto} capsula={apresentacao.capsula} titulo={apresentacao.titulo} />
+              <NomeDoContato completo={apresentacao.completo} curto={apresentacao.completo} capsula={capsula} titulo={apresentacao.titulo} />
             </span>
-            {clienteNovo && <Selo tom={SELO_CLIENTE_NOVO.tom} icone={SELO_CLIENTE_NOVO.icone} tamanho="inline">{SELO_CLIENTE_NOVO.texto}</Selo>}
-            {/* Comanda, canal (ou o caminho) e, com a janela aberta, o prazo (e a espera atrasada, se a barra não a diz), em uma linha.
-                #1761 (L4): a quantidade de pedidos saiu (está em Histórico). #3234 (C2): fechada, quem diz é a faixa junto do campo. */}
+            {clienteNovo && <span className={css.seloNovo}>Novo</span>}
             <Tooltip texto={linhaCompleta} soSeCortado>
               <small data-linha-apoio>
-                {/* #4003: cada trecho traz o seu " · " na frente: o que some em tela estreita leva o separador junto. */}
+                {/* #4026: na tela estreita quem leva as reticências é a identificação; espera e prazo ficam inteiros. */}
                 <span className={css.apoioPrincipal}>
                   <span className={css.identificacaoDoCabecalho}>
-                    {identificacao}
-                    {!caminho && <>{identificacao && ' · '}<Icone nome={canal.icone} className={css['canal_' + canal.icone]} /> {canal.nome}</>}
+                    {/* #4070: no celular só "nº 59", para a linha não quebrar. */}
+                    {identificacao && <><span className={css.palavraDoAtendimento}>Atendimento </span>{identificacao.replace('Atendimento ', '')}</>}
+                    {origem && `${identificacao ? ' · ' : ''}${origem}`}
                   </span>
-                  {/* Espera atrasada: a barra a diz quando é o motivo dela; com outro motivo na barra, é aqui, uma vez só.
-                      Vem antes do prazo: quando a linha não cabe, o corte pega a janela folgada, não o atraso. */}
-                  {esperaDoCabecalho && <span>{(identificacao || !caminho) && ' · '}{esperaDoCabecalho}</span>}
-                  {/* #3384 (revisão): só a janela folgada some abaixo de 1280. */}
-                  {prazo && <span className={prazoFolgado(janela) ? `${css.prazoDoCabecalho} ${css.prazoFolgado}` : css.prazoDoCabecalho}>{(identificacao || !caminho || esperaDoCabecalho) && ' · '}<Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
+                  {esperaDoCabecalho && <span>{` · ${esperaDoCabecalho}`}</span>}
+                  {prazo && <span className={css.prazoDoCabecalho}>{' · '}<Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
                 </span>
-                {/* #4003: o caminho vai no fim, a parte que mais aceita reticências; o canal atual fica em negrito. No celular desce para a linha de baixo. */}
-                {caminho && (
+                {variosCanais && (
                   <span className={css.caminhoNaLinha} data-veio-de>
-                    {(identificacao || prazo || esperaDoCabecalho) && <span className={css.separadorDoCaminho}> · </span>}
-                    <CaminhoDaPessoa {...caminho} emLinha canalAtual={selecionada.canal} conversaAtual={selecionada.id} />
+                    {' · '}<CaminhoDaPessoa {...caminho} emLinha canalAtual={selecionada.canal} conversaAtual={selecionada.id} />
                   </span>
                 )}
-                {/* O foco vai a este título ao trocar de conversa: o leitor de tela ouve a janela que só a faixa mostra. */}
                 {!prazo && janela && !janela.textoLivre && <span className="sr"> · {janela.rotulo}</span>}
               </small>
             </Tooltip>
           </h2>
         </span>
         <div className={css.direita}>
-          {/* #2437: "Bloqueado" fica só na barra de modo, com o motivo; aqui repetia a palavra (#2185). */}
-          {modoNoCabecalho && barraModo}
-          {/* #3381 (A4): no desktop o cardápio sai do ⋮ e fica à vista, em contorno (o laranja é da ação da tela). */}
-          {cardapioNoCabecalho && <Botao variante="secundario" className={css.cardapioNoCabecalho} aria-haspopup="dialog" onClick={() => abrirModal('cardapio')}>
-            <Icone nome="cardapio" tamanho={20} /><span className={css.rotuloCardapio}>Enviar cardápio</span>
-          </Botao>}
+          {barraModo('controle')}
+          {cardapioNoCabecalho && <BotaoIcone icone="cardapio" rotulo="Enviar cardápio" aria-haspopup="dialog" onClick={() => abrirModal('cardapio')} />}
           {/* #3392: no tablet a Moldura planta aqui o botão da Ficha (gaveta); no desktop e no celular fica vazia. */}
           <span className={css.ancoraFicha} data-ancora-ficha />
           {/* #3386 (r7, H4): sem itens o menu não existe e, ao assumir, ele entrava e empurrava "Enviar cardápio" 48 px;
@@ -353,7 +334,7 @@ function PainelDaConversa({
       {/* #2134: quem responde a conversa e o Assumir ficam fixos entre o cabeçalho e a conversa.
           Dentro da área que rola, o aviso saía da tela (y=-228 px em 1280x720) e o campo seguia
           enviando como pessoa. #3234 (C5): no desktop, só com a pílula, sobe para o cabeçalho. */}
-      {!modoNoCabecalho && barraModo}
+      {barraModo('aviso')}
 
       {/* Uma área rolável só: a conversa rola e o composer fica
           preso no pé da coluna em qualquer largura. */}
@@ -361,6 +342,7 @@ function PainelDaConversa({
       <section className={css.rolagemCentro} aria-label={`Conversa com ${selecionada.nome}`} tabIndex={0}>
         <Thread
           mensagens={selecionada.mensagens}
+          passagem={passagem}
           chaveRolagem={selecionada.id}
           numeroComanda={selecionada.numeroComanda}
           fronteiras={fronteirasDoFio(selecionada.atendimentos)}

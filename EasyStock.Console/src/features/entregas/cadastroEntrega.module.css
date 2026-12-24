@@ -3,7 +3,7 @@
 :global(main):has(.cadastro) :global(h1) { margin-bottom: var(--e-1); }
 .cadastro [hidden] { display: none; }
 .cadastro [role='tabpanel'] { min-width: 0; }
-.cadastro [role='tabpanel']:focus-visible { outline: var(--b-2) solid var(--marca); outline-offset: var(--e-1); }
+.cadastro [role='tabpanel']:focus-visible { outline: var(--anel-foco); outline-offset: var(--e-1); }
 .abas { display: flex; gap: var(--e-4); border-bottom: var(--b-1) solid var(--linha); }
 .abas > button {
   gap: var(--e-2); padding: var(--e-2) 0; border: 0; border-radius: 0;

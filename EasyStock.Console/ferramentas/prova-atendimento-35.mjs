@@ -217,8 +217,8 @@ for (const c of condicoes) {
     fixas.push([await p.locator('button[aria-keyshortcuts="A"] kbd', { hasText: /^A$/ }).first().isVisible(), `${nome}: dica "A" invisível no Assumir`])
     await p.evaluate(() => document.activeElement?.blur())
     await p.keyboard.press('a')
-    await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-    fixas.push([(await p.getByRole('button', { name: /^Assumir conversa/ }).count()) === 0, `${nome}: a tecla A não assumiu a conversa`])
+    await p.getByRole('button', { name: /^Assumir$/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    fixas.push([(await p.getByRole('button', { name: /^Assumir$/ }).count()) === 0, `${nome}: a tecla A não assumiu a conversa`])
     const assumida = await contar()
     await p.locator('main[aria-label="Atendimento"] textarea').first().fill('oi')
     const comTexto = await contar()
@@ -245,7 +245,7 @@ for (const [tema, w, h] of [['light', 1440, 900], ['light', 1920, 1080], ['dark'
   await p.locator('main[aria-label="Atendimento"]').getByText('Sandra Yamashita').first().click()
   await p.locator('section[aria-label="Conversa com Sandra Yamashita"]').waitFor({ timeout: 30000 })
   await p.waitForTimeout(400)
-  const achou = (await p.getByRole('button', { name: 'Reenviar cobrança' }).count()) > 0 && (await p.getByRole('button', { name: /^Assumir conversa/ }).count()) > 0
+  const achou = (await p.getByRole('button', { name: 'Reenviar cobrança' }).count()) > 0 && (await p.getByRole('button', { name: /^Assumir$/ }).count()) > 0
   fixas.push([achou, `${rotulo}: nenhuma conversa da demonstração tem pedido aguardando pagamento e ainda não assumida`])
   if (achou) {
     await p.waitForTimeout(400)
@@ -253,7 +253,7 @@ for (const [tema, w, h] of [['light', 1440, 900], ['light', 1920, 1080], ['dark'
     fixas.push([comPedido.n === 1 && comPedido.itens.some((t) => t.includes('Assumir')), `${rotulo} pedido a pagar, não assumida: ${comPedido.n} laranjas (esperado 1, o Assumir): ${comPedido.itens.join(' | ')}`])
     await p.evaluate(() => document.activeElement?.blur())
     await p.keyboard.press('a')
-    await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    await p.getByRole('button', { name: /^Assumir$/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
     await p.waitForTimeout(300)
     const assumida = (await p.evaluate(medir, { escala: ESCALA, inteira: true })).laranjas
     fixas.push([assumida.n <= 1, `${rotulo} pedido a pagar, assumida: ${assumida.n} laranjas (esperado no máximo 1): ${assumida.itens.join(' | ')}`])
@@ -295,7 +295,7 @@ for (const w of [1280, 1440]) {
   await p.locator('section[aria-label="Conversa com Bianca Toledo"]').waitFor({ timeout: 30000 })
   await p.evaluate(() => document.activeElement?.blur())
   await p.keyboard.press('a')
-  await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  await p.getByRole('button', { name: /^Assumir$/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
   await cobrarLayout(p, 'claro-1440 Bianca assumida')
   await p.screenshot({ path: resolve(pasta, 'claro-1440-assumida.png') })
   await p.close()

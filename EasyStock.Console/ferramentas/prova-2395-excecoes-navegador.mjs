@@ -202,7 +202,7 @@ try {
   }
   await login('Atendimento'); await page.getByRole('button', { name: 'Ações da ficha', exact: true }).click()
   assert.equal(await page.getByRole('menuitem', { name: 'Cancelar pedido', exact: true }).count(), 0); await page.keyboard.press('Escape')
-  const assumir = page.getByRole('button', { name: 'Assumir conversa', exact: true })
+  const assumir = page.getByRole('button', { name: 'Assumir', exact: true })
   if (await assumir.isVisible()) {
     page.once('dialog', async dialogo => {
       assert.equal(dialogo.type(), 'confirm')
@@ -211,8 +211,8 @@ try {
     })
     await assumir.click()
     const confirmar = page.getByRole('dialog', { name: 'Assumir esta conversa?', exact: true })
-    if (await confirmar.count()) await confirmar.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
-    await page.getByRole('button', { name: 'Assumir conversa', exact: true }).waitFor({ state: 'hidden' })
+    if (await confirmar.count()) await confirmar.getByRole('button', { name: 'Assumir', exact: true }).click()
+    await page.getByRole('button', { name: 'Assumir', exact: true }).waitFor({ state: 'hidden' })
   }
   await mensagem('Ensaio R4: cancelamento e devolução conferidos pela gerente. Atendimento retomado.')
   await page.screenshot({ path: resolve(pasta, 'atendente-retoma.png'), fullPage: true }); registrar('E03 atendente retoma conversa após decisão sem ganhar privilégio gerencial')

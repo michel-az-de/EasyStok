@@ -101,7 +101,7 @@ try {
     await pagina.screenshot({ path: resolve(pasta, `aviso-${largura}.png`), fullPage: true })
     await semRolagemLateral(largura)
     await editor.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    const descartar = pagina.getByRole('button', { name: /Descartar/ })
+    const descartar = pagina.getByRole('button', { name: 'Sair', exact: true })
     if (await descartar.count()) await descartar.first().click()
     await editor.waitFor({ state: 'detached' })
   }

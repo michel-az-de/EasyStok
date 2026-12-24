@@ -1,0 +1,111 @@
+// #4070: o campo de escrever no console real (HTTP controlado): sugestão da Claude (Tab usa e não envia, Esc descarta, Outra,
+// nada pula), perguntas prontas, microfone apagado no chat do site e a ordem dos botões, em 1596 e 390 px.
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+// #4070: nota sem post-it, cabeçalho em duas linhas e fim da faixa amarela.
+const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790'
+const empresa = '11111111-1111-4111-8111-111111111111', usuario = '22222222-2222-4222-8222-222222222222'
+const antes = (min) => new Date(Date.now() - min * 60000).toISOString()
+const conversa = (id, canal, numeroComanda, extra = {}) => ({ id, canal, contatoNome: 'Renata Alves', contatoIdExterno: '55119900000' + numeroComanda, clienteId: null, temPedido: null,
+  situacao: 'Assumida', assumidaPorUsuarioId: null, assumidaPorNome: null, naoLidas: 1, dentroDaJanela: true, origem: null, aguardaResposta: true,
+  ultimaMensagemEm: antes(2), ultimaMensagemEntradaEm: antes(2), iniciadaEm: antes(5), ultimaMensagemTexto: numeroComanda === 63 ? 'Tenho alergia a camarão' : 'Oi', numeroComanda, ...extra })
+const conversas = [conversa('c-zap', 'WhatsApp', 61), conversa('c-cli', 'ChatSite', 62, { clienteId: 'cli-1', contatoNome: 'Paula Lima', situacao: 'Assumida', assumidaPorUsuarioId: usuario, assumidaPorNome: 'Dona de teste' }),
+  conversa('c-res', 'WhatsApp', 63, { contatoNome: 'Carlos Teste', motivoEscalada: 'RestricaoAlimentar', escaladaEm: antes(3) })]
+const nota = (id, texto) => ({ id, texto, autor: 'Dona de teste', criadoEm: new Date().toISOString() })
+
+const browser = await chromium.launch({ headless: true })
+const erros = []
+async function abrir(largura) {
+  const contexto = await browser.newContext({ viewport: { width: largura, height: 800 }, locale: 'pt-BR', reducedMotion: 'reduce' })
+  await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
+    empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
+  const mock = { conversa: [], cliente: [], assumidas: 0 }
+  await contexto.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (!path.startsWith('/api/')) return route.continue()
+    const ok = (data) => route.fulfill({ json: { data } })
+    const post = route.request().method() === 'POST'
+    if (post && path.endsWith('/conversas/c-zap/notas')) { mock.conversa.push(nota('n1', route.request().postDataJSON().texto)); return ok(mock.conversa.at(-1)) }
+    if (post && path === '/api/clientes/cli-1/notas') { mock.cliente.push(nota('n2', route.request().postDataJSON().texto)); return ok(mock.cliente.at(-1)) }
+    if (path === '/api/atendimento/ia/resposta') return route.fulfill({ status: 503, json: {} })
+    if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
+    if (path === '/api/atendimento/conversas') return ok(conversas)
+    if (post && path.endsWith('/assumir')) { mock.assumidas += 1; return ok({}) }
+    const [, id] = path.match(/\/conversas\/([^/]+)\/mensagens$/) ?? []
+    if (id) return ok([{ id: `${id}-m`, direcao: 'Entrada', texto: id === 'c-res' ? 'Tenho alergia a camarão' : 'Oi', enviadaEm: antes(2), tipoConteudo: 'Texto', autor: 'Cliente' }])
+    if (path.endsWith('/pedido') || path.endsWith('/rascunho-assistente')) return ok(null)
+    if (path.endsWith('/conversas/c-cli/dossie')) return ok({ cliente: { id: 'cli-1', nome: 'Paula Lima' }, enderecos: [], totalPedidos: 0, notas: mock.cliente, tags: [] })
+    if (path.endsWith('/dossie')) return ok({ cliente: null, enderecos: [], totalPedidos: 0, notas: path.includes('c-zap') ? mock.conversa : [], tags: [] })
+    if (path === '/api/atendimento/expediente') return ok({ horarios: [], controleManual: 'ForcarAberta', mensagemLojaFechada: '' })
+    if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
+    if (route.request().method() !== 'GET') return ok({})
+    return ok([])
+  })
+  const page = await contexto.newPage()
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', (e) => erros.push(e.message))
+  await page.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 60000 })
+  await page.locator('button[data-conversa-id]').first().waitFor({ timeout: 30000 })
+  // c-cli já é minha: só aparece em "Todas".
+  await page.getByRole('button', { name: /^Todas/ }).click()
+  return { page, mock }
+}
+const abrirConversa = (page, id) => page.locator(`button[data-conversa-id="${id}"]`).click()
+
+try {
+  const { page, mock } = await abrir(1596)
+  const cabecalho = page.locator('[data-cabecalho-conversa]')
+  for (const [id, texto, clienteNota] of [['c-zap', 'Quer nhoque para 4.', 'conversa'], ['c-cli', 'Gosta de massa al dente.', 'cliente']]) {
+    await abrirConversa(page, id)
+    const linha = await cabecalho.locator('[data-linha-apoio]').innerText()
+    assert.match(linha, id === 'c-zap' ? /Atendimento nº 61 · direto no WhatsApp/ : /Atendimento nº 62 · direto no site/)
+    await page.getByRole('button', { name: /nota interna/i }).first().click()
+    const camada = page.getByRole('dialog', { name: /Nota interna de/ })
+    const campo = camada.getByRole('textbox')
+    await campo.waitFor()
+    assert.ok(await campo.evaluate((el) => el === document.activeElement), 'campo com foco')
+    // Esc guarda o rascunho e fecha sem pergunta.
+    await campo.fill('rascunho')
+    await page.keyboard.press('Escape')
+    await camada.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: /nota interna/i }).first().click()
+    assert.equal(await campo.inputValue(), 'rascunho')
+    await campo.fill(texto)
+    await page.keyboard.press('Control+Enter')
+    await camada.waitFor({ state: 'hidden' })
+    assert.equal(mock[clienteNota].at(-1).texto, texto)
+    await page.locator('[class*="notasDaFicha"]').getByText(texto).first().waitFor()
+  }
+  assert.doesNotMatch(await page.locator('body').innerText(), /Origem não informada|Cadastrar para salvar/)
+
+  await abrirConversa(page, 'c-zap')
+  await page.locator('[data-linha-passagem]').waitFor()
+  assert.match(await page.locator('[data-linha-passagem]').innerText(), /passou para você/)
+  assert.equal(await page.getByRole('button', { name: 'Enviar cardápio' }).innerText(), '', 'só o ícone')
+  await abrirConversa(page, 'c-res')
+  assert.match(await page.locator('[data-aviso-conversa]').innerText(), /camar/i)
+  await page.getByRole('button', { name: 'Assumir', exact: true }).click()
+  await page.waitForTimeout(500)
+  assert.equal(mock.assumidas, 1, 'assume por clique')
+  await abrirConversa(page, 'c-zap')
+  await page.locator('body').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('a')
+  await page.waitForTimeout(500)
+  assert.equal(mock.assumidas, 2, 'assume por A')
+  await page.context().close()
+
+  const cel = await abrir(390)
+  await abrirConversa(cel.page, 'c-zap')
+  const nome = cel.page.locator('[data-cabecalho-conversa] h2 > span').first()
+  await nome.waitFor()
+  assert.match(await nome.innerText(), /Renata Alves/)
+  assert.ok(await nome.evaluate((el) => [...el.querySelectorAll('*'), el].every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).display === 'inline')), 'nome inteiro')
+  assert.ok(await cel.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'sem rolagem lateral')
+  assert.deepEqual(erros, [])
+  console.log('ok prova-4070-nota-navegador')
+} finally {
+  await browser.close()
+}

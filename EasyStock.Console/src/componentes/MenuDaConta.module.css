@@ -5,7 +5,7 @@
 }
 .gatilho:hover { background: var(--preenchimento); }
 .gatilho:active { background: var(--preenchimento-forte); }
-.gatilho:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.gatilho:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .camada {
   position: fixed; z-index: 60; display: grid; gap: var(--e-3);
   /* #1872: como popover o navegador põe `inset: 0`, `margin: auto` e `overflow: auto`; a posição vem do JS. */
