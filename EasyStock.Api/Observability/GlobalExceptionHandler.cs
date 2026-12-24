@@ -24,7 +24,8 @@ public class GlobalExceptionHandler(
 
         var correlationId = httpContext.Items["CorrelationId"] as string ?? "unknown";
         // I4.5 (#1698): webhook entra no log pelo molde da rota e sem query; #1725-3: comanda com o token mascarado.
-        var requestPath = CaminhoDoLog.EhWebhook(httpContext)
+        // #4043: a busca de endereço leva o que o operador digitou na query.
+        var requestPath = CaminhoDoLog.EhWebhook(httpContext) || httpContext.Request.Path.StartsWithSegments("/api/enderecos")
             ? CaminhoDoLog.De(httpContext)
             : CaminhoDoLog.De(httpContext) + httpContext.Request.QueryString;
         var requestMethod = httpContext.Request.Method;

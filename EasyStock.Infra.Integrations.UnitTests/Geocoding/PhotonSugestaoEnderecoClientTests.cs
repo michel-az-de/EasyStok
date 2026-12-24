@@ -1,5 +1,6 @@
 using System.Net;
 using EasyStock.Application.Ports.Output.Lookup;
+using EasyStock.Infra.Integrations.Cep;
 using EasyStock.Infra.Integrations.DependencyInjection;
 using EasyStock.Infra.Integrations.Geocoding;
 using EasyStock.TestHelpers.Http;
@@ -18,21 +19,7 @@ public class PhotonSugestaoEnderecoClientTests
 
     private readonly HttpFalso _http = new();
     private readonly LogEmMemoria _log = new();
-    private readonly ICepLookupClient _viaCep = new CepFixo();
     private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
-
-    private sealed class CepFixo : ICepLookupClient
-    {
-        public int Chamadas { get; private set; }
-
-        public Task<CepLookupResult?> LookupAsync(string cep, CancellationToken ct = default)
-        {
-            Chamadas++;
-            return Task.FromResult(cep == "01310100"
-                ? new CepLookupResult(cep, "Avenida Paulista", "Bela Vista", "São Paulo", "SP")
-                : null);
-        }
-    }
 
     private sealed class LogEmMemoria : ILogger<PhotonSugestaoEnderecoClient>
     {
@@ -47,7 +34,9 @@ public class PhotonSugestaoEnderecoClientTests
     {
         var client = _http.CriarClient("https://photon.test/");
         if (timeout is { } t) client.Timeout = t;
-        return new PhotonSugestaoEnderecoClient(client, _viaCep, _cache, _log);
+        var viaCep = new ViaCepLookupClient(
+            _http.CriarClient("https://viacep.test/"), NullLogger<ViaCepLookupClient>.Instance);
+        return new PhotonSugestaoEnderecoClient(client, viaCep, _cache, _log);
     }
 
     private void Responde(params string[] features) =>
@@ -68,7 +57,7 @@ public class PhotonSugestaoEnderecoClientTests
     {
         Responde(Feature(Casa));
 
-        var r = Assert.Single(await Cliente().PorTextoAsync(Texto, null));
+        var r = Assert.Single((await Cliente().PorTextoAsync(Texto, null)).Itens);
 
         Assert.Equal(new SugestaoEndereco(
             "Avenida Paulista", "1000", "Bela Vista", "São Paulo", "SP", "01310100", -23.5614, -46.6566), r);
@@ -82,7 +71,7 @@ public class PhotonSugestaoEnderecoClientTests
             "city":"São Paulo","state":"sao paulo","postcode":"01304"
             """));
 
-        var r = Assert.Single(await Cliente().PorTextoAsync(Texto, null));
+        var r = Assert.Single((await Cliente().PorTextoAsync(Texto, null)).Itens);
 
         Assert.Equal("Rua Augusta", r.Logradouro);
         Assert.Null(r.Numero);
@@ -101,7 +90,7 @@ public class PhotonSugestaoEnderecoClientTests
     {
         Responde(Feature($"\"countrycode\":\"BR\",\"type\":\"street\",\"name\":\"Rua X\",\"state\":\"{estado}\""));
 
-        Assert.Equal(uf, Assert.Single(await Cliente().PorTextoAsync(Texto, null)).Uf);
+        Assert.Equal(uf, Assert.Single((await Cliente().PorTextoAsync(Texto, null)).Itens).Uf);
     }
 
     [Fact]
@@ -113,7 +102,7 @@ public class PhotonSugestaoEnderecoClientTests
             Feature(Casa),
             Feature(Casa));
 
-        var r = Assert.Single(await Cliente().PorTextoAsync(Texto, null));
+        var r = Assert.Single((await Cliente().PorTextoAsync(Texto, null)).Itens);
 
         Assert.Equal("Avenida Paulista", r.Logradouro);
     }
@@ -149,7 +138,7 @@ public class PhotonSugestaoEnderecoClientTests
     }
 
     [Fact]
-    public async Task Falha_timeout_e_html_viram_vazio_sem_o_texto_no_log()
+    public async Task Falha_timeout_e_html_viram_indisponivel_sem_o_texto_no_log()
     {
         _http.Quando(HttpMethod.Get, "/api/")
             .Responde(HttpStatusCode.InternalServerError)
@@ -157,8 +146,8 @@ public class PhotonSugestaoEnderecoClientTests
             .Responde(HttpStatusCode.OK, "<html>fora do ar</html>")
             .Demora(TimeSpan.FromSeconds(10));
 
-        for (var i = 0; i < 3; i++) Assert.Empty(await Cliente().PorTextoAsync(Texto, null));
-        Assert.Empty(await Cliente(TimeSpan.FromMilliseconds(50)).PorTextoAsync(Texto, null));
+        for (var i = 0; i < 3; i++) ForaDoAr(await Cliente().PorTextoAsync(Texto, null));
+        ForaDoAr(await Cliente(TimeSpan.FromMilliseconds(50)).PorTextoAsync(Texto, null));
 
         Assert.Equal(4, _log.Linhas.Count);
         Assert.DoesNotContain(_log.Linhas, l => l.Contains("Augusta"));
@@ -172,7 +161,7 @@ public class PhotonSugestaoEnderecoClientTests
         await Cliente().PorTextoAsync("Avenida  Paulista", (-23.551, -46.632));
         var segunda = await Cliente().PorTextoAsync(" avenida paulista ", (-23.549, -46.628));
 
-        Assert.Single(segunda);
+        Assert.Single(segunda.Itens);
         Assert.Single(_http.Chamadas);
     }
 
@@ -181,29 +170,102 @@ public class PhotonSugestaoEnderecoClientTests
     {
         Responde();
 
-        await Cliente().PorTextoAsync(Texto, null);
+        var primeira = await Cliente().PorTextoAsync(Texto, null);
         await Cliente().PorTextoAsync(Texto, null);
 
+        Assert.False(primeira.Indisponivel);
         Assert.Equal(2, _http.Chamadas.Count);
+    }
+
+    [Fact]
+    public async Task Indisponivel_nao_fica_no_cache()
+    {
+        _http.Quando(HttpMethod.Get, "/api/").Responde(HttpStatusCode.ServiceUnavailable);
+        _http.Quando(HttpMethod.Get, "/ws/01310100/json/").Responde(HttpStatusCode.ServiceUnavailable);
+
+        for (var i = 0; i < 2; i++)
+        {
+            ForaDoAr(await Cliente().PorTextoAsync(Texto, null));
+            ForaDoAr(await Cliente().PorCepAsync("01310100"));
+        }
+
+        Assert.Equal(4, _http.Chamadas.Count);
     }
 
     [Fact]
     public async Task Cep_vem_do_viacep_e_a_segunda_vez_do_cache()
     {
+        _http.Quando(HttpMethod.Get, "/ws/01310100/json/").Responde(HttpStatusCode.OK,
+            """{"logradouro":"Avenida Paulista","bairro":"Bela Vista","localidade":"São Paulo","uf":"SP"}""");
+
         var primeira = await Cliente().PorCepAsync("01310100");
         var segunda = await Cliente().PorCepAsync("01310100");
 
         Assert.Equal(new SugestaoEndereco(
-            "Avenida Paulista", null, "Bela Vista", "São Paulo", "SP", "01310100", null, null), primeira);
-        Assert.Equal(primeira, segunda);
-        Assert.Equal(1, ((CepFixo)_viaCep).Chamadas);
-        Assert.Empty(_http.Chamadas);
+            "Avenida Paulista", null, "Bela Vista", "São Paulo", "SP", "01310100", null, null), Assert.Single(primeira.Itens));
+        Assert.False(primeira.Indisponivel);
+        Assert.Equal(primeira.Itens, segunda.Itens);
+        Assert.Single(_http.Chamadas);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, """{"erro":true}""")]
+    [InlineData(HttpStatusCode.NotFound, "")]
+    public async Task Cep_inexistente_e_nada_achado(HttpStatusCode status, string corpo)
+    {
+        _http.Quando(HttpMethod.Get, "/ws/99999999/json/").Responde(status, corpo);
+
+        var r = await Cliente().PorCepAsync("99999999");
+
+        Assert.Empty(r.Itens);
+        Assert.False(r.Indisponivel);
     }
 
     [Fact]
-    public async Task Cep_inexistente_e_nulo()
+    public async Task Viacep_com_erro_rede_corpo_invalido_ou_timeout_e_indisponivel()
     {
-        Assert.Null(await Cliente().PorCepAsync("99999999"));
+        _http.Quando(HttpMethod.Get, "/ws/01310100/json/")
+            .Responde(HttpStatusCode.TooManyRequests)
+            .Lanca(new HttpRequestException("sem rota"))
+            .Responde(HttpStatusCode.OK, "<html>fora do ar</html>")
+            .Lanca(new TaskCanceledException());
+
+        for (var i = 0; i < 4; i++) ForaDoAr(await Cliente().PorCepAsync("01310100"));
+    }
+
+    [Fact]
+    public async Task Busca_desligada_nao_e_indisponibilidade()
+    {
+        var desligada = new NoOpSugestaoEnderecoClient();
+
+        Assert.Equal(SugestoesDeEndereco.Nada, await desligada.PorCepAsync("01310100"));
+        Assert.Equal(SugestoesDeEndereco.Nada, await desligada.PorTextoAsync(Texto, null));
+    }
+
+    private static void ForaDoAr(SugestoesDeEndereco resposta)
+    {
+        Assert.True(resposta.Indisponivel);
+        Assert.Empty(resposta.Itens);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("photon")]
+    [InlineData("ftp://photon.test/")]
+    public void Base_do_photon_vazia_ou_invalida_cai_no_padrao(string baseUrl)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [GeocodingServiceCollectionExtensions.PhotonBaseUrlKey] = baseUrl,
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddEasyStockGeocoding(configuration);
+
+        var cliente = services.BuildServiceProvider()
+            .GetRequiredService<IHttpClientFactory>().CreateClient(nameof(PhotonSugestaoEnderecoClient));
+
+        Assert.Equal(new Uri(GeocodingServiceCollectionExtensions.PhotonDefaultBaseUrl), cliente.BaseAddress);
     }
 
     [Theory]

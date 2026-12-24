@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using EasyStock.Api.Authorization;
 using EasyStock.Api.Configuration;
 using EasyStock.Api.Controllers;
@@ -13,6 +14,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace EasyStock.Api.UnitTests.Controllers;
@@ -37,17 +40,34 @@ public class EnderecosControllerTests
     public async Task Devolve_data_em_camelCase()
     {
         _busca.PorTextoAsync("rua augusta", null, Arg.Any<CancellationToken>())
-            .Returns([new SugestaoEndereco("Rua Augusta", "1500", "Consolação", "São Paulo", "SP", "01304001", -23.55, -46.65)]);
+            .Returns(new SugestoesDeEndereco([new SugestaoEndereco("Rua Augusta", "1500", "Consolação", "São Paulo", "SP", "01304001", -23.55, -46.65)]));
 
         var resposta = await Controller().Sugestoes("rua augusta", null, CancellationToken.None);
 
-        var corpo = resposta.Should().BeOfType<OkObjectResult>().Subject.Value!;
-        var json = JsonSerializer.SerializeToElement(corpo, corpo.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var json = Json(resposta);
+        json.GetProperty("meta").GetProperty("indisponivel").GetBoolean().Should().BeFalse();
         var item = json.GetProperty("data")[0];
         item.EnumerateObject().Select(p => p.Name).Should().Equal(
             "logradouro", "numero", "bairro", "cidade", "estado", "cep", "lat", "lng", "origem");
         item.GetProperty("estado").GetString().Should().Be("SP");
         item.GetProperty("origem").GetString().Should().Be("busca");
+    }
+
+    [Fact]
+    public async Task Provedor_fora_do_ar_responde_200_com_o_sinal_no_meta()
+    {
+        _busca.PorTextoAsync("rua augusta", null, Arg.Any<CancellationToken>()).Returns(SugestoesDeEndereco.ForaDoAr);
+
+        var json = Json(await Controller().Sugestoes("rua augusta", null, CancellationToken.None));
+
+        json.GetProperty("data").GetArrayLength().Should().Be(0);
+        json.GetProperty("meta").GetProperty("indisponivel").GetBoolean().Should().BeTrue();
+    }
+
+    private static JsonElement Json(IActionResult resposta)
+    {
+        var corpo = resposta.Should().BeOfType<OkObjectResult>().Subject.Value!;
+        return JsonSerializer.SerializeToElement(corpo, corpo.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
 
     [Fact]
@@ -70,6 +90,30 @@ public class EnderecosControllerTests
         acao.GetCustomAttributes(typeof(EnableRateLimitingAttribute), true).Cast<EnableRateLimitingAttribute>()
             .Should().ContainSingle(a => a.PolicyName == SugestaoEnderecoRateLimit.Politica);
         ModulosConvention.ModulosDe(tipo, acao.Name).Should().Equal(Modulo.Atendimento);
+    }
+
+    [Fact]
+    public async Task Cancelamento_recebido_chega_ao_cliente_de_busca()
+    {
+        using var cancelamento = new CancellationTokenSource();
+        _busca.PorTextoAsync("rua augusta", null, cancelamento.Token).Returns(SugestoesDeEndereco.Nada);
+
+        await Controller().Sugestoes("rua augusta", null, cancelamento.Token);
+
+        await _busca.Received(1).PorTextoAsync("rua augusta", null, cancelamento.Token);
+    }
+
+    [Fact]
+    public void Politica_do_limite_esta_registrada()
+    {
+        var opcoes = new ServiceCollection().AddEasyStockRateLimit()
+            .BuildServiceProvider().GetRequiredService<IOptions<RateLimiterOptions>>().Value;
+
+        // As opções não expõem as policies: registrar o mesmo nome de novo só falha se ele já existe.
+        var repetir = () => opcoes.AddPolicy(
+            SugestaoEnderecoRateLimit.Politica, _ => RateLimitPartition.GetNoLimiter("x"));
+
+        repetir.Should().Throw<ArgumentException>();
     }
 
     [Fact]

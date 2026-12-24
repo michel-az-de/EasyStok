@@ -18,11 +18,18 @@ public class SugerirEnderecosUseCaseTests
     private static readonly SugestaoEndereco DaBusca =
         new("Avenida Paulista", "1000", "Bela Vista", "Sao Paulo", "SP", "01310100", -23.56, -46.65);
 
-    public SugerirEnderecosUseCaseTests() => Acha();
+    public SugerirEnderecosUseCaseTests()
+    {
+        Acha();
+        AchaPorCep(SugestoesDeEndereco.Nada);
+    }
+
+    private void AchaPorCep(SugestoesDeEndereco resposta) =>
+        _busca.PorCepAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(resposta);
 
     private void Acha(params SugestaoEndereco[] itens) =>
         _busca.PorTextoAsync(Arg.Any<string>(), Arg.Any<(double, double)?>(), Arg.Any<CancellationToken>())
-            .Returns(itens);
+            .Returns(new SugestoesDeEndereco(itens));
 
     private void Loja(double? lat, double? lng)
     {
@@ -31,8 +38,10 @@ public class SugerirEnderecosUseCaseTests
         _lojas.GetByEmpresaAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(loja);
     }
 
-    private Task<IReadOnlyList<SugestaoEnderecoResult>> Buscar(string? texto) =>
-        new SugerirEnderecosUseCase(_lojas, _busca).ExecuteAsync(new SugerirEnderecosInput(_empresaId, texto));
+    private async Task<IReadOnlyList<SugestaoEnderecoResult>> Buscar(string? texto) => (await Executar(texto)).Itens;
+
+    private Task<SugerirEnderecosResult> Executar(string? texto, CancellationToken ct = default) =>
+        new SugerirEnderecosUseCase(_lojas, _busca).ExecuteAsync(new SugerirEnderecosInput(_empresaId, texto), ct);
 
     [Theory]
     [InlineData("01310100")]
@@ -40,7 +49,7 @@ public class SugerirEnderecosUseCaseTests
     [InlineData("01.310 100")]
     public async Task Cep_devolve_um_item_com_a_coordenada_da_mesma_cidade(string texto)
     {
-        _busca.PorCepAsync("01310100", Arg.Any<CancellationToken>()).Returns(DoCep);
+        AchaPorCep(new([DoCep]));
         Acha(DaBusca);
 
         var r = Assert.Single(await Buscar(texto));
@@ -53,7 +62,7 @@ public class SugerirEnderecosUseCaseTests
     [Fact]
     public async Task Cep_nao_copia_coordenada_de_outra_cidade()
     {
-        _busca.PorCepAsync("01310100", Arg.Any<CancellationToken>()).Returns(DoCep);
+        AchaPorCep(new([DoCep]));
         Acha(DaBusca with { Cidade = "Santos" });
 
         var r = Assert.Single(await Buscar("01310100"));
@@ -67,6 +76,47 @@ public class SugerirEnderecosUseCaseTests
     {
         Assert.Empty(await Buscar("99999-999"));
         Assert.DoesNotContain(_busca.ReceivedCalls(), c => c.GetMethodInfo().Name == nameof(ISugestaoEnderecoClient.PorTextoAsync));
+    }
+
+    [Theory]
+    [InlineData("rua augusta")]
+    [InlineData("01310100")]
+    public async Task Indisponibilidade_do_provedor_e_repassada(string texto)
+    {
+        AchaPorCep(SugestoesDeEndereco.ForaDoAr);
+        _busca.PorTextoAsync(Arg.Any<string>(), Arg.Any<(double, double)?>(), Arg.Any<CancellationToken>())
+            .Returns(SugestoesDeEndereco.ForaDoAr);
+
+        var r = await Executar(texto);
+
+        Assert.True(r.Indisponivel);
+        Assert.Empty(r.Itens);
+    }
+
+    [Fact]
+    public async Task Cep_achado_sem_coordenada_por_busca_fora_do_ar_nao_e_indisponivel()
+    {
+        AchaPorCep(new([DoCep]));
+        _busca.PorTextoAsync(Arg.Any<string>(), Arg.Any<(double, double)?>(), Arg.Any<CancellationToken>())
+            .Returns(SugestoesDeEndereco.ForaDoAr);
+
+        var r = await Executar("01310100");
+
+        Assert.False(r.Indisponivel);
+        Assert.Null(Assert.Single(r.Itens).Lat);
+    }
+
+    [Fact]
+    public async Task Cancelamento_recebido_chega_as_duas_consultas_do_cep()
+    {
+        using var cancelamento = new CancellationTokenSource();
+        AchaPorCep(new([DoCep]));
+
+        await Executar("01310100", cancelamento.Token);
+
+        await _busca.Received(1).PorCepAsync("01310100", cancelamento.Token);
+        await _busca.Received(1).PorTextoAsync("Avenida Paulista, São Paulo", null, cancelamento.Token);
+        await _lojas.Received(1).GetByEmpresaAsync(_empresaId, cancelamento.Token);
     }
 
     [Theory]

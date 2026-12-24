@@ -18,6 +18,8 @@ public sealed record SugestaoEnderecoResult(
     double? Lng,
     string Origem);
 
+public sealed record SugerirEnderecosResult(IReadOnlyList<SugestaoEnderecoResult> Itens, bool Indisponivel = false);
+
 /// <summary>
 /// #4043: o operador digita um CEP ou o nome da rua e recebe até 6 sugestões, puxadas para perto da
 /// cozinha da loja quando ela tem coordenada. Não valida área nem cobra frete: isso é do
@@ -31,7 +33,7 @@ public sealed class SugerirEnderecosUseCase(
     private const int MaximoDeCaracteres = 120;
     private const int MaximoDeSugestoes = 6;
 
-    public async Task<IReadOnlyList<SugestaoEnderecoResult>> ExecuteAsync(
+    public async Task<SugerirEnderecosResult> ExecuteAsync(
         SugerirEnderecosInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -42,13 +44,13 @@ public sealed class SugerirEnderecosUseCase(
             return await PorCepAsync(input.EmpresaId, EnderecoBr.NormalizarCep(texto), ct);
 
         if (texto.Length < MinimoDeCaracteres)
-            return [];
+            return new([]);
 
         if (texto.Length > MaximoDeCaracteres)
             texto = texto[..MaximoDeCaracteres];
 
         var achados = await sugestoes.PorTextoAsync(texto, await CozinhaAsync(input.EmpresaId, ct), ct);
-        return [.. achados.Take(MaximoDeSugestoes).Select(s => Resultado(s, "busca"))];
+        return new([.. achados.Itens.Take(MaximoDeSugestoes).Select(s => Resultado(s, "busca"))], achados.Indisponivel);
     }
 
     private static bool EhCep(string texto) =>
@@ -56,20 +58,22 @@ public sealed class SugerirEnderecosUseCase(
         && EnderecoBr.CepValido(texto);
 
     /// <summary>O CEP não traz coordenada: ela vem, se der, da busca pela rua na mesma cidade.</summary>
-    private async Task<IReadOnlyList<SugestaoEnderecoResult>> PorCepAsync(Guid empresaId, string cep, CancellationToken ct)
+    private async Task<SugerirEnderecosResult> PorCepAsync(Guid empresaId, string cep, CancellationToken ct)
     {
-        if (await sugestoes.PorCepAsync(cep, ct) is not { } achado)
-            return [];
+        var porCep = await sugestoes.PorCepAsync(cep, ct);
+        if (porCep.Itens is not [var achado, ..])
+            return new([], porCep.Indisponivel);
 
         if (achado.Logradouro is not null && achado.Cidade is not null)
         {
-            var naRua = await sugestoes.PorTextoAsync(
-                $"{achado.Logradouro}, {achado.Cidade}", await CozinhaAsync(empresaId, ct), ct);
+            // Só a coordenada depende desta busca: se ela cair, o endereço do CEP vale do mesmo jeito.
+            var naRua = (await sugestoes.PorTextoAsync(
+                $"{achado.Logradouro}, {achado.Cidade}", await CozinhaAsync(empresaId, ct), ct)).Itens;
             if (naRua.Count > 0 && MesmaCidade(naRua[0].Cidade, achado.Cidade))
                 achado = achado with { Lat = naRua[0].Lat, Lng = naRua[0].Lng };
         }
 
-        return [Resultado(achado, "cep")];
+        return new([Resultado(achado, "cep")]);
     }
 
     private static bool MesmaCidade(string? a, string b) =>

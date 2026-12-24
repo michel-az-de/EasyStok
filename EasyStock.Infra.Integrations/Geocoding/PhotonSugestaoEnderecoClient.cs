@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using EasyStock.Application.Ports.Output.Lookup;
 using EasyStock.Domain.ValueObjects;
+using EasyStock.Infra.Integrations.Cep;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
@@ -13,40 +14,41 @@ namespace EasyStock.Infra.Integrations.Geocoding;
 /// </summary>
 public sealed class PhotonSugestaoEnderecoClient(
     HttpClient http,
-    ICepLookupClient cepLookup,
+    ViaCepLookupClient viaCep,
     IMemoryCache cache,
     ILogger<PhotonSugestaoEnderecoClient> logger) : ISugestaoEnderecoClient
 {
     private const string Brasil = "-73.99,-33.75,-34.79,5.27";
     private static readonly TimeSpan Validade = TimeSpan.FromMinutes(10);
 
-    public async Task<SugestaoEndereco?> PorCepAsync(string cep, CancellationToken ct = default)
+    public async Task<SugestoesDeEndereco> PorCepAsync(string cep, CancellationToken ct = default)
     {
         var chave = ("sugestao-cep", cep);
-        if (cache.TryGetValue(chave, out SugestaoEndereco? guardado))
-            return guardado;
+        if (cache.TryGetValue(chave, out SugestoesDeEndereco? guardado))
+            return guardado!;
 
-        if (await cepLookup.LookupAsync(cep, ct) is not { } achado)
-            return null;
+        var (achado, indisponivel) = await viaCep.ConsultarAsync(cep, ct);
+        if (achado is null)
+            return indisponivel ? SugestoesDeEndereco.ForaDoAr : SugestoesDeEndereco.Nada;
 
         var sugestao = new SugestaoEndereco(
             Limpo(achado.Logradouro), null, Limpo(achado.Bairro), Limpo(achado.Cidade), Limpo(achado.Uf), cep, null, null);
-        return cache.Set(chave, sugestao, Validade);
+        return cache.Set(chave, new SugestoesDeEndereco([sugestao]), Validade);
     }
 
-    public async Task<IReadOnlyList<SugestaoEndereco>> PorTextoAsync(
+    public async Task<SugestoesDeEndereco> PorTextoAsync(
         string texto, (double Lat, double Lng)? perto, CancellationToken ct = default)
     {
         var normalizado = string.Join(' ', texto.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var chave = ("sugestao-texto", normalizado,
             perto is { } p ? (Math.Round(p.Lat, 2), Math.Round(p.Lng, 2)) : ((double, double)?)null);
-        if (cache.TryGetValue(chave, out IReadOnlyList<SugestaoEndereco>? guardado))
+        if (cache.TryGetValue(chave, out SugestoesDeEndereco? guardado))
             return guardado!;
 
-        var itens = await ConsultarAsync(Url(texto, perto), ct);
-        if (itens.Count > 0)
-            cache.Set(chave, itens, Validade);
-        return itens;
+        var achados = await ConsultarAsync(Url(texto, perto), ct);
+        if (achados.Itens.Count > 0)
+            cache.Set(chave, achados, Validade);
+        return achados;
     }
 
     private static string Url(string texto, (double Lat, double Lng)? perto)
@@ -57,7 +59,7 @@ public sealed class PhotonSugestaoEnderecoClient(
             : url;
     }
 
-    private async Task<IReadOnlyList<SugestaoEndereco>> ConsultarAsync(string url, CancellationToken ct)
+    private async Task<SugestoesDeEndereco> ConsultarAsync(string url, CancellationToken ct)
     {
         try
         {
@@ -65,20 +67,20 @@ public sealed class PhotonSugestaoEnderecoClient(
             if (!resp.IsSuccessStatusCode)
             {
                 logger.LogDebug("Photon retornou {Status}", (int)resp.StatusCode);
-                return [];
+                return SugestoesDeEndereco.ForaDoAr;
             }
 
             var corpo = await resp.Content.ReadFromJsonAsync<Resposta>(ct);
-            return [.. (corpo?.Features ?? [])
+            return new([.. (corpo?.Features ?? [])
                 .Select(Mapear)
                 .OfType<SugestaoEndereco>()
-                .DistinctBy(s => (s.Logradouro, s.Numero, s.Bairro, s.Cidade, s.Cep))];
+                .DistinctBy(s => (s.Logradouro, s.Numero, s.Bairro, s.Cidade, s.Cep))]);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // Só o tipo: a mensagem da exceção pode trazer a URL com o texto digitado.
             logger.LogDebug("Photon falhou: {Excecao}", ex.GetType().Name);
-            return [];
+            return SugestoesDeEndereco.ForaDoAr;
         }
     }
 

@@ -134,10 +134,10 @@ public static class GeocodingServiceCollectionExtensions
         services.AddMemoryCache(); // o Worker não registra por conta própria
         AddClienteDeSugestao(
             services, nameof(PhotonSugestaoEnderecoClient),
-            configuration[PhotonBaseUrlKey] ?? PhotonDefaultBaseUrl, TimeSpan.FromSeconds(1.5));
+            configuration[PhotonBaseUrlKey], PhotonDefaultBaseUrl, TimeSpan.FromSeconds(1.5));
         AddClienteDeSugestao(
             services, SugestaoViaCepClient,
-            configuration["Storefront:Frete:ViaCepBaseUrl"] ?? CepServiceCollectionExtensions.ViaCepDefaultBaseUrl,
+            configuration["Storefront:Frete:ViaCepBaseUrl"], CepServiceCollectionExtensions.ViaCepDefaultBaseUrl,
             TimeSpan.FromSeconds(2));
 
         services.AddScoped<ISugestaoEnderecoClient>(sp =>
@@ -153,10 +153,13 @@ public static class GeocodingServiceCollectionExtensions
         });
     }
 
-    private static void AddClienteDeSugestao(IServiceCollection services, string nome, string baseUrl, TimeSpan timeout) =>
+    private static void AddClienteDeSugestao(
+        IServiceCollection services, string nome, string? configurada, string padrao, TimeSpan timeout) =>
         services.AddHttpClient(nome, client =>
         {
-            client.BaseAddress = new Uri(baseUrl);
+            client.BaseAddress = Uri.TryCreate(configurada, UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
+                ? url
+                : new Uri(padrao);
             client.Timeout = timeout;
             client.DefaultRequestHeaders.UserAgent.ParseAdd("EasyStok-Storefront/1.0 (+contato@casadababa.app)");
         });

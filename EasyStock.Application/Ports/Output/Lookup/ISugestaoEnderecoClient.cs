@@ -15,16 +15,27 @@ public sealed record SugestaoEndereco(
     double? Lng);
 
 /// <summary>
-/// Busca de endereço para o console. <strong>Contrato</strong>: nunca lança. Falha, timeout ou nada
-/// encontrado viram <see langword="null"/> (CEP) ou lista vazia (texto), e o texto digitado não vai para o log.
+/// Resposta do provedor. <see cref="Indisponivel"/> separa "não consegui consultar" de "consultei e não
+/// achei", para a tela não mandar o operador conferir a grafia quando o provedor caiu.
+/// </summary>
+public sealed record SugestoesDeEndereco(IReadOnlyList<SugestaoEndereco> Itens, bool Indisponivel = false)
+{
+    public static SugestoesDeEndereco Nada { get; } = new([]);
+
+    public static SugestoesDeEndereco ForaDoAr { get; } = new([], true);
+}
+
+/// <summary>
+/// Busca de endereço para o console. <strong>Contrato</strong>: nunca lança. Falha ou timeout viram
+/// <see cref="SugestoesDeEndereco.ForaDoAr"/>, nada encontrado vem sem itens, e o texto digitado não vai para o log.
 /// </summary>
 public interface ISugestaoEnderecoClient
 {
     /// <param name="cep">CEP com 8 dígitos, sem máscara.</param>
-    Task<SugestaoEndereco?> PorCepAsync(string cep, CancellationToken ct = default);
+    Task<SugestoesDeEndereco> PorCepAsync(string cep, CancellationToken ct = default);
 
     /// <param name="texto">O que o operador digitou (rua, número, bairro).</param>
     /// <param name="perto">Ponto que desempata resultados, em geral a cozinha da loja.</param>
-    Task<IReadOnlyList<SugestaoEndereco>> PorTextoAsync(
+    Task<SugestoesDeEndereco> PorTextoAsync(
         string texto, (double Lat, double Lng)? perto, CancellationToken ct = default);
 }

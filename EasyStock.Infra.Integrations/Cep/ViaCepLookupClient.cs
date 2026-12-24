@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using EasyStock.Application.Ports.Output.Lookup;
@@ -38,10 +39,14 @@ public sealed class ViaCepLookupClient : ICepLookupClient
         _logger = logger;
     }
 
-    public async Task<CepLookupResult?> LookupAsync(string cep, CancellationToken ct = default)
+    public async Task<CepLookupResult?> LookupAsync(string cep, CancellationToken ct = default) =>
+        (await ConsultarAsync(cep, ct)).Achado;
+
+    /// <summary>Como <see cref="LookupAsync"/>, mas diz se o nulo é CEP inexistente ou provedor fora do ar.</summary>
+    public async Task<(CepLookupResult? Achado, bool Indisponivel)> ConsultarAsync(string cep, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(cep))
-            return null;
+            return (null, false);
 
         try
         {
@@ -52,35 +57,35 @@ public sealed class ViaCepLookupClient : ICepLookupClient
             {
                 // O CEP não vai para o log (I8.2, #1661): basta o status para diagnosticar.
                 _logger.LogDebug("ViaCEP retornou {Status}", (int)resp.StatusCode);
-                return null;
+                return (null, resp.StatusCode != HttpStatusCode.NotFound);
             }
 
             var payload = await resp.Content.ReadFromJsonAsync<ViaCepPayload>(ct);
             if (payload is null || payload.Erro == true)
-                return null;
+                return (null, false);
 
-            return new CepLookupResult(
+            return (new CepLookupResult(
                 Cep: cep,
                 Logradouro: payload.Logradouro,
                 Bairro: payload.Bairro,
                 Cidade: payload.Localidade,
-                Uf: payload.Uf);
+                Uf: payload.Uf), false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             // Timeout do HttpClient → OperationCanceledException sem ct cancelado.
             _logger.LogDebug("ViaCEP timeout");
-            return null;
+            return (null, true);
         }
         catch (HttpRequestException ex)
         {
             _logger.LogDebug("ViaCEP HTTP falhou: {Status}", ex.StatusCode);
-            return null;
+            return (null, true);
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException)
         {
             _logger.LogDebug("ViaCEP JSON inválido: {Excecao}", ex.GetType().Name);
-            return null;
+            return (null, true);
         }
     }
 

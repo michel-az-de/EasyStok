@@ -22,7 +22,7 @@ public class EnderecosController(
         [FromQuery] string? texto, [FromQuery] Guid? empresaId, CancellationToken ct)
     {
         if (!TryResolveEmpresaId(currentUser, empresaId, out var emp, out var err)) return err!;
-        var itens = await sugerirUseCase.ExecuteAsync(new SugerirEnderecosInput(emp, texto), ct);
-        return DataOk<IEnumerable<SugestaoEnderecoResult>>(itens);
+        var r = await sugerirUseCase.ExecuteAsync(new SugerirEnderecosInput(emp, texto), ct);
+        return Ok(new ApiResponse<IReadOnlyList<SugestaoEnderecoResult>>(r.Itens, new { indisponivel = r.Indisponivel }));
     }
 }
