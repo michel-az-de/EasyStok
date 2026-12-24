@@ -64,6 +64,18 @@ await conferir('nome corrigido no lápis vale sobre o que o visitante escreveu, 
   assert.equal((await gravou).postDataJSON().nome, 'Joana Lima')
   await p.context().close()
 })
+await conferir('nome escrito no lápis e clique direto em Salvar cadastro, sem Enter: vai o nome novo', async () => {
+  const p = await abrir(1596)
+  await janela(p).getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await p.getByRole('button', { name: /^Abrir ficha de/ }).click()
+  await janela(p).getByRole('textbox', { name: /celular/i }).fill('11987654321')
+  await janela(p).getByRole('button', { name: /editar Nome do cliente$/ }).click()
+  await janela(p).getByRole('textbox', { name: 'Nome do cliente' }).fill('Joana Lima')
+  const gravou = p.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/conversas/v59/cliente'), { timeout: 5000 })
+  await janela(p).getByRole('button', { name: 'Salvar cadastro' }).click()
+  assert.equal((await gravou).postDataJSON().nome, 'Joana Lima')
+  await p.context().close()
+})
 await conferir('com texto digitado não sobrescreve; o botão usa o achado', async () => {
   const { p, endereco, cep, numero, usar } = await abrirCom([rua])
   await endereco.fill('Rua das Flores, 3'); await cep.fill('01001000')
