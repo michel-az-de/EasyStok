@@ -103,6 +103,29 @@ public class ReconciliarPixSemTenantRlsTests(PostgreSqlDatabaseFixture fixture)
         await AssertBaixadaAsync(empresaId, parcelaId);
     }
 
+    // #4032: a parcela ja quitada na mao nao grava pagamento com o txid; o dinheiro fica no evento, uma vez so.
+    [SkippableFact]
+    public async Task Pix_de_parcela_ja_quitada_grava_um_so_excedente_e_nenhum_movimento()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, _, txid) = await SemearParcelaComPixAsync(quitada: true);
+
+        for (var rodada = 0; rodada < 2; rodada++)
+        {
+            await using var db = CriarContextoSemUsuario();
+            var processor = new EfiPixWebhookProcessor(CriarReconciliar(db, txid), db, new RowLevelSecurityBypass(db), NullLogger<EfiPixWebhookProcessor>.Instance);
+            await processor.ProcessarAsync(Payload(txid), new Dictionary<string, string?>());
+        }
+
+        await using var leitura = CriarContextoSemUsuario();
+        using var bypass = leitura.UseRowLevelSecurityBypass();
+        var eventos = await leitura.ContasFinanceirasEventos.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.EmpresaId == empresaId).ToListAsync();
+        eventos.Should().ContainSingle().Which.Descricao.Should().Contain("excedente").And.Contain(txid);
+        (await leitura.MovimentosCaixa.IgnoreQueryFilters().AsNoTracking().CountAsync(m => m.EmpresaId == empresaId))
+            .Should().Be(0);
+    }
+
     private static string Payload(string txid) =>
         "{\"pix\":[{\"txid\":\"" + txid + "\",\"valor\":\"100.00\"}]}";
 
@@ -125,7 +148,7 @@ public class ReconciliarPixSemTenantRlsTests(PostgreSqlDatabaseFixture fixture)
         return new EasyStockDbContext(options, Substitute.For<ICurrentUserAccessor>());
     }
 
-    private async Task<(Guid EmpresaId, Guid ParcelaId, string Txid)> SemearParcelaComPixAsync()
+    private async Task<(Guid EmpresaId, Guid ParcelaId, string Txid)> SemearParcelaComPixAsync(bool quitada = false)
     {
         await fixture.ResetDatabaseAsync();
         var empresaId = Guid.NewGuid();
@@ -145,6 +168,9 @@ public class ReconciliarPixSemTenantRlsTests(PostgreSqlDatabaseFixture fixture)
         conta.Emitir();
         var parcela = conta.Parcelas.Single();
         parcela.AssociarPix(txid, "copia-cola", "qr", DateTime.UtcNow.AddDays(1));
+        if (quitada)
+            parcela.RegistrarPagamento(PagamentoParcela.CriarConfirmado(empresaId, TipoLadoFinanceiro.Receber,
+                100m, "pix", DateTime.UtcNow), DateTime.UtcNow);
         db.ContasReceber.Add(conta);
         await db.SaveChangesAsync();
         return (empresaId, parcela.Id, txid);
