@@ -183,7 +183,7 @@ public class ContasAReceberController(
         catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
         {
             // 2 estornos concorrentes da mesma parcela: o xmin (Versao) da parcela faz o 2o commit falhar.
-            return DataBadRequest("Estorno concorrente; recarregue a pagina e tente novamente.");
+            return DataBadRequest("Estorno concorrente; recarregue a pagina e tente de novo.");
         }
     }
 

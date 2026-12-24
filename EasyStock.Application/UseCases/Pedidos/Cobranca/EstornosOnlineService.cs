@@ -191,7 +191,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             // erro no replay conserva a reserva: não sabemos se a tentativa anterior foi efetivada.
             var recusado = primeiroEnvio && ex is HttpRequestException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity };
             return await DetalharAsync(operacao, recusado
-                ? "O Mercado Pago recusou a solicitação. Confira o pagamento e o valor antes de tentar novamente."
+                ? "O Mercado Pago recusou a solicitação. Confira o pagamento e o valor antes de tentar de novo."
                 : "Resposta do Mercado Pago indisponível ou indeterminada. Retome esta mesma solicitação; não devolva por outro meio.", ct, recusado);
         }
     }

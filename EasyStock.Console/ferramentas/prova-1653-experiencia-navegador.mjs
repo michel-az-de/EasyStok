@@ -40,13 +40,13 @@ async function preparar({ permitidos = modulos, editar = true } = {}) {
       if (path === '/api/atendimento/configuracao' && metodo === 'PUT') {
         const corpo = request.postDataJSON()
         if (estado.aguardar) await estado.aguardar
-        if (estado.falhar) return route.fulfill({ status: 503, json: { error: { message: 'Falha controlada. Tente novamente.' } } })
+        if (estado.falhar) return route.fulfill({ status: 503, json: { error: { message: 'Falha controlada. Tente de novo.' } } })
         estado.configuracao = { ...estado.configuracao, ...corpo }
         return ok(estado.configuracao)
       }
       if (path === '/api/atendimento/expediente' && metodo === 'PUT') {
         if (estado.aguardarHorarios) await estado.aguardarHorarios
-        if (estado.falhar) return route.fulfill({ status: 503, json: { error: { message: 'Falha controlada. Tente novamente.' } } })
+        if (estado.falhar) return route.fulfill({ status: 503, json: { error: { message: 'Falha controlada. Tente de novo.' } } })
         estado.expediente = { ...estado.expediente, ...request.postDataJSON() }
         return ok(estado.expediente)
       }
