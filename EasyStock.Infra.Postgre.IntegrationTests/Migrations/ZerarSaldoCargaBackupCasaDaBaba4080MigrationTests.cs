@@ -113,7 +113,15 @@ public class ZerarSaldoCargaBackupCasaDaBaba4080MigrationTests(PostgreSqlDatabas
         var daCarga = await SemearItemAsync(db, casa, atual: 1m);
         var loteNovo = await SemearItemAsync(db, casa, atual: 4m, referencia: null, ajustar: i => i.LojaId = LojaDaCasa);
         var deOutra = await SemearItemAsync(db, await SemearEmpresaAsync(db), atual: 5m);
-        var fora = new[] { loteNovo.Id, deOutra.Id };
+        // Mesma referência da carga, mas não é a entrada de ajuste dela.
+        var comSaida = await SemearItemAsync(db, casa, atual: 2m, referencia: null);
+        var comProducao = await SemearItemAsync(db, casa, atual: 2m, referencia: null);
+        db.MovimentacoesEstoque.AddRange(
+            Movimento(comSaida, TipoMovimentacaoEstoque.Saida, NaturezaMovimentacaoEstoque.Ajuste, 1m, Carga, DataDaCarga),
+            Movimento(comProducao, TipoMovimentacaoEstoque.Entrada, NaturezaMovimentacaoEstoque.Producao, 2m, Carga, DataDaCarga));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var fora = new[] { loteNovo.Id, deOutra.Id, comSaida.Id, comProducao.Id };
         var antes = await LerVariosAsync(db, fora);
 
         await ExecutarUpAsync(db, db);
@@ -202,6 +210,27 @@ public class ZerarSaldoCargaBackupCasaDaBaba4080MigrationTests(PostgreSqlDatabas
         (await LerVariosAsync(db, ids)).Should().BeEquivalentTo(antes);
         (await MarcadoresAsync(db, recontado.Id)).Should().ContainSingle();
         (await MarcadoresAsync(db, semMovimento.Id)).Should().ContainSingle();
+    }
+
+    /// <summary>Contar 0 num item já zerado não gera movimentação: só a data do item mostra que ele foi contado.</summary>
+    [SkippableFact]
+    public async Task Contagem_em_zero_depois_do_Up_sobrevive_ao_Down()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        await using var db = fixture.CreateDbContext();
+        var contado = await SemearItemAsync(db, await SemearCasaAsync(db), atual: 3m);
+        await ExecutarUpAsync(db, db);
+        var item = await db.ItensEstoque.IgnoreQueryFilters().SingleAsync(i => i.Id == contado.Id);
+        var agora = DateTime.UtcNow.AddSeconds(5);
+        item.AplicarAjusteContagem(Quantidade.Zero, Quantidade.Zero, agora, agora);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var antes = await LerAsync(db, contado.Id);
+
+        await ExecutarDownAsync(db, db);
+
+        (await LerAsync(db, contado.Id)).Should().BeEquivalentTo(antes);
+        (await MarcadoresAsync(db, contado.Id)).Should().ContainSingle();
     }
 
     /// <summary>Papel sem superuser e sem BYPASSRLS: o SQL enxerga as linhas e devolve o bypass como achou.</summary>

@@ -64,7 +64,9 @@ $zerar$;
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Devolve so o item que continua zerado e sem movimentacao depois do marcador; o resto mantem o marcador.
+            // Devolve so o item que continua zerado e intocado depois do marcador; o resto mantem o marcador.
+            // Intocado = sem movimentacao posterior e com a data que o Up gravou: contar 0 num item zerado
+            // nao gera movimentacao, so muda UltimaMovimentacaoEm. Nao restaura QuantidadeDescoberta, que o Up zera.
             // Status e dias seguem ItemEstoque.RecalcularIndicadores (30 = OperacionalDefaults.DiasAlertaParado).
             migrationBuilder.Sql("""
 DO $zerar_down$
@@ -100,6 +102,7 @@ BEGIN
             WHERE m."ItemEstoqueId" = marcador."ItemEstoqueId" AND m."Id" <> marcador."Id"
         ) anterior
         WHERE i."Id" = marcador."ItemEstoqueId" AND i."QuantidadeAtual" = 0
+          AND i."UltimaMovimentacaoEm" = marcador."DataMovimentacao"
           AND NOT EXISTS (SELECT 1 FROM movimentacoes_estoque p
                           WHERE p."ItemEstoqueId" = i."Id" AND p."Id" <> marcador."Id"
                             AND (p."CriadoEm" > marcador."CriadoEm" OR p."DataMovimentacao" > marcador."DataMovimentacao"));
