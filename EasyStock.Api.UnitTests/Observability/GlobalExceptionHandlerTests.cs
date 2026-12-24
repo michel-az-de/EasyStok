@@ -6,6 +6,7 @@ using EasyStock.Domain.Exceptions;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -244,6 +245,32 @@ public class GlobalExceptionHandlerTests
         metrics.DidNotReceive().IncrementFalhasOperacao(Arg.Any<string>());
         var error = (await LerRespostaAsync(context)).RootElement.GetProperty("error");
         error.GetProperty("code").GetString().Should().NotBe("INTERNAL_ERROR");
+    }
+
+    // #4043: a busca leva o endereço em ?texto=, que não pode ir para o log nem para o SystemErrorLog.
+    [Theory]
+    [InlineData("/api/enderecos/sugestoes", "/api/enderecos/sugestoes |")]
+    [InlineData("/API/Enderecos/sugestoes", "/API/Enderecos/sugestoes |")]
+    [InlineData("/api/produtos", "/api/produtos?texto=Rua%20Canario |")]
+    public async Task Query_da_busca_de_endereco_nao_vai_para_o_log(string caminho, string esperado)
+    {
+        var log = new LogEmMemoria();
+        var handler = new GlobalExceptionHandler(log, Substitute.For<IOperationalMetrics>());
+        var context = CriarHttpContext(caminho, "corr-end");
+        context.Request.QueryString = new QueryString("?texto=Rua%20Canario");
+
+        await handler.TryHandleAsync(context, new InvalidOperationException("falhou"), CancellationToken.None);
+
+        log.Linhas.Should().ContainSingle().Which.Should().Contain(esperado);
+    }
+
+    private sealed class LogEmMemoria : ILogger<GlobalExceptionHandler>
+    {
+        public List<string> Linhas { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Linhas.Add(formatter(state, exception));
     }
 
     private static GlobalExceptionHandler CriarHandler(IOperationalMetrics? metrics = null) =>

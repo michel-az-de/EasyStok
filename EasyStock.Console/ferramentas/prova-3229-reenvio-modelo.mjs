@@ -29,7 +29,7 @@ const enviados = []
 // Frases reais do C#: Mensagem.RegistrarFalhaEnvio (prefixo da incerta), EnviarModeloConversaUseCase (AvisoEnvioIncerto e
 // recusa permanente) e ClassificadorFalhaEnvio.MotivoCodigoMeta (temporária).
 const INCERTA = 'Envio incerto (sem resposta do canal): Confira a conversa no WhatsApp antes de iniciar outro envio.'
-const PERMANENTE = 'O WhatsApp não confirmou o envio deste modelo. Confira a conexão e o modelo antes de tentar novamente.'
+const PERMANENTE = 'O WhatsApp não confirmou o envio deste modelo. Confira a conexão e o modelo antes de tentar de novo.'
 const TEMPORARIA = 'Falha no canal (código Meta 131000).'
 const responder = (status, erro) => async (_url, options) => {
   const corpo = JSON.parse(options.body)

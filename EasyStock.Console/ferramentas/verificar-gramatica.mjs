@@ -41,7 +41,8 @@
 //      so com motivo escrito em LARGURA_DE_MODAL_EXCECOES.
 //   h. botao so de icone fora do `BotaoIcone` (#2185, R02): `<Botao>` ou `<button>` cujo unico
 //      filho e um `<Icone/>`, ou `<Botao icone=... />` sem texto. O BotaoIcone da o nome acessivel,
-//      a dica e o alvo de `--toque`.
+//      a dica e o alvo de `--toque`. Sobram 2 (#4060): a alca de arrastar da Cozinha, que e
+//      ativador do dnd-kit e nao acao de clique.
 //   o. icone do ator na tela do Atendimento (#2185, plano secao 3.2): concluir e `circle-check`;
 //      `raio` e `log-out` (sair da conta) nao entram nessas pastas.
 //
@@ -64,7 +65,7 @@ const TETOS = {
   menuForaDoComponente: 0,
   atorForaDoVocabulario: 0,
   iconeForaDaEscala: 0,
-  botaoSoIconeForaDoComponente: 23,
+  botaoSoIconeForaDoComponente: 2,
   contadorProprio: 0,
   fonteForaDaEscala: 0,
   referenciaQuebrada: 0,
@@ -410,7 +411,8 @@ function contarIconesForaDaEscala(fontes, estilos) {
 function contarBotoesSoIcone(fontes) {
   const faltas = []
   const atributos = '((?:[^<>{}]|\\{[^{}]*(?:\\{[^{}]*\\}[^{}]*)*\\})*)'
-  const filhoUnico = new RegExp(`<(Botao|button)(?=[\\s>])${atributos}>\\s*<Icone\\b(?:[^<>{}]|\\{[^{}]*\\})*\\/>\\s*<\\/\\1>`, 'gs')
+  // #4060: o `<Icone>` aceita chave aninhada como o botao; o rotulo em template (`${...}`) escapava da contagem.
+  const filhoUnico = new RegExp(`<(Botao|button)(?=[\\s>])${atributos}>\\s*<Icone\\b${atributos}\\/>\\s*<\\/\\1>`, 'gs')
   const semTexto = new RegExp(`<Botao(?=[\\s>])${atributos}\\/>`, 'gs')
   for (const arquivo of fontes) {
     if (!arquivo.endsWith('.jsx') || /componentes[\\/]BotaoIcone\.jsx$/.test(arquivo)) continue

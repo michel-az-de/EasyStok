@@ -27,7 +27,8 @@ public class AvisosOperacaoTests
             CodigosAviso.ClienteSemResposta, CodigosAviso.PedidoAtrasado, CodigosAviso.ImpressaoTravada,
             CodigosAviso.CaixaEsquecido, CodigosAviso.ProntoSemEntregador, CodigosAviso.EncomendaProxima,
             CodigosAviso.EncomendaSemConfirmacao, CodigosAviso.EstoqueParaConferir, CodigosAviso.ReclamacaoCliente,
-            CodigosAviso.SuspeitaAtendimento, CodigosAviso.CadastroComProblema,
+            CodigosAviso.SuspeitaAtendimento, CodigosAviso.CadastroComProblema, CodigosAviso.PedidoParado,
+            CodigosAviso.CaixaSemAbertura,
         }.Should().OnlyContain(c => a.Ligado(c));
     }
 
@@ -40,6 +41,20 @@ public class AvisosOperacaoTests
         a.Ligado(CodigosAviso.PedidoAtrasado).Should().BeFalse();
         a.Ligado(CodigosAviso.EstoqueParaConferir).Should().BeTrue("o lote parado continua ligado");
         (a with { EstoqueParadoDias = 0 }).Ligado(CodigosAviso.EstoqueParaConferir).Should().BeFalse();
+    }
+
+    [Fact]
+    public void PedidoParadoDesligadoDevolveFalso()
+    {
+        CodigosAviso.PedidoParado.Should().Be("pedido_parado");
+        new AvisosOperacao { PedidoParado = false }.Ligado(CodigosAviso.PedidoParado).Should().BeFalse();
+    }
+
+    [Fact]
+    public void CaixaSemAberturaDesligadoDevolveFalso()
+    {
+        CodigosAviso.CaixaSemAbertura.Should().Be("caixa_sem_abertura");
+        new AvisosOperacao { CaixaSemAbertura = false }.Ligado(CodigosAviso.CaixaSemAbertura).Should().BeFalse();
     }
 
     [Fact]
@@ -86,6 +101,18 @@ public class AvisosOperacaoTests
         var lido = JsonSerializer.Deserialize<AvisosOperacao>("{}", new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
         lido.Should().Be(AvisosOperacao.Padrao);
+    }
+
+    [Fact]
+    public void DocumentoAntigoSemOsCamposNovosLeLigado()
+    {
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        var lido = JsonSerializer.Deserialize<AvisosOperacao>("""{"caixaEsquecido":false}""", web)!;
+
+        lido.PedidoParado.Should().BeTrue();
+        lido.CaixaSemAbertura.Should().BeTrue();
+        JsonSerializer.Serialize(lido, web).Should().Contain("\"pedidoParado\":true").And.Contain("\"caixaSemAbertura\":true");
     }
 
     private static Pedido Encomenda(string status = StatusPedidoMapper.Aguardando) =>

@@ -192,7 +192,8 @@ public class GerarCobrancaPedidoUseCaseTests
 
         var act = () => f.Gerar().ExecuteAsync(new GerarCobrancaPedidoInput(f.EmpresaId, f.Pedido.Id));
 
-        await act.Should().ThrowAsync<MercadoPagoIndisponivelException>();
+        (await act.Should().ThrowAsync<MercadoPagoIndisponivelException>())
+            .Which.Message.Should().Be("MercadoPago indisponível. Tente de novo em instantes.");
         f.Cobrancas.Should().BeEmpty();
     }
 

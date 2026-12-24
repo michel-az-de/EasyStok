@@ -45,9 +45,11 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
         if (cached is not null) return cached;
 
         // #3792: a regra unica do faturamento. O mes e o de Brasilia: agrupar por Year/Month em UTC jogava a venda das
-        // 22h as 23h59 no mes seguinte, na virada.
+        // 22h as 23h59 no mes seguinte, na virada. #3809: a janela comeca no dia 1, para o mes mais antigo sair inteiro.
         var agora = DateTime.UtcNow;
-        var lancamentos = await dbContext.LancamentosDeFaturamentoAsync(empresaId, agora.AddMonths(-meses), agora, lojaId);
+        var hoje = HorarioBrasil.DataOperacional(agora);
+        var inicio = HorarioBrasil.InicioRealDoDiaUtc(new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(-meses));
+        var lancamentos = await dbContext.LancamentosDeFaturamentoAsync(empresaId, inicio, agora, lojaId);
 
         var result = lancamentos
             .GroupBy(l => { var d = HorarioBrasil.DataOperacional(l.Em); return new { d.Year, d.Month }; })
@@ -148,32 +150,19 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
         var cached = await GetCachedAsync<List<VendaPorCanal>>(cacheKey);
         if (cached is not null) return cached;
 
-        var vendasQuery = dbContext.Vendas
-            .AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null && // #2844, #3754
-                v.DataVenda >= DateTime.SpecifyKind(de, DateTimeKind.Utc) &&
-                v.DataVenda <= DateTime.SpecifyKind(ate, DateTimeKind.Utc));
-        if (lojaId.HasValue)
-            vendasQuery = vendasQuery.Where(v => v.LojaId == lojaId.Value);
+        // #3809: a regra unica do faturamento (pedido entregue mais venda avulsa).
+        var raw = await dbContext.LancamentosDeFaturamentoAsync(
+            empresaId, DateTime.SpecifyKind(de, DateTimeKind.Utc), DateTime.SpecifyKind(ate, DateTimeKind.Utc), lojaId);
 
-        var raw = await vendasQuery
-            .Select(v => new
-            {
-                v.Canal,
-                ValorTotal = (decimal)v.ValorTotal,
-                TotalItens = v.ItensVenda != null ? v.ItensVenda.Sum(i => (decimal)i.Quantidade) : 0
-            })
-            .ToListAsync();
-
-        var totalReceita = raw.Sum(v => v.ValorTotal);
+        var totalReceita = raw.Sum(v => v.Valor);
 
         var result = raw
             .GroupBy(v => v.Canal)
             .Select(g =>
             {
                 var totalVendas = g.Count();
-                var receita = g.Sum(v => v.ValorTotal);
-                var totalItens = g.Sum(v => v.TotalItens);
+                var receita = g.Sum(v => v.Valor);
+                var totalItens = g.Sum(v => v.Itens);
                 return new VendaPorCanal(
                     Canal: g.Key,
                     TotalVendas: totalVendas,

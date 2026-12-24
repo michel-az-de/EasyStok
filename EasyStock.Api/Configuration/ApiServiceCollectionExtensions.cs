@@ -389,6 +389,12 @@ public static class ApiServiceCollectionExtensions
                     IntegracaoTesteRateLimit.Chave(context),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = IntegracaoTesteRateLimit.PorMinuto, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
+            // Busca de endereço (#4043): 60 por minuto por usuário.
+            options.AddPolicy(SugestaoEnderecoRateLimit.Politica, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    SugestaoEnderecoRateLimit.Chave(context),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = SugestaoEnderecoRateLimit.PorMinuto, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
             // #1622-1, #1643-2, #1725-1, #1725-2: teto por IP encadeado ao da sessão ou do token nas rotas públicas.
             options.GlobalLimiter = LimitePorIpPublico.Criar();
 
@@ -414,7 +420,7 @@ public static class ApiServiceCollectionExtensions
                     new ApiError(
                         "RATE_LIMIT_EXCEEDED",
                         "Muitas requisicoes",
-                        "Limite de requisicoes atingido. Tente novamente mais tarde.",
+                        "Limite de requisicoes atingido. Tente de novo mais tarde.",
                         correlationId));
                 await context.HttpContext.Response.WriteAsJsonAsync(envelope, cancellationToken);
             };

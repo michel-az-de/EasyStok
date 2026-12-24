@@ -114,7 +114,6 @@
 .infoItem { display: flex; flex-direction: column; gap: 2px; }
 
 .qtdControle { display: flex; align-items: center; gap: var(--e-2); }
-.qtdControle button { min-height: var(--toque); min-width: var(--toque); padding: 0; }
 .qtdValor { min-width: 1.5em; text-align: center; font-weight: 700; }
 
 .corpoDiferenca { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); font-size: var(--t-apoio); }

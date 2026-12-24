@@ -374,7 +374,7 @@ public sealed class GerarCobrancaPedidoUseCase(
             logger.LogError("Cobranca timeout-mp pedidoId={PedidoId} timeout={Timeout}s",
                 command.PedidoId, MpTimeout.TotalSeconds);
             throw new MercadoPagoIndisponivelException(
-                "MercadoPago não respondeu no tempo limite. Tente novamente em instantes.");
+                "MercadoPago não respondeu no tempo limite. Tente de novo em instantes.");
         }
         catch (MercadoPagoNaoConfiguradoException ex)
         {
@@ -385,7 +385,7 @@ public sealed class GerarCobrancaPedidoUseCase(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Cobranca erro-mp pedidoId={PedidoId}", command.PedidoId);
-            throw new MercadoPagoIndisponivelException("MercadoPago indisponível. Tente novamente em instantes.", ex);
+            throw new MercadoPagoIndisponivelException("MercadoPago indisponível. Tente de novo em instantes.", ex);
         }
     }
 

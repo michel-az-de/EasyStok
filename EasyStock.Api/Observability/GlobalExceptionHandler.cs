@@ -24,7 +24,8 @@ public class GlobalExceptionHandler(
 
         var correlationId = httpContext.Items["CorrelationId"] as string ?? "unknown";
         // I4.5 (#1698): webhook entra no log pelo molde da rota e sem query; #1725-3: comanda com o token mascarado.
-        var requestPath = CaminhoDoLog.EhWebhook(httpContext)
+        // #4043: a busca de endereço leva o que o operador digitou na query.
+        var requestPath = CaminhoDoLog.EhWebhook(httpContext) || httpContext.Request.Path.StartsWithSegments("/api/enderecos")
             ? CaminhoDoLog.De(httpContext)
             : CaminhoDoLog.De(httpContext) + httpContext.Request.QueryString;
         var requestMethod = httpContext.Request.Method;
@@ -153,7 +154,7 @@ public class GlobalExceptionHandler(
                 StatusCodes.Status409Conflict,
                 "CONCURRENCY_CONFLICT",
                 "Conflito de concorrência",
-                "Os dados foram alterados por outro processo. Recarregue as informações e tente novamente.",
+                "Os dados foram alterados por outro processo. Recarregue as informações e tente de novo.",
                 false),
 
             // Postgres unique constraint violation (23505) — duplicação detectada
@@ -235,7 +236,7 @@ public class GlobalExceptionHandler(
                 StatusCodes.Status500InternalServerError,
                 "INTERNAL_ERROR",
                 "Erro interno do servidor",
-                "Ocorreu um erro inesperado. Tente novamente mais tarde.",
+                "Ocorreu um erro inesperado. Tente de novo mais tarde.",
                 true)
         };
 

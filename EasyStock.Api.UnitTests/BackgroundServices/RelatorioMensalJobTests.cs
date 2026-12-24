@@ -14,25 +14,28 @@ namespace EasyStock.Api.UnitTests.BackgroundServices;
 
 public class RelatorioMensalJobTests
 {
-    /// <summary>#3768 assincrono-5: job sem usuario le Analytics sob RLS; sem o bypass a policy zera as linhas.</summary>
+    /// <summary>#3809: job sem usuario le cada empresa com o tenant dela, sem desligar a RLS.</summary>
     [Fact]
-    public async Task Rodada_LeAnalyticsComBypassDeRls()
+    public async Task Rodada_LeAnalyticsComOTenantDeCadaEmpresa_SemBypassDeRls()
     {
-        var empresa = Empresa.Criar("Loja teste", null);
+        var alvos = new[] { Empresa.Criar("Loja A", null), Empresa.Criar("Loja B", null) };
         var empresas = Substitute.For<IEmpresaRepository>();
-        empresas.GetAllAsync().Returns(new[] { empresa });
+        empresas.StreamAllAsync(Arg.Any<CancellationToken>()).Returns(alvos.ToAsyncEnumerable());
+        empresas.GetByIdAsync(Arg.Any<Guid>()).Returns(c => alvos.Single(e => e.Id == c.Arg<Guid>()));
         var options = new DbContextOptionsBuilder<EasyStockDbContext>().UseInMemoryDatabase($"relatorio-{Guid.NewGuid()}").Options;
+        var leituras = new List<(Guid Pedida, Guid Tenant, bool Bypass)>();
         var services = new ServiceCollection();
         services.AddScoped(_ => new EasyStockDbContext(options));
+        services.AddScoped<ITenantContextAccessor>(sp => new EasyStock.Infra.Postgre.TenantContextAccessor(sp.GetRequiredService<EasyStockDbContext>()));
         services.AddScoped(_ => empresas);
         services.AddScoped(_ => Substitute.For<IStorageService>());
         services.AddScoped(sp =>
         {
             var db = sp.GetRequiredService<EasyStockDbContext>();
             var analytics = Substitute.For<IAnalyticsRepository>();
-            analytics.GetReceitaPorPeriodoAsync(empresa.Id, 1).Returns(_ =>
+            analytics.GetReceitaPorPeriodoAsync(Arg.Any<Guid>(), 1).Returns(c =>
             {
-                bypassNaLeitura = db.BypassRowLevelSecurity;
+                leituras.Add((c.Arg<Guid>(), db.CurrentTenantId, db.BypassRowLevelSecurity));
                 return Task.FromResult<IReadOnlyList<ReceitaPorPeriodo>>([]);
             });
             return analytics;
@@ -40,12 +43,11 @@ public class RelatorioMensalJobTests
         using var provedor = services.BuildServiceProvider();
         var job = new RelatorioMensalJob(provedor, NullLogger<RelatorioMensalJob>.Instance);
 
-        var rodada = (Task)typeof(RelatorioMensalJob)
+        await (Task)typeof(RelatorioMensalJob)
             .GetMethod("GerarRelatoriosMensaisAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .Invoke(job, [CancellationToken.None])!;
-        await rodada;
+            .Invoke(job, [DateTime.UtcNow, CancellationToken.None])!;
 
-        bypassNaLeitura.Should().BeTrue();
+        leituras.Should().BeEquivalentTo(alvos.Select(e => (e.Id, e.Id, false)));
     }
 
     /// <summary>#3905: a quantidade em estoque vem decimal com escala 3; em pt-BR "12.000" leria doze mil.</summary>
@@ -91,6 +93,4 @@ public class RelatorioMensalJobTests
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = culturaAnterior; }
     }
-
-    private bool? bypassNaLeitura;
 }

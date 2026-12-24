@@ -38,6 +38,12 @@ NotificadorService (motor) ──> Push + E-mail + Sino para gestores
 | Estoque para conferir (freezer) | `VigiaOperacaoJob`, 1 vez por dia após 8 h | vence em 2 dias (1 a 30); parado há 10 dias (3 a 120) | Push, e-mail, sino |
 | Reclamação do cliente | IA, `avisar_gestao` | — | Push, e-mail, sino |
 | Algo suspeito na conversa | IA, `avisar_gestao` | — | Push, e-mail, sino |
+| Pedido confirmado parado (`pedido_parado`, #4048) | `VigiaOperacaoJob`, 1 resumo por empresa por dia, das 8 h às 20 h | mesma etapa desde o dia anterior | Push, e-mail, sino |
+| Caixa sem abertura (`caixa_sem_abertura`, #4049) | `VigiaOperacaoJob`, 1 vez por dia, das 8 h às 20 h | última abertura há 2 dias ou mais, ou nenhuma | Push, e-mail, sino |
+
+Pedido parado é o pedido em `aguardando`, `aprovado_baba`, `preparando`, `pronto` ou `saiu_para_entrega`, sem horário marcado, na mesma etapa desde o dia anterior; sai um resumo por empresa por dia.
+
+Caixa sem abertura vale por empresa: nenhuma sessão aberta, última abertura há 2 dias ou mais (ou nenhuma) e pedido em andamento. Fechamento não conta como abertura, e o aviso some quando o caixa abre: a vigia marca o aviso como lido no sino em até 1 minuto; o que já foi para o aparelho ou para o e-mail não volta.
 
 Tempo 0 desliga. "Pronto sem entregador" é pedido em `pronto`, com endereço de entrega, sem viagem ativa com entregador e sem corrida chamada (despacho Lalamove de pé). A cotação Lalamove, congelada, não foi tocada: a vigia só lê.
 

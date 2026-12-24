@@ -8,6 +8,7 @@ using EasyStock.Application.UseCases.Atendimento.Assistente;
 using EasyStock.Application.UseCases.Atendimento.ClienteDaConversa;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Application.UseCases.Atendimento.Reenvio;
+using EasyStock.Application.UseCases.ClienteCrm;
 using EasyStock.Application.UseCases.Cliente.Dossie;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Domain.Enums.Atendimento;
@@ -100,6 +101,28 @@ public class AtendimentoConversasController(
         var dossie = await dossieUseCase.ObterPorConversaAsync(currentUser.EmpresaId, id, ct);
         return dossie is null ? DataNotFound("Conversa não encontrada.") : DataOk(dossie);
     }
+
+    /// <remarks>#4073: mesma policy, validação (400) e corpo de POST api/clientes/{id}/notas.</remarks>
+    [SwaggerOperation(Summary = "Add internal note to the conversation (#4073)",
+        Description = "Com ou sem cliente cadastrado; a nota passa para o cliente quando a conversa é vinculada.")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [HttpPost("{id:guid}/notas")]
+    public Task<IActionResult> AdicionarNota(
+        Guid id, [FromBody] NotaConversaBody body,
+        [FromServices] AdicionarNotaConversaUseCase adicionarNota, CancellationToken ct = default)
+        => Atendendo(async () =>
+        {
+            try
+            {
+                var nota = await adicionarNota.ExecuteAsync(
+                    currentUser.EmpresaId, id, body.Texto ?? string.Empty, User.AutorDaNota(currentUser.UsuarioId), ct);
+                return DataCreated($"/api/atendimento/conversas/{id}/dossie", nota);
+            }
+            // Nas ações do handoff a regra de domínio é 409; aqui é texto inválido.
+            catch (RegraDeDominioVioladaException ex) { return DataBadRequest(ex.Message); }
+        });
 
     [SwaggerOperation(Summary = "AI summary of the customer for the attendant (#1839)",
         Description = "Uma ou duas frases sobre o cliente a partir do dossiê. Texto nulo com a IA desligada ou em falha.")]
@@ -482,6 +505,8 @@ public class AtendimentoConversasController(
         }
     }
 }
+
+public sealed record NotaConversaBody(string? Texto);
 
 public sealed record EnviarMensagemConsoleBody(string Texto, bool Confirmar = false);
 

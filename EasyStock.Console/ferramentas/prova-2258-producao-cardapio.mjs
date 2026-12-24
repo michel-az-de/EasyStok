@@ -99,8 +99,8 @@ caso('P6: "Salvar contagem" parado diz por quê', () => {
 })
 
 caso('P6: nenhum override local em Produção/Cardápio/Entregas esconde o desabilitado de um Botao', () => {
-  // Verificado à mão: as regras :disabled restantes são de botões nativos (.tocar, .menos, .linha, .linhaJanela,
-  // .enviarFoto, .botaoPorcao, .saldo button) que escurecem o estado; as de `background: transparent` sobre Botao
+  // Verificado à mão: as regras :disabled restantes são de botões nativos (.tocar, .linha, .linhaJanela,
+  // .enviarFoto, .botaoPorcao) que escurecem o estado; as de `background: transparent` sobre Botao
   // (.acaoDiscreta, .painelAcoes > button) repetiam o que o próprio Botao já faz e saíram.
   assert.doesNotMatch(abaCss, /\.acaoDiscreta:disabled/)
   assert.doesNotMatch(cardapioCss, /\.painelAcoes > button:disabled/)

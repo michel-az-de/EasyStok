@@ -270,24 +270,6 @@
   gap: var(--e-2);
 }
 
-.contador button {
-  width: var(--toque);
-  height: var(--toque);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--r-pilula);
-  background: var(--elevado);
-  color: var(--tinta);
-  cursor: pointer;
-}
-
-.contador button:disabled {
-  opacity: .4;
-  cursor: not-allowed;
-}
-
 .contador b {
   min-width: 1.5ch;
   text-align: center;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDndContext, useDroppable } from '@dnd-kit/core'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { CampoReais } from '../../componentes/CampoReais'
 import { CampoArea } from '../../componentes/Campo'
 import { Icone } from '../../componentes/Icone'
@@ -82,13 +83,9 @@ function ItemComanda({
           : (
             <span className={css.controlesItem}>
               <span className={css.contador}>
-                <button type="button" aria-label="Menos um" onClick={() => aoAjustar(chave, -1)}>
-                  <Icone nome="menos" rotulo={`Tirar uma unidade de ${linha.produto?.nome}`} />
-                </button>
+                <BotaoIcone rotulo="Menos um" icone="menos" tamanhoIcone={16} onClick={() => aoAjustar(chave, -1)} />
                 <b aria-live="polite">{linha.qtd}</b>
-                <button type="button" aria-label="Mais um" onClick={() => aoAjustar(chave, 1)}>
-                  <Icone nome="mais" rotulo={`Mais uma unidade de ${linha.produto?.nome}`} />
-                </button>
+                <BotaoIcone rotulo="Mais um" icone="mais" tamanhoIcone={16} onClick={() => aoAjustar(chave, 1)} />
               </span>
             </span>
           )}

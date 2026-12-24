@@ -1,3 +1,4 @@
+﻿using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -254,5 +255,206 @@ public class VigiaOperacaoQueryIntegrationTests(PostgreSqlDatabaseFixture fixtur
         lista[1].FotoChave.Should().BeNull();
         lista[1].EnderecoEntrega.Should().Be("Rua A, 1");
         lista[1].EnderecoConfirmadoEm.Should().BeNull();
+    }
+
+    // #4048: corte do pedido parado = 00:00 de Brasília de hoje.
+    private static readonly DateTime Corte = new(2026, 10, 27, 3, 0, 0, DateTimeKind.Utc);
+
+    private static Pedido Desde(Guid empresaId, string status, DateTime alteradoEm, DateTime? agendado = null)
+    {
+        var pedido = NovoPedido(empresaId, status, null, agendado);
+        pedido.CriadoEm = pedido.AlteradoEm = alteradoEm;
+        return pedido;
+    }
+
+    private static PedidoEvento Mudou(Pedido p, string status, DateTime quando) => new()
+    {
+        Id = Guid.NewGuid(), PedidoId = p.Id, Tipo = "status", StatusNovo = status, OcorridoEm = quando,
+    };
+
+    [SkippableFact]
+    public async Task PedidoParadoContaOsDeAntesDeHojeSemHorarioMarcado()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var casa = Empresa.Criar("Vigia parado", null);
+        var outra = Empresa.Criar("Vigia parado outra", null);
+        var ontem = Agora.AddDays(-1);
+
+        // Entram: sem evento (vale AlteradoEm), com evento do status atual (vale OcorridoEm) e os demais status.
+        var semEvento = Desde(casa.Id, StatusPedidoMapper.Aguardando, ontem);
+        var comEvento = Desde(casa.Id, StatusPedidoMapper.Preparando, Agora);
+        var aprovado = Desde(casa.Id, StatusPedidoMapper.AprovadoBaba, ontem);
+        var pronto = Desde(casa.Id, StatusPedidoMapper.Pronto, ontem);
+        var saiu = Desde(casa.Id, StatusPedidoMapper.SaiuParaEntrega, ontem);
+
+        // Ficam de fora.
+        var mudouHoje = Desde(casa.Id, StatusPedidoMapper.Preparando, ontem);
+        var retomado = Desde(casa.Id, StatusPedidoMapper.Preparando, Agora);
+        var noCorte = Desde(casa.Id, StatusPedidoMapper.Aguardando, Corte);
+        var agendado = Desde(casa.Id, StatusPedidoMapper.Aguardando, ontem, Agora.AddDays(2));
+        var entregue = Desde(casa.Id, StatusPedidoMapper.Entregue, ontem);
+        var cancelado = Desde(casa.Id, StatusPedidoMapper.Cancelado, ontem);
+        var naoPago = Desde(casa.Id, StatusPedidoMapper.AguardandoPagamento, ontem);
+        var deFora = Desde(outra.Id, StatusPedidoMapper.Aguardando, Agora.AddDays(-30));
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.Empresas.AddRange(casa, outra);
+            db.Pedidos.AddRange(semEvento, comEvento, aprovado, pronto, saiu, mudouHoje, retomado, noCorte, agendado,
+                entregue, cancelado, naoPago, deFora);
+            db.Set<PedidoEvento>().AddRange(
+                Mudou(comEvento, StatusPedidoMapper.Aguardando, Agora.AddDays(-5)),
+                Mudou(comEvento, StatusPedidoMapper.Preparando, Agora.AddDays(-4)),
+                Mudou(mudouHoje, StatusPedidoMapper.Preparando, Agora.AddHours(-1)),
+                Mudou(retomado, StatusPedidoMapper.Cancelado, Agora.AddDays(-3)));
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = await ComTenantAsync(casa.Id);
+        var parados = await new VigiaOperacaoQuery(leitura).ContarPedidosParadosAsync(casa.Id, Corte);
+
+        parados.Total.Should().Be(5);
+        parados.MaisAntigoDesdeUtc.Should().BeCloseTo(Agora.AddDays(-4), TimeSpan.FromSeconds(1));
+    }
+
+    [SkippableFact]
+    public async Task EventoSemMudancaDeEtapaNaoReiniciaORelogioDoPedidoParado()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var casa = Empresa.Criar("Vigia parado sem mudança", null);
+        var ontem = Agora.AddDays(-1);
+        var pedido = Desde(casa.Id, StatusPedidoMapper.Pronto, Agora);
+        // Remover ou desfazer pagamento grava evento de hoje com a mesma etapa nos dois lados.
+        var semMudanca = Pronto(pedido, Agora.AddHours(-1));
+        semMudanca.StatusAntigo = StatusPedidoMapper.Pronto;
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.Empresas.Add(casa);
+            db.Pedidos.Add(pedido);
+            db.Set<PedidoEvento>().AddRange(Pronto(pedido, ontem), semMudanca);
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = await ComTenantAsync(casa.Id);
+        var parados = await new VigiaOperacaoQuery(leitura).ContarPedidosParadosAsync(casa.Id, Corte);
+
+        parados.Total.Should().Be(1);
+        parados.MaisAntigoDesdeUtc.Should().BeCloseTo(ontem, TimeSpan.FromSeconds(1));
+    }
+
+    [SkippableFact]
+    public async Task EventoDeCriacaoContaComoMudancaDeEtapa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var casa = Empresa.Criar("Vigia parado criação", null);
+        var ontem = Agora.AddDays(-1);
+        // AlteradoEm de hoje: só o evento de criação (StatusAntigo nulo) coloca o pedido entre os parados.
+        var pedido = Desde(casa.Id, StatusPedidoMapper.Aguardando, Agora);
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.Empresas.Add(casa);
+            db.Pedidos.Add(pedido);
+            db.Set<PedidoEvento>().Add(Mudou(pedido, StatusPedidoMapper.Aguardando, ontem));
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = await ComTenantAsync(casa.Id);
+        var parados = await new VigiaOperacaoQuery(leitura).ContarPedidosParadosAsync(casa.Id, Corte);
+
+        parados.Total.Should().Be(1);
+        parados.MaisAntigoDesdeUtc.Should().BeCloseTo(ontem, TimeSpan.FromSeconds(1));
+    }
+
+    [SkippableFact]
+    public async Task PedidoParadoNaoTemTetoNaContagemEDevolveZeroSemPedidos()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var casa = Empresa.Criar("Vigia parado 51", null);
+        var vazia = Empresa.Criar("Vigia parado vazia", null);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.Empresas.AddRange(casa, vazia);
+            db.Pedidos.AddRange(Enumerable.Range(1, 51)
+                .Select(i => Desde(casa.Id, StatusPedidoMapper.Aguardando, Corte.AddHours(-i))));
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = await ComTenantAsync(casa.Id);
+        var parados = await new VigiaOperacaoQuery(leitura).ContarPedidosParadosAsync(casa.Id, Corte);
+        parados.Total.Should().Be(51);
+        parados.MaisAntigoDesdeUtc.Should().BeCloseTo(Corte.AddHours(-51), TimeSpan.FromSeconds(1));
+
+        await using var leituraVazia = await ComTenantAsync(vazia.Id);
+        (await new VigiaOperacaoQuery(leituraVazia).ContarPedidosParadosAsync(vazia.Id, Corte))
+            .Should().Be(new PedidosParados(0, null));
+    }
+
+    [SkippableFact]
+    public async Task SituacaoDoCaixaIgnoraEstornoEOutraEmpresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var semMovimento = Empresa.Criar("Vigia caixa vazio", null);
+        var fechada = Empresa.Criar("Vigia caixa fechado", null);
+        var aberta = Empresa.Criar("Vigia caixa aberto", null);
+
+        var estornada = MovimentoCaixa.Criar(fechada.Id, "abertura", 10m, Agora.AddHours(-1));
+        estornada.Estornar(null, null, "engano");
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.Empresas.AddRange(semMovimento, fechada, aberta);
+            db.MovimentosCaixa.AddRange(
+                MovimentoCaixa.Criar(fechada.Id, "abertura", 10m, Agora.AddDays(-5)),
+                MovimentoCaixa.Criar(fechada.Id, "fechamento", 10m, Agora.AddDays(-5).AddHours(8)),
+                MovimentoCaixa.Criar(fechada.Id, "abertura", 10m, Agora.AddDays(-3)),
+                MovimentoCaixa.Criar(fechada.Id, "fechamento", 10m, Agora.AddDays(-2)),
+                estornada,
+                MovimentoCaixa.Criar(aberta.Id, "abertura", 10m, Agora.AddHours(-3)));
+            await db.SaveChangesAsync();
+        }
+
+        async Task<SituacaoDoCaixa> Situacao(Guid empresaId)
+        {
+            await using var leitura = await ComTenantAsync(empresaId);
+            return await new VigiaOperacaoQuery(leitura).ObterSituacaoDoCaixaAsync(empresaId);
+        }
+
+        (await Situacao(semMovimento.Id)).Should().Be(new SituacaoDoCaixa(false, null));
+
+        var semSessao = await Situacao(fechada.Id);
+        semSessao.SessaoAberta.Should().BeFalse();
+        semSessao.UltimaAberturaUtc.Should().BeCloseTo(Agora.AddDays(-3), TimeSpan.FromSeconds(1));
+
+        var comSessao = await Situacao(aberta.Id);
+        comSessao.SessaoAberta.Should().BeTrue();
+        comSessao.UltimaAberturaUtc.Should().BeCloseTo(Agora.AddHours(-3), TimeSpan.FromSeconds(1));
+    }
+
+    [SkippableFact]
+    public async Task PedidosEmAndamentoContamComESemHorario()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var casa = Empresa.Criar("Vigia andamento", null);
+        var outra = Empresa.Criar("Vigia andamento outra", null);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.Empresas.AddRange(casa, outra);
+            db.Pedidos.AddRange(
+                Desde(casa.Id, StatusPedidoMapper.Aguardando, Agora),
+                Desde(casa.Id, StatusPedidoMapper.AprovadoBaba, Agora, Agora.AddDays(2)),
+                Desde(casa.Id, StatusPedidoMapper.Preparando, Agora.AddDays(-2)),
+                Desde(casa.Id, StatusPedidoMapper.Pronto, Agora),
+                Desde(casa.Id, StatusPedidoMapper.SaiuParaEntrega, Agora),
+                Desde(casa.Id, StatusPedidoMapper.Entregue, Agora),
+                Desde(casa.Id, StatusPedidoMapper.Cancelado, Agora),
+                Desde(casa.Id, StatusPedidoMapper.AguardandoPagamento, Agora),
+                Desde(outra.Id, StatusPedidoMapper.Aguardando, Agora));
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = await ComTenantAsync(casa.Id);
+        (await new VigiaOperacaoQuery(leitura).ContarPedidosEmAndamentoAsync(casa.Id)).Should().Be(5);
     }
 }
