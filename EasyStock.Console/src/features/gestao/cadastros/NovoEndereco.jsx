@@ -71,6 +71,7 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
   const preencherAMao = () => {
     escolher(null)
     manual.current = true
+    digitados.current.clear()
     const guardado = rascunho.current
     const doRascunho = guardado && (guardado.busca === null || guardado.busca === busca) ? guardado.campos : { ...VAZIO, logradouro: ruaParaOFormulario(busca) }
     numeroDigitado.current = Boolean(doRascunho.numero)
@@ -78,7 +79,9 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
   }
   // Do formulário manual guarda tudo; do aberto por sugestão ("Editar campos"), só o que a pessoa digitou ali.
   const sairDoFormulario = () => {
-    if (manual.current) rascunho.current = temEndereco(form) ? { campos: { ...form }, busca: null } : null
+    // Formulário manual só olhado, sem campo de endereço digitado ali, deixa o rascunho como estava.
+    const digitouEndereco = Object.keys(VAZIO).some(chave => digitados.current.has(chave))
+    if (manual.current) { if (digitouEndereco) rascunho.current = temEndereco(form) ? { campos: { ...form }, busca: null } : null }
     else if (rascunho.current?.busca !== null) {
       const digitado = Object.fromEntries([...digitados.current].map(chave => [chave, form[chave]]))
       if (temEndereco(digitado)) rascunho.current = { campos: { ...VAZIO, logradouro: ruaParaOFormulario(busca), ...digitado }, busca }

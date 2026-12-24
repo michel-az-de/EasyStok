@@ -398,7 +398,13 @@ async function rodarVariante(variante) {
     // O rascunho de "Editar campos" é daquele endereço: texto novo na busca abre o formulário limpo.
     await botao('Voltar à busca').click()
     await botao('Preencher à mão').click()
-    assert.equal(await campo('Bairro').inputValue(), 'Bairro Digitado', 'do formulário manual o rascunho fica')
+    assert.equal(await campo('Bairro').inputValue(), 'Bairro Digitado', 'para o mesmo endereço o rascunho fica')
+    // Formulário manual só olhado não vira rascunho manual: o texto novo da busca continua valendo.
+    await botao('Voltar à busca').click()
+    await campoBusca(modal).fill('Rua das Flores')
+    await botao('Preencher à mão').click()
+    assert.equal(await campo('Rua ou avenida').inputValue(), 'Rua das Flores', 'formulário só olhado não prende a busca')
+    assert.equal(await campo('Bairro').inputValue(), '', 'nem leva o bairro do outro endereço')
     await sair()
     ;({ modal } = await abrirNovoEndereco())
     await campoBusca(modal).fill('Rua Augusta')
