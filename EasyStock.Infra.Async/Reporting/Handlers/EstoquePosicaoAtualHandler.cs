@@ -54,7 +54,7 @@ public sealed class EstoquePosicaoAtualHandler(
             .AsNoTracking();
 
         if (!parametros.IncluirSemEstoque)
-            query = query.Where(i => i.QuantidadeAtual.Value > 0);
+            query = query.Where(i => (decimal)i.QuantidadeAtual > 0);
 
         if (parametros.LojaId.HasValue)
             query = query.Where(i => i.LojaId == parametros.LojaId.Value);
@@ -73,35 +73,42 @@ public sealed class EstoquePosicaoAtualHandler(
                 // SkuBase eh CodigoSku? (nullable VO). Conditional p/ alinhar
                 // tipo do anonimo a string? — downstream (linha do "??") ja trata null.
                 ProdutoSkuBase    = db.Produtos
-                    .Where(p => p.Id == i.ProdutoId)
+                    .Where(p => p.Id == i.ProdutoId && p.EmpresaId == i.EmpresaId)
                     .Select(p => p.SkuBase != null ? p.SkuBase.Value : null)
                     .FirstOrDefault(),
                 ProdutoNome       = db.Produtos
-                    .Where(p => p.Id == i.ProdutoId)
+                    .Where(p => p.Id == i.ProdutoId && p.EmpresaId == i.EmpresaId)
                     .Select(p => p.Nome)
                     .FirstOrDefault(),
                 CategoriaId       = db.Produtos
-                    .Where(p => p.Id == i.ProdutoId)
+                    .Where(p => p.Id == i.ProdutoId && p.EmpresaId == i.EmpresaId)
                     .Select(p => p.CategoriaId)
                     .FirstOrDefault(),
+                CategoriaNome     = (
+                    from p in db.Produtos
+                    join c in db.Categorias on p.CategoriaId equals c.Id
+                    where p.Id == i.ProdutoId && p.EmpresaId == i.EmpresaId
+                        && c.EmpresaId == i.EmpresaId
+                    select c.Nome
+                ).FirstOrDefault(),
 
                 // Variação (se existir)
                 VariacaoSku       = i.ProdutoVariacaoId == null ? null
                     : db.ProdutosVariacao
-                        .Where(v => v.Id == i.ProdutoVariacaoId)
+                        .Where(v => v.Id == i.ProdutoVariacaoId && v.EmpresaId == i.EmpresaId)
                         // Sku eh CodigoSku? — conditional preserva null (downstream "??")
                         .Select(v => v.Sku != null ? v.Sku.Value : null)
                         .FirstOrDefault(),
                 VariacaoNome      = i.ProdutoVariacaoId == null ? null
                     : db.ProdutosVariacao
-                        .Where(v => v.Id == i.ProdutoVariacaoId)
+                        .Where(v => v.Id == i.ProdutoVariacaoId && v.EmpresaId == i.EmpresaId)
                         .Select(v => v.Nome)
                         .FirstOrDefault(),
 
                 // Loja (opcional)
                 LojaNome          = i.LojaId == null ? null
                     : db.Lojas
-                        .Where(l => l.Id == i.LojaId)
+                        .Where(l => l.Id == i.LojaId && l.EmpresaId == i.EmpresaId)
                         .Select(l => l.Nome)
                         .FirstOrDefault(),
             })
@@ -112,12 +119,6 @@ public sealed class EstoquePosicaoAtualHandler(
             // Filtrar por CategoriaId se informado
             if (parametros.CategoriaId.HasValue && r.CategoriaId != parametros.CategoriaId.Value)
                 continue;
-
-            var categoriaNome = r.CategoriaId == Guid.Empty ? "Sem categoria"
-                : await db.Categorias
-                    .Where(c => c.Id == r.CategoriaId)
-                    .Select(c => c.Nome)
-                    .FirstOrDefaultAsync(ct) ?? "Sem categoria";
 
             // SKU: variação prevalece sobre o produto base
             var sku  = r.VariacaoSku ?? r.ProdutoSkuBase ?? "-";
@@ -136,7 +137,7 @@ public sealed class EstoquePosicaoAtualHandler(
             yield return new EstoquePosicaoAtualRow(
                 Sku:               sku,
                 Nome:              nome,
-                Categoria:         categoriaNome,
+                Categoria:         r.CategoriaNome ?? "Sem categoria",
                 LojaNome:          r.LojaNome,
                 QtdAtual:          r.QtdAtual,
                 CustoUnitario:     r.CustoUnitario,

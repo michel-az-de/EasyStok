@@ -92,9 +92,12 @@ public sealed class VendasPorPeriodoHandler(
                 v.NumeroNotaFiscal,
                 v.FormaPagamentoPrincipal,
                 LojaNome      = v.LojaId == null ? null
-                    : db.Lojas.Where(l => l.Id == v.LojaId).Select(l => l.Nome).FirstOrDefault(),
+                    : db.Lojas.Where(l => l.Id == v.LojaId && l.EmpresaId == v.EmpresaId).Select(l => l.Nome).FirstOrDefault(),
                 VendedorNome  = v.VendedorId == null ? null
-                    : db.Usuarios.Where(u => u.Id == v.VendedorId).Select(u => u.Nome).FirstOrDefault(),
+                    // Mesma regra da escrita (#3099): vale qualquer vínculo com a empresa da venda, ativo ou não.
+                    : db.Usuarios.Where(u => u.Id == v.VendedorId
+                            && db.UsuariosEmpresas.Any(ue => ue.UsuarioId == u.Id && ue.EmpresaId == v.EmpresaId))
+                        .Select(u => u.Nome).FirstOrDefault(),
                 QtdItens      = db.ItensVenda.Count(i => i.VendaId == v.Id),
                 Subtotal      = v.Subtotal != null ? v.Subtotal.Valor : v.ValorTotal.Valor,
                 ValorDesconto = v.ValorDesconto != null ? v.ValorDesconto.Valor : 0m,
