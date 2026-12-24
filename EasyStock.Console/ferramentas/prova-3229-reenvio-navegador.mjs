@@ -79,7 +79,7 @@ const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name
 // Frases reais do servidor (EnviarModeloConversaUseCase e Mensagem.RegistrarFalhaEnvio).
 const FRASES = {
   incerta: 'Envio incerto (sem resposta do canal): Confira a conversa no WhatsApp antes de iniciar outro envio.',
-  permanente: 'O WhatsApp não confirmou o envio deste modelo. Confira a conexão e o modelo antes de tentar novamente.',
+  permanente: 'O WhatsApp não confirmou o envio deste modelo. Confira a conexão e o modelo antes de tentar de novo.',
 }
 const MODELO = { nome: 'retomar_atendimento', idioma: 'pt_BR', categoria: 'UTILITY', origem: 'Meta', quantidadeParametros: 0,
   corpo: 'Olá! Vimos que sua conversa ficou parada. Se ainda precisar de ajuda, é só responder aqui.' }
