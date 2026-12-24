@@ -62,6 +62,11 @@ public sealed class EnqueueReportRunUseCase
 
         // 2. Permissão (mesma regra do preview e do data)
         ReportAcesso.Garantir(_user, definition);
+        ReportAcesso.GarantirEmpresa(_user, definition);
+
+        // #4082: relatório Tenant é da empresa do token, inclusive o do SuperAdmin. O mesmo valor vai na run e
+        // nas duas buscas de idempotência.
+        var empresaId = definition.Contexto == ReportContexto.Tenant ? _user.EmpresaId : OwnerId();
 
         // 3. Format suportado?
         if (!definition.FormatosSuportados.Contains(command.Format))
@@ -77,7 +82,7 @@ public sealed class EnqueueReportRunUseCase
         if (!string.IsNullOrWhiteSpace(command.IdempotencyKey))
         {
             var existente = await _repo.FindByIdempotencyKeyAsync(
-                OwnerId(), _user.UsuarioId, command.IdempotencyKey.Trim(), ct);
+                empresaId, _user.UsuarioId, command.IdempotencyKey.Trim(), ct);
             if (existente is not null)
                 return new EnqueueReportRunResult(MapToDto(existente, definition), JaExistia: true);
         }
@@ -85,7 +90,7 @@ public sealed class EnqueueReportRunUseCase
         // 6. Idempotência fraca (paramsHash + janela de 5 min)
         var paramsHash = ComputeHash(command.ReportKey, command.ParamsJson, command.Format);
         var recente = await _repo.FindRecentByParamsHashAsync(
-            OwnerId(), _user.UsuarioId, paramsHash, IdempotencyWindow, ct);
+            empresaId, _user.UsuarioId, paramsHash, IdempotencyWindow, ct);
         if (recente is not null &&
             recente.Status is ReportStatus.Pending or ReportStatus.Running or ReportStatus.Canceling)
             return new EnqueueReportRunResult(MapToDto(recente, definition), JaExistia: true);
@@ -93,7 +98,7 @@ public sealed class EnqueueReportRunUseCase
         // 7. Criar run
         var contexto = definition.Contexto;
         var run = ReportRun.Enqueue(
-            empresaId:       OwnerId() ?? Guid.Empty,
+            empresaId:       empresaId ?? Guid.Empty,
             usuarioId:       _user.UsuarioId,
             reportKey:       command.ReportKey,
             categoria:       definition.Categoria,
