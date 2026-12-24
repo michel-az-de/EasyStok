@@ -30,7 +30,7 @@ import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import { Composer } from './Composer'
 import { ModalCompartilharComanda } from './CompartilharComanda'
 import { ModalPassarConversa } from './PassarConversa'
-import { caminhoParaMostrar, origemDoContato, clienteNovoEsperando, seloDoClienteNovo } from '../../dominio/clienteNovo'
+import { caminhoParaMostrar, origemDoContato, clienteNovoEsperando, SELO_CLIENTE_NOVO } from '../../dominio/clienteNovo'
 import { GRUPOS, grupoDaFila } from '../../dominio/grupoDaFila'
 import { Tooltip } from '../../componentes/Tooltip'
 import { CaminhoDaPessoa } from '../../componentes/CaminhoDaPessoa'
@@ -258,7 +258,6 @@ function PainelDaConversa({
   const capsula = apresentacao.capsula?.texto?.startsWith('#') ? null : apresentacao.capsula
   const passagem = apresentacaoDoModo(selecionada, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaBarraAtual }).faixa?.linha ?? null
   const clienteNovo = clienteNovoEsperando(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
-  const [novo, restoDoNovo] = seloDoClienteNovo(selecionada).texto.split(' · ')
   // #4068: a barra e a fila contam a mesma história; no grupo de baixo ninguém está "aguardando equipe".
   const vencida = !encerrada && grupoDaFila(selecionada, agora, { assumidas, janelas, aberta, expediente: horarioDaLoja }) === GRUPOS.VENCIDOS
   const barraModo = (parte) => (
@@ -300,7 +299,7 @@ function PainelDaConversa({
             <span className={css.nomeCliente}>
               <NomeDoContato completo={apresentacao.completo} curto={apresentacao.completo} capsula={capsula} titulo={apresentacao.titulo} />
             </span>
-            {clienteNovo && <span className={css.seloNovo}>{novo}{restoDoNovo && <span className={css.restoDoSelo}> · {restoDoNovo}</span>}</span>}
+            {clienteNovo && <span className={css.seloNovo}>{SELO_CLIENTE_NOVO.texto}</span>}
             <Tooltip texto={linhaCompleta} soSeCortado>
               <small data-linha-apoio>
                 {/* #4026: na tela estreita quem leva as reticências é a identificação; espera e prazo ficam inteiros. */}

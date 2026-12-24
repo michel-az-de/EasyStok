@@ -136,7 +136,7 @@ export function marcaDoPedido(conversa, cardapio, { fonteApi = false, semSeloDeC
     if (sinalVerde(conversa.pedido)) return { texto: 'Pago', icone: 'circle-check', tom: 'ok' }
     return { texto: passo.rotulo, icone: ICONE_DO_PASSO[passo.id], tom: 'neutro' }
   }
-  if (semSeloDeContato) return null // #3972: o selo "Novo · sem pedido" do cartão já diz isto
+  if (semSeloDeContato) return null // #3972: o selo "Novo" do cartão já diz isto
   if (ehLead(conversa)) return { texto: 'Contato', icone: 'user-plus', tom: 'marca' }
   if (conversa.relacionamento === 'lead') return { texto: SELO_SEM_PEDIDO.texto, icone: SELO_SEM_PEDIDO.icone, tom: SELO_SEM_PEDIDO.tom }
   return null

@@ -154,20 +154,21 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
     bloquearCliente: (_nome, motivo, conversaId) => mudarBloqueio(conversaId, (clienteId) => bloquearClienteApi(clienteId, motivo?.trim() || null), 'bloquear'),
     desbloquearCliente: (_nome, conversaId) => mudarBloqueio(conversaId, desbloquearClienteApi, 'desbloquear'),
 
-    // O nome que vale é o que a dona escreveu no lápis (rascunho do lead). No chat do site sem
-    // o formulário (#1430) o nome do contato é genérico ("Visitante do site"): sem o dela, não cadastra.
+    // O nome que vale é o escrito: no formulário (#4071) ou no lápis (rascunho do lead). No chat do site sem
+    // o contato informado (#1430) o nome da conversa é genérico ("Visitante do site"): sem o escrito, não cadastra.
     salvarCadastroRapido: (id, dados, _agora, identidade) => {
       const conflito = conferirIdentidade(id, identidade)
       if (conflito) return conflito
       const c = conversaDe(id)
-      if (c?.canal === 'Chat do site' && !c.nomeDaDona && !c.contatoInformado) {
+      const escrito = dados?.nome !== c?.nome && !nomeGenerico(dados?.nome)
+      if (c?.canal === 'Chat do site' && !escrito && !c.nomeDaDona && !c.contatoInformado) {
         const mensagem = 'Escreva o nome do cliente (lápis ao lado do nome) antes de salvar o cadastro.'
         avisar(mensagem)
         return { erro: mensagem }
       }
       // #1966: nome genérico (o "Visitante do site" que a Ficha manda quando o visitante não disse o nome) não vira
       // nome do cadastro: vai o do cartão "Informado pelo visitante" ou nulo, e a API usa o do contato (PR #1962).
-      const nome = c?.nomeDaDona ? c.nome : nomeGenerico(dados?.nome) ? nomeConhecidoDoLead(c) : dados.nome
+      const nome = nomeGenerico(dados?.nome) ? nomeConhecidoDoLead(c) : dados.nome
       return cadastrar(id, { ...dados, nome }, identidade)
     },
 

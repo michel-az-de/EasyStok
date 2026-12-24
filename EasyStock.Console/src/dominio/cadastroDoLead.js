@@ -1,7 +1,7 @@
 import { SITUACOES } from './areaEntrega'
 import { telefoneNaTela } from './cadastros'
 import { ehVisitante } from './nomeDoContato'
-import { mascaraCep, partesDoEndereco, soDigitos } from './formato'
+import { mascaraCep, partesDoEndereco, SEPARADOR, soDigitos } from './formato'
 import { pedidoEncerrado } from './pedido'
 
 // #3207 (S82): converter lead em cliente tem um caminho só. A lógica mora aqui, sem tela.
@@ -79,50 +79,29 @@ export const enderecoDoCep = (item) => [item?.logradouro, item?.bairro].filter(B
 
 export const usarEnderecoDoCep = (form, achado) => ({ ...form, enderecoSemCep: achado, peloCep: achado, cepDoTexto: form.cep })
 
-// O que a pessoa escreveu (número, complemento) depois do texto do CEP ou entre a rua e o bairro, com o separador;
-// null se o texto é dela. Palavra depois de espaço completa o nome: "Rua São João" virou "Rua São João Batista".
-const COMECO_DA_SOBRA = /^\s*[,-]|^\s+(n[º°.]\s*)?\d/i
-const restoDoCep = (texto, peloCep) => {
-  if (!peloCep) return null
-  const [rua] = peloCep.split(', ')
-  const bairro = peloCep.slice(rua.length)
-  const noMeio = bairro && texto.startsWith(rua) && texto.endsWith(bairro) ? texto.slice(rua.length, -bairro.length) : null
-  const resto = texto.startsWith(peloCep) ? texto.slice(peloCep.length) : noMeio
-  return resto === '' || COMECO_DA_SOBRA.test(resto ?? '') ? resto : null
-}
-const semSeparador = (resto) => resto.replace(/^[\s,-]+/, '')
-
-// Só escreve em campo vazio ou no que o próprio CEP escreveu antes (`peloCep`); o digitado fica.
-// Trocado o CEP e sem achado, a rua do anterior sai: não pode ser gravada com o CEP novo. A sobra fica (#4071), e
-// as duas são guardadas em `retirado`: a busca fica sem achado enquanto o CEP é redigitado. A sobra volta no
-// endereço seguinte; a rua volta se o CEP for de novo o dela, sem depender da busca.
+// Só escreve em campo vazio ou no que o próprio CEP escreveu antes (`peloCep`); o digitado fica e a rua nova vira oferta.
+// CEP trocado sem achado não fica com a rua do anterior; o mesmo CEP redigitado a traz de volta sem depender da busca.
 export function preencherPeloCep(form, achado) {
-  const { retirado, peloCep, enderecoSemCep: texto } = form
-  const saiu = !peloCep && Boolean(retirado) && texto === semSeparador(retirado.sobra)
-  const rua = saiu ? retirado.rua : peloCep
-  const resto = saiu ? retirado.sobra : restoDoCep(texto, rua)
-  if (resto === null) return achado && !texto.trim() ? usarEnderecoDoCep(form, achado) : form
+  const texto = form.enderecoSemCep.trim()
+  if (texto && texto !== form.peloCep) return form
   const mesmoCep = form.cep === form.cepDoTexto
-  const nova = achado || (mesmoCep ? rua : '')
-  if (nova === peloCep && mesmoCep) return form
-  if (nova) return { ...usarEnderecoDoCep(form, nova), enderecoSemCep: nova + resto, trocadoPara: resto && nova !== rua ? nova + resto : '' }
-  return saiu ? form : { ...form, enderecoSemCep: semSeparador(resto), peloCep: '', retirado: { rua, sobra: resto } }
+  const nova = achado || (mesmoCep && form.peloCep) || ''
+  if (nova === texto && (!texto || mesmoCep)) return form
+  return nova ? usarEnderecoDoCep(form, nova) : { ...form, enderecoSemCep: '' }
 }
 
-// Com o endereço escrito à mão a busca só faz a oferta: salvar não precisa esperar por ela.
-export const cepAindaPreenche = (form) => preencherPeloCep(form, '?') !== form
+// A rua mudou com o número já escrito: a tela pede a conferência até alguém mexer no número.
+export const escreverNumero = (form, numero) => ({ ...form, numero, ruaDoNumero: form.peloCep })
+export const ruaTrocadaPeloCep = (form) => Boolean(form.numero?.trim()) && form.enderecoSemCep === form.peloCep && form.ruaDoNumero !== form.peloCep
 
-// A rua mudou com o número já escrito: a tela pede a conferência até alguém tocar no texto.
-export const ruaTrocadaPeloCep = (form) => Boolean(form.trocadoPara) && form.enderecoSemCep === form.trocadoPara
-
-// O número é escrito no fim de "Rua, Bairro", e `partesDoEndereco` leria a última parte como bairro:
-// o que sobra depois do texto do CEP vai para entre a rua e o bairro.
-export function enderecoParaSalvar({ enderecoSemCep, peloCep }) {
+// Com a rua do CEP, número e complemento têm campo próprio; no endereço salvo entram depois da rua, onde `partesDoEndereco` os lê.
+export function enderecoParaSalvar({ enderecoSemCep, numero = '', complemento = '' }) {
   const texto = enderecoSemCep.trim()
-  const sobra = semSeparador(restoDoCep(texto, peloCep) ?? '')
-  if (!sobra) return texto
-  const [rua, ...bairro] = peloCep.split(', ')
-  return [rua, sobra, ...bairro].join(', ')
+  const escritos = [numero.trim(), complemento.trim()].filter(Boolean)
+  if (!escritos.length) return texto
+  const [rua, ...resto] = texto.split(SEPARADOR)
+  const numeroNoTexto = !numero.trim() && resto.length > 1 && /^\d/.test(resto[0]) ? resto.splice(0, 1) : []
+  return [rua, ...numeroNoTexto, ...escritos, ...resto].filter(Boolean).join(', ')
 }
 
 // Oferece o achado quando há texto digitado. Quem só completou o número não recebe a oferta de volta.

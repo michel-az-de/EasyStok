@@ -16,10 +16,8 @@ export function esperaDoNovo(conversa, agora) {
   return ultima ? duracao(agora - new Date(ultima.em).getTime()) : null
 }
 
-const SELO_CLIENTE_NOVO = Object.freeze({ texto: 'Novo · sem pedido', icone: 'user-plus', tom: 'marca' })
-// Quem pediu pelo site sem cadastro é novo, mas já tem pedido na conversa.
-export const seloDoClienteNovo = (conversa) =>
-  conversa?.pedidoStatus || conversa?.pedido?.statusApi ? { ...SELO_CLIENTE_NOVO, texto: 'Novo' } : SELO_CLIENTE_NOVO
+// #4067: só "Novo". Quem pediu pelo site sem cadastro também é novo; se há pedido, quem diz é o painel.
+export const SELO_CLIENTE_NOVO = Object.freeze({ texto: 'Novo', icone: 'user-plus', tom: 'marca' })
 // A linha de estado do cartão do novo é uma só: "Novo · Instagram" (não visto, âmbar piscando) ou "Visto · WhatsApp direto" (verde, parado).
 export function seloDoNovo(estado, origem = null, { semPedido = false } = {}) {
   const visto = estado === ESTADO_DO_NOVO.VISTO

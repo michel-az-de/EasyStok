@@ -30,6 +30,7 @@
 
 /* --- Cadastro rápido do lead (sem modal) ---------------------------------- */
 .cadastroRapido { display: grid; gap: var(--e-3); margin-bottom: var(--e-3); }
+.numeroEComplemento { display: grid; grid-template-columns: 1fr 2fr; gap: var(--e-3); }
 
 /* --- Dados editáveis do cliente -------------------------------------------- */
 .dadosCliente { display: grid; gap: 0; margin-bottom: var(--e-3); background: var(--elevado); border-radius: var(--r-2); overflow: hidden; }

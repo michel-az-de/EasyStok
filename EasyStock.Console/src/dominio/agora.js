@@ -5,7 +5,7 @@
 // Com extensão nos imports: a prova carrega este arquivo direto pelo Node.
 import { motivoDePrecisar, semPedido } from './atencao.js'
 import { naFilaPrecisaDeVoce } from './grupoDaFila.js'
-import { seloDoClienteNovo } from './clienteNovo.js'
+import { SELO_CLIENTE_NOVO } from './clienteNovo.js'
 import { cargaDaLista } from './cargaDaLista.js'
 import { conversaEncerrada, estaBloqueada, ordenarBalcao } from './conversa.js'
 import { pedidosNaCozinha, situacaoDoCartao } from './cozinha.js'
@@ -63,7 +63,7 @@ export function filasDoAgora(conversas, agora, {
     return motivo
       ? { id: c.id, nome: c.nome, rotulo: motivo.rotulo, texto: motivo.texto, tom: motivo.tom }
       : semPedido(c)
-        ? { id: c.id, nome: c.nome, rotulo: seloDoClienteNovo(c).texto, texto: 'Cliente novo esperando resposta', tom: 'aviso' }
+        ? { id: c.id, nome: c.nome, rotulo: SELO_CLIENTE_NOVO.texto, texto: 'Cliente novo esperando resposta', tom: 'aviso' }
         : { id: c.id, nome: c.nome, rotulo: 'Esperando você', texto: 'Cliente falou por último', tom: 'aviso' }
   })
   const pedidos = pedidosNaCozinha(vivas).map((c) => itemDoPedido(c, janelas, agora))

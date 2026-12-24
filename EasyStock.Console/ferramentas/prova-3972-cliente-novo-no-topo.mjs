@@ -1,7 +1,7 @@
 /* eslint-disable no-console */
 // #3972: o cliente novo, que nunca comprou, sobe na fila do Atendimento e diz de onde veio.
 //   1. Urgência: abaixo só da restrição alimentar, acima do SLA estourado, sem esperar o SLA; quem já comprou ou já foi respondido não sobe.
-//   2. Selo: "Novo · sem pedido" para quem espera; "Sem pedido" no lugar de "Lead"; "Contato" segue para quem não tem cadastro.
+//   2. Selo: "Novo" para quem espera (#4067); "Sem pedido" no lugar de "Lead"; "Contato" segue para quem não tem cadastro.
 //   3. Chip de origem: fonte por nome, "(anúncio campanha)", e o texto sem origem por canal.
 //   4. Faixa "Veio de": caminho entre chat do site e WhatsApp da mesma pessoa, em ordem de hora, sem unir as conversas.
 //   5. A tradução da API leva origem e hora do 1º contato.
@@ -28,7 +28,7 @@ const { agruparFila } = await import('../src/dominio/grupoDaFila.js')
 const { conversasDoBalcao, contarPorCanal, ordenarBalcao, proximaDaFila, filaEmGrupos } = await import('../src/dominio/conversa.js')
 const { contarPrecisaDeVoce } = await import('../src/dominio/grupoDaFila.js')
 const { filasDoAgora } = await import('../src/dominio/agora.js')
-const { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, seloDoNovo, seloDoClienteNovo, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
+const { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, seloDoNovo, SELO_CLIENTE_NOVO, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
 const { marcaDoPedido } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
 const { contextoDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
@@ -126,7 +126,7 @@ confere('painel Agora: o novo de 1 min entra em "Responder" com o rótulo do sel
   const { responder } = filasDoAgora(lista, AGORA)
   assert.deepEqual(responder.map((i) => i.id), ['nova-recente', 'atrasada', 'cliente-recente'])
   assert.equal(responder[2].rotulo, 'Esperando você')
-  assert.equal(responder[0].rotulo, 'Novo · sem pedido')
+  assert.equal(responder[0].rotulo, 'Novo')
   assert.equal(responder.length, contarPrecisaDeVoce(lista, AGORA), 'o Agora conta o mesmo que o selo do menu')
   assert.equal(filasDoAgora([clienteRecente], AGORA).responder.length, 1, 'cliente com pedido de 1 min entra')
 })
@@ -296,12 +296,11 @@ confere('selo do novo: "Novo" ou "Visto" junto da origem, em âmbar ou verde, co
   assert.equal(seloDoNovo(ESTADO_DO_NOVO.VISTO).texto, 'Visto')
 })
 
-confere('#4070: quem já fez pedido pelo site sem cadastro é "Novo", nunca "sem pedido"', () => {
-  assert.equal(seloDoClienteNovo(novaSemCadastro).texto, 'Novo · sem pedido')
-  assert.equal(seloDoClienteNovo({ ...novaSemCadastro, pedidoStatus: 'aguardando_pagamento' }).texto, 'Novo', 'pelo resumo da lista')
-  assert.equal(seloDoClienteNovo({ ...novaSemCadastro, pedido: { statusApi: 'aguardando_pagamento' } }).texto, 'Novo', 'pelo pedido carregado')
-  assert.equal(seloDoClienteNovo({ ...novaSemCadastro, pedido: { estado: 'montagem' } }).texto, 'Novo · sem pedido', 'comanda que a loja ainda monta não é pedido')
-  assert.equal(filasDoAgora([{ ...novaRecente, pedidoStatus: 'aguardando_pagamento' }], AGORA).responder[0].rotulo, 'Novo')
+confere('#4067: o selo é só "Novo"; se há pedido, quem diz é o painel', () => {
+  assert.equal(SELO_CLIENTE_NOVO.texto, 'Novo')
+  for (const conversa of [novaRecente, { ...novaRecente, pedidoStatus: 'aguardando_pagamento' }]) {
+    assert.equal(filasDoAgora([conversa], AGORA).responder[0].rotulo, 'Novo')
+  }
 })
 
 confere('na fila a origem só vira pílula quando informa algo; "Direto no site", "Site direto" e "Direto no WhatsApp" ficam de fora', () => {

@@ -170,6 +170,25 @@ await confere('Chat do site sem nome escrito pela dona não cadastra "Visitante 
   assert.ok(despachados.some((a) => a.tipo === acao.AVISO_API && /nome/.test(a.mensagem)), 'não pediu o nome')
 })
 
+await confere('#4071: o nome escrito no formulário "Cadastrar cliente" cadastra o visitante do site', async () => {
+  for (const conversa of [lead(), lead({ nome: 'visitante-59' }), lead({ nome: 'Joana', nomeDaDona: true })]) {
+    const chamadas = rede()
+    const { acoes, despachados } = montar(conversa)
+    const resposta = await acoes.salvarCadastroRapido('conv-1', { nome: 'Joana Lima', telefone: '11987654321', endereco: null }, 0)
+    assert.equal(resposta?.erro, undefined, conversa.nome)
+    assert.equal(chamadas.find((c) => c.metodo === 'POST')?.corpo.nome, 'Joana Lima', conversa.nome)
+    assert.ok(!despachados.some((a) => a.tipo === acao.AVISO_API && /lápis/.test(a.mensagem)), conversa.nome)
+  }
+})
+
+await confere('#4071: o código do canal ("visitante-59") não é nome escrito: segue pedindo o nome', async () => {
+  const chamadas = rede()
+  const { acoes } = montar(lead({ nome: 'visitante-59' }))
+  const resposta = await acoes.salvarCadastroRapido('conv-1', { nome: 'visitante-59', telefone: '11987654321', endereco: null }, 0)
+  assert.match(resposta?.erro ?? '', /nome/)
+  assert.ok(!chamadas.some((c) => c.metodo === 'POST'))
+})
+
 await confere('Renomear lead sem cadastro é rascunho: sobrevive à sincronização e vai no cadastro', async () => {
   const chamadas = rede()
   const { acoes, despachados } = montar(lead())

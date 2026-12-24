@@ -99,7 +99,7 @@ try {
     await caso(`B ${largura}: cliente novo de nome longo: nome e selo na mesma linha, selo sem esticar, sem sobra`, async () => {
       const page = await abrir(largura)
       await abrirConversa(page, 'c-longo')
-      await page.locator('[data-cabecalho-conversa] h2').getByText('Novo · sem pedido', { exact: true }).waitFor()
+      await page.locator('[data-cabecalho-conversa] h2').getByText('Novo', { exact: true }).waitFor()
       assert.match(await page.locator('[data-cabecalho-conversa] h2').innerText(), new RegExp(NOME_LONGO))
       const d = await page.locator('[data-cabecalho-conversa] h2').evaluate((h2) => {
         const nome = h2.firstElementChild

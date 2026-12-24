@@ -16,7 +16,8 @@ registerHooks({
   },
 })
 
-const { enderecoDoCep, preencherPeloCep, ofertaDoCep, usarEnderecoDoCep, avisoDaBuscaDoCep, valoresIniciaisDoCadastro, enderecoParaSalvar, ruaTrocadaPeloCep, cepAindaPreenche, temPosVenda } = await import('../src/dominio/cadastroDoLead.js')
+const { enderecoDoCep, preencherPeloCep, ofertaDoCep, usarEnderecoDoCep, avisoDaBuscaDoCep, valoresIniciaisDoCadastro, enderecoParaSalvar, escreverNumero, ruaTrocadaPeloCep, temPosVenda } = await import('../src/dominio/cadastroDoLead.js')
+const { partesDoEndereco } = await import('../src/dominio/formato.js')
 
 const nomeInicial = (nome) => valoresIniciaisDoCadastro({ nome, contato: 'visitante-59', canal: 'ChatSite', cliente: {} }).nome
 assert.equal(nomeInicial('visitante-59'), '', 'código do canal não é nome')
@@ -30,19 +31,26 @@ assert.equal(enderecoDoCep(undefined), '')
 const vazio = { enderecoSemCep: '  ', cep: '01001-000' }
 const preenchido = preencherPeloCep(vazio, 'Rua A, Centro')
 assert.equal(preenchido.enderecoSemCep, 'Rua A, Centro')
-assert.equal(preencherPeloCep(preenchido, 'Rua B').enderecoSemCep, 'Rua B', 'trocou o CEP, texto intocado: atualiza')
-const mexido = { ...preenchido, enderecoSemCep: 'Rua A, Centro, 10' }
-assert.equal(preencherPeloCep(mexido, 'Rua B').enderecoSemCep, 'Rua B, 10', 'trocou a rua, o número fica')
-assert.equal(preencherPeloCep(mexido, 'Rua A, Centro'), mexido, 'mesmo CEP: não toca')
-const refeito = { ...preenchido, enderecoSemCep: 'Rua das Flores, 3' }
-assert.equal(preencherPeloCep(refeito, 'Rua B'), refeito, 'escrito do zero: não toca')
 assert.equal(preencherPeloCep(vazio, ''), vazio, 'sem achado não escreve')
+assert.equal(preencherPeloCep(preenchido, 'Rua A, Centro'), preenchido, 'mesmo CEP: não toca')
+assert.equal(preencherPeloCep(preenchido, ''), preenchido, 'mesmo CEP sem resposta: o texto fica')
+assert.equal(preencherPeloCep(preenchido, 'Rua B').enderecoSemCep, 'Rua B', 'trocou o CEP, texto intocado: atualiza')
+assert.equal(preencherPeloCep({ ...preenchido, enderecoSemCep: 'Rua A, Centro ' }, 'Rua B').enderecoSemCep, 'Rua B', 'espaço esquecido no fim não é texto da pessoa')
+
+// O que a pessoa escreveu no Endereço nunca é trocado, nem quando começa pelo texto do CEP: a rua nova vira oferta.
+for (const escrito of ['Rua das Flores, 3', 'Rua A, Centro, 10', 'Rua A, 10, Centro', 'Rua A Nova, Centro', 'Rua A, Centro n 10']) {
+  const form = { ...preenchido, enderecoSemCep: escrito, cep: '04077-000' }
+  assert.equal(preencherPeloCep(form, 'Rua B'), form, escrito)
+  assert.equal(preencherPeloCep(form, ''), form, `${escrito}: CEP sem resposta`)
+  assert.equal(ofertaDoCep(form, 'Rua B'), 'Rua B', escrito)
+  assert.equal(enderecoParaSalvar(form), escrito)
+}
 
 const digitado = { enderecoSemCep: 'Rua das Flores, 3' }
+const mexido = { ...preenchido, enderecoSemCep: 'Rua A, Centro, 10' }
 assert.equal(preencherPeloCep(digitado, 'Rua A'), digitado)
 assert.equal(ofertaDoCep(digitado, 'Rua A'), 'Rua A', 'com texto digitado oferece')
-assert.equal(ofertaDoCep(mexido, 'Rua A, Centro'), '', 'completar o número não vira oferta')
-assert.equal(ofertaDoCep(mexido, 'Rua B'), 'Rua B', 'outro CEP depois de mexer: oferece')
+assert.equal(ofertaDoCep(mexido, 'Rua A, Centro'), '', 'completar o texto não vira oferta')
 assert.equal(ofertaDoCep(vazio, 'Rua A'), '')
 assert.equal(ofertaDoCep(digitado, ''), '')
 const usado = usarEnderecoDoCep(digitado, 'Rua A')
@@ -55,61 +63,45 @@ assert.equal(avisoDaBuscaDoCep({ ...base, carregando: true }), 'Buscando o ender
 assert.equal(avisoDaBuscaDoCep({ ...base, erro: 'x' }), 'Não consegui buscar o endereço agora. Escreva à mão')
 assert.equal(avisoDaBuscaDoCep({ ...base, achado: '' }), 'CEP não encontrado. Escreva o endereço')
 assert.equal(avisoDaBuscaDoCep(base), undefined)
-// O número escrito no fim do que o CEP trouxe vai para entre a rua e o bairro ao salvar.
-const doCep = usarEnderecoDoCep({ enderecoSemCep: '', cep: '01310-100' }, 'Avenida Paulista, Bela Vista')
-const salvar = (texto) => enderecoParaSalvar({ ...doCep, enderecoSemCep: texto })
-assert.equal(salvar('Avenida Paulista, Bela Vista, 1000'), 'Avenida Paulista, 1000, Bela Vista')
-assert.equal(salvar('Avenida Paulista, Bela Vista 1000'), 'Avenida Paulista, 1000, Bela Vista')
-assert.equal(salvar('Avenida Paulista, Bela Vista, 1000, apto 5'), 'Avenida Paulista, 1000, apto 5, Bela Vista')
-assert.equal(salvar('Avenida Paulista, 1000, Bela Vista'), 'Avenida Paulista, 1000, Bela Vista', 'escreveu no meio: não muda')
-assert.equal(salvar('Rua Outra, 3'), 'Rua Outra, 3', 'refez o texto: não muda')
-assert.equal(salvar(' Avenida Paulista, Bela Vista '), 'Avenida Paulista, Bela Vista')
-assert.equal(salvar('Avenida Paulista, Bela Vistazinha'), 'Avenida Paulista, Bela Vistazinha', 'emendou a palavra: não muda')
-assert.equal(enderecoParaSalvar(digitado), 'Rua das Flores, 3')
 
-const vencidoPeloCepDigitado = { ...doCep, enderecoSemCep: 'Rua Outra, 3' }
+// Número e complemento têm campo próprio: o CEP corrigido troca a rua, eles ficam e a tela pede a conferência do número.
+const comNumero = { ...escreverNumero(preenchido, '1000'), complemento: 'apto 5' }
+const numeros = ({ numero, complemento }) => [numero, complemento]
+assert.equal(ruaTrocadaPeloCep(preenchido), false)
+assert.equal(ruaTrocadaPeloCep(comNumero), false)
+const outraRua = preencherPeloCep({ ...comNumero, cep: '04077-000' }, 'Rua B, Moema')
+assert.equal(outraRua.enderecoSemCep, 'Rua B, Moema')
+assert.deepEqual(numeros(outraRua), ['1000', 'apto 5'])
+assert.equal(ruaTrocadaPeloCep(outraRua), true)
+assert.equal(ruaTrocadaPeloCep(escreverNumero(outraRua, '1001')), false, 'mexeu no número: conferido')
+assert.equal(ruaTrocadaPeloCep({ ...outraRua, numero: ' ' }), false, 'sem número não há o que conferir')
+assert.equal(ruaTrocadaPeloCep({ ...outraRua, enderecoSemCep: 'Rua C, 5' }), false, 'reescreveu a rua')
 // CEP trocado sem achado (errado, ou salvo antes de a busca voltar) não deixa a rua do anterior.
-const trocado = { ...doCep, cep: '99999-999' }
-const semNada = preencherPeloCep(trocado, '')
-assert.deepEqual({ ...semNada, retirado: undefined }, { ...trocado, enderecoSemCep: '', peloCep: '', retirado: undefined })
-assert.equal(preencherPeloCep(doCep, ''), doCep, 'mesmo CEP sem resposta: o texto fica')
-const completado = { ...trocado, enderecoSemCep: 'Avenida Paulista, Bela Vista, 1000' }
-const semRua = preencherPeloCep(completado, '')
-assert.equal(semRua.enderecoSemCep, '1000', 'CEP novo sem resultado: sai a rua velha, fica a sobra')
+const semRua = preencherPeloCep({ ...comNumero, cep: '99999-999' }, '')
+assert.equal(semRua.enderecoSemCep, '')
+assert.deepEqual(numeros(semRua), ['1000', 'apto 5'])
 assert.equal(preencherPeloCep(semRua, ''), semRua)
-assert.equal(preencherPeloCep(semRua, 'Rua B, Moema').enderecoSemCep, 'Rua B, Moema, 1000', 'a sobra volta no endereço novo')
-// O mesmo CEP redigitado traz a rua de volta mesmo com a busca fora do ar.
-assert.equal(preencherPeloCep({ ...semRua, cep: doCep.cep }, '').enderecoSemCep, 'Avenida Paulista, Bela Vista, 1000')
-assert.equal(preencherPeloCep({ ...semNada, cep: doCep.cep }, '').enderecoSemCep, 'Avenida Paulista, Bela Vista')
-const apagouSobra = { ...semRua, cep: doCep.cep, enderecoSemCep: '' }
-assert.equal(preencherPeloCep(apagouSobra, ''), apagouSobra, 'apagou o número: não volta sozinho')
-// O número escrito entre a rua e o bairro, a ordem do exemplo do campo, também é sobra.
-const noMeio = { ...trocado, enderecoSemCep: 'Avenida Paulista, 1000, apto 5, Bela Vista' }
-assert.equal(preencherPeloCep(noMeio, 'Rua B, Moema').enderecoSemCep, 'Rua B, Moema, 1000, apto 5')
-assert.equal(preencherPeloCep(noMeio, '').enderecoSemCep, '1000, apto 5')
-assert.equal(salvar('Avenida Paulista 1000, Bela Vista'), 'Avenida Paulista, 1000, Bela Vista')
-assert.equal(salvar('Avenida Paulistana, Bela Vista'), 'Avenida Paulistana, Bela Vista', 'outra rua: não muda')
-// O nome completado à mão é texto da pessoa: só vírgula, hífen ou número separam a sobra.
-for (const completo of ['Avenida Paulista Nova, 10, Bela Vista', 'Avenida Paulista, Bela Vista Alta, 10']) {
-  assert.equal(salvar(completo), completo)
-  const comOutroCep = { ...trocado, enderecoSemCep: completo }
-  assert.equal(preencherPeloCep(comOutroCep, 'Rua B, Moema'), comOutroCep)
-}
-assert.equal(salvar('Avenida Paulista, Bela Vista nº 1000'), 'Avenida Paulista, nº 1000, Bela Vista')
-// O Salvar só espera a busca que ainda pode escrever no campo.
-for (const form of [vazio, doCep, completado, semRua]) assert.equal(cepAindaPreenche(form), true)
-for (const form of [digitado, vencidoPeloCepDigitado]) assert.equal(cepAindaPreenche(form), false)
-// A rua trocada com o número já escrito pede conferência; tocar no texto ou voltar ao CEP de antes tira o aviso.
-assert.equal(ruaTrocadaPeloCep(preencherPeloCep(noMeio, 'Rua B, Moema')), true)
+assert.equal(ruaTrocadaPeloCep(semRua), false)
 assert.equal(ruaTrocadaPeloCep(preencherPeloCep(semRua, 'Rua B, Moema')), true)
-assert.equal(ruaTrocadaPeloCep({ ...preencherPeloCep(semRua, 'Rua B, Moema'), enderecoSemCep: 'Rua B, Moema, 7' }), false)
-assert.equal(ruaTrocadaPeloCep(preencherPeloCep({ ...semRua, cep: doCep.cep }, 'Avenida Paulista, Bela Vista')), false, 'a mesma rua')
-assert.equal(ruaTrocadaPeloCep(doCep), false)
-assert.equal(ruaTrocadaPeloCep(digitado), false)
-const outraSobra = { ...semRua, enderecoSemCep: 'Rua C, 5' }
-assert.equal(preencherPeloCep(outraSobra, 'Rua B, Moema'), outraSobra, 'reescreveu: não toca')
-const vencidoPeloCep = { ...doCep, enderecoSemCep: 'Rua Outra, 3', cep: '99999-999' }
-assert.equal(preencherPeloCep(vencidoPeloCep, ''), vencidoPeloCep, 'texto do zero nunca se perde')
+// O mesmo CEP redigitado traz a rua de volta mesmo com a busca fora do ar.
+const deVolta = preencherPeloCep({ ...semRua, cep: vazio.cep }, '')
+assert.equal(deVolta.enderecoSemCep, 'Rua A, Centro')
+assert.equal(ruaTrocadaPeloCep(deVolta), false, 'a mesma rua')
+
+// Ao salvar, número e complemento vão para depois da rua, a ordem que `partesDoEndereco` lê.
+const salvar = (enderecoSemCep, numero, complemento) => enderecoParaSalvar({ enderecoSemCep, numero, complemento })
+assert.equal(salvar('Avenida Paulista, Bela Vista', '1000'), 'Avenida Paulista, 1000, Bela Vista')
+assert.equal(salvar(' Avenida Paulista, Bela Vista ', ' 1000 ', ' apto 5 '), 'Avenida Paulista, 1000, apto 5, Bela Vista')
+assert.equal(salvar(' Avenida Paulista, Bela Vista ', ' ', ''), 'Avenida Paulista, Bela Vista')
+assert.equal(salvar('Rua B - Moema', '10'), 'Rua B, 10, Moema')
+assert.equal(salvar('Rua 23 de Maio, 1º de Maio', '10', 'casa 2'), 'Rua 23 de Maio, 10, casa 2, 1º de Maio')
+assert.equal(salvar('Rua B', '10'), 'Rua B, 10')
+assert.equal(salvar('', '10', 'casa 2'), '10, casa 2', 'sem rua o que foi digitado não se perde')
+assert.equal(salvar('Praça da Sé, 123, Sé', '', 'apto 5'), 'Praça da Sé, 123, apto 5, Sé', 'número escrito no Endereço segue antes do complemento')
+assert.equal(salvar('Rua X, 1º de Maio', '', 'casa 2'), 'Rua X, casa 2, 1º de Maio', 'a última parte é o bairro')
+assert.equal(salvar('  '), '')
+assert.deepEqual(partesDoEndereco(`${salvar('Avenida Paulista, Bela Vista', '1000', 'apto 5')}, 01310-100`),
+  { rua: 'Avenida Paulista', numero: '1000', complemento: 'apto 5', bairro: 'Bela Vista', cep: '01310-100', cidade: '', uf: '' })
 
 // Pós-venda: sem cadastro, só quem comprou.
 const conversaCom = (pedido, extra = { conta: 'lead' }) => ({ ...extra, pedido })

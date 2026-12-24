@@ -142,7 +142,7 @@ if (LIGAR_ESCOPO_COMPLETO) {
     assert.doesNotMatch(painel, /FaixaVeioDe/)
     assert.throws(() => fonte('features/atendimento/FaixaVeioDe.jsx'), /ENOENT/, 'FaixaVeioDe.jsx foi apagado')
     const h2 = painel.match(/<h2[\s\S]*?<\/h2>/)?.[0] ?? ''
-    assert.match(h2, /\{clienteNovo && <span className=\{css\.seloNovo\}>\{novo\}\{restoDoNovo && <span className=\{css\.restoDoSelo\}> · \{restoDoNovo\}<\/span>\}<\/span>\}/)
+    assert.match(h2, /\{clienteNovo && <span className=\{css\.seloNovo\}>\{SELO_CLIENTE_NOVO\.texto\}<\/span>\}/)
     assert.match(h2, /<small[\s\S]*<\/small>/)
     assert.match(h2.match(/<small[\s\S]*?<\/small>/)?.[0] ?? '', /<CaminhoDaPessoa[^>]*\bemLinha\b/)
   })

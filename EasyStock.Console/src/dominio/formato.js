@@ -266,7 +266,7 @@ const SO_UF = /^sp$/i
 // #1989: endereço colado do WhatsApp. Hífen ou travessão entre espaços separa como a vírgula
 // ("Rua Harmonia, 300 - Vila Madalena - 05435-000"); o hífen do CEP e o de nome próprio não têm
 // espaço em volta. O CEP pode vir com o prefixo "CEP" ("CEP 05416-000", "CEP: 05416000").
-const SEPARADOR = /\s*,\s*|\s+[-–—]\s+/
+export const SEPARADOR = /\s*,\s*|\s+[-–—]\s+/
 const CEP_NO_FIM = /^(?:cep[:.]?\s*)?(\d{5}-?\d{3})$/i
 
 export function partesDoEndereco(texto) {

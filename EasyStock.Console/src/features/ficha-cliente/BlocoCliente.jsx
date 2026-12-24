@@ -22,7 +22,7 @@ import {
 } from '../../dominio/formato'
 import { telefoneNaTela } from '../../dominio/cadastros'
 import {
-  avisoDaBuscaDoCep, enderecoDoCep, enderecoParaSalvar, ofertaDoCep, preencherPeloCep, cepAindaPreenche, ruaTrocadaPeloCep, usarEnderecoDoCep,
+  avisoDaBuscaDoCep, enderecoDoCep, enderecoParaSalvar, escreverNumero, ofertaDoCep, preencherPeloCep, ruaTrocadaPeloCep, usarEnderecoDoCep,
   valoresIniciaisDoCadastro,
 } from '../../dominio/cadastroDoLead'
 import { ehCep } from '../../dominio/buscaDeEndereco'
@@ -142,10 +142,10 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const avisoDoCep = avisoDaBuscaDoCep({ ...buscaDoCep, achado: achadoDoCep })
   const preenchidoPeloCep = Boolean(form.peloCep) && form.enderecoSemCep === form.peloCep
   const ruaTrocada = ruaTrocadaPeloCep(form)
-  const dicaDaRua = (preenchidoPeloCep && 'Pelo CEP. Falta o número') || (ruaTrocada && 'Rua trocada pelo CEP. Confira o número')
+  const dicaDaRua = (ruaTrocada && 'Rua trocada pelo CEP. Confira o número') || (preenchidoPeloCep && 'Pelo CEP')
     || (cliente.enderecoCapturado ? 'Lido da conversa' : undefined)
-  const falaDaRua = (preenchidoPeloCep && `Endereço preenchido pelo CEP: ${form.peloCep}. Falta o número`)
-    || (ruaTrocada && `Rua trocada pelo CEP: ${form.enderecoSemCep}. Confira o número`) || ''
+  const falaDaRua = (ruaTrocada && `Rua trocada pelo CEP: ${form.peloCep}. Confira o número`)
+    || (preenchidoPeloCep && !form.numero?.trim() && `Endereço preenchido pelo CEP: ${form.peloCep}. Falta o número`) || ''
   const domicilio = mesmoDomicilio(conversa, conversas)
   const financeiro = resumoFinanceiro(historico)
 
@@ -179,7 +179,8 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const [emLinhaSujos, setEmLinhaSujos] = useState({})
   const sujoEmLinha = useMemo(() => Object.fromEntries(['nome', 'telefone', 'endereco'].map((campo) => [campo,
     (sujo) => setEmLinhaSujos((antes) => (Boolean(antes[campo]) === sujo ? antes : { ...antes, [campo]: sujo }))])), [])
-  const cadastroSujo = (precisaCadastro && ['nome', 'telefone', 'enderecoSemCep', 'cep'].some((campo) => form[campo] !== formCarregado.current[campo]))
+  const cadastroSujo = (precisaCadastro && ['nome', 'telefone', 'enderecoSemCep', 'cep', 'numero', 'complemento']
+    .some((campo) => (form[campo] ?? '') !== (formCarregado.current[campo] ?? '')))
     || Object.values(emLinhaSujos).some(Boolean)
   useLayoutEffect(() => { aoMudarSujo?.(cadastroSujo) }, [aoMudarSujo, cadastroSujo])
   useLayoutEffect(() => () => aoMudarSujo?.(false), [aoMudarSujo])
@@ -230,7 +231,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const marcarTocado = (campo) => setTocados((t) => ({ ...t, [campo]: true }))
 
   // #4071: com a busca do CEP no ar o cadastro sairia sem a rua; o campo do CEP diz "Buscando o endereço".
-  const esperaParaSalvar = cadastro.salvando || (buscaDoCep.carregando && cepAindaPreenche(form))
+  const esperaParaSalvar = cadastro.salvando || buscaDoCep.carregando
   // Clicar em "Salvar cadastro" confere tudo de uma vez e leva o foco ao primeiro campo com erro.
   function aoPedirSalvar() {
     if (esperaParaSalvar) return
@@ -298,6 +299,13 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       {avisoDoCep ?? (oferta ? `Endereço do CEP: ${oferta}` : falaDaRua)}
     </p>
   </>)
+  // #4071: com a rua do CEP, número e complemento têm campo próprio; escrito à mão, o endereço é um campo só.
+  const campoNumero = form.peloCep && (
+    <div className={css.numeroEComplemento}>
+      <CampoTexto rotulo="Número" value={form.numero ?? ''} onChange={(e) => setForm((f) => escreverNumero(f, e.target.value))} />
+      <CampoTexto rotulo="Complemento" value={form.complemento ?? ''} placeholder="Apto, bloco ou casa" onChange={(e) => setForm((f) => ({ ...f, complemento: e.target.value }))} />
+    </div>
+  )
   const formulario = (
       <div className={css.cadastroRapido} data-campo-ficha="cadastro">
         {fonteApi && <ConferirDestinoDaEdicao identidade={identidadeForm} conversa={conversa} aoConferir={identidade => guardarRapido({ form, identidade })} />}
@@ -322,6 +330,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
         {mostraEndereco && (
           <div data-campo-ficha="endereco" className={css.contents}>
             {cadastroForcado ? <>{campoCep}{campoRua}</> : <>{campoRua}{campoCep}</>}
+            {campoNumero}
           </div>
         )}
         {erroCadastro && <p ref={erroRef} className={css.erroEmLinha} role="alert">{erroCadastro}</p>}

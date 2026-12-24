@@ -217,7 +217,7 @@ try {
     assert.equal(texto.match(/59/g).length, 1, `o número aparece uma vez só: ${texto}`)
   })
 
-  await caso('#4070: cliente novo que já tem pedido: o cabeçalho diz "Novo", sem "sem pedido"', async () => {
+  await caso('#4067: cliente novo que já tem pedido: o cabeçalho diz só "Novo"', async () => {
     const page = await abrir()
     await cartao(page, 'c-bia').click()
     const nome = page.locator('[data-cabecalho-conversa] h2')
@@ -229,7 +229,8 @@ try {
     const page = await abrir()
     await cartao(page, 'c-ana-w').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.locator('h2').getByText('Novo · sem pedido', { exact: true }).waitFor()
+    await cabecalho.locator('h2').getByText('Novo', { exact: true }).waitFor()
+    assert.doesNotMatch(await cabecalho.locator('h2').innerText(), /sem pedido/)
     const linha = cabecalho.locator('h2 small')
     await linha.locator('[data-veio-de]').waitFor()
     const texto = (await linha.innerText()).replace(/\s+/g, ' ')
