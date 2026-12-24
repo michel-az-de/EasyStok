@@ -59,9 +59,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         // Estoque
         var estoqueQuery = dbContext.ItensEstoque
             .AsNoTracking()
+            .DaLoja(dbContext, empresaId, lojaId)
             .Where(i => i.EmpresaId == empresaId && i.Status != StatusItemEstoque.Vencido);
-        if (lojaId.HasValue)
-            estoqueQuery = estoqueQuery.Where(i => i.LojaId == lojaId.Value);
 
         // BUG-05 (QA v1.10 #674): "estoque critico" = precisa repor = Critical + Esgotado (qty 0).
         // Antes contava qty<minima (incluia "Atencao"/Warn), divergindo do filtro /estoque?status=critico
@@ -88,32 +87,26 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         // BUG-010 (#459): "vencendo" nao inclui lotes JA vencidos (Status==Vencido).
         // qty>0: so lotes acionaveis (com saldo), igual ao predicado do filtro.
         var cutoffValidade = DateTime.UtcNow.AddDays(OperacionalDefaults.DiasVencimentoProximo);
-        var validadeQuery = dbContext.ItensEstoque.AsNoTracking()
+        var validadeQuery = dbContext.ItensEstoque.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(i => i.EmpresaId == empresaId && i.Status != StatusItemEstoque.Vencido
                 && i.ValidadeEm != null && (DateTime?)i.ValidadeEm <= cutoffValidade
                 && (decimal)i.QuantidadeAtual > 0);
-        if (lojaId.HasValue)
-            validadeQuery = validadeQuery.Where(i => i.LojaId == lojaId.Value);
         var alertasValidade = await validadeQuery.CountAsync();
 
         // Alertas de itens parados (30 dias sem movimento)
         var cutoffParado = DateTime.UtcNow.AddDays(-30);
-        var paradosQuery = dbContext.ItensEstoque.AsNoTracking()
+        var paradosQuery = dbContext.ItensEstoque.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(i => i.EmpresaId == empresaId &&
                         (decimal)i.QuantidadeAtual > 0 &&
                         (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoffParado);
-        if (lojaId.HasValue)
-            paradosQuery = paradosQuery.Where(i => i.LojaId == lojaId.Value);
         var alertasParados = await paradosQuery.CountAsync();
 
         // Alerta sanitario (#541, RDC 727): lotes JA vencidos (Status==Vencido) com saldo > 0.
         // Diferente do "vencendo" acima (ainda nao vencido); aqui o risco e vender produto
         // vencido. Nao afeta a valoracao (estoqueQuery ja exclui Vencido) — so vira alerta.
-        var vencidosQuery = dbContext.ItensEstoque.AsNoTracking()
+        var vencidosQuery = dbContext.ItensEstoque.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(i => i.EmpresaId == empresaId && i.Status == StatusItemEstoque.Vencido
                 && (decimal)i.QuantidadeAtual > 0);
-        if (lojaId.HasValue)
-            vencidosQuery = vencidosQuery.Where(i => i.LojaId == lojaId.Value);
         var alertasVencidos = await vencidosQuery.CountAsync();
 
         // #3792: dias civis de Brasilia, hoje incluido, como no resumo do dia.
@@ -129,9 +122,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de &&
                 m.DataMovimentacao <= ate)
-            .Where(NaoEstornadaNemDeVendaCancelada);
-        if (lojaId.HasValue)
-            movQuery = movQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
+            .Where(NaoEstornadaNemDeVendaCancelada)
+            .DaLojaDoLote(dbContext, empresaId, lojaId);
 
         var totalSaidasQtd = await movQuery.SumAsync(m => (decimal)m.Quantidade);
         var dias = Math.Max(1, periodoDias);
@@ -175,11 +167,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
             .Where(NaoEstornadaNemDeVendaCancelada); // #3754
-        if (lojaId.HasValue)
-        {
-            var lotesDaLoja = dbContext.ItensEstoque.Where(i => i.EmpresaId == empresaId).DaLoja(dbContext, empresaId, lojaId);
-            custoQuery = custoQuery.Where(m => lotesDaLoja.Any(i => i.Id == m.ItemEstoqueId));
-        }
+        custoQuery = custoQuery.DaLojaDoLote(dbContext, empresaId, lojaId);
 
         var custoVendas = await custoQuery
             .Where(m => m.ItemEstoque != null)
@@ -293,9 +281,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var query = dbContext.Pedidos.AsNoTracking()
             .Include(p => p.Itens)
             .Include(p => p.Pagamentos)
+            .DaLoja(dbContext, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.Status != "cancelado" && p.QuitadoHistoricoEm == null);
-        if (lojaId.HasValue)
-            query = query.Where(p => p.LojaId == lojaId.Value);
 
         // #3758: pendente = soma dos pagamentos menor que o total, filtrado no SQL: so a pagina vem do banco.
         // #3802: a baixa da conta a receber do pedido (mesma empresa, parcela nao cancelada) tambem abate o saldo.
@@ -331,11 +318,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
     {
         var de = DateTime.UtcNow.AddDays(-periodoDias);
         // #2813: o entregue do histórico nunca tem venda, por desenho: não é um entregue sem venda.
-        var query = dbContext.Pedidos.AsNoTracking()
+        var query = dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId && p.Status == "entregue" && p.VendaId == null
                 && p.QuitadoHistoricoEm == null && p.CriadoEm >= de);
-        if (lojaId.HasValue)
-            query = query.Where(p => p.LojaId == lojaId.Value);
         return await query.CountAsync();
     }
 
@@ -352,10 +337,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
     public async Task<int> GetClientesAtivosCountAsync(Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
     {
         var de = DateTime.UtcNow.AddDays(-periodoDias);
-        var query = dbContext.Pedidos.AsNoTracking()
+        var query = dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.Status != "cancelado" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal && p.ClienteId != null);
-        if (lojaId.HasValue)
-            query = query.Where(p => p.LojaId == lojaId.Value);
         return await query.Select(p => p.ClienteId).Distinct().CountAsync();
     }
 
@@ -414,12 +397,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Tipo == TipoMovimentacaoEstoque.Entrada &&
                 m.Natureza != NaturezaMovimentacaoEstoque.Estorno && // #3754: estorno de venda nao e compra
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate);
-        if (lojaId.HasValue)
-        {
-            // #3792: a mesma regra da loja unica da receita acima e do custo da margem.
-            var lotesDaLoja = dbContext.ItensEstoque.Where(i => i.EmpresaId == empresaId).DaLoja(dbContext, empresaId, lojaId);
-            custoQuery = custoQuery.Where(m => lotesDaLoja.Any(i => i.Id == m.ItemEstoqueId));
-        }
+        // #3792: a mesma regra da loja unica da receita acima e do custo da margem.
+        custoQuery = custoQuery.DaLojaDoLote(dbContext, empresaId, lojaId);
 
         var custoRaw = await custoQuery
             .Select(m => new { m.DataMovimentacao, Valor = (decimal?)m.ValorTotal ?? 0m })
@@ -598,9 +577,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate &&
                 m.ItemEstoque != null)
-            .Where(NaoEstornadaNemDeVendaCancelada);
-        if (lojaId.HasValue)
-            query = query.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
+            .Where(NaoEstornadaNemDeVendaCancelada)
+            .DaLojaDoLote(dbContext, empresaId, lojaId);
 
         var raw = await query
             .Select(m => new
@@ -721,9 +699,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         var query = dbContext.MovimentacoesEstoque.AsNoTracking()
             .Where(m => m.EmpresaId == empresaId &&
-                m.DataMovimentacao >= de && m.DataMovimentacao <= ate);
-        if (lojaId.HasValue)
-            query = query.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
+                m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
+            .DaLojaDoLote(dbContext, empresaId, lojaId);
 
         var raw = await query
             .Select(m => new { m.Tipo, m.DataMovimentacao, Valor = (decimal?)m.ValorTotal ?? 0m })
@@ -838,8 +815,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         if (tipo.HasValue)
             query = query.Where(m => m.Tipo == tipo.Value);
-        if (lojaId.HasValue)
-            query = query.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
+        query = query.DaLojaDoLote(dbContext, empresaId, lojaId);
 
         var raw = await query
             .Select(m => new
