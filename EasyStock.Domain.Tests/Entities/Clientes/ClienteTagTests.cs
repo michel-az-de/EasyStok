@@ -9,6 +9,18 @@ public class ClienteTagTests
 {
     private static readonly DateTime Agora = new(2026, 9, 30, 12, 0, 0, DateTimeKind.Utc);
 
+    [Theory]
+    [InlineData("sem_mariscos", true)]
+    [InlineData("sem_noz", true)]
+    [InlineData("sem_laticinios", true)]
+    [InlineData("sem_frutos_do_mar", true)]
+    [InlineData("nao_come_camarao", true)]
+    [InlineData("evita_acucar", true)]
+    [InlineData("reclamou_do_peixe", false)]
+    [InlineData("cliente_novo", false)]
+    public void EhAlimentar_exige_negacao_antes_do_alergeno(string tag, bool esperado) =>
+        ClienteTag.EhAlimentar(tag).Should().Be(esperado);
+
     [Fact]
     public void NormalizaEUnica()
     {

@@ -120,54 +120,92 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
     }
 
     /// <summary>Vantagem (desconto, brinde, percentual), valor por extenso ou prazo ("em 30 minutos"): só a loja promete, então o cliente pedir não é origem.</summary>
-    [GeneratedRegex(@"\d+(?:,\d+)?\s*%|\bem\s+(?:at[ée]\s+)?\d+\s*(?:min(?:uto)?s?|horas?|dias?)\b|\bdescontos?\b|\bgr[áa]tis\b|\bgratuit[ao]s?\b|\bcortesias?\b|\bbrindes?\b|(?<!\d\s?)\breais\b",
+    [GeneratedRegex(@"[0-9]+(?:,[0-9]+)?\s*%|\bpor cento\b|\bde gra[çc]a\b|\bpor nossa conta\b" +
+        @"|\b(?:em|daqui a|dentro de|leva|demora)\s+(?:(?!\d)\w+\s+){0,3}?(?:[0-9]+(?:\s*(?:a|ou|-)\s*[0-9]+)?|meia|uma?|duas|dois|tr[êe]s)\s*(?:min(?:uto)?s?|horas?|dias?|semanas?)\b" +
+        @"|\bdescontos?\b|\bgr[áa]tis\b|\bgratuit[ao]s?\b|\bcortesias?\b|\bbrindes?\b|(?<![0-9]\s?)\breais\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Vantagem();
 
     /// <summary>
-    /// "Sobre o desconto, vou confirmar" não promete nada. O perdão para na vírgula, no "e", no "mas" e no número: o que vem
-    /// depois ("vou confirmar a data, e o frete é grátis") é outra afirmação.
+    /// "Sobre o desconto, vou confirmar" não promete nada. O perdão para na pontuação, na quebra de linha, no emoji, no "mas",
+    /// no número, no "com/que + vantagem" e no "e": o que vem depois é outra afirmação. O "e" que só soma outro pedido
+    /// ("o desconto e o frete grátis") continua perdoado.
     /// </summary>
-    [GeneratedRegex(@"(?:\b(?:sobre|quanto ao?)\b(?:(?!\s(?:é|está|fica|mas)\s)[^.!?,;:%\d])*,?\s*)?\bvou (?:confirmar|verificar|ver)\b(?:(?!\s(?:e|mas)\s)[^.!?,;:%\d])*",
+    [GeneratedRegex(@"(?:\b(?:sobre|quanto ao?)\b(?:(?!\s(?:é|está|fica|mas)\s)[^.!?,;:%\d\n(\p{Cs}\p{So}])*,?\s*)?\bvou (?:confirmar|verificar|ver)\b" +
+        @"(?:(?!\s(?:e(?!\s(?:(?:o|a|os|as|um|uma)\s)?(?:frete gr[áa]tis|entrega (?:gr[áa]tis|gratuita)|descontos?|brindes?|cortesias?)\b(?!\s(?:é|está|fica|sai|já|vai)\b))|mas)\s" +
+        @"|\s(?:com|que)\s(?:\w+\s)?(?:frete|entrega|desconto|brinde|cortesia)\b)[^.!?,;:%\d\n(\p{Cs}\p{So}])*",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SoVaiConfirmar();
 
-    /// <summary>Hora marcada ("15h", "15 hs", "15:30", "às 15", "3 da tarde"). Prazo em horas ("48 horas") não é hora marcada.</summary>
-    [GeneratedRegex(@"\b([01]?\d|2[0-3])(?:\s?h(?:[0-5]\d|rs?|s)?|:[0-5]\d|(?:\s+horas)?\s+da\s+(?:manh[ãa]|tarde|noite))\b" +
-        @"|\bàs\s+([01]?\d|2[0-3])\b|\bas\s+([01]?\d|2[0-3])\s+horas\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>Hora marcada ("15h", "18 horas", "15:30", "às 15", "3 da tarde"). "48 horas" não é hora do dia.</summary>
+    [GeneratedRegex(@"\b(?<h>[01]?[0-9]|2[0-3])(?:(?:\s?h(?:oras?|rs?|s)?)?\s+da\s+(?<periodo>manh[ãa]|tarde|noite)|\s?h(?:[0-5][0-9]|rs?|s|oras?)?|:[0-5][0-9])\b" +
+        @"|(?<!quanto\s)\bàs\s+(?<h>[01]?[0-9]|2[0-3])\b(?!\s+da\s+(?:manh[ãa]|tarde|noite))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HoraMarcada();
 
-    /// <summary>As horas do texto no relógio de 12: "3 da tarde" e "15h" são a mesma.</summary>
-    private static IEnumerable<int> Horas(string texto) => HoraMarcada().Matches(texto)
-        .Select(m => int.Parse(m.Groups.Values.Skip(1).First(g => g.Success).Value, CultureInfo.InvariantCulture) % 12);
+    /// <summary>Jeitos de escrever a hora que só valem como origem: na sugestão, "as 10 esfihas" não é hora.</summary>
+    [GeneratedRegex(@"\bas\s+(?<h>[01]?[0-9]|2[0-3])\b(?!\s+da\s+(?:manh[ãa]|tarde|noite))|\bmeio[- ]dia\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HoraSoNaOrigem();
 
-    /// <summary>Frase que nega não dá nada: "não trabalhamos com desconto" não é origem de desconto.</summary>
-    [GeneratedRegex(@"\b(?:nao|nunca)\b[^.!?\n]*", RegexOptions.CultureInvariant)]
+    /// <summary>As horas de 24 que a marca pode querer dizer: só a sem período até 12 ("às 3") vale pelas duas.</summary>
+    private static int[] Candidatas(Match marca)
+    {
+        if (!marca.Groups["h"].Success) return [12];
+        var hora = int.Parse(marca.Groups["h"].Value, CultureInfo.InvariantCulture);
+        return marca.Groups["periodo"].Value.ToLowerInvariant() switch
+        {
+            "" => hora is 0 or > 12 ? [hora] : [hora % 12, (hora % 12) + 12],
+            "manhã" or "manha" => [hora % 12],
+            "noite" when hora == 12 => [0],
+            _ => [(hora % 12) + 12],
+        };
+    }
+
+    /// <summary>Oração que nega não dá nada: "desconto não temos" não é origem. A vírgula entre dígitos não separa oração.</summary>
+    [GeneratedRegex(@"(?:[^.,;!?\n]|(?<=[0-9])[.,](?=[0-9]))*\b(?:nao|nunca)\b(?:[^.,;!?\n]|(?<=[0-9])[.,](?=[0-9]))*",
+        RegexOptions.CultureInvariant)]
     private static partial Regex Negacao();
+
+    /// <summary>Na sugestão, só a negação de oferta sai: "não trabalhamos com desconto" não promete desconto.</summary>
+    [GeneratedRegex(@"\bnao\s+(?:temos|tem|ha|trabalhamos|fazemos|damos|oferecemos|conseguimos|consigo)\b[^.,;!?\n]*",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex OfertaNegada();
+
+    [GeneratedRegex(@"\bmin(?:uto)?s?\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Minutos();
 
     /// <summary>O que <see cref="GuardaDeValorAssistente"/> não lê: vantagem que a loja não deu e hora que ninguém combinou.</summary>
     private static bool PromessaSemOrigem(string texto, IReadOnlyList<ItemCardapioPrompt> itens, PedidoDaConversaAssistente? pedido,
         IReadOnlyList<Mensagem> mensagens)
     {
-        var daLoja = Negacao().Replace(SemAcento(string.Join('\n', itens.Select(i => $"{i.Nome} {i.Descricao}").Concat(DaLoja(mensagens)))), "");
-        // Palavra inteira: "15%" da loja não libera "5%".
-        if (Vantagem().Matches(SoVaiConfirmar().Replace(texto, "")).Any(m =>
-                !Regex.IsMatch(daLoja, $@"(?<!\w){Regex.Escape(SemAcento(m.Value).TrimEnd('s'))}s?(?!\w)", RegexOptions.CultureInvariant))) return true;
+        var daLoja = Minutos().Replace(string.Join('\n', itens.Select(i => SemNegacao($"{i.Nome} {i.Descricao}")).Concat(DaLoja(mensagens))), "min");
+        var prometido = OfertaNegada().Replace(SemAcento(SoVaiConfirmar().Replace(texto, "")), "");
+        // Palavra inteira: "15%" ou "12,5%" da loja não libera "5%". "Reais" por extenso não tem valor a conferir: barra sempre.
+        if (Vantagem().Matches(prometido).Any(m => m.Value == "reais" || !Regex.IsMatch(daLoja,
+                $@"(?<!\w|[0-9],){Regex.Escape(Minutos().Replace(m.Value, "min").TrimEnd('s'))}s?(?!\w)", RegexOptions.CultureInvariant)))
+            return true;
 
-        var horas = mensagens.SelectMany(m => Horas(Fala(m))).ToHashSet();
-        if (pedido?.AgendadoParaEm is { } dia) horas.Add(NoFuso(dia).Hour % 12);
-        return Horas(texto).Any(h => !horas.Contains(h));
+        var horas = mensagens.Select(Fala)
+            .SelectMany(fala => HoraMarcada().Matches(fala).Concat(HoraSoNaOrigem().Matches(fala)))
+            .SelectMany(Candidatas).ToHashSet();
+        if (pedido?.AgendadoParaEm is { } dia) horas.Add(NoFuso(dia).Hour);
+        return HoraMarcada().Matches(texto).Any(m => !Candidatas(m).Any(horas.Contains));
     }
 
+    /// <summary>O que vale como origem nas falas da loja: sem o "vou confirmar" (a própria sugestão enviada) e sem o que ela negou.</summary>
     private static IEnumerable<string> DaLoja(IEnumerable<Mensagem> mensagens) =>
-        mensagens.Where(m => m.Autor != AutorMensagem.Cliente).Select(Fala);
+        mensagens.Where(m => m.Autor != AutorMensagem.Cliente).Select(m => SemNegacao(SoVaiConfirmar().Replace(Fala(m), "")));
+
+    private static string SemNegacao(string texto) => Negacao().Replace(SemAcento(texto), "");
 
     private static string SemAcento(string texto) => string.Concat(texto.Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToLowerInvariant();
 
     /// <summary>Colchete é a marca de quem falou ("[sábado, 17/10 15:00] Loja:"); no texto de alguém vira parêntese.</summary>
     private static string Fala(Mensagem m) => ExecutarTurnoAssistenteUseCase.TextoDe(m) is { } texto
-        ? TextoExternoPrompt.Linha(texto).Replace('[', '(').Replace(']', ')')
+        // Neutraliza de novo: a troca de colchete por parêntese pode formar a marca reservada "(dona)".
+        ? TextoExternoPrompt.Neutralizar(TextoExternoPrompt.Linha(texto)
+            .Replace('[', '(').Replace(']', ')').Replace('\uFF3B', '(').Replace('\uFF3D', ')'))
         : TextoExternoPrompt.Linha(ExecutarTurnoAssistenteUseCase.Marca(m));
 
     private static decimal Falta(PedidoDaConversaAssistente pedido) => Math.Max(0m, pedido.Total - pedido.TotalPago);

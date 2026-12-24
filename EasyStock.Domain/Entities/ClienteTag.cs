@@ -26,12 +26,14 @@ namespace EasyStock.Domain.Entities
 
         // Alérgenos comuns, por palavra inteira: "novo" contém "ovo" ("sem_ovo", "nao_come_camarao").
         private static readonly HashSet<string> Alergenos =
-            ["ovo", "ovos", "amendoim", "castanha", "castanhas", "nozes", "leite", "soja", "trigo", "peixe", "camarao", "crustaceo", "crustaceos", "marisco", "gergelim", "acucar"];
+            ["ovo", "ovos", "amendoim", "castanha", "castanhas", "noz", "nozes", "leite", "laticinio", "laticinios", "soja", "trigo", "peixe", "peixes",
+             "frutos", "camarao", "camaroes", "crustaceo", "crustaceos", "marisco", "mariscos", "gergelim", "acucar"];
 
         /// <summary>Restrição ou preferência alimentar, pela tag já normalizada.</summary>
         public static bool EhAlimentar(string tagNormalizada) =>
             RadicaisAlimentares.Any(r => tagNormalizada.Contains(r, StringComparison.Ordinal))
-            || tagNormalizada.Split('_').Any(Alergenos.Contains);
+            // Alérgeno sozinho não basta: "reclamou_do_peixe" é marcador de equipe.
+            || tagNormalizada.Split('_').SkipWhile(p => p is not ("sem" or "nao" or "evita")).Any(Alergenos.Contains);
 
         public Guid Id { get; private set; }
         public Guid EmpresaId { get; private set; }
