@@ -101,9 +101,28 @@ public class ReconciliarPixParcelaReceberUseCase(
                     // Sem o txid: na baixa manual ele vem do corpo da requisição (CodeQL, log de entrada do usuário).
                     logger.LogWarning("Pix acima do saldo: parcela={ParcId} pago={Pago} saldo={Saldo}; excedente registrado na linha do tempo da conta",
                         parcela.Id, valorPago, parcela.Saldo);
+                // #2736: o que passou do saldo entrou na conta bancária e não vira crédito no Extrato: fica na linha do
+                // tempo da conta, para quem concilia o banco devolver ou lançar o valor.
+                Task RegistrarExcedenteAsync() => contaRepo.AddEventoAsync(ContaFinanceiraEvento.ParaContaReceber(
+                    conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.PixReconciliado,
+                    descricao: $"Pix excedente de {excedente.ToString("C", CultureInfo.GetCultureInfo("pt-BR"))} " +
+                               $"a devolver ou conciliar: o Pix foi de {valorPago.ToString("C", CultureInfo.GetCultureInfo("pt-BR"))} " +
+                               $"e a parcela aceitou {aplicado.ToString("C", CultureInfo.GetCultureInfo("pt-BR"))} (txid={cmd.Txid})",
+                    origem: "webhook"), ct);
+
                 if (aplicado <= 0m)
+                {
+                    // #4032: parcela quitada antes do Pix. Nenhum pagamento grava o txid, então o job de hora em hora volta:
+                    // o próprio evento é a marca de que este txid já foi registrado. Marco vazio = vale qualquer data.
+                    if (!await contaRepo.ExisteEventoAposMarcoAsync(conta.EmpresaId, conta.Id,
+                            TipoEventoContaFinanceira.PixReconciliado, $"(txid={cmd.Txid})", string.Empty, ct))
+                    {
+                        await RegistrarExcedenteAsync();
+                        await uow.CommitAsync();
+                    }
                     return new ReconciliarPixResult(null, parcela.Id, conta.Id,
                         parcela.Status.ToString(), conta.Status.ToString(), false, "saldo zero");
+                }
 
                 var pagamento = PagamentoParcela.CriarConfirmado(
                     conta.EmpresaId, TipoLadoFinanceiro.Receber,
@@ -131,15 +150,7 @@ public class ReconciliarPixParcelaReceberUseCase(
                     descricao: $"Pix reconciliado: R$ {aplicado:F2} (txid={cmd.Txid})",
                     origem: "webhook"), ct);
 
-                // #2736: o que passou do saldo entrou na conta bancária e não vira crédito no Extrato: fica na linha do
-                // tempo da conta, para quem concilia o banco devolver ou lançar o valor.
-                if (excedente > 0m)
-                    await contaRepo.AddEventoAsync(ContaFinanceiraEvento.ParaContaReceber(
-                        conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.PixReconciliado,
-                        descricao: $"Pix excedente de {excedente.ToString("C", CultureInfo.GetCultureInfo("pt-BR"))} " +
-                                   $"a devolver ou conciliar: o Pix foi de {valorPago.ToString("C", CultureInfo.GetCultureInfo("pt-BR"))} " +
-                                   $"e a parcela aceitou {aplicado.ToString("C", CultureInfo.GetCultureInfo("pt-BR"))} (txid={cmd.Txid})",
-                        origem: "webhook"), ct);
+                if (excedente > 0m) await RegistrarExcedenteAsync();
 
                 await contaRepo.UpdateAsync(conta, ct);
                 await uow.CommitAsync();

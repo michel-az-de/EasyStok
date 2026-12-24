@@ -233,7 +233,8 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
     public async Task<bool> ExisteEventoAposMarcoAsync(Guid empresaId, Guid contaId, TipoEventoContaFinanceira tipo, string trecho,
         string marcoDescricao, CancellationToken ct = default)
     {
-        var eventos = db.ContasFinanceirasEventos.AsNoTracking()
+        // #4032: o webhook e o job não têm sessão; a empresa vem do filtro explícito abaixo, como na busca por txid.
+        var eventos = db.ContasFinanceirasEventos.IgnoreQueryFilters().AsNoTracking()
             .Where(e => e.EmpresaId == empresaId && e.ContaReceberId == contaId && e.TipoEvento == tipo);
         var marco = await eventos.Where(e => e.Descricao == marcoDescricao).MaxAsync(e => (DateTime?)e.CriadoEm, ct);
         return await eventos.AnyAsync(e => e.Descricao!.Contains(trecho) && (marco == null || e.CriadoEm > marco), ct);

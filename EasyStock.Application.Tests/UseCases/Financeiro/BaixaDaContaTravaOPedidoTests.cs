@@ -19,6 +19,7 @@ public class BaixaDaContaTravaOPedidoTests
     private readonly ICaixaRepository _caixa = Substitute.For<ICaixaRepository>();
     private readonly IPedidoRepository _pedidos = Substitute.For<IPedidoRepository>();
     private readonly List<MovimentoCaixa> _movimentos = [];
+    private readonly List<ContaFinanceiraEvento> _eventos = [];
     private ContaReceber _conta = null!;
     private ParcelaReceber _parcela = null!;
 
@@ -33,6 +34,10 @@ public class BaixaDaContaTravaOPedidoTests
         _contas.GetParcelaWithContaAsync(Empresa, _parcela.Id, Arg.Any<CancellationToken>()).Returns(_parcela);
         _contas.GetParcelaByEfiTxidAsync(Txid, Arg.Any<CancellationToken>()).Returns(_parcela);
         _caixa.AddMovimentoAsync(Arg.Do<MovimentoCaixa>(_movimentos.Add));
+        _contas.AddEventoAsync(Arg.Do<ContaFinanceiraEvento>(_eventos.Add), Arg.Any<CancellationToken>());
+        _contas.ExisteEventoAposMarcoAsync(Empresa, _conta.Id, TipoEventoContaFinanceira.PixReconciliado,
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(c => _eventos.Any(e => e.Descricao!.Contains(c.ArgAt<string>(3))));
     }
 
     // O que outra operação gravou enquanto a baixa esperava a trava: só aparece na releitura.
@@ -108,15 +113,19 @@ public class BaixaDaContaTravaOPedidoTests
     }
 
     [Fact]
-    public async Task Pix_com_parcela_quitada_na_espera_nao_lanca_no_caixa()
+    public async Task Pix_com_parcela_quitada_registra_o_excedente_uma_vez_e_sem_caixa()
     {
         Montar();
-        AoReler(() => Baixar(100m));
+        AoReler(() => { if (_parcela.Saldo > 0m) Baixar(100m); });
 
         var r = await Pix();
 
         (r.Reconciliado, r.Motivo).Should().Be((false, "saldo zero"));
+        // O job de hora em hora volta com o mesmo txid: nenhum pagamento o grava, só o evento.
+        (await Pix()).Motivo.Should().Be("saldo zero");
         _movimentos.Should().BeEmpty();
+        _eventos.Should().ContainSingle().Which.Descricao.Should()
+            .Contain("excedente de R$").And.Contain("100,00").And.Contain($"(txid={Txid})");
     }
 
     [Fact]
