@@ -665,7 +665,8 @@ public static class NotificacoesGlobaisSeed
             canal: CanalNotificacao.InApp,
             tipoEvento: TipoEventoNotificacao.CobrancaAguardandoEquipe,
             assuntoTemplate: "Pedido sem pagamento aguardando a equipe",
-            corpoTemplate: "O link de pagamento de {{ nome }} venceu de novo (pedido {{ referencia }}). Mande um link novo, combine o pagamento ou cancele o pedido.");
+            corpoTemplate: "O link de pagamento de {{ nome }} venceu de novo (pedido {{ referencia }}). Envie um link novo, combine o pagamento ou cancele o pedido.")
+            .ComVersao(2); // #4061: "Envie", como o Console.
 
         // ===== Pagamento em disputa no Mercado Pago (#1724-12): o cliente abriu mediação; o pedido não muda.
         // Sino da equipe (In-App, audiência "gestores"); só primeiro nome e referência do pedido. Interno. =====

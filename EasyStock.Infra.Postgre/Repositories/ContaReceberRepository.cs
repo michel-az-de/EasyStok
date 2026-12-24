@@ -205,7 +205,12 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
         foreach (var parcela in conta.Parcelas)
         {
             await db.Entry(parcela).ReloadAsync(ct);
-            await db.Entry(parcela).Collection(p => p.Pagamentos).LoadAsync(ct);
+            // #4032: o pagamento já rastreado pode ter sido estornado, e o webhook do Pix roda sem empresa na sessão,
+            // onde o filtro global esconderia os novos: a empresa da conta entra explícita.
+            foreach (var pagamento in parcela.Pagamentos.ToList())
+                await db.Entry(pagamento).ReloadAsync(ct);
+            await db.Entry(parcela).Collection(p => p.Pagamentos).Query()
+                .IgnoreQueryFilters().Where(x => x.EmpresaId == conta.EmpresaId).LoadAsync(ct);
         }
     }
 
@@ -228,7 +233,8 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
     public async Task<bool> ExisteEventoAposMarcoAsync(Guid empresaId, Guid contaId, TipoEventoContaFinanceira tipo, string trecho,
         string marcoDescricao, CancellationToken ct = default)
     {
-        var eventos = db.ContasFinanceirasEventos.AsNoTracking()
+        // #4032: o webhook e o job não têm sessão; a empresa vem do filtro explícito abaixo, como na busca por txid.
+        var eventos = db.ContasFinanceirasEventos.IgnoreQueryFilters().AsNoTracking()
             .Where(e => e.EmpresaId == empresaId && e.ContaReceberId == contaId && e.TipoEvento == tipo);
         var marco = await eventos.Where(e => e.Descricao == marcoDescricao).MaxAsync(e => (DateTime?)e.CriadoEm, ct);
         return await eventos.AnyAsync(e => e.Descricao!.Contains(trecho) && (marco == null || e.CriadoEm > marco), ct);

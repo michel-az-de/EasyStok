@@ -238,7 +238,7 @@ public class PedidosController(
             var recibo = await idempotencia.ObterConcluidoAsync(entradaId!.Value, currentUser.EmpresaId, token);
             if (recibo is null) return null;
             if (string.IsNullOrEmpty(recibo.RespostaJson))
-                throw new UseCaseValidationException("Recebimento já registrado. Atualize o pedido antes de tentar novamente.");
+                throw new UseCaseValidationException("Recebimento já registrado. Atualize o pedido antes de tentar de novo.");
             var resposta = JsonSerializer.Deserialize<ApiResponse<PedidoResult>>(recibo.RespostaJson, json.Value.JsonSerializerOptions)?.Data;
             if (resposta is null || resposta.EmpresaId != emp || resposta.Id != id)
                 throw new UseCaseValidationException("Recibo de recebimento inválido. Atualize o pedido.");

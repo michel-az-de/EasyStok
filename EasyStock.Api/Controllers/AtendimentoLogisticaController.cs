@@ -61,7 +61,7 @@ public sealed class AtendimentoLogisticaController(
         catch (UseCaseValidationException ex) { return DataBadRequest(ex); }
         catch (RegraDeDominioVioladaException ex) { return DataBadRequest(ex.Message); }
         catch (FreteProviderException ex) { return DataBadRequest(ex.Message); }
-        catch (HttpRequestException) { return StatusCode(502, new { message = "Não foi possível confirmar o serviço de entrega. Atualize antes de tentar novamente." }); }
+        catch (HttpRequestException) { return StatusCode(502, new { message = "Não foi possível confirmar o serviço de entrega. Atualize antes de tentar de novo." }); }
     }
 }
 

@@ -54,7 +54,7 @@ public sealed class WppConnectClient(HttpClient http, IOptions<WppConnectOptions
             if (acaoDeEnvio is not null && logger?.IsEnabled(LogLevel.Warning) == true)
                 logger.LogWarning("WPPConnect: recusa no envio {Acao}, status HTTP {StatusHttp}, detalhe {Detalhe}.",
                     acaoDeEnvio, (int)response.StatusCode, await DetalheSeguroAsync(response, ct));
-            throw Falha("O WPPConnect recusou a operação. Confira a conexão antes de tentar novamente.",
+            throw Falha("O WPPConnect recusou a operação. Confira a conexão antes de tentar de novo.",
                 (int)response.StatusCode, response.StatusCode is System.Net.HttpStatusCode.BadRequest
                     or System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden);
         }
