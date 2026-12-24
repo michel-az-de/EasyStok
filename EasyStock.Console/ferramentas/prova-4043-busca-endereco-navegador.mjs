@@ -91,7 +91,9 @@ const VARIANTES = [
   { nome: '1280-claro', largura: 1280, altura: 900, tema: 'light' },
   { nome: '1280-escuro', largura: 1280, altura: 900, tema: 'dark' },
   { nome: '390-claro', largura: 390, altura: 844, tema: 'light' },
-]
+// Uma variante por processo: as três juntas passam do teto de 180 s do rodador. As outras duas entram pelas
+// provas irmãs (-escuro e -celular), que só escolhem a variante e importam esta.
+].filter(v => v.nome === (process.env.VARIANTE_4043 ?? '1280-claro'))
 const cliente = { id: 'A', revisao: 1, nome: 'Ana Souza', telefone: '+5511999998888', email: '', documento: '', tipoPessoa: 'fisica', ativo: true, orderCount: 7, lastOrderAt: '2026-11-10T15:30:00Z' }
 
 const browser = await chromium.launch({ headless: true })
@@ -131,6 +133,8 @@ async function rodarVariante(variante) {
   })
   const pagina = await contexto.newPage()
   pagina.setDefaultTimeout(10000)
+  // Três variantes carregam juntas: com a máquina cheia, a página passa dos 10 s do teto comum.
+  pagina.setDefaultNavigationTimeout(30000)
   pagina.on('pageerror', e => erros.push(e.message))
   const prints = []
   const print = async (nome) => { const arquivo = resolve(raiz, `${nome}-${variante.nome}.png`); await pagina.waitForTimeout(450); await pagina.screenshot({ path: arquivo }); prints.push(arquivo) }
@@ -175,7 +179,7 @@ async function rodarVariante(variante) {
     await numero.waitFor()
     assert.equal(await numero.evaluate(el => el === document.activeElement), true, 'número recebe o foco')
     assert.equal(await numero.inputValue(), '1000', 'número do texto digitado')
-    await modal.getByText('CEP conferido').waitFor()
+    await modal.getByText('CEP desta rua. Confira pelo número.').waitFor()
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '01310-100')
     assert.equal(await modal.locator('img[src*="tile.openstreetmap.org"]').count() > 0, true, 'azulejos do mapa')
     assert.equal(await modal.getByRole('group', { name: /Mapa de Avenida Paulista/ }).count(), 1, 'mapa no topo')
@@ -183,9 +187,9 @@ async function rodarVariante(variante) {
     await print('confirmacao-com-mapa')
     // Editar o CEP tira o selo de conferido; voltar ao mesmo CEP devolve.
     await modal.getByRole('textbox', { name: 'CEP', exact: true }).fill('02000-000')
-    assert.equal(await modal.getByText('CEP conferido').count(), 0, 'CEP editado perde o selo')
+    assert.equal(await modal.getByText('CEP desta rua. Confira pelo número.').count(), 0, 'CEP editado perde o selo')
     await modal.getByRole('textbox', { name: 'CEP', exact: true }).fill('01310-100')
-    await modal.getByText('CEP conferido').waitFor()
+    await modal.getByText('CEP desta rua. Confira pelo número.').waitFor()
     await modal.getByRole('textbox', { name: 'Complemento', exact: true }).fill('Sala 3')
     await botaoGravar(modal).click()
     await modal.waitFor({ state: 'detached' })
@@ -199,7 +203,7 @@ async function rodarVariante(variante) {
     await modal.getByRole('option', { name: /Rua das Acácias/ }).click()
     await modal.getByText('Não confirmei o CEP desta rua. Confira.').waitFor()
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '', 'CEP em branco')
-    assert.equal(await modal.getByText('CEP conferido').count(), 0)
+    assert.equal(await modal.getByText('CEP desta rua. Confira pelo número.').count(), 0)
     await print('cep-nao-conferido')
     await botaoGravar(modal).click()
     await modal.waitFor({ state: 'detached' })
@@ -211,7 +215,7 @@ async function rodarVariante(variante) {
     await campoBusca(modal).pressSequentially('01305000')
     assert.equal(await campoBusca(modal).inputValue(), '01305-000', 'máscara de CEP na busca')
     await modal.getByRole('option', { name: /Rua Augusta/ }).first().click()
-    await modal.getByText('CEP conferido').waitFor()
+    await modal.getByText('CEP desta rua. Confira pelo número.').waitFor()
     await modal.getByRole('textbox', { name: 'Número', exact: true }).fill('12')
     await botaoGravar(modal).click()
     await modal.waitFor({ state: 'detached' })
@@ -225,7 +229,7 @@ async function rodarVariante(variante) {
     await print('sem-resultado')
     await modal.getByRole('button', { name: 'Preencher à mão', exact: true }).click()
     await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).waitFor()
-    assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), '', 'formulário vazio')
+    assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), 'zzz rua inexistente', 'busca sem CEP vai para Rua ou avenida')
     await print('formulario-completo')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
     await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
@@ -249,6 +253,33 @@ async function rodarVariante(variante) {
       await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
       await modal.waitFor({ state: 'detached' })
     }
+
+    // 7. Teclado (#4043 revisão 2): Tab até "Tentar de novo" e Enter; Esc e depois seta reabrem a lista; "Preencher à
+    // mão" depois de uma sugestão zera a rua, o número e o CEP dela e leva o texto da busca para "Rua ou avenida".
+    ;({ modal } = await abrirNovoEndereco())
+    falharSugestoes = true
+    await campoBusca(modal).pressSequentially('Avenida Paulista')
+    await modal.getByText('Não consegui consultar os endereços agora.').waitFor()
+    for (let k = 0; k < 4 && !(await modal.getByRole('button', { name: 'Tentar de novo', exact: true }).evaluate(el => el === document.activeElement)); k += 1) await pagina.keyboard.press('Tab')
+    falharSugestoes = false
+    await pagina.keyboard.press('Enter')
+    await modal.getByRole('option', { name: /Avenida Paulista/ }).first().waitFor()
+    await campoBusca(modal).focus()
+    await campoBusca(modal).press('Escape')
+    assert.equal(await modal.getByRole('listbox').count(), 0, 'Esc fecha a lista')
+    await campoBusca(modal).press('ArrowDown')
+    await modal.getByRole('listbox').waitFor()
+    await modal.getByRole('option', { name: /Avenida Paulista/ }).first().click()
+    await modal.getByRole('button', { name: 'Trocar', exact: true }).click()
+    await campoBusca(modal).fill('zzz rua inexistente')
+    await modal.getByText('Nada achado para zzz rua inexistente').waitFor()
+    await modal.getByRole('button', { name: 'Preencher à mão', exact: true }).click()
+    assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), 'zzz rua inexistente', 'rua vem do texto da busca, não da sugestão')
+    assert.equal(await modal.getByRole('textbox', { name: 'Número', exact: true }).inputValue(), '', 'número da sugestão zerado')
+    assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '', 'CEP da sugestão zerado')
+    await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.waitFor({ state: 'detached' })
 
     // 6b. Preencher à mão volta ao que estava; Trocar mantém Complemento e Ponto de referência (item 1).
     ;({ modal } = await abrirNovoEndereco())
@@ -296,7 +327,7 @@ async function rodarVariante(variante) {
     segurarCep = false; soltarCep?.(); soltarCep = null
     await pagina.waitForTimeout(500)
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '02000-000', 'CEP digitado não é trocado')
-    assert.equal(await modal.getByText('CEP conferido').count(), 0)
+    assert.equal(await modal.getByText('CEP desta rua. Confira pelo número.').count(), 0)
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
     await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
@@ -353,7 +384,7 @@ async function rodarVariante(variante) {
     ;({ modal } = await abrirNovoEndereco())
     await campoBusca(modal).pressSequentially('Rua Augusta')
     await modal.getByRole('option', { name: /Rua Augusta/ }).first().click()
-    await modal.getByText('CEP conferido').waitFor()
+    await modal.getByText('CEP desta rua. Confira pelo número.').waitFor()
     await modal.getByRole('button', { name: 'Editar campos', exact: true }).click()
     assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), 'Rua Augusta')
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '01305-000')

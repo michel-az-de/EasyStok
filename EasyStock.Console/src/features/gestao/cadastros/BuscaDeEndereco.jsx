@@ -26,20 +26,22 @@ export function BuscaDeEndereco({ busca, aoMudarBusca, aoEscolher, aoPreencherAM
   function limpar() { aoMudarBusca(''); dispensar(false); campoRef.current?.focus() }
   function teclado(e) {
     if (e.key === 'Escape' && aberta) { e.preventDefault(); e.stopPropagation(); dispensar(true); return }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && dispensado) { e.preventDefault(); dispensar(false); return }
     if (!aberta || carregando || !itens.length) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ativar(Math.max(0, Math.min(itens.length - 1, ativo + (e.key === 'ArrowDown' ? 1 : -1)))) }
     if (e.key === 'Enter') { e.preventDefault(); escolher(itens[ativo]) }
   }
 
   const vazio = !carregando && !erro && itens.length === 0
-  return <div className={css.busca}>
+  // O painel fecha só quando o foco sai do conjunto campo + painel: Tab até "Tentar de novo" não o derruba.
+  return <div className={css.busca} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) focar(false) }}>
     <label htmlFor={idCampo} className={css.rotulo}>CEP ou rua</label>
     <div className={css.controle}>
       <span className={css.lupa} aria-hidden="true"><Icone nome="lupa" tamanho={20} /></span>
       <input id={idCampo} ref={campoRef} data-foco-inicial type="text" value={busca} placeholder="Ex.: Avenida Paulista ou 01310-100" autoComplete="off"
         role="combobox" aria-autocomplete="list" aria-expanded={aberta} aria-controls={idLista} aria-describedby={idDica}
         aria-activedescendant={aberta && !carregando && itens.length ? idOpcao(ativo) : undefined}
-        onFocus={() => { focar(true); dispensar(false) }} onBlur={() => focar(false)} onKeyDown={teclado}
+        onFocus={() => { focar(true); dispensar(false) }} onClick={() => dispensar(false)} onKeyDown={teclado}
         onChange={e => { dispensar(false); ativar(0); aoMudarBusca(mascaraDaBusca(e.target.value)) }} />
       <span className={css.direita}>
         {carregando && termo && <span className={css.espera} aria-hidden="true" />}

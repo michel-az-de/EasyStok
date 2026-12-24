@@ -210,6 +210,7 @@ public class PhotonSugestaoEnderecoClientTests
 
     [Theory]
     [InlineData(HttpStatusCode.OK, """{"erro":true}""")]
+    [InlineData(HttpStatusCode.OK, """{"erro":"true"}""")]
     [InlineData(HttpStatusCode.NotFound, "")]
     public async Task Cep_inexistente_e_nada_achado(HttpStatusCode status, string corpo)
     {

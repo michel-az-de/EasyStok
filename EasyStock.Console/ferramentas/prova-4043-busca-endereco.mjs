@@ -140,4 +140,20 @@ caso('conferência do CEP compara rua e cidade, sem acento e sem caixa', () => {
   assert.equal(cepConferido(s, [{ logradouro: 'R. Sao Paulo', cidade: 'SANTOS', cep: '11000000' }]), '11000000')
 })
 
+caso('número da casa não vem de nome de rua, complemento, CEP nem sobra ambígua (#4043 revisão 2)', () => {
+  assert.equal(numeroDoTexto('Avenida 9 de Julho 1200', 'Avenida Nove de Julho'), '1200', 'nove de julho: 9 é nome da rua')
+  assert.equal(numeroDoTexto('Rua 13 de Maio', 'Rua Treze de Maio'), '', '13 seguido de Maio é nome da rua')
+  assert.equal(numeroDoTexto('Rua 25 de Março 150', 'Rua Vinte e Cinco de Março'), '150')
+  assert.equal(numeroDoTexto('Rodovia BR 101 km 5', 'Rodovia BR-101'), '', '101 é da rodovia e 5 vem após km')
+  assert.equal(numeroDoTexto('Rua Augusta apt 3', 'Rua Augusta'), '', 'apt 3 é complemento')
+  assert.equal(numeroDoTexto('Rua Augusta torre 2', 'Rua Augusta'), '', 'torre 2 é complemento')
+  assert.equal(numeroDoTexto('Rua 1 quadra 5 lote 3', 'Rua 1'), '', 'quadra e lote são complemento')
+  assert.equal(numeroDoTexto('Rua Augusta 01305 000', 'Rua Augusta'), '', 'CEP com espaço não é número')
+  assert.equal(numeroDoTexto('Rua Augusta 1000A', 'Rua Augusta'), '1000A', 'sufixo de uma letra vale')
+  assert.equal(numeroDoTexto('Avenida Paulista 1000', 'Avenida Paulista'), '1000')
+  assert.equal(numeroDoTexto('Rua Augusta 1200 ap 3', 'Rua Augusta'), '1200')
+  assert.equal(numeroDoTexto('Avenida 9', 'Avenida 9 de Julho'), '')
+  assert.equal(numeroDoTexto('Rua 12 e 14', 'Rua Doze'), '', 'dois candidatos sem rua: vazio')
+})
+
 console.log(`\n${passou} casos verdes`)

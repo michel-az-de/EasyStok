@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using EasyStock.Application.Ports.Output.Lookup;
 using Microsoft.Extensions.Logging;
@@ -61,7 +62,7 @@ public sealed class ViaCepLookupClient : ICepLookupClient
             }
 
             var payload = await resp.Content.ReadFromJsonAsync<ViaCepPayload>(ct);
-            if (payload is null || payload.Erro == true)
+            if (payload is null || EhErro(payload.Erro))
                 return (null, false);
 
             return (new CepLookupResult(
@@ -89,6 +90,14 @@ public sealed class ViaCepLookupClient : ICepLookupClient
         }
     }
 
+    // ViaCEP manda "erro" como booleano, e em algumas respostas como texto ("true"): os dois são CEP inexistente.
+    private static bool EhErro(JsonElement? erro) => erro?.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.String => erro?.GetString() == "true",
+        _ => false,
+    };
+
     /// <summary>Shape do payload do ViaCEP — campos relevantes.</summary>
     private sealed record ViaCepPayload
     {
@@ -96,6 +105,6 @@ public sealed class ViaCepLookupClient : ICepLookupClient
         [JsonPropertyName("bairro")] public string? Bairro { get; init; }
         [JsonPropertyName("localidade")] public string? Localidade { get; init; }
         [JsonPropertyName("uf")] public string? Uf { get; init; }
-        [JsonPropertyName("erro")] public bool? Erro { get; init; }
+        [JsonPropertyName("erro")] public JsonElement? Erro { get; init; }
     }
 }

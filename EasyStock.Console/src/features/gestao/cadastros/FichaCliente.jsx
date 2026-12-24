@@ -66,13 +66,14 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   // #4043: o Novo endereço começa na busca (etapa "buscar") e guarda o texto digitado para o descarte.
   const [etapaEndereco, definirEtapaEndereco] = useState('buscar')
   const [busca, definirBusca] = useState('')
-  const irParaEtapaEndereco = useCallback((etapa, campos) => { definirEtapaEndereco(etapa); if (campos) definirForm(atual => ({ ...atual, ...campos })) }, [])
   const preencherEndereco = useCallback(campos => definirForm(atual => (Object.entries(campos).every(([chave, valor]) => atual[chave] === valor) ? atual : { ...atual, ...campos })), [])
   // A sugestão escolhida e a conferência do CEP moram aqui para o botão do rodapé e o Enter esperarem por ela.
   const [sugestaoEndereco, escolherSugestaoEndereco] = useState(null)
   const conferencia = useConferenciaDeCep(sugestaoEndereco, contexto)
   const [whatsapp, marcarWhatsapp] = useState(false)
   const [erros, definirErros] = useState({})
+  // Trocar de etapa ou de sugestão tira o erro antigo: ele não fica sobre um valor já corrigido.
+  const irParaEtapaEndereco = useCallback((etapa, campos) => { definirEtapaEndereco(etapa); definirErros({}); if (campos) definirForm(atual => ({ ...atual, ...campos })) }, [])
   const [erro, falhar] = useState(null)
   const [ocupado, ocupar] = useState(false)
   const [sucesso, avisar] = useState(null)

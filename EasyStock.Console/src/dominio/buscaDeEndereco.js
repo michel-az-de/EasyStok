@@ -25,16 +25,24 @@ export function podeBuscar(texto) {
 
 export const mascaraDaBusca = (texto) => (/^\d+$/.test(aparado(texto)) ? mascaraCep(texto) : texto)
 
-const COMPLEMENTO = new Set(['ap', 'apto', 'apartamento', 'bloco', 'bl', 'casa', 'sala', 'cj', 'conjunto', 'lote', 'fundos', 'loja', 'andar', 'km'])
+const COMPLEMENTO = new Set(['ap', 'apt', 'apto', 'apartamento', 'bloco', 'bl', 'casa', 'sala', 'cj', 'conjunto', 'lote', 'lt', 'quadra', 'qd', 'torre', 'fundos', 'loja', 'andar', 'km', 'vila', 'edificio', 'ed'])
+const LIGACOES = new Set(['de', 'da', 'do', 'das', 'dos', 'e'])
+const CEP_NO_TEXTO = /(?<!\d)\d{5}[\s-]?\d{3}(?!\d)/g
+const palavras = (texto) => String(texto ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
-// Número da casa no texto digitado: o primeiro trecho numérico que não faz parte da rua escolhida ("Avenida 9 de
-// Julho", "Rodovia BR 101") e não vem depois de palavra de complemento ("ap 3"). Na dúvida, vazio.
+// Número da casa no texto digitado. Candidato: palavra só de dígitos (sufixo de uma letra vale) que não é palavra da
+// rua escolhida, não vem logo depois de complemento e não faz parte de CEP. Sai também quando depois dele vem palavra
+// da rua ("Rua 13 de Maio"). Sobrou um: é o número; zero ou mais de um: vazio.
 export function numeroDoTexto(texto, logradouro = '') {
-  const daRua = new Set(String(logradouro ?? '').split(/[\s,.]+/))
-  const trechos = aparado(texto).split(/[\s,]+/)
-  const i = trechos.findIndex((t, k) => /^\d{1,6}$/.test(t) && !daRua.has(t)
-    && !COMPLEMENTO.has(semAcento(trechos[k - 1]).replace(/\./g, '')))
-  return i < 0 ? '' : trechos[i]
+  const daRua = new Set(palavras(logradouro).map(semAcento))
+  const tokens = palavras(String(texto ?? '').replace(CEP_NO_TEXTO, ' '))
+  const norm = tokens.map(semAcento)
+  const achados = tokens.flatMap((t, i) => {
+    const numero = /^\d+[a-z]?$/.test(norm[i]) && !daRua.has(norm[i]) && !COMPLEMENTO.has(norm[i - 1])
+    const nomeDaRuaDepois = norm.slice(i + 1).some(p => /^[a-z]{2,}$/.test(p) && daRua.has(p) && !LIGACOES.has(p))
+    return numero && !nomeDaRuaDepois ? [t] : []
+  })
+  return achados.length === 1 ? achados[0] : ''
 }
 
 const numeroFinal = (texto) => aparado(texto).match(/[A-Za-zÀ-ÿ][\s,]+(\d{1,6})$/)?.[1] ?? ''
@@ -96,8 +104,9 @@ export const logradourosIguais = (a, b) => forma(a) === forma(b)
 
 // Confere o CEP da sugestão de origem "busca" com a segunda consulta (pelo CEP): mesma rua e mesma cidade.
 const mesmaCidade = (a, b) => semAcento(a).trim() === semAcento(b).trim()
+export const mesmaRuaECidade = (a, b) => logradourosIguais(a.logradouro, b.logradouro) && mesmaCidade(a.cidade, b.cidade)
 export function cepConferido(sugestao, resultados) {
-  const bate = (resultados ?? []).some(r => logradourosIguais(r.logradouro, sugestao.logradouro) && mesmaCidade(r.cidade, sugestao.cidade))
+  const bate = (resultados ?? []).some(r => mesmaRuaECidade(r, sugestao))
   return bate ? (sugestao.cep || null) : null
 }
 
