@@ -170,14 +170,8 @@ function ItemEscolher({
           <div className={css.ajusteNaLinha}>
             <span className={css.contagem}>{quantos} no pedido</span>
             {!travada && (
-              <button
-                type="button"
-                className={css.botaoMenosCardapio}
-                disabled={semDestino}
-                onClick={() => aoAjustar(item.sku, -1)}
-              >
-                <Icone nome="menos" rotulo={'Tirar uma unidade de ' + item.nome} />
-              </button>
+              <BotaoIcone icone="menos" tom="secundario" tamanhoIcone={16} rotulo={'Tirar uma unidade de ' + item.nome}
+                disabled={semDestino} onClick={() => aoAjustar(item.sku, -1)} />
             )}
           </div>
         )}
@@ -209,9 +203,8 @@ function ItemEscolher({
                   <div className={css.ajusteNaLinha}>
                     <span className={css.contagem}>{qtd} no pedido</span>
                     {!travada && (
-                      <button type="button" className={css.botaoMenosCardapio} disabled={semDestino} onClick={() => aoAjustar(produto.sku, -1)}>
-                        <Icone nome="menos" rotulo={`Tirar uma unidade de ${item.nome} ${p.rotulo}`} />
-                      </button>
+                      <BotaoIcone icone="menos" tom="secundario" tamanhoIcone={16} rotulo={`Tirar uma unidade de ${item.nome} ${p.rotulo}`}
+                        disabled={semDestino} onClick={() => aoAjustar(produto.sku, -1)} />
                     )}
                   </div>
                 )}

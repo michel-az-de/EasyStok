@@ -93,12 +93,6 @@
   border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-pilula); padding: 2px;
   background: var(--papel);
 }
-.saldo button {
-  background: none; border: 0; color: var(--tinta-2); border-radius: var(--r-pilula);
-  min-width: var(--toque); min-height: var(--toque); display: grid; place-items: center;
-}
-.saldo button:hover:not(:disabled) { background: var(--elevado); color: var(--tinta); }
-.saldo button:disabled { opacity: .4; cursor: not-allowed; }
 .saldo b { font-family: var(--f-dado); min-width: 24px; text-align: center; }
 
 @media (max-width: 759px) {
@@ -140,12 +134,6 @@
 .subPainel { margin: var(--e-1) 0 0; font-size: var(--t-apoio); color: var(--tinta-2); }
 /* #1587: de quem é a comanda que o "+" soma. Corpo de texto, para ser lido de relance. */
 .donoDaComanda { margin: var(--e-1) 0 0; font-size: var(--t-corpo); color: var(--tinta); overflow-wrap: anywhere; }
-.fechar {
-  flex-shrink: 0; width: var(--toque); height: var(--toque);
-  display: grid; place-items: center; background: none; border: 0;
-  color: var(--tinta-2); border-radius: var(--r-1);
-}
-.fechar:hover { background: var(--elevado); color: var(--tinta); }
 /* #1806: lado e tamanho do painel, no canto do cabeçalho junto do fechar, com o mesmo botão. */
 .ferramentasPainel { display: flex; align-items: center; gap: var(--e-1); flex-shrink: 0; }
 
@@ -170,12 +158,6 @@
   display: flex; align-items: center; gap: var(--e-2); justify-self: start;
   padding: var(--e-1) var(--e-2);
 }
-.botaoMenosCardapio {
-  width: var(--toque); height: var(--toque); flex-shrink: 0;
-  background: var(--papel); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-pilula);
-  color: var(--tinta-2); display: grid; place-items: center;
-}
-.botaoMenosCardapio:hover { background: var(--elevado); color: var(--tinta); }
 
 /* Rodapé fixo da comanda dentro do painel do cardápio (seção 3.1, pedido
    literal do dono: sem visão do total nem da comanda enquanto ela monta o
@@ -253,11 +235,6 @@
 .corpoItem strong { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; }
 
 .acoesItem { display: flex; gap: var(--e-1); }
-.acoesItem button {
-  width: var(--toque); height: var(--toque); background: none; border: 0;
-  color: var(--tinta-2); border-radius: var(--r-1); display: grid; place-items: center;
-}
-.acoesItem button:hover { background: var(--elevado); color: var(--tinta); }
 
 .avisoValidacao {
   margin: 0; font-size: var(--t-apoio); color: var(--alerta);

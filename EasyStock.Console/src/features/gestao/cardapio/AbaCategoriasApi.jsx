@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Modal } from '../../../componentes/Modal'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { Vazio } from '../../../componentes/Vazio'
 import { CampoTexto } from '../../../componentes/Campo'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
@@ -74,9 +75,9 @@ export function LinhaCategoria({ secao, primeira, ultima, gestao }) {
               Excluir
             </Botao>
             <span className={css.ordem}>
-              <Botao variante="texto" icone="chevron-up" aria-label={`Subir ${secao.nome}`}
+              <BotaoIcone icone="chevron-up" rotulo={`Subir ${secao.nome}`}
                 disabled={primeira || ocupado} onClick={() => fazer(() => gestao.mover(secao.id, 'subir'))} />
-              <Botao variante="texto" icone="chevron-down" aria-label={`Descer ${secao.nome}`}
+              <BotaoIcone icone="chevron-down" rotulo={`Descer ${secao.nome}`}
                 disabled={ultima || ocupado} onClick={() => fazer(() => gestao.mover(secao.id, 'descer'))} />
             </span>
           </>
