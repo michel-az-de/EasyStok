@@ -34,7 +34,8 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
     if (etapa === 'formulario') digitados.current.add(chave)
     mudar(chave, valor)
   }
-  // O rascunho manual é o que a pessoa deixou ao voltar à busca; só 'Preencher à mão' o usa.
+  // O rascunho é o que a pessoa deixou ao voltar à busca; só 'Preencher à mão' o usa. O manual (busca: null) vale
+  // sempre; o de "Editar campos" é de um endereço só: vale para o mesmo texto de busca e nunca troca um manual.
   const rascunho = useRef(null), manual = useRef(false)
 
   // Se a pessoa trocou a rua ou a cidade enquanto a conferência corria, a resposta é de outro endereço: ignora.
@@ -55,6 +56,7 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
     cepMexido.current = false
     manual.current = false
     digitados.current.clear()
+    if (rascunho.current?.busca != null) rascunho.current = null
     const campos = { ...paraOForm(sugestao), ...manter }
     // O número digitado só acompanha a mesma rua e cidade; o que veio de outra sugestão não.
     numeroDigitado.current = numeroDigitado.current && !campos.numero && Boolean(sugestao.logradouro) && mesmaRuaECidade(form, sugestao)
@@ -69,15 +71,18 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
   const preencherAMao = () => {
     escolher(null)
     manual.current = true
-    const doRascunho = rascunho.current ?? { ...VAZIO, logradouro: ruaParaOFormulario(busca) }
+    const guardado = rascunho.current
+    const doRascunho = guardado && (guardado.busca === null || guardado.busca === busca) ? guardado.campos : { ...VAZIO, logradouro: ruaParaOFormulario(busca) }
     numeroDigitado.current = Boolean(doRascunho.numero)
     irPara('formulario', { ...doRascunho, complemento: form.complemento, referencia: form.referencia })
   }
   // Do formulário manual guarda tudo; do aberto por sugestão ("Editar campos"), só o que a pessoa digitou ali.
   const sairDoFormulario = () => {
-    const deixado = manual.current ? form : { ...VAZIO, ...Object.fromEntries([...digitados.current].map(chave => [chave, form[chave]])) }
-    if (temEndereco(deixado)) rascunho.current = { ...deixado }
-    else if (manual.current) rascunho.current = null
+    if (manual.current) rascunho.current = temEndereco(form) ? { campos: { ...form }, busca: null } : null
+    else if (rascunho.current?.busca !== null) {
+      const digitado = Object.fromEntries([...digitados.current].map(chave => [chave, form[chave]]))
+      if (temEndereco(digitado)) rascunho.current = { campos: { ...VAZIO, logradouro: ruaParaOFormulario(busca), ...digitado }, busca }
+    }
     irPara('buscar')
   }
   const selos = selosDeCompletude(form)
