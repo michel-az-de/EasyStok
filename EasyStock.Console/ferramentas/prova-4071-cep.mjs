@@ -119,7 +119,8 @@ for (const [texto, lido] of [
   ['Rua Nova, 45, Centro', '45'], ['Rua Nova, 45', '45'], ['Rua Nova, 45A, Centro', '45A'], ['Rua Nova, 45 b, Centro', '45 b'],
   ['Rua Nova, 45 fundos, Centro', '45'], ['Rua Nova, 45 apto 12, Centro', '45'], ['Rua Nova, 45/47, Centro', '45'],
   ['Rua Nova, nº 45, Centro', '45'], ['Rua Nova, N. 45', '45'], ['Rua Nova, s/n, Centro', 's/n'], ['Rua Nova, 1.374, Centro', '1.374'],
-  ['Rua B, Moema, 45', '45'], ['Rua Nova, apto 3, 45', '45'],
+  ['Rua Nova, número 45, Centro', '45'], ['Rua Nova, num. 45', '45'], ['Rua Nova, nr 45', '45'], ['Rua Nova, nº: 45', '45'],
+  ['Rua Nova, 45 c 2, Centro', '45'], ['Rua B, Moema, 45', '45'], ['Rua Nova, apto 3, 45', '45'],
 ]) {
   assert.equal(erroDosNumeros(reescrito(texto)), pergunta(lido, '1000'), texto)
   assert.equal(numeroAConferir(reescrito(texto)), false, 'quem fala é a pergunta')
@@ -143,6 +144,14 @@ for (const [texto, complemento, salvo] of [
 }
 assert.equal(erroDosNumeros(escreverNumero(reescrito('Rua Nova, 1.374'), '1374')), null)
 for (const mesmo of ['45a', '45 A', '45-a', 'nº 45A']) assert.equal(erroDosNumeros(escreverNumero(reescrito('Rua Nova, 45A'), mesmo)), null, mesmo)
+for (const mesmo of ['45 apto 12', '45/47', 'nº 45 fundos']) assert.equal(erroDosNumeros(escreverNumero(reescrito(`Rua Nova, ${mesmo}`), mesmo)), null, mesmo)
+assert.equal(erroDosNumeros(escreverNumero(reescrito('Rua Nova, 45'), '45 apto 12')), pergunta('45', '45 apto 12'), 'o que só o campo tem não some calado')
+// CEP colado no texto (o mapa copia assim) não é número da casa.
+for (const cep of ['05435-000', '05435000', '05.435-000', '05435-000 Brasil']) {
+  assert.equal(erroDosNumeros(reescrito(`Rua Nova - Centro, São Paulo - SP, ${cep}`)), null, cep)
+  assert.equal(enderecoParaSalvar({ ...reescrito(`Rua Nova, Centro, ${cep}`, 'apto 5'), numero: '' }), `Rua Nova, apto 5, Centro, ${cep}`)
+}
+assert.equal(erroDosNumeros(reescrito('Rua Nova, 45 - Centro, São Paulo - SP, 05435-000')), pergunta('45', '1000'))
 // Campo vazio: vale o do texto, antes do complemento, esteja onde estiver.
 assert.equal(erroDosNumeros({ ...reescrito('Rua Nova, 45, Centro'), numero: ' ' }), null)
 assert.equal(enderecoParaSalvar({ ...reescrito('Rua B, Moema, 45', 'apto 5'), numero: '' }), 'Rua B, 45, apto 5, Moema')

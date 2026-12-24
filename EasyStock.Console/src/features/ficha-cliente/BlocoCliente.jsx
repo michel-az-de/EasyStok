@@ -273,9 +273,13 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     <CampoTexto
       rotulo="Endereço"
       value={form.enderecoSemCep}
-      onChange={(e) => setForm((f) => ({ ...f, enderecoSemCep: e.target.value }))}
+      onChange={(e) => {
+        setForm((f) => ({ ...f, enderecoSemCep: e.target.value }))
+        setTocados((t) => ({ ...t, numero: false })) // a pergunta sobre o número espera a pessoa terminar o endereço
+      }}
       placeholder={form.peloCep ? 'Rua e bairro' : 'Rua, número, complemento e bairro'}
       dica={dicaDaRua}
+      onBlur={() => marcarTocado('numero')}
     />
   )
   const campoCep = (<>
