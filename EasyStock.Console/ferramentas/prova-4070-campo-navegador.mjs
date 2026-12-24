@@ -23,7 +23,7 @@ async function abrir(largura, { opcoes = {}, ia, relogio = false } = {}) {
   if (relogio) await contexto.clock.install()
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
-  const mock = { sugestoes: [], enviadas: 0 }
+  const mock = { sugestoes: [], enviadas: 0, segurar: null }
   await contexto.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -31,7 +31,7 @@ async function abrir(largura, { opcoes = {}, ia, relogio = false } = {}) {
     if (path === '/api/atendimento/ia/resposta') {
       mock.sugestoes.push(route.request().postDataJSON())
       if (ia) return ia(route, mock.sugestoes.length)
-      await new Promise((r) => setTimeout(r, 400))
+      await mock.segurar
       return route.fulfill({ json: { data: { texto: mock.sugestoes.length > 2 ? 'Outra resposta.' : SUGERIDA } } })
     }
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
@@ -60,10 +60,14 @@ const caixaDe = async (l) => l.boundingBox()
 
 try {
   const { page, mock } = await abrir(1596)
+  // A resposta só sai quando a prova soltar: com tempo fixo, máquina lenta perdia o "Pensando".
+  let soltar
+  mock.segurar = new Promise((r) => { soltar = r })
   await abrirConversa(page, 'c-zap')
   await campo(page).waitFor()
   await page.getByText('Pensando numa resposta').waitFor()
   const antesDeChegar = await caixaDe(campo(page))
+  soltar()
   await cartao(page).getByText(SUGERIDA).waitFor()
   assert.equal((await caixaDe(campo(page))).y, antesDeChegar.y, 'o campo não pula quando a sugestão chega')
   assert.deepEqual(mock.sugestoes[0], { conversaId: 'c-zap', para: 'resposta' })

@@ -69,7 +69,7 @@ Regra única em `dominio/grupoDaFila.js`: vale a primeira linha que servir.
 - Um botão, conforme a situação: "Cadastrar cliente" (visitante), "Vincular a Fulano" (telefone já existe), "Converter em cliente" (lead). O vínculo manual vai para "⋮".
 - Pedido: "Falta R$ 23,00" diz de quê ("1 Molho Pomodoro e entrega, nada pago"). Link vencido: "Link venceu em 22/12 às 18h56", sem "Enviar link novo".
 - Visitante sem compra não vê "Histórico do cliente" nem "Pós-venda". Linhas separadas por espaço, não por traço.
-- CEP no cadastro do visitante preenche o endereço (reaproveita `useSugestoesDeEndereco`, da #4043) e abre "Número" e "Complemento" em campo próprio. O que a pessoa digitou não é trocado.
+- CEP no cadastro do visitante preenche o endereço (reaproveita `useSugestoesDeEndereco`, da #4043) e abre "Número" e "Complemento" em campo próprio. O que a pessoa digitou não é trocado. Número escrito no endereço diferente do campo: a tela pergunta qual fica e não salva.
 - Todas as janelas (`componentes/Modal.jsx`, no mecanismo `confirmarDescarte` que já existe; hoje o segundo ESC volta ao formulário em vez de sair, `Modal.jsx:122`): fundo desfocado (`backdrop-filter: blur(6px)`), raio `--r-3`, X alinhado, nada passando da borda. ESC, X, "Fechar" e clique fora fazem a mesma coisa:
   sem texto digitado, fecha; com texto, o rodapé pergunta "Sair sem salvar?" com "Continuar" e "Sair"; o segundo ESC sai.
 

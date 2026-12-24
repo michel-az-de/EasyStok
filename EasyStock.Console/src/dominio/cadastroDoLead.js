@@ -96,27 +96,39 @@ export function preencherPeloCep(form, achado) {
   return nova ? usarEnderecoDoCep(form, nova) : { ...form, enderecoSemCep: '' }
 }
 
-// O número é do endereço em que foi escrito. O endereço mudou depois: a tela pede a conferência até alguém mexer no número.
+// O número da casa no endereço escrito à mão é a primeira parte, depois da rua, que começa com número: "45", "45A", "nº 45",
+// "45 apto 12", "s/n". "13 de Julho" e "2º Distrito" são bairro; o texto do CEP nunca traz número.
+const COM_NUMERO = /^(?:n[º°o.]*\s*)?((\d+(?:\.\d{3})*(?!\d|[ºª°]|[oa]?\s+de\b)(?:[\s-]?[a-z]\b)?|s\/n\b).*)$/i
+function separarNumero(form) {
+  const [rua, ...partes] = form.enderecoSemCep.trim().split(SEPARADOR)
+  const lidas = enderecoEscritoAMao(form) ? partes.map((parte) => COM_NUMERO.exec(parte)) : []
+  const qual = lidas.findIndex(Boolean)
+  return { rua, escrito: lidas[qual]?.[1], numero: lidas[qual]?.[2], demais: partes.filter((_, i) => i !== qual) }
+}
+
+// O número é do endereço em que foi escrito. O endereço mudou depois e não traz número: a tela pede a conferência até alguém mexer no campo.
 export const escreverNumero = (form, numero) => ({ ...form, numero, enderecoDoNumero: form.enderecoSemCep.trim() })
 export function numeroAConferir(form) {
   const texto = form.enderecoSemCep.trim()
-  return Boolean(form.numero?.trim() && texto) && texto !== form.enderecoDoNumero
+  return Boolean(form.numero?.trim() && texto) && texto !== form.enderecoDoNumero && !separarNumero(form).numero
+}
+
+// Endereço e campo com números diferentes: a tela não escolhe (escolher por quem foi digitado por último gravava o número errado), pergunta e não salva.
+const comparavel = (numero) => numero.toLowerCase().replace(/^n|\W/g, '')
+export function erroDosNumeros(form) {
+  const noCampo = form.numero?.trim()
+  const noTexto = separarNumero(form).numero
+  return noCampo && noTexto && comparavel(noCampo) !== comparavel(noTexto) ? `O endereço diz ${noTexto} e o Número diz ${noCampo}. Deixe só um` : null
 }
 
 // Com a rua do CEP, número e complemento têm campo próprio; no endereço salvo entram depois da rua, onde `partesDoEndereco` os lê.
-// Endereço escrito à mão com número próprio: vale o digitado por último, nunca os dois. "13 de Julho" e "2º Distrito" são bairro.
-const COMECA_COM_NUMERO = /^\d+(?!\d|[ºª°]|[oa]?\s+de\b)/i
-const SO_NUMERO = /^\d+[\s-]?[a-z]?$/i
 export function enderecoParaSalvar(form) {
   const texto = form.enderecoSemCep.trim()
   const numero = form.numero?.trim() ?? ''
   const complemento = form.complemento?.trim() ?? ''
   if (!numero && !complemento) return texto
-  const [rua, ...resto] = texto.split(SEPARADOR)
-  const noTexto = enderecoEscritoAMao(form) && COMECA_COM_NUMERO.test(resto[0]) ? resto.shift() : ''
-  const valeOTexto = !numero || (noTexto && numeroAConferir(form))
-  const escritos = valeOTexto ? [noTexto, complemento] : [numero, complemento, SO_NUMERO.test(noTexto) ? '' : noTexto]
-  return [rua, ...escritos, ...resto].filter(Boolean).join(', ')
+  const { rua, escrito = numero, demais } = separarNumero(form)
+  return [rua, escrito, complemento, ...demais].filter(Boolean).join(', ')
 }
 
 // Oferece o achado quando há texto digitado. Quem só completou o número não recebe a oferta de volta.

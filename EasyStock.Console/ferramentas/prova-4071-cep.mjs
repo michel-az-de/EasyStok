@@ -16,8 +16,9 @@ registerHooks({
   },
 })
 
-const { enderecoDoCep, preencherPeloCep, ofertaDoCep, usarEnderecoDoCep, avisoDaBuscaDoCep, valoresIniciaisDoCadastro, enderecoParaSalvar, enderecoEscritoAMao, escreverNumero, numeroAConferir, temPosVenda } = await import('../src/dominio/cadastroDoLead.js')
+const { enderecoDoCep, preencherPeloCep, ofertaDoCep, usarEnderecoDoCep, avisoDaBuscaDoCep, valoresIniciaisDoCadastro, enderecoParaSalvar, enderecoEscritoAMao, erroDosNumeros, escreverNumero, numeroAConferir, temPosVenda } = await import('../src/dominio/cadastroDoLead.js')
 const { partesDoEndereco } = await import('../src/dominio/formato.js')
+const { validarCadastro } = await import('../src/dominio/validacaoDoCadastro.js')
 
 const nomeInicial = (nome) => valoresIniciaisDoCadastro({ nome, contato: 'visitante-59', canal: 'ChatSite', cliente: {} }).nome
 assert.equal(nomeInicial('visitante-59'), '', 'código do canal não é nome')
@@ -83,7 +84,7 @@ assert.deepEqual(numeros(outraRua), ['1000', 'apto 5'])
 assert.equal(numeroAConferir(outraRua), true)
 assert.equal(numeroAConferir(escreverNumero(outraRua, '1001')), false, 'mexeu no número: conferido')
 assert.equal(numeroAConferir({ ...outraRua, numero: ' ' }), false, 'sem número não há o que conferir')
-assert.equal(numeroAConferir({ ...outraRua, enderecoSemCep: 'Rua C, 5' }), true, 'endereço reescrito à mão depois do número')
+assert.equal(numeroAConferir({ ...outraRua, enderecoSemCep: 'Rua C' }), true, 'endereço reescrito à mão depois do número')
 // CEP trocado sem achado (errado, ou salvo antes de a busca voltar) não deixa a rua do anterior.
 const semRua = preencherPeloCep({ ...comNumero, cep: '99999-999' }, '')
 assert.equal(semRua.enderecoSemCep, '')
@@ -110,21 +111,54 @@ assert.equal(salvar('Rua X, 1º de Maio', '', 'casa 2'), 'Rua X, casa 2, 1º de 
 assert.equal(salvar('  '), '')
 assert.equal(salvar('Praça da Sé, 123', '', 'apto 5'), 'Praça da Sé, 123, apto 5')
 
-// O número do campo é do endereço em que foi escrito (aqui, 1000 na Rua A). Endereço reescrito à mão com número próprio
-// não leva os dois: vale o que a pessoa digitou por último. Sem número no texto vale o do campo, com o aviso na tela.
+// O número do campo é do endereço em que foi escrito (aqui, 1000 na Rua A). Endereço reescrito à mão com outro número:
+// a tela não adivinha qual vale, pergunta e não salva. Sem número no texto vale o do campo, com o aviso na tela.
 const reescrito = (enderecoSemCep, complemento = '') => ({ ...semRua, complemento, enderecoSemCep })
-assert.equal(enderecoParaSalvar(reescrito('Rua Nova, 45, Centro')), 'Rua Nova, 45, Centro')
-assert.equal(enderecoParaSalvar(reescrito('Rua Nova, 45, Centro', 'apto 5')), 'Rua Nova, 45, apto 5, Centro')
-assert.equal(enderecoParaSalvar(reescrito('Rua Nova, 45')), 'Rua Nova, 45')
-assert.equal(enderecoParaSalvar(reescrito('Rua Nova, 45 fundos, Centro')), 'Rua Nova, 45 fundos, Centro')
+const pergunta = (noTexto, noCampo) => `O endereço diz ${noTexto} e o Número diz ${noCampo}. Deixe só um`
+for (const [texto, lido] of [
+  ['Rua Nova, 45, Centro', '45'], ['Rua Nova, 45', '45'], ['Rua Nova, 45A, Centro', '45A'], ['Rua Nova, 45 b, Centro', '45 b'],
+  ['Rua Nova, 45 fundos, Centro', '45'], ['Rua Nova, 45 apto 12, Centro', '45'], ['Rua Nova, 45/47, Centro', '45'],
+  ['Rua Nova, nº 45, Centro', '45'], ['Rua Nova, N. 45', '45'], ['Rua Nova, s/n, Centro', 's/n'], ['Rua Nova, 1.374, Centro', '1.374'],
+  ['Rua B, Moema, 45', '45'], ['Rua Nova, apto 3, 45', '45'],
+]) {
+  assert.equal(erroDosNumeros(reescrito(texto)), pergunta(lido, '1000'), texto)
+  assert.equal(numeroAConferir(reescrito(texto)), false, 'quem fala é a pergunta')
+}
+const conferido = (form) => validarCadastro({ campos: ['cep', 'numero'], cep: '', numero: erroDosNumeros(form) })
+assert.deepEqual(conferido(reescrito('Rua Nova, 45')), { erros: { numero: pergunta('45', '1000') }, primeiro: 'numero' }, 'segura o Salvar e leva o foco ao Número')
+assert.equal(conferido(reescrito('Rua Nova')).primeiro, null)
+// A ordem em que a pessoa mexeu não decide: acertar só a grafia da rua não desfaz o número corrigido no campo.
+const corrigido = escreverNumero(reescrito('Rua Novaa, 45, Centro'), '47')
+assert.equal(erroDosNumeros(corrigido), pergunta('45', '47'))
+assert.equal(erroDosNumeros({ ...corrigido, enderecoSemCep: 'Rua Nova, 45, Centro' }), pergunta('45', '47'))
+// O mesmo número nos dois sai uma vez só, com o que o texto traz a mais.
+const com45 = (texto, complemento) => escreverNumero(reescrito(texto, complemento), '45')
+for (const [texto, complemento, salvo] of [
+  ['Rua Nova, 45, Centro', '', 'Rua Nova, 45, Centro'], ['Rua Nova, 45, Centro', 'apto 5', 'Rua Nova, 45, apto 5, Centro'],
+  ['Rua Nova, 45 apto 12, Centro', '', 'Rua Nova, 45 apto 12, Centro'], ['Rua Nova, nº 45, Centro', '', 'Rua Nova, 45, Centro'],
+  ['Rua B, Moema, 45', '', 'Rua B, 45, Moema'],
+]) {
+  assert.equal(erroDosNumeros(com45(texto, complemento)), null, texto)
+  assert.equal(enderecoParaSalvar(com45(texto, complemento)), salvo)
+}
+assert.equal(erroDosNumeros(escreverNumero(reescrito('Rua Nova, 1.374'), '1374')), null)
+for (const mesmo of ['45a', '45 A', '45-a', 'nº 45A']) assert.equal(erroDosNumeros(escreverNumero(reescrito('Rua Nova, 45A'), mesmo)), null, mesmo)
+// Campo vazio: vale o do texto, antes do complemento, esteja onde estiver.
+assert.equal(erroDosNumeros({ ...reescrito('Rua Nova, 45, Centro'), numero: ' ' }), null)
+assert.equal(enderecoParaSalvar({ ...reescrito('Rua B, Moema, 45', 'apto 5'), numero: '' }), 'Rua B, 45, apto 5, Moema')
+assert.equal(enderecoParaSalvar({ ...reescrito('Rua B, Moema, 45'), numero: '' }), 'Rua B, Moema, 45', 'só o texto: sai como digitado')
+// Sem número no texto vale o do campo.
+assert.equal(erroDosNumeros(reescrito('Rua Nova, Centro')), null)
 assert.equal(enderecoParaSalvar(reescrito('Rua Nova, Centro')), 'Rua Nova, 1000, Centro')
-assert.equal(enderecoParaSalvar(escreverNumero(reescrito('Rua Nova, 45, Centro'), '47')), 'Rua Nova, 47, Centro', 'o campo foi o último')
-assert.equal(enderecoParaSalvar({ ...escreverNumero(reescrito('Rua Nova, 45, Centro'), '47'), enderecoSemCep: 'Rua Nova, 49, Centro' }), 'Rua Nova, 49, Centro', 'o texto voltou a ser o último')
 // Bairro que começa por número não é número da casa, venha do CEP ou da mão.
-for (const bairro of ['13 de Julho', '2º Distrito', '1o de Maio']) assert.equal(enderecoParaSalvar(reescrito(`Rua Nova, ${bairro}`)), `Rua Nova, 1000, ${bairro}`)
-assert.equal(enderecoParaSalvar(escreverNumero(reescrito('Rua Nova, 3 Marias'), '47')), 'Rua Nova, 47, 3 Marias')
-assert.equal(enderecoParaSalvar({ ...escreverNumero(preencherPeloCep(vazio, 'Rua A, 3 Marias'), '10'), cep: vazio.cep }), 'Rua A, 10, 3 Marias')
-assert.equal(enderecoParaSalvar({ ...preencherPeloCep(vazio, 'Rua A, 3 Marias'), complemento: 'casa 2' }), 'Rua A, casa 2, 3 Marias')
+for (const bairro of ['13 de Julho', '2º Distrito', '1o de Maio']) {
+  assert.equal(erroDosNumeros(reescrito(`Rua Nova, ${bairro}`)), null, bairro)
+  assert.equal(enderecoParaSalvar(reescrito(`Rua Nova, ${bairro}`)), `Rua Nova, 1000, ${bairro}`)
+}
+const tresMarias = preencherPeloCep(vazio, 'Rua A, 3 Marias')
+assert.equal(erroDosNumeros(escreverNumero(tresMarias, '10')), null, 'o texto do CEP não traz número')
+assert.equal(enderecoParaSalvar(escreverNumero(tresMarias, '10')), 'Rua A, 10, 3 Marias')
+assert.equal(enderecoParaSalvar({ ...tresMarias, complemento: 'casa 2' }), 'Rua A, casa 2, 3 Marias')
 assert.deepEqual(partesDoEndereco(`${salvar('Avenida Paulista, Bela Vista', '1000', 'apto 5')}, 01310-100`),
   { rua: 'Avenida Paulista', numero: '1000', complemento: 'apto 5', bairro: 'Bela Vista', cep: '01310-100', cidade: '', uf: '' })
 

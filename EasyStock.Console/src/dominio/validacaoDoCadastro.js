@@ -53,9 +53,10 @@ export function erroDoCep(cep) {
   return quantos > 0 && quantos < 8 ? 'CEP precisa de 8 dígitos' : null
 }
 
-const REGRAS = { nome: erroDoNome, telefone: erroDoTelefone, cep: erroDoCep }
+// #4071: `numero` já chega conferido contra o texto do endereço (`erroDosNumeros`, em cadastroDoLead).
+const REGRAS = { nome: erroDoNome, telefone: erroDoTelefone, cep: erroDoCep, numero: (erro) => erro }
 // Ordem em que os campos aparecem na tela: o primeiro com erro é o que recebe o foco.
-const ORDEM = ['nome', 'telefone', 'cep']
+const ORDEM = ['nome', 'telefone', 'cep', 'numero']
 
 // `campos` limita a conferência ao que está na tela (cliente que já tem telefone não mostra o campo).
 export function validarCadastro({ campos = ORDEM, ...valores }) {

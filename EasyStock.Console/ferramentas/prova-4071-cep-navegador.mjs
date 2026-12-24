@@ -102,8 +102,25 @@ await conferir('CEP trocado por outro sem resposta não deixa a rua do anterior;
   await pergunta(p).waitFor()
   await p.context().close()
 })
-await conferir('endereço reescrito à mão depois do número pede a conferência e não salva os dois números', async () => {
+await conferir('endereço reescrito à mão com outro número: a tela pergunta, não salva e leva ao Número; com um só, salva', async () => {
   const { p, campo, endereco, cep, numero } = await abrirCom([rua])
+  const idas = []
+  await p.context().route('**/conversas/v59/cliente', (route) => {
+    const corpo = route.request().postDataJSON()
+    idas.push(corpo)
+    return corpo.confirmarVinculoExistente ? route.fulfill({ json: { data: {} } })
+      : route.fulfill({ status: 409, json: { error: { code: 'TELEFONE_JA_CADASTRADO', message: 'Esse telefone já é de Ana Lima.', details: { clienteId: 'c1', nome: 'Ana Lima' } } } })
+  })
+  const salvo = () => { const { logradouro, numero, bairro } = idas.at(-1).endereco; return [logradouro, numero, bairro] }
+  const naoSalva = async (botao, frase) => {
+    const antes = idas.length
+    await endereco.focus()
+    await janela(p).getByRole('button', { name: botao }).click()
+    assert.ok(await numero.evaluate((n) => n === document.activeElement), `${botao}: foco no Número`)
+    await texto(p, frase)
+    assert.equal(await numero.getAttribute('aria-invalid'), 'true')
+    assert.equal(idas.length, antes, `${botao}: com dois números não salva`)
+  }
   await campo('Nome').fill('Joana Lima')
   await janela(p).getByRole('textbox', { name: /celular/i }).fill('11987654321')
   assert.equal(await endereco.getAttribute('placeholder'), 'Rua, número, complemento e bairro')
@@ -113,13 +130,24 @@ await conferir('endereço reescrito à mão depois do número pede a conferênci
   await cep.fill('04077000')
   await texto(p, 'CEP não encontrado. Escreva o endereço')
   assert.equal(await endereco.getAttribute('placeholder'), 'Rua e bairro', 'o número tem campo próprio')
-  await endereco.fill('Rua Nova, 45, Centro')
+  await endereco.fill('Rua Nova, Centro')
   await texto(p, 'Confira o número')
   assert.match(await ouvido(p), /CEP não encontrado.*Confira o número/, 'o aviso do CEP não cala a conferência')
-  const gravou = p.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/conversas/v59/cliente'), { timeout: 5000 })
+  await endereco.fill('Rua Nova, 45, Centro')
+  await texto(p, 'O endereço diz 45 e o Número diz 123. Deixe só um')
+  assert.equal(await janela(p).getByText('Confira o número', { exact: true }).count(), 0, 'uma frase por vez')
+  await naoSalva('Salvar cadastro', 'O endereço diz 45 e o Número diz 123. Deixe só um')
+  await numero.fill('45')
+  await janela(p).getByText(/Deixe só um/).waitFor({ state: 'detached' })
   await janela(p).getByRole('button', { name: 'Salvar cadastro' }).click()
-  const { logradouro, numero: salvo, bairro } = (await gravou).postDataJSON().endereco
-  assert.deepEqual([logradouro, salvo, bairro], ['Rua Nova', '45', 'Centro'])
+  const ligar = janela(p).getByRole('button', { name: 'Ligar ao cadastro de Ana Lima' })
+  await ligar.waitFor()
+  assert.deepEqual(salvo(), ['Rua Nova', '45', 'Centro'])
+  await numero.fill('47')
+  await naoSalva('Ligar ao cadastro de Ana Lima', 'O endereço diz 45 e o Número diz 47. Deixe só um')
+  await numero.fill('')
+  await Promise.all([p.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/conversas/v59/cliente'), { timeout: 5000 }), ligar.click()])
+  assert.deepEqual([...salvo(), idas.at(-1).confirmarVinculoExistente], ['Rua Nova', '45', 'Centro', true])
   await p.context().close()
 })
 await conferir('com o endereço escrito à mão, Salvar não espera a busca', async () => {

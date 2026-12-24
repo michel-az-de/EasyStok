@@ -22,7 +22,7 @@ import {
 } from '../../dominio/formato'
 import { telefoneNaTela } from '../../dominio/cadastros'
 import {
-  avisoDaBuscaDoCep, enderecoDoCep, enderecoEscritoAMao, enderecoParaSalvar, escreverNumero, numeroAConferir, ofertaDoCep, preencherPeloCep, usarEnderecoDoCep,
+  avisoDaBuscaDoCep, enderecoDoCep, enderecoEscritoAMao, enderecoParaSalvar, erroDosNumeros, escreverNumero, numeroAConferir, ofertaDoCep, preencherPeloCep, usarEnderecoDoCep,
   valoresIniciaisDoCadastro,
 } from '../../dominio/cadastroDoLead'
 import { ehCep } from '../../dominio/buscaDeEndereco'
@@ -169,8 +169,8 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   // #4071: no formulário curto o nome é um campo como os outros. "visitante-59" não é nome.
   const nomeDigitado = form.nome ?? ''
   const nomeDoCadastro = cadastroForcado ? nomeDigitado.trim() : conversa.nome
-  const camposDoCadastro = ['nome', ...(cliente.telefone && !cadastroForcado ? [] : ['telefone']), ...(cliente.endereco && !cadastroForcado ? [] : ['cep'])]
-  const { erros: errosConferidos } = validarCadastro({ campos: camposDoCadastro, nome: nomeDoCadastro, telefone: form.telefone, cep: form.cep })
+  const camposDoCadastro = ['nome', ...(cliente.telefone && !cadastroForcado ? [] : ['telefone']), ...(cliente.endereco && !cadastroForcado ? [] : ['cep', 'numero'])]
+  const { erros: errosConferidos, primeiro: primeiroComErro } = validarCadastro({ campos: camposDoCadastro, nome: nomeDoCadastro, telefone: form.telefone, cep: form.cep, numero: erroDosNumeros(form) })
   const errosDoCadastro = Object.fromEntries(Object.entries(errosConferidos).filter(([campo]) => tocados[campo]))
   // Um só mecanismo de "texto digitado e não salvo" (#2185 F16, #2258 T17): o formulário e os campos em linha
   // (nome, telefone, endereço) avisam a janela, que pergunta antes de fechar por Esc, X, fundo ou Fechar do rodapé
@@ -236,12 +236,11 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   // Clicar em "Salvar cadastro" confere tudo de uma vez e leva o foco ao primeiro campo com erro.
   function aoPedirSalvar() {
     if (esperaParaSalvar) return
-    setTocados({ nome: true, telefone: true, cep: true })
-    const { primeiro } = validarCadastro({ campos: camposDoCadastro, nome: nomeDoCadastro, telefone: form.telefone, cep: form.cep })
-    if (!primeiro) { aoSalvarCadastro(); return }
+    setTocados({ nome: true, telefone: true, cep: true, numero: true })
+    if (!primeiroComErro) { aoSalvarCadastro(); return }
     // O nome edita em linha: abrir a edição já devolve o foco ao campo.
-    if (primeiro === 'nome' && !cadastroForcado) nomeRef.current?.querySelector('button')?.click()
-    else document.getElementById(idDoCampo(primeiro))?.focus()
+    if (primeiroComErro === 'nome' && !cadastroForcado) nomeRef.current?.querySelector('button')?.click()
+    else document.getElementById(idDoCampo(primeiroComErro))?.focus()
   }
   const botaoSalvarCadastro = (
     <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar}>
@@ -303,7 +302,11 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   // #4071: com a rua do CEP, número e complemento têm campo próprio; escrito à mão, o endereço é um campo só.
   const campoNumero = form.peloCep && (
     <div className={css.numeroEComplemento}>
-      <CampoTexto rotulo="Número" value={form.numero ?? ''} onChange={(e) => setForm((f) => escreverNumero(f, e.target.value))} />
+      <CampoTexto
+        rotulo="Número" id={idDoCampo('numero')} value={form.numero ?? ''}
+        onChange={(e) => setForm((f) => escreverNumero(f, e.target.value))}
+        onBlur={() => marcarTocado('numero')} erro={errosDoCadastro.numero}
+      />
       <CampoTexto rotulo="Complemento" value={form.complemento ?? ''} placeholder="Apto, bloco ou casa" onChange={(e) => setForm((f) => ({ ...f, complemento: e.target.value }))} />
     </div>
   )
@@ -337,7 +340,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
         {erroCadastro && <p ref={erroRef} className={css.erroEmLinha} role="alert">{erroCadastro}</p>}
         {donoDoTelefone && (
           <div ref={vinculoRef}>
-            <Botao largo disabled={esperaParaSalvar} onClick={() => aoSalvarCadastro({ confirmarVinculoExistente: true })}>
+            <Botao largo disabled={esperaParaSalvar} onClick={() => (primeiroComErro ? aoPedirSalvar() : aoSalvarCadastro({ confirmarVinculoExistente: true }))}>
               {salvandoCadastro ? 'Ligando…' : donoDoTelefone.nome ? `Ligar ao cadastro de ${donoDoTelefone.nome}` : 'Ligar ao cadastro'}
             </Botao>
           </div>
