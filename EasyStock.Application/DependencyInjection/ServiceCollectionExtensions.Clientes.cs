@@ -62,6 +62,7 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<RemoverTagClienteUseCase>();
         services.AddScoped<ListarNotasClienteUseCase>();
         services.AddScoped<AdicionarNotaClienteUseCase>();
+        services.AddScoped<AdicionarNotaConversaUseCase>();
         services.AddScoped<DefinirBloqueioClienteUseCase>();
         services.AddScoped<DefinirPreferenciasClienteUseCase>();
 

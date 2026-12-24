@@ -176,6 +176,20 @@ public class ObterDossieClienteUseCaseTests
     }
 
     [Fact]
+    public async Task ConversaSemClienteTrazAsNotasDaConversa()
+    {
+        var conversa = Conversa.Abrir(_empresaId, "+55 11 97777-6666", Base, "Ana do perfil");
+        _conversas.ObterPorIdAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        _crm.ListarNotasDaConversaAsync(_empresaId, conversa.Id, ObterDossieClienteUseCase.MaximoNotas, Arg.Any<CancellationToken>())
+            .Returns([ClienteNota.Criar(_empresaId, null, "quer sem cebola", "Baba", Base, conversaId: conversa.Id)]);
+
+        var dossie = await CriarUseCase().ObterPorConversaAsync(_empresaId, conversa.Id);
+
+        dossie!.Cliente.Id.Should().BeNull();
+        dossie.Notas.Should().ContainSingle().Which.Texto.Should().Be("quer sem cebola");
+    }
+
+    [Fact]
     public async Task ConversaComClienteUsaOPedidoDaConversa()
     {
         var pedidoDaConversa = Pedido(2, StatusPedidoMapper.AguardandoPagamento, ("Brigadeiro", 1m));
