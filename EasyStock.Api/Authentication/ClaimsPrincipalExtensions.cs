@@ -8,6 +8,11 @@ namespace EasyStock.Api.Authentication;
 /// </summary>
 public static class ClaimsPrincipalExtensions
 {
+    /// <summary>Autor de nota interna. Identity.Name é o "sub" (id); o nome legível vem da claim "nome" (#1474).</summary>
+    public static string AutorDaNota(this ClaimsPrincipal usuario, Guid usuarioId) =>
+        usuario.NomeExibicao()
+        ?? (!string.IsNullOrWhiteSpace(usuario.Identity?.Name) ? usuario.Identity!.Name! : $"console:{usuarioId:N}");
+
     /// <summary>Claim "nome", depois "email"; nulo quando nenhuma das duas está preenchida.</summary>
     public static string? NomeExibicao(this ClaimsPrincipal? usuario)
     {

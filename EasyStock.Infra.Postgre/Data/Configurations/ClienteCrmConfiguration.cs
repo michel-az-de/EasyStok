@@ -36,7 +36,8 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
     {
         public void Configure(EntityTypeBuilder<ClienteNota> b)
         {
-            b.ToTable("cliente_notas");
+            b.ToTable("cliente_notas", t => t.HasCheckConstraint(
+                "ck_cliente_notas_dono", "\"ClienteId\" IS NOT NULL OR \"ConversaId\" IS NOT NULL"));
             b.HasKey(x => x.Id);
             b.Property(x => x.EmpresaId).IsRequired();
             b.Property(x => x.Texto).IsRequired().HasMaxLength(ClienteNota.TextoTamanhoMaximo);
@@ -44,6 +45,13 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             b.Property(x => x.CriadoEm).IsRequired();
 
             b.HasIndex(x => new { x.EmpresaId, x.ClienteId, x.CriadoEm });
+            b.HasIndex(x => new { x.EmpresaId, x.ConversaId });
+
+            // Restrict como a FK conversa -> cliente: o histórico de atendimento não é apagado.
+            b.HasOne<EasyStock.Domain.Entities.Atendimento.Conversa>()
+                .WithMany()
+                .HasForeignKey(x => x.ConversaId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             b.HasOne<Cliente>()
                 .WithMany()

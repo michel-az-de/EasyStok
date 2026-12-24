@@ -198,6 +198,22 @@ namespace EasyStock.Infra.Postgre.Repositories
                     .SetProperty(n => n.LidaEm, agora), ct);
         }
 
+        public Task<int> MarcarAvisosDaOperacaoComoLidosAsync(Guid empresaId, string codigo, CancellationToken ct = default)
+        {
+            var prefixo = $"av:{AlertaOperacaoEvento.Sigla(codigo)}:";
+            var agora = DateTime.UtcNow;
+            return dbContext.Notificacoes.IgnoreQueryFilters()
+                .Where(n => n.EmpresaId == empresaId && !n.Lida
+                    && (from o in dbContext.NotifOutboxMensagens.IgnoreQueryFilters()
+                        join e in dbContext.NotifEventos.IgnoreQueryFilters() on o.EventoId equals e.Id
+                        where n.OutboxMensagemId == (Guid?)o.Id && e.EmpresaId == empresaId
+                              && e.Tipo == TipoEventoNotificacao.AlertaOperacao && e.CorrelationId.StartsWith(prefixo)
+                        select e.Id).Any())
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(n => n.Lida, true)
+                    .SetProperty(n => n.LidaEm, agora), ct);
+        }
+
         // #2303: mesmo desenho do caixa. Parte dos avisos NÃO LIDOS de cliente sem resposta e pergunta quais lembretes
         // ainda estão abertos; o resto (concluído, cancelado ou apagado) sai do sino.
         public async Task<int> ResolverAvisosDeClienteAtendidoAsync(Guid? empresaId = null, CancellationToken ct = default)

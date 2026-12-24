@@ -46,6 +46,12 @@ public sealed record AvisosOperacao
     public bool EquipePedido { get; init; } = true;
     public bool EquipePagamento { get; init; } = true;
 
+    /// <summary>#4048: pedido em aberto sem andar.</summary>
+    public bool PedidoParado { get; init; } = true;
+
+    /// <summary>#4049: sem abertura de caixa há 2 dias ou mais, ou nunca, com pedido em andamento; vale por empresa.</summary>
+    public bool CaixaSemAbertura { get; init; } = true;
+
     /// <summary>Confere as faixas. Lança <see cref="RegraDeDominioVioladaException"/> com a mensagem para a tela.</summary>
     public AvisosOperacao Validado()
     {
@@ -77,6 +83,8 @@ public sealed record AvisosOperacao
         CodigosAviso.EquipeAtencao => EquipeAtencao,
         CodigosAviso.EquipePedido => EquipePedido,
         CodigosAviso.EquipePagamento => EquipePagamento,
+        CodigosAviso.PedidoParado => PedidoParado,
+        CodigosAviso.CaixaSemAbertura => CaixaSemAbertura,
         _ => true,
     };
 
@@ -106,4 +114,6 @@ public static class CodigosAviso
     public const string EquipeAtencao = "equipe_atencao";
     public const string EquipePedido = "equipe_pedido";
     public const string EquipePagamento = "equipe_pagamento";
+    public const string PedidoParado = "pedido_parado";
+    public const string CaixaSemAbertura = "caixa_sem_abertura";
 }

@@ -500,6 +500,24 @@ namespace EasyStock.Infra.Postgre.Data
             });
         }
 
+        public async Task<T> ExecutarComPontoDeSalvamentoAsync<T>(string nome, Func<Task<T>> acao, CancellationToken ct = default)
+        {
+            var transacao = Database.CurrentTransaction;
+            if (transacao is null) return await acao();
+            await transacao.CreateSavepointAsync(nome, ct);
+            try
+            {
+                var resultado = await acao();
+                await transacao.ReleaseSavepointAsync(nome, ct);
+                return resultado;
+            }
+            catch
+            {
+                await transacao.RollbackToSavepointAsync(nome, CancellationToken.None);
+                throw;
+            }
+        }
+
         private sealed class SemRetryExecutionStrategy(DbContext context)
             : Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy(
                 context, maxRetryCount: 0, maxRetryDelay: TimeSpan.Zero)

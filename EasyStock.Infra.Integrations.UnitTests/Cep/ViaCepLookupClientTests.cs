@@ -76,6 +76,19 @@ public class ViaCepLookupClientTests
     }
 
     [Theory]
+    [InlineData("""{"erro":true}""")]
+    [InlineData("""{"erro":"true"}""")]
+    public async Task Cep_inexistente_com_erro_booleano_ou_texto_nao_e_indisponivel(string corpo)
+    {
+        _http.Quando(HttpMethod.Get, Rota).Responde(HttpStatusCode.OK, corpo);
+
+        var (achado, indisponivel) = await Cliente().ConsultarAsync(Cep);
+
+        Assert.Null(achado);
+        Assert.False(indisponivel);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.TooManyRequests)]
     [InlineData(HttpStatusCode.InternalServerError)]

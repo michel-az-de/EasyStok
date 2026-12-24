@@ -1,0 +1,141 @@
+/* #4043: o Novo endereço em duas etapas (buscar e confirmar) e o formulário completo. Só tokens de
+   estilos/tokens.css; a entrada usa os keyframes globais de estilos/base.css. As medidas que não são token
+   ficam declaradas aqui, uma vez, no topo do módulo. */
+
+.etapa {
+  --atraso-do-item: 40ms;
+  --azulejo: 256px; /* tamanho real do azulejo do OpenStreetMap; é o mesmo TAMANHO_AZULEJO do domínio */
+  --mapa-altura: 200px;
+  --mapa-altura-celular: 150px;
+  --pino-tam: calc(var(--e-6) * .75);
+  --halo-tam: calc(var(--e-6) * .75);
+  --campo-numero: calc(var(--e-6) * 2.5);
+  --campo-cep: calc(var(--e-6) * 4);
+  display: grid; gap: var(--e-4); animation: global(surgirDeBaixo) var(--dur-media) var(--ease-entrada) both;
+}
+/* Altura estável da busca: cabe o campo, a dica e 5 sugestões sem rolagem, e o modal não pula ao abrir a lista. */
+.etapaBusca { min-height: calc(var(--toque) * 11); align-content: start; }
+.dica { margin: 0; color: var(--tinta-3); font-size: var(--t-apoio); line-height: var(--lh-compacto); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Campo de busca: lupa à esquerda, espera e X à direita. */
+.busca { position: relative; display: grid; gap: var(--e-2); }
+.rotulo { color: var(--tinta-2); font-weight: 600; font-size: var(--t-apoio); line-height: var(--lh-compacto); }
+.controle { position: relative; }
+.controle > input {
+  width: 100%; height: var(--toque); min-height: var(--toque); box-sizing: border-box;
+  border: var(--b-1) solid var(--linha-media); border-radius: var(--r-2);
+  padding: var(--e-1) calc(var(--e-6) * 2) var(--e-1) calc(var(--e-6) + var(--e-2));
+  color: var(--tinta); background: var(--preenchimento); font: inherit; font-size: var(--t-corpo);
+  transition: background-color var(--dur-curta) var(--ease-padrao), border-color var(--dur-curta) var(--ease-padrao), box-shadow var(--dur-curta) var(--ease-padrao);
+}
+.controle > input::placeholder { color: var(--tinta-3); }
+.controle > input:hover:not(:disabled) { background: var(--preenchimento-forte); }
+.controle > input:focus { outline: none; background: var(--preenchimento-forte); border-color: var(--marca); box-shadow: 0 0 0 var(--b-3) var(--marca-claro); }
+.controle > input:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.controle > input:disabled { background: transparent; border-style: dashed; color: var(--tinta-3); cursor: not-allowed; }
+.lupa { position: absolute; left: var(--e-3); top: 50%; transform: translateY(-50%); color: var(--tinta-2); pointer-events: none; }
+.direita { position: absolute; right: var(--e-2); top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: var(--e-1); }
+.espera { width: var(--e-4); height: var(--e-4); border: var(--b-2) solid var(--linha-media); border-top-color: var(--marca); border-radius: var(--r-pilula); animation: global(girar) var(--dur-giro) linear infinite; }
+.limpar { display: inline-grid; place-items: center; width: var(--toque); height: var(--toque); border: 0; border-radius: var(--r-pilula); background: transparent; color: var(--tinta-2); cursor: pointer; transition: background-color var(--dur-curta) var(--ease-padrao), color var(--dur-curta) var(--ease-padrao); }
+.limpar:hover { background: var(--preenchimento); color: var(--tinta); }
+.limpar:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.limpar:active { background: var(--preenchimento-forte); }
+.limpar:disabled { color: var(--tinta-3); cursor: not-allowed; }
+
+/* Sugestões: a lista entra no fluxo do modal, logo abaixo do campo, e desce de cima. */
+.lista {
+  margin: 0; padding: var(--e-1); box-sizing: border-box; list-style: none;
+  border-radius: var(--r-3); background: var(--papel); box-shadow: var(--sombra-media);
+  transform-origin: top center; animation: global(surgirDeCima) var(--dur-curta) var(--ease-saida) both;
+}
+.opcao {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--e-3); align-items: center; min-height: var(--toque); padding: var(--e-2) var(--e-3);
+  border-radius: var(--r-2); color: var(--tinta); cursor: pointer; box-sizing: border-box;
+  animation: global(surgirDeCima) var(--dur-curta) var(--ease-saida) both; animation-delay: calc(var(--i, 0) * var(--atraso-do-item));
+}
+.opcao:hover { background: var(--preenchimento); }
+.opcao[aria-selected='true'] { background: var(--marca-claro); color: var(--marca-forte); }
+.opcao:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: -2px; }
+.opcao > span { min-width: 0; display: grid; gap: var(--e-1); }
+.opcao strong { font-weight: 600; overflow-wrap: anywhere; }
+.opcao small { color: var(--tinta-2); font-size: var(--t-micro); overflow-wrap: anywhere; }
+/* O trecho digitado só ganha peso: a cor e o fundo são os do item, no claro e no escuro. */
+.trecho { background: transparent; color: inherit; font-weight: 800; }
+.vazio { display: grid; gap: var(--e-2); padding: var(--e-3); color: var(--tinta-2); font-size: var(--t-apoio); justify-items: start; }
+.vazio strong { color: var(--tinta); font-weight: 600; }
+.esqueleto { display: grid; gap: var(--e-2); padding: var(--e-2) var(--e-3); }
+
+/* Ações secundárias da busca, abaixo da lista. */
+.linhaAcao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); }
+
+/* Etapa de confirmação: mapa e cartão formam uma peça só (mapa em cima, cartão embaixo), depois selos e campos. */
+.peca { display: grid; }
+.cartao {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--e-2); align-items: center; padding: var(--e-3);
+  border-radius: 0 0 var(--r-3) var(--r-3); background: var(--elevado);
+}
+.pinDoCartao { display: grid; place-items: center; color: var(--marca); }
+.textoDoCartao { min-width: 0; display: grid; gap: var(--e-1); }
+.cartao strong { font-size: var(--t-corpo); font-weight: 600; overflow-wrap: anywhere; }
+.cartao small { color: var(--tinta-2); font-size: var(--t-apoio); overflow-wrap: anywhere; }
+.acoesDoCartao { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1); justify-content: flex-end; }
+
+.selos { display: flex; flex-wrap: wrap; gap: var(--e-2); margin: 0; padding: 0; list-style: none; }
+.selo {
+  display: inline-flex; align-items: center; gap: var(--e-1); min-height: var(--e-6); padding: var(--e-1) var(--e-3);
+  border-radius: var(--r-pilula); border: var(--b-1) dashed var(--linha-media); color: var(--tinta-3); font-size: var(--t-micro); font-weight: 600;
+}
+.seloAceso { border: var(--b-1) solid var(--sucesso); background: var(--sucesso-pastel); color: var(--sucesso); animation: global(estalar) var(--dur-media) var(--ease-saida) both; }
+.conferido { display: inline-flex; align-items: center; gap: var(--e-1); margin: 0; color: var(--sucesso); font-size: var(--t-micro); font-weight: 600; }
+
+/* Três colunas no alto da grade: Número estreito, Complemento flexível, CEP médio. O aviso do CEP não empurra as vizinhas. */
+.campos { display: grid; grid-template-columns: minmax(0, var(--campo-numero)) minmax(0, 1fr) minmax(0, var(--campo-cep)); gap: var(--e-3); align-items: start; }
+.campoLargo { grid-column: 1 / -1; }
+
+/* Mapa: azulejos, pino no ponto e crédito. A faixa de cima tem cantos arredondados; a de baixo é o cartão. */
+.mapa {
+  position: relative; height: var(--mapa-altura); overflow: hidden; border-radius: var(--r-3) var(--r-3) 0 0;
+  background: var(--elevado); animation: global(esmaecer) var(--dur-longa) var(--ease-entrada) both;
+}
+.azulejo { position: absolute; width: var(--azulejo); height: var(--azulejo); user-select: none; }
+/* O pino tem 32px de altura (4/3 da cabeça) e a ponta cai exatamente no ponto: o topo do box é o centro do ponto. */
+.pino { position: absolute; width: var(--pino-tam); height: calc(var(--pino-tam) * 4 / 3); transform: translate(-50%, -100%); }
+.pinoCorpo { position: absolute; inset: 0; animation: global(surgirDeCima) var(--dur-media) var(--ease-saida) both; animation-delay: var(--dur-curta); }
+.pinoPonta {
+  position: absolute; left: calc(50% - var(--pino-tam) / 3); top: calc(var(--pino-tam) * .53);
+  width: calc(var(--pino-tam) * 2 / 3); height: calc(var(--pino-tam) * 2 / 3);
+  background: var(--marca); box-shadow: var(--sombra); transform: rotate(45deg);
+}
+.pinoCabeca {
+  position: absolute; left: 0; top: 0; width: var(--pino-tam); height: var(--pino-tam); border-radius: var(--r-pilula);
+  background: var(--marca); box-shadow: var(--sombra); display: grid; place-items: center;
+}
+.pinoMiolo { width: calc(var(--pino-tam) / 3); height: calc(var(--pino-tam) / 3); border-radius: var(--r-pilula); background: var(--papel); }
+.halo {
+  position: absolute; left: calc(50% - var(--halo-tam) / 2); top: calc(100% - var(--halo-tam) / 2);
+  width: var(--halo-tam); height: var(--halo-tam); border-radius: var(--r-pilula); pointer-events: none;
+  animation: global(pulsar) var(--dur-realce) var(--ease-saida) both; animation-delay: var(--dur-media);
+}
+.credito { position: absolute; right: var(--e-1); bottom: var(--e-1); padding: var(--e-1) var(--e-2); border-radius: var(--r-1); background: var(--papel); color: var(--tinta-2); font-size: var(--t-micro); text-decoration: underline; }
+.semMapa { display: grid; place-items: center; min-height: var(--toque); padding: var(--e-3); border-radius: var(--r-3); border: var(--b-1) dashed var(--linha-media); color: var(--tinta-2); font-size: var(--t-apoio); }
+/* No tema escuro os azulejos claros são escurecidos, para o mapa não estourar branco. */
+:global(:root[data-theme='dark']) .azulejo { filter: invert(.9) hue-rotate(180deg) brightness(.9); }
+@media (prefers-color-scheme: dark) { :global(:root:not([data-theme])) .azulejo { filter: invert(.9) hue-rotate(180deg) brightness(.9); } }
+
+/* Formulário completo: o de hoje, com o botão de voltar. */
+.formulario { display: grid; gap: var(--e-3); }
+
+@media (max-width: 600px) {
+  .etapa { --mapa-altura: var(--mapa-altura-celular); }
+  .cartao { grid-template-columns: auto minmax(0, 1fr); }
+  .acoesDoCartao { grid-column: 2 / -1; justify-content: flex-start; }
+}
+
+@media (max-width: 480px) {
+  .campos { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .etapa, .lista, .opcao, .mapa, .pinoCorpo, .halo, .seloAceso { animation: none; }
+}

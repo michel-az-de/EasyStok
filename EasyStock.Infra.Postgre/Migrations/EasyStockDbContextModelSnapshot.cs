@@ -2535,7 +2535,10 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
-                    b.Property<Guid>("ClienteId")
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConversaId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CriadoEm")
@@ -2559,9 +2562,16 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasIndex("ClienteId");
 
+                    b.HasIndex("ConversaId");
+
+                    b.HasIndex("EmpresaId", "ConversaId");
+
                     b.HasIndex("EmpresaId", "ClienteId", "CriadoEm");
 
-                    b.ToTable("cliente_notas", (string)null);
+                    b.ToTable("cliente_notas", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cliente_notas_dono", "\"ClienteId\" IS NOT NULL OR \"ConversaId\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Entities.ClienteTag", b =>
@@ -12814,8 +12824,12 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasOne("EasyStock.Domain.Entities.Cliente", null)
                         .WithMany()
                         .HasForeignKey("ClienteId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("EasyStock.Domain.Entities.Atendimento.Conversa", null)
+                        .WithMany()
+                        .HasForeignKey("ConversaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Entities.ClienteTag", b =>
