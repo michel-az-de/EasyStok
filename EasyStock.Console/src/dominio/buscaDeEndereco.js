@@ -40,6 +40,9 @@ export function textoDaRua(texto) {
 // O texto digitado só vira 'Rua ou avenida' com 3 letras ou mais e sem começar por 5 dígitos (cara de CEP).
 export const pareceRua = (texto) => { const t = aparado(texto); return (t.match(/\p{L}/gu) ?? []).length >= 3 && !/^\d{5}/.test(t) }
 
+// 'Preencher à mão': o texto da busca vai para a rua, menos o número depois de vírgula no fim.
+export const ruaParaOFormulario = (texto) => (pareceRua(texto) ? aparado(texto).replace(/,\s*\d+$/, '') : '')
+
 // Sem logradouro (cidade de CEP único), a sugestão se nomeia pelo CEP.
 export const rotuloDaSugestao = (s) => (s.logradouro
   ? [s.logradouro, s.numero].filter(Boolean).join(', ')

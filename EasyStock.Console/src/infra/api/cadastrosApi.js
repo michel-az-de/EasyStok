@@ -38,8 +38,8 @@ export async function buscarClientesParecidos(termo, contexto, sinal) {
 }
 // #4043: sugestões de endereço para o Novo endereço. Texto com 8 dígitos é busca por CEP (0 ou 1 item).
 // `indisponivel` (meta) diz que o provedor não respondeu; a API responde 200 mesmo assim.
-export async function sugerirEnderecos(texto, contexto, sinal) {
-  const r = await chamarApi(`/api/enderecos/sugestoes?${query({ texto, empresaId: contexto.empresaId })}`, { ...opcoes(contexto, sinal), envelope: true })
+export async function sugerirEnderecos(texto, contexto, sinal, extras) {
+  const r = await chamarApi(`/api/enderecos/sugestoes?${query({ texto, empresaId: contexto.empresaId, ...extras })}`, { ...opcoes(contexto, sinal), envelope: true })
   return { itens: Array.isArray(r?.data) ? r.data : [], indisponivel: r?.meta?.indisponivel === true }
 }
 // #2495 (S6): a ficha do cliente só adiciona e remove endereço e telefone extra; a API devolve só o id.

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import {
   ehCep, podeBuscar, mascaraDaBusca, pareceRua, textoDaRua, rotuloDaSugestao, linhaDeApoio,
   trechoEmDestaque, paraOForm, logradourosIguais, cepConferido, azulejoDoPonto, mapaDoPonto,
-  selosDeCompletude, resumoDeCompletude, TAMANHO_AZULEJO,
+  selosDeCompletude, resumoDeCompletude, TAMANHO_AZULEJO, ruaParaOFormulario,
 } from '../src/dominio/buscaDeEndereco.js'
 
 let passou = 0
@@ -129,6 +129,14 @@ caso('texto só vira Rua ou avenida com 3 letras e sem começar por 5 dígitos',
   assert.equal(pareceRua('ab'), false)
   assert.equal(pareceRua('Rua'), true)
   assert.equal(pareceRua('3 andar'), true)
+})
+
+caso('Preencher à mão corta só o número depois de vírgula no fim', () => {
+  assert.equal(ruaParaOFormulario('Avenida Paulista, 1000'), 'Avenida Paulista')
+  assert.equal(ruaParaOFormulario('Rua 25'), 'Rua 25')
+  assert.equal(ruaParaOFormulario('Rua 15'), 'Rua 15')
+  assert.equal(ruaParaOFormulario('Rodovia BR 116'), 'Rodovia BR 116')
+  assert.equal(ruaParaOFormulario('01310-100'), '', 'CEP não vira rua')
 })
 
 caso('sugestão vira o formulário; o número só vem da própria sugestão', () => {

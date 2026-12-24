@@ -55,7 +55,7 @@ export function BuscaDeEndereco({ busca, aoMudarBusca, aoEscolher, aoPreencherAM
       : erro ? <div id={idLista} className={css.lista} role="status" onMouseDown={e => e.preventDefault()}>
         <p className={css.vazio}><strong>Não consegui consultar os endereços agora.</strong> Tente de novo em instantes ou preencha à mão.</p>
         <span className={css.acoesDoCartao}>
-          <Botao variante="texto" onClick={tentarDeNovo}>Tentar de novo</Botao>
+          <Botao variante="texto" onClick={() => { tentarDeNovo(); campoRef.current?.focus() }}>Tentar de novo</Botao>
         </span>
       </div>
         : vazio ? <div id={idLista} className={css.lista} role="status" onMouseDown={e => e.preventDefault()}>

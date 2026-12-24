@@ -235,12 +235,12 @@ public class PhotonSugestaoEnderecoClientTests
     }
 
     [Fact]
-    public async Task Busca_desligada_nao_e_indisponibilidade()
+    public async Task Busca_desligada_e_indisponibilidade()
     {
         var desligada = new NoOpSugestaoEnderecoClient();
 
-        Assert.Equal(SugestoesDeEndereco.Nada, await desligada.PorCepAsync("01310100"));
-        Assert.Equal(SugestoesDeEndereco.Nada, await desligada.PorTextoAsync(Texto, null));
+        ForaDoAr(await desligada.PorCepAsync("01310100"));
+        ForaDoAr(await desligada.PorTextoAsync(Texto, null));
     }
 
     private static void ForaDoAr(SugestoesDeEndereco resposta)
