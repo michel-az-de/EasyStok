@@ -203,15 +203,16 @@ public sealed class RecusarPedidoStorefrontUseCase(
 
         try
         {
+            // Sem o ct: a recusa e o estorno já foram gravados, e fechar a aba não pode calar a operação nem o aviso ao cliente.
             // #1265-8: depois do commit, a operação (cozinha, Balcão) move o card sem recarregar.
             await operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, input.EmpresaId,
-                    new PedidoMudouStatusOperacao(resultado.PedidoId, StatusPedidoMapper.AguardandoAprovacaoBaba, resultado.Status), ct);
+                    new PedidoMudouStatusOperacao(resultado.PedidoId, StatusPedidoMapper.AguardandoAprovacaoBaba, resultado.Status), CancellationToken.None);
 
             // Aviso ao cliente só depois do commit; best-effort, não desfaz a recusa se falhar.
             if (conversaAviso is { } conversaId)
             {
                 var enviado = await aviso.EnviarAsync(input.EmpresaId, conversaId,
-                    AvisoCobrancaConversa.TextoPedidoRecusadoEstornado(input.MensagemCliente), DateTime.UtcNow, ct, mesmoEncerrada: true);
+                    AvisoCobrancaConversa.TextoPedidoRecusadoEstornado(input.MensagemCliente), DateTime.UtcNow, CancellationToken.None, mesmoEncerrada: true);
                 resultado = resultado with { NotificacaoCliente = resultado.NotificacaoCliente with { Enfileirada = enviado } };
             }
         }

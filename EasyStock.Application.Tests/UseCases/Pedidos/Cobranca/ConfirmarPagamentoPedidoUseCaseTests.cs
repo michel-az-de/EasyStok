@@ -363,9 +363,9 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         await AvisoSaiuSemReabrir(f, conversa, EasyStock.Application.Services.Atendimento.AvisoCobrancaConversa.TextoPagamentoDuplicadoEstornado);
     }
 
-    /// <summary>#4072: a ponte do WhatsApp devolve o tempo esgotado como cancelamento; vira aviso não entregue na conversa, não erro do webhook.</summary>
+    /// <summary>#4072: a ponte do WhatsApp devolve o tempo esgotado como cancelamento; vira aviso não entregue na conversa e chama a equipe, não erro do webhook.</summary>
     [Fact]
-    public async Task PagoDepoisDeCancelado_CanalDemorou_GuardaOAvisoNaoEntregue()
+    public async Task PagoDepoisDeCancelado_CanalDemorou_GuardaOAvisoNaoEntregueEChamaAEquipe()
     {
         var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
         var conversa = ConversaComCanal(f);
@@ -378,6 +378,9 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         await f.ConversaRepo.Received(1).AddMensagemAsync(
             Arg.Is<EasyStock.Domain.Entities.Atendimento.Mensagem>(m => m.Status == EasyStock.Domain.Enums.Atendimento.StatusMensagem.Falhou),
             Arg.Any<CancellationToken>());
+        await f.Notificador.Received(1).EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento, f.EmpresaId,
+            Arg.Is<string>(p => p.Contains("o pagamento foi devolvido e o cliente")), f.Pedido.Id, Arg.Any<CancellationToken>(),
+            "aviso-equipe-pagamento:estorno-sem-aviso:pay-9");
     }
 
     private static EasyStock.Domain.Entities.Atendimento.Conversa ConversaComCanal(CobrancaPedidoFixture f)
@@ -398,6 +401,8 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         await f.ConversaRepo.Received(1).AddMensagemAsync(
             Arg.Is<EasyStock.Domain.Entities.Atendimento.Mensagem>(m => m.Texto == texto), Arg.Any<CancellationToken>());
         conversa.EstaAberta.Should().BeFalse("o aviso não reabre a conversa");
+        await f.Notificador.DidNotReceive().EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento,
+            Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string>());
     }
 
     [Fact]

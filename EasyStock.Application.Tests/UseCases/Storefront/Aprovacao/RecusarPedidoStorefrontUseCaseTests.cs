@@ -391,6 +391,31 @@ public class RecusarPedidoStorefrontUseCaseTests
         await canal.Received(1).EnviarTextoAsync(conversa.ContatoIdExterno, Arg.Is<string>(t => t.Contains("devolvemos")), Arg.Any<CancellationToken>());
     }
 
+    /// <summary>#4072: a dona recusa e fecha a aba; o dinheiro já voltou, então o cliente também é avisado.</summary>
+    [Fact]
+    public async Task Recusar_pedido_pago_avisa_o_cliente_mesmo_com_a_aba_fechada_depois_do_commit()
+    {
+        using var aba = new CancellationTokenSource();
+        var conversa = EasyStock.Domain.Entities.Atendimento.Conversa.Abrir(EmpresaId, "5511999990001", DateTime.UtcNow.AddHours(-2));
+        conversa.RegistrarEntrada(DateTime.UtcNow.AddHours(-2));
+        var canal = Substitute.For<ICanalMensageria>();
+        canal.Canal.Returns(conversa.Canal);
+        canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(c => c.Arg<CancellationToken>().IsCancellationRequested ? Task.FromCanceled<string>(c.Arg<CancellationToken>()) : Task.FromResult("wamid.recusa"));
+        var sut = BuildSut(PedidoAguardandoAprovacaoBaba(), canal: canal);
+        sut.ConversaRepo.ObterPorIdAsync(EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        sut.AdicionarCobrancaPaga("pay-1", conversaId: conversa.Id);
+        sut.Operacao.PublicarAsync(default!, default, default!, default).ReturnsForAnyArgs(c =>
+        {
+            aba.Cancel();
+            return c.Arg<CancellationToken>().IsCancellationRequested ? Task.FromCanceled(c.Arg<CancellationToken>()) : Task.CompletedTask;
+        });
+
+        var resultado = await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente), aba.Token);
+
+        resultado.NotificacaoCliente.Enfileirada.Should().BeTrue();
+    }
+
     [Fact]
     public async Task Recusar_chama_GetForUpdateAsync_dentro_de_transacao()
     {

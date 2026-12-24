@@ -183,12 +183,19 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
 
         // Aviso do estorno automático: só depois do commit; best-effort, não desfaz nada se falhar.
         // #4072: dinheiro devolvido sempre é avisado, mesmo com a conversa encerrada ou o provedor desistindo da chamada.
-        if (conversaEstorno is { } conversaId)
-            await aviso.EnviarAsync(empresaId.Value, conversaId,
+        // Se o aviso não sair (WhatsApp fora das 24 h, por exemplo), a equipe é chamada para falar com o cliente.
+        if (conversaEstorno is { } conversaId
+            && !await aviso.EnviarAsync(empresaId.Value, conversaId,
                 resultado.Situacao == SituacaoConfirmacaoPagamento.PagamentoDuplicado
                     ? AvisoCobrancaConversa.TextoPagamentoDuplicadoEstornado
                     : AvisoCobrancaConversa.TextoPagamentoTardioEstornado,
-                relogio.GetUtcNow().UtcDateTime, CancellationToken.None, mesmoEncerrada: true);
+                relogio.GetUtcNow().UtcDateTime, CancellationToken.None, mesmoEncerrada: true)
+            && notificador is not null)
+        {
+            await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoAsync(empresaId.Value, input.PedidoId, cliente: null,
+                "o pagamento foi devolvido e o cliente não foi avisado", $"estorno-sem-aviso:{input.PagamentoExternoId}", CancellationToken.None);
+            await unitOfWork.CommitAsync();
+        }
 
         // Evento de UI: só depois do commit da transação, nunca para uma confirmação desfeita.
         if (pago is not null)
