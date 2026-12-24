@@ -8,6 +8,7 @@ using EasyStock.Application.Common;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Repositories;
 using Microsoft.IdentityModel.Tokens;
 
 namespace EasyStock.Api.Mobile.Controllers;
@@ -63,7 +64,7 @@ public class OperationController(
         if (_currentUser.Nivel == NivelAcesso.SuperAdmin) _db.SetMobileTenantContext(empresaId);
 
         var now = DateTime.UtcNow;
-        var (todayStart, _) = HorarioBrasil.JanelaDiaUtc();
+        var (todayStart, todayEnd) = HorarioBrasil.JanelaDiaUtc();
 
         // Pedidos abertos (não entregue/cancelado) — criterio compartilhado com a frota.
         var openOrdersQ = _db.Set<Order>().AsNoTracking()
@@ -72,7 +73,7 @@ public class OperationController(
         if (lojaId.HasValue) openOrdersQ = openOrdersQ.Where(o => o.LojaId == lojaId);
         var openOrders = await openOrdersQ.ToListAsync(ct);
 
-        // Pedidos entregues hoje (vendas do dia, somatório) — criterio compartilhado.
+        // Pedidos do aparelho entregues hoje (entram no saldo do caixa dele) — criterio compartilhado.
         var deliveredQ = _db.Set<Order>().AsNoTracking()
             .Where(o => o.EmpresaId == empresaId)
             .Where(OperacaoCriterios.EntregueHoje(todayStart));
@@ -96,6 +97,9 @@ public class OperationController(
         var cashOut = cashEntries.Where(c => c.Type == "expense").Sum(c => c.Amount);
         var sold = delivered.Sum(o => o.Total);
         var saldo = sold + cashIn - cashOut;
+
+        // #3809: as vendas de hoje seguem a regra única do faturamento; o saldo do caixa continua o do aparelho.
+        var faturamento = await _db.FaturamentoAsync(empresaId, todayStart, todayEnd, lojaId);
 
         // Devices ativos (last seen <30min) — criterio compartilhado com a frota.
         var devicesQ = _db.Set<MobileDevice>().AsNoTracking()
@@ -139,8 +143,8 @@ public class OperationController(
             LojaId: lojaId,
             Generated: DateTime.UtcNow,
             // Vendas
-            VendasHojeValor: sold,
-            VendasHojeCount: delivered.Count,
+            VendasHojeValor: faturamento.Total(),
+            VendasHojeCount: faturamento.Sum(f => f.PedidosEntregues + f.VendasAvulsas),
             CaixaSaldoHoje: saldo,
             CaixaEntradasExtras: cashIn,
             CaixaSaidas: cashOut,
