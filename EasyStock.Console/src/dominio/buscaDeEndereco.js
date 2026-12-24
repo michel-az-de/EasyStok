@@ -25,7 +25,8 @@ export function podeBuscar(texto) {
 export const mascaraDaBusca = (texto) => {
   const t = aparado(texto)
   if (ehCep(t)) return mascaraCep(soDigitos(t))
-  return /^\d+$/.test(t) ? mascaraCep(t) : texto
+  // O texto cru, não o aparado: "25 " começa "25 de março", e mascarar comeria o espaço (#4091).
+  return /^\d+$/.test(texto) ? mascaraCep(texto) : texto
 }
 
 

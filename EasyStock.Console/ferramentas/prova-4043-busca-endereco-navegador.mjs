@@ -227,6 +227,10 @@ async function rodarVariante(variante) {
 
     // 5. Sem resultado: mensagem curta e Preencher à mão; a ação fica também embaixo do campo.
     ;({ modal } = await abrirNovoEndereco())
+    // #4091: rua que começa por número se digita tecla a tecla sem a máscara do CEP comer o espaço.
+    await campoBusca(modal).pressSequentially('9 de julho')
+    assert.equal(await campoBusca(modal).inputValue(), '9 de julho', 'a máscara do CEP não come o espaço')
+    await campoBusca(modal).fill('')
     await campoBusca(modal).pressSequentially('zzz rua inexistente')
     await modal.getByText('Nada achado para zzz rua inexistente').waitFor()
     await print('sem-resultado')
