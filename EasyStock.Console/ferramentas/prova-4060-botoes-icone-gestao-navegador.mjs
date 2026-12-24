@@ -261,7 +261,7 @@ for (const width of [390, 1280]) {
     await ctx.close()
   })
 
-  await confere(`venda ${width}: tirar até zero desabilita com o foco e a dica fecha no Esc`, async () => {
+  await confere(`venda ${width}: tirar até zero desabilita com o foco e a dica fecha sozinha`, async () => {
     const { ctx, p } = await abrir('venda', width)
     await LOCAIS[2].preparar(p)
     const tirar = botaoDe(p, 'Tirar um Talharim')
@@ -271,10 +271,8 @@ for (const width of [390, 1280]) {
     await p.locator('[role="tooltip"]:popover-open').waitFor()
     await p.keyboard.press('Enter')
     assert.equal(await tirar.isDisabled(), true)
-    // Limite do Tooltip (src/componentes, fora deste grupo): o botão desligado não emite blur e a dica fica até o
-    // Esc ou a troca de foco. Aqui se garante a saída pelo teclado.
-    await p.keyboard.press('Escape')
-    await p.locator('[role="tooltip"]:popover-open').waitFor({ state: 'detached' })
+    // #4060: o botão desligado não emite blur; o Tooltip fecha a dica sozinho, sem Esc nem troca de foco.
+    await p.locator('[role="tooltip"]:popover-open').waitFor({ state: 'detached', timeout: 2_000 })
     await ctx.close()
   })
 
