@@ -49,7 +49,9 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
         "contexto. Preço só o do cardápio, o do pedido em andamento ou o que a Loja já disse na conversa, sempre com \"R$\", sem fazer conta. " +
         "Pedido novo precisa de pelo menos 48 horas de antecedência: para antes disso, diga que vai confirmar se dá. " +
         "Não ofereça nem confirme desconto, brinde, cortesia ou frete grátis: se pedirem, escreva só que vai confirmar. " +
-        "Se não souber, diga que vai confirmar. " + Comum;
+        "Se não souber, diga que vai confirmar. " +
+        "O que vier em \"Interno da equipe\" serve só para você não oferecer o que a pessoa não pode ou não quer comer: " +
+        "nunca cite, comente nem dê a entender. " + Comum;
 
     /// <summary>O que o modelo devolve quando não há nota nova: pedir texto vazio não é confiável.</summary>
     public const string NadaAAnotar = "NADA";
@@ -195,8 +197,9 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
     private static partial Regex PrecoRecusado();
 
     /// <summary>Frete grátis dito por outras palavras: só vale se a loja disse assim. Sem isto, a negação sairia do texto como recusa.</summary>
-    [GeneratedRegex(@"\bsem (?:custo|taxa)\b|\b(?:frete|taxa|entrega) zero\b" +
-        @"|\bnao\s+(?:(?:cobramos|cobra)\s+(?:\w+\s+){0,2}?(?:taxa|frete|entrega)|(?:temos|tem|ha)\s+(?:taxa|custo))\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bsem (?:(?:nenhuma?|qualquer) )?(?:custos?|taxas?)\b|\b(?:frete|taxa|entrega)(?: (?!nao\b)\w+){0,2} (?:zero|inclus[oa])\b" +
+        @"|\bnao\s+(?:(?:cobr\w+|pag\w+)\s+(?:(?:nada|nenhuma?|o|a|pel[oa])\s+){0,3}(?:taxas?|frete|entrega)" +
+        @"|(?:temos|tem|ha)\s+(?:nenhuma?\s+)?(?:taxas?|custos?))\b(?!\s+(?:fixa|unica|definida))", RegexOptions.CultureInvariant)]
     private static partial Regex SemFrete();
 
     /// <summary>Preço em consulta ("vou ver se consigo por R$ 150") ainda não é preço.</summary>
@@ -299,11 +302,11 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
         foreach (var e in dossie.Enderecos.Take(1))
             sb.Append("Endereço no cadastro: ").Append(TextoExternoPrompt.Linha(string.Join(", ",
                 new[] { e.Logradouro, e.Numero, e.Complemento, e.Bairro, e.Cidade }.Where(p => !string.IsNullOrWhiteSpace(p))))).Append('\n');
-        // Marcador de equipe ("risco") só vai na nota: na resposta ele poderia chegar ao cliente.
-        var tags = dossie.Tags.Select(t => t.Tag).Where(t => nota || ClienteTag.EhAlimentar(t)).ToList();
-        if (tags.Count > 0)
-            sb.Append("Marcadores (inclui restrições alimentares): ")
-                .Append(TextoExternoPrompt.Linha(string.Join(", ", tags))).Append('\n');
+        // Na resposta, o marcador não reconhecido como restrição vai à parte: perder uma alergia escrita de outro jeito é pior que o modelo ler "risco".
+        var tags = dossie.Tags.Select(t => t.Tag).ToLookup(t => nota || ClienteTag.EhAlimentar(t));
+        foreach (var grupo in tags.OrderByDescending(g => g.Key))
+            sb.Append(grupo.Key ? "Marcadores (inclui restrições alimentares): " : "Interno da equipe (nunca cite ao cliente): ")
+                .Append(TextoExternoPrompt.Linha(string.Join(", ", grupo))).Append('\n');
 
         if (pedido is not null)
         {

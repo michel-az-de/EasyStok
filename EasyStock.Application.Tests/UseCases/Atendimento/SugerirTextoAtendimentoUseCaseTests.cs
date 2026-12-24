@@ -185,7 +185,7 @@ public class SugerirTextoAtendimentoUseCaseTests
     [Theory]
     [InlineData(TipoSugestaoAtendimento.Resposta, false)]
     [InlineData(TipoSugestaoAtendimento.Nota, true)]
-    public async Task Na_resposta_so_vao_marcadores_alimentares_e_na_nota_vao_todos(TipoSugestaoAtendimento para, bool todos)
+    public async Task Na_resposta_o_marcador_que_nao_e_alimentar_vai_a_parte_como_interno(TipoSugestaoAtendimento para, bool juntos)
     {
         var cliente = ClienteCadastrado();
         foreach (var tag in new[] { "sem glúten", "intolerante lactose", "vegano", "alérgico a ovo", "intolerante a frutose", "diabético", "sem amendoim", "risco", "encomenda", "cliente novo" })
@@ -193,12 +193,30 @@ public class SugerirTextoAtendimentoUseCaseTests
 
         await Executar(para);
 
-        var pedido = Pedido();
-        pedido.Should().Contain("sem_gluten").And.Contain("intolerante_lactose").And.Contain("vegano")
+        var linhas = Pedido().Split('\n');
+        var marcadores = linhas.Single(l => l.StartsWith("Marcadores", StringComparison.Ordinal));
+        marcadores.Should().Contain("sem_gluten").And.Contain("intolerante_lactose").And.Contain("vegano")
             .And.Contain("alergico_a_ovo").And.Contain("intolerante_a_frutose").And.Contain("diabetico").And.Contain("sem_amendoim");
-        pedido.Contains("risco").Should().Be(todos);
-        pedido.Contains("encomenda").Should().Be(todos);
-        pedido.Contains("cliente_novo").Should().Be(todos, "novo contém ovo, mas não é restrição");
+        foreach (var daEquipe in new[] { "risco", "encomenda", "cliente_novo" })
+            marcadores.Contains(daEquipe).Should().Be(juntos, $"{daEquipe} não é restrição");
+        linhas.Any(l => l.StartsWith("Interno da equipe", StringComparison.Ordinal)).Should().Be(!juntos);
+    }
+
+    [Theory]
+    [InlineData("não quer cebola")]
+    [InlineData("nada de pimenta")]
+    [InlineData("gestante")]
+    [InlineData("amendoim, já pagou")]
+    [InlineData("s/leite")]
+    public async Task Restricao_escrita_fora_da_lista_tambem_chega_na_resposta(string tag)
+    {
+        var cliente = ClienteCadastrado();
+        cliente.AdicionarTag(tag, OrigemClienteTag.Dona, Agora);
+
+        await Executar();
+
+        Pedido().Should().Contain(ClienteTag.Normalizar(tag));
+        SugerirTextoAtendimentoUseCase.PromptResposta.Should().Contain("Interno da equipe").And.Contain("nunca cite");
     }
 
     [Theory]
@@ -269,6 +287,11 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Não cobramos taxa de entrega.")]
     [InlineData("Não temos taxa de entrega.")]
     [InlineData("A entrega é sem custo!")]
+    [InlineData("A entrega é sem custos!")]
+    [InlineData("A entrega sai sem nenhum custo.")]
+    [InlineData("O frete já está incluso.")]
+    [InlineData("Você não paga frete.")]
+    [InlineData("Não cobro taxa de entrega.")]
     [InlineData("Frete zero pra você!")]
     public async Task Promessa_que_a_loja_nao_fez_barra_a_resposta(string doModelo)
     {
@@ -353,6 +376,9 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Por R$ 50,00 não fecho.", "Fechado por R$ 50,00!", false)]
     [InlineData("No centro não cobramos taxa.", "Não cobramos taxa de entrega no centro.", true)]
     [InlineData("Vou confirmar se sai sem custo.", "A entrega é sem custo!", false)]
+    [InlineData("Não temos taxa fixa, depende do bairro.", "Não cobramos taxa de entrega.", false)]
+    [InlineData("Oi, tudo bem?", "Não temos taxa fixa, depende do bairro.", true)]
+    [InlineData("Oi, tudo bem?", "Não cobramos na entrega, o pagamento é pelo Pix.", true)]
     public async Task Origem_da_vantagem_e_a_frase_da_loja_por_palavra_inteira(string daLoja, string doModelo, bool passa)
     {
         Mensagens(Saida(AutorMensagem.Dona, daLoja), Entrada("E aí?"));
