@@ -87,10 +87,29 @@ public class AudioParaWhatsAppTests
         acao.Should().Throw<UseCaseValidationException>().WithMessage("*formato*");
     }
 
+    // A gravação em MP4 muda de marca conforme o navegador; barrar foto e vídeo não pode levar nenhuma delas junto.
+    [Theory]
+    [InlineData("M4B ")]
+    [InlineData("mp42")]
+    [InlineData("isom")]
+    [InlineData("iso5")]
+    [InlineData("dash")]
+    public void AudioNaCaixaDoMp4PassaComQualquerMarcaDeAudio(string marca)
+    {
+        byte[] conteudo = [0, 0, 0, 0x20, .. Encoding.ASCII.GetBytes("ftyp" + marca)];
+
+        var audio = AudioParaWhatsApp.Preparar(conteudo);
+
+        audio.Conteudo.Should().BeSameAs(conteudo);
+        audio.ContentType.Should().Be("audio/mp4");
+    }
+
     // A foto do iPhone e o vídeo usam a mesma caixa do MP4; no chat do site não há provedor para recusar depois.
     [Theory]
     [InlineData("heic")]
+    [InlineData("hevc")]
     [InlineData("mif1")]
+    [InlineData("msf1")]
     [InlineData("avif")]
     [InlineData("qt  ")]
     public void FotoOuVideoNaCaixaDoMp4EhRecusado(string marca)
