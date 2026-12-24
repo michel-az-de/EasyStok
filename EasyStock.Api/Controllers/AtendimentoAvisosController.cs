@@ -84,7 +84,9 @@ public sealed record AvisosOperacaoBody(
     bool EquipeAtencao = true,
     bool EquipePedido = true,
     bool EquipePagamento = true,
-    bool CadastroComProblema = true)
+    bool CadastroComProblema = true,
+    bool PedidoParado = true,
+    bool CaixaSemAbertura = true)
 {
     public AvisosOperacao ParaDominio() => new()
     {
@@ -103,5 +105,7 @@ public sealed record AvisosOperacaoBody(
         EquipePedido = EquipePedido,
         EquipePagamento = EquipePagamento,
         CadastroComProblema = CadastroComProblema,
+        PedidoParado = PedidoParado,
+        CaixaSemAbertura = CaixaSemAbertura,
     };
 }

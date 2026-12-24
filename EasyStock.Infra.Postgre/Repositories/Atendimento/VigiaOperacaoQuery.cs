@@ -17,6 +17,13 @@ public sealed class VigiaOperacaoQuery(EasyStockDbContext db) : IVigiaOperacaoQu
         StatusPedidoMapper.AguardandoAceiteCanal,
     ];
 
+    // O que a cozinha e a entrega ainda têm de levar até o fim (#4048, #4049).
+    private static readonly string[] EmAndamento =
+    [
+        StatusPedidoMapper.Aguardando, StatusPedidoMapper.AprovadoBaba, StatusPedidoMapper.Preparando,
+        StatusPedidoMapper.Pronto, StatusPedidoMapper.SaiuParaEntrega,
+    ];
+
     // Corrida que não leva mais o pedido: cancelada, falhou, voltando ou já entregue.
     private static readonly string[] DespachoEncerrado = ["cancelado", "falha", "devolvendo", "entregue"];
 
@@ -115,4 +122,37 @@ public sealed class VigiaOperacaoQuery(EasyStockDbContext db) : IVigiaOperacaoQu
         return linhas.Select(x => new PedidoAbertoComCliente(x.Id, x.ClienteNome, x.Cliente is null ? null : x.ClienteId,
             x.Cliente?.Nome, x.Cliente?.Telefone, x.Cliente?.FotoChave, x.EnderecoEntrega, x.EnderecoConfirmadoEm, x.Origem)).ToList();
     }
+
+    public async Task<PedidosParados> ContarPedidosParadosAsync(Guid empresaId, DateTime paradoAntesDeUtc, CancellationToken ct = default)
+    {
+        var resumo = await db.Pedidos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.AgendadoParaEm == null && EmAndamento.Contains(p.Status))
+            // Parado desde a última mudança de etapa; se ela não bate com o status atual (pedido retomado), vale AlteradoEm.
+            .Select(p => db.Set<PedidoEvento>()
+                .Where(e => e.PedidoId == p.Id && e.StatusNovo != null && e.StatusNovo != "")
+                .OrderByDescending(e => e.OcorridoEm)
+                .Select(e => (DateTime?)(e.StatusNovo == p.Status ? e.OcorridoEm : p.AlteradoEm))
+                .FirstOrDefault() ?? p.AlteradoEm)
+            .Where(desde => desde < paradoAntesDeUtc)
+            .GroupBy(_ => 1)
+            .Select(g => new { Total = g.Count(), MaisAntigo = g.Min() })
+            .FirstOrDefaultAsync(ct);
+
+        return new PedidosParados(resumo?.Total ?? 0, resumo?.MaisAntigo);
+    }
+
+    public async Task<SituacaoDoCaixa> ObterSituacaoDoCaixaAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        // Sessão aberta é a mesma regra da tela do caixa.
+        var pendente = await new CaixaRepository(db).GetAberturaPendenteAsync(empresaId);
+        var ultimaAbertura = await db.MovimentosCaixa.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.EstornadoEm == null && m.Tipo == "abertura")
+            .MaxAsync(m => (DateTime?)m.DataMovimento, ct);
+
+        return new SituacaoDoCaixa(pendente is not null, ultimaAbertura);
+    }
+
+    public Task<int> ContarPedidosEmAndamentoAsync(Guid empresaId, CancellationToken ct = default) =>
+        db.Pedidos.AsNoTracking().CountAsync(p => p.EmpresaId == empresaId && EmAndamento.Contains(p.Status), ct);
 }

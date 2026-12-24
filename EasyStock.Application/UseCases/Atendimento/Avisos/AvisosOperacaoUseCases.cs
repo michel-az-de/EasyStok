@@ -19,14 +19,16 @@ public sealed record AvisosOperacaoResult(
     bool EquipeAtencao,
     bool EquipePedido,
     bool EquipePagamento,
-    bool CadastroComProblema)
+    bool CadastroComProblema,
+    bool PedidoParado,
+    bool CaixaSemAbertura)
 {
     public static AvisosOperacaoResult De(ConfiguracaoAtendimento c) => new(
         c.Avisos.ClienteSemResposta, c.Avisos.PedidoAtrasado, c.Avisos.ImpressaoTravada, c.Avisos.CaixaEsquecido,
         c.Avisos.ProntoSemEntregadorMinutos, c.Avisos.EncomendaProximaHoras, c.Avisos.EncomendaSemConfirmacaoHoras,
         c.Avisos.EstoqueVencendoDias, c.Avisos.EstoqueParadoDias, c.Avisos.ReclamacaoCliente, c.Avisos.SuspeitaAtendimento,
         c.SlaRespostaMinutos, c.Avisos.EquipeAtencao, c.Avisos.EquipePedido, c.Avisos.EquipePagamento,
-        c.Avisos.CadastroComProblema);
+        c.Avisos.CadastroComProblema, c.Avisos.PedidoParado, c.Avisos.CaixaSemAbertura);
 }
 
 public sealed class ObterAvisosOperacaoUseCase(IConfiguracaoAtendimentoRepository repository)

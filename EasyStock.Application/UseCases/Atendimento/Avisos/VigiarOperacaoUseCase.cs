@@ -13,15 +13,18 @@ namespace EasyStock.Application.UseCases.Atendimento.Avisos;
 
 /// <summary>O que uma rodada da vigia enfileirou numa empresa.</summary>
 public sealed record ResultadoVigiaOperacao(
-    int ProntosSemEntregador, int EncomendasProximas, int EncomendasSemConfirmacao, int ResumosEstoque, int CadastrosComProblema = 0)
+    int ProntosSemEntregador, int EncomendasProximas, int EncomendasSemConfirmacao, int ResumosEstoque, int CadastrosComProblema = 0,
+    int PedidosParados = 0, int CaixaSemAbertura = 0)
 {
-    public int Total => ProntosSemEntregador + EncomendasProximas + EncomendasSemConfirmacao + ResumosEstoque + CadastrosComProblema;
+    public int Total => ProntosSemEntregador + EncomendasProximas + EncomendasSemConfirmacao + ResumosEstoque + CadastrosComProblema +
+                        PedidosParados + CaixaSemAbertura;
 }
 
 /// <summary>
 /// Vigia da operação (#2096), uma rodada por empresa com o tenant ligado (o <c>VigiaOperacaoJob</c> chama a cada minuto).
 /// Olha o que nenhum fato do sistema avisa sozinho: pedido pronto parado sem entregador, encomenda chegando, encomenda sem
-/// confirmação do cliente e, uma vez por dia, o freezer (perto de vencer e lote parado sem baixa). Cada aviso sai uma vez:
+/// confirmação do cliente e, uma vez por dia, o freezer (perto de vencer e lote parado sem baixa), o pedido parado desde
+/// ontem ou antes (#4048) e o caixa sem abertura (#4049). Cada aviso sai uma vez:
 /// a chave de correlação do evento é a trava, consultada antes de enfileirar. Tempo zero na tela Avisos desliga a leitura.
 /// </summary>
 public sealed class VigiarOperacaoUseCase(
@@ -29,12 +32,17 @@ public sealed class VigiarOperacaoUseCase(
     IVigiaOperacaoQuery consultas,
     IEventoNotificacaoRepository eventos,
     INotificadorService notificador,
+    INotificacaoRepository notificacoes,
     IUnitOfWork unitOfWork,
     IOptions<PrazosOptions> prazos,
     ILogger<VigiarOperacaoUseCase> logger)
 {
     /// <summary>Hora de Brasília a partir da qual sai o resumo do freezer do dia.</summary>
     public const int HoraResumoEstoque = 8;
+
+    /// <summary>#4048 e #4049: os avisos do dia só saem de Brasília [8h, 20h); a rotina do alerta não tem janela.</summary>
+    public const int HoraInicioDosAvisosDoDia = 8;
+    public const int HoraFimDosAvisosDoDia = 20;
 
     public const int MaximoPorLeitura = 50;
 
@@ -59,15 +67,18 @@ public sealed class VigiarOperacaoUseCase(
         var estoque = await FreezerAsync(empresaId, agoraUtc, avisos, opcoes, ct);
         var cadastros = await CadastrosComProblemaAsync(empresaId, agoraUtc, avisos, opcoes, ct);
 
-        var resultado = new ResultadoVigiaOperacao(prontos, proximas, semConfirmacao, estoque, cadastros);
+        var parados = await PedidosParadosAsync(empresaId, agoraUtc, avisos, opcoes, ct);
+        var caixa = await CaixaSemAberturaAsync(empresaId, agoraUtc, avisos, opcoes, ct);
+
+        var resultado = new ResultadoVigiaOperacao(prontos, proximas, semConfirmacao, estoque, cadastros, parados, caixa);
         if (resultado.Total > 0)
         {
             await unitOfWork.CommitAsync();
             // Só depois do commit: uma falha ao gravar não perde o resumo do freezer do dia.
             if (estoque > 0) FreezerOlhadoEm[empresaId] = DateOnly.FromDateTime(HorarioBrasil.ConverterParaBrasilia(agoraUtc));
             logger.LogInformation(
-                "Vigia da operação empresa={EmpresaId}: prontos={Prontos} encomendas={Proximas} semConfirmacao={SemConfirmacao} estoque={Estoque} cadastros={Cadastros}",
-                empresaId, prontos, proximas, semConfirmacao, estoque, cadastros);
+                "Vigia da operação empresa={EmpresaId}: prontos={Prontos} encomendas={Proximas} semConfirmacao={SemConfirmacao} estoque={Estoque} cadastros={Cadastros} parados={Parados} caixa={Caixa}",
+                empresaId, prontos, proximas, semConfirmacao, estoque, cadastros, parados, caixa);
         }
 
         return resultado;
@@ -178,6 +189,85 @@ public sealed class VigiarOperacaoUseCase(
             ct, sufixo)
             ? 1
             : 0;
+    }
+
+    private async Task<int> PedidosParadosAsync(
+        Guid empresaId, DateTime agora, AvisosOperacao avisos, PrazosOptions opcoes, CancellationToken ct)
+    {
+        var sufixo = await SufixoDoAvisoDoDiaAsync(CodigosAviso.PedidoParado, empresaId, agora, avisos, ct);
+        if (sufixo is null) return 0;
+
+        var inicioDeHoje = HorarioBrasil.InicioRealDoDiaUtc(HorarioBrasil.DataOperacional(agora));
+        var parados = await consultas.ContarPedidosParadosAsync(empresaId, inicioDeHoje, ct);
+        if (parados is not { Total: > 0, MaisAntigoDesdeUtc: { } maisAntigo }) return 0;
+
+        var desde = Dia(maisAntigo);
+        var texto = parados.Total == 1
+            ? $"1 pedido confirmado e sem horário está na mesma etapa desde {desde}. Confira em Pedidos."
+            : $"{parados.Total} pedidos confirmados e sem horário estão na mesma etapa desde ontem ou antes. " +
+              $"O mais antigo está parado desde {desde}. Confira em Pedidos.";
+
+        return await AlertaOperacaoEvento.EnfileirarAsync(notificador, eventos, opcoes,
+            CodigosAviso.PedidoParado, empresaId, empresaId,
+            titulo: "Pedido confirmado parado",
+            resumoCurto: $"{(parados.Total == 1 ? "1 pedido parado" : $"{parados.Total} pedidos parados")} desde {desde}",
+            texto: texto, ct, sufixo)
+            ? 1
+            : 0;
+    }
+
+    private async Task<int> CaixaSemAberturaAsync(
+        Guid empresaId, DateTime agora, AvisosOperacao avisos, PrazosOptions opcoes, CancellationToken ct)
+    {
+        var caixa = await consultas.ObterSituacaoDoCaixaAsync(empresaId, ct);
+        if (caixa.SessaoAberta)
+        {
+            // Feito aqui, e não no botão de abrir: o caixa também abre sozinho no pagamento, e o aviso pode nascer depois.
+            // Sem janela nem interruptor: o sino não deve cobrar um caixa que já abriu.
+            await notificacoes.MarcarAvisosDaOperacaoComoLidosAsync(empresaId, CodigosAviso.CaixaSemAbertura, ct);
+            return 0;
+        }
+
+        var sufixo = await SufixoDoAvisoDoDiaAsync(CodigosAviso.CaixaSemAbertura, empresaId, agora, avisos, ct);
+        if (sufixo is null) return 0;
+
+        // Ontem ainda não conta: o caixa do dia pode não ter sido aberto por não ter havido movimento.
+        if (caixa.UltimaAberturaUtc is { } ultima
+            && HorarioBrasil.DataOperacional(agora).DayNumber - HorarioBrasil.DataOperacional(ultima).DayNumber < 2)
+            return 0;
+
+        var pedidos = await consultas.ContarPedidosEmAndamentoAsync(empresaId, ct);
+        if (pedidos <= 0) return 0;
+
+        var emAndamento = pedidos == 1 ? "1 pedido em andamento" : $"{pedidos} pedidos em andamento";
+        var semAbertura = caixa.UltimaAberturaUtc is { } desde
+            ? $"Sem abertura de caixa desde {Dia(desde)}"
+            : "Nenhuma abertura de caixa registrada";
+
+        return await AlertaOperacaoEvento.EnfileirarAsync(notificador, eventos, opcoes,
+            CodigosAviso.CaixaSemAbertura, empresaId, empresaId,
+            titulo: "Caixa sem abertura",
+            resumoCurto: semAbertura,
+            texto: $"{semAbertura}, com {emAndamento}. Abra o caixa para registrar os recebimentos.",
+            ct, sufixo)
+            ? 1
+            : 0;
+    }
+
+    /// <summary>
+    /// O dia de Brasília do aviso que ainda pode sair, ou nulo (desligado, fora da janela ou já enviado hoje). Vem antes
+    /// da consulta para ela não rodar a cada minuto depois que o aviso saiu.
+    /// </summary>
+    private async Task<string?> SufixoDoAvisoDoDiaAsync(
+        string codigo, Guid empresaId, DateTime agora, AvisosOperacao avisos, CancellationToken ct)
+    {
+        if (!avisos.Ligado(codigo)) return null;
+        var local = HorarioBrasil.ConverterParaBrasilia(agora);
+        if (local.Hour is < HoraInicioDosAvisosDoDia or >= HoraFimDosAvisosDoDia) return null;
+
+        var sufixo = local.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var correlacao = AlertaOperacaoEvento.CorrelationId(codigo, empresaId, sufixo);
+        return await eventos.ExisteCorrelacaoAsync(empresaId, correlacao, ct) ? null : sufixo;
     }
 
     /// <summary>#2836: pedidos feitos de lá para cá entram na conferência do cadastro.</summary>

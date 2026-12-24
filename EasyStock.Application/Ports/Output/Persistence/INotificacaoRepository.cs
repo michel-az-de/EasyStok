@@ -60,6 +60,12 @@ namespace EasyStock.Application.Ports.Output.Persistence
         /// fora da unidade de trabalho. Devolve quantos avisos foram resolvidos.
         /// </summary>
         Task<int> ResolverAvisosDeClienteAtendidoAsync(Guid? empresaId = null, CancellationToken ct = default);
+        /// <summary>
+        /// #4049: marca como lidos os avisos ainda não lidos da empresa vindos de evento <c>AlertaOperacao</c> com o
+        /// <paramref name="codigo"/> dado (<c>CodigosAviso</c>). Escrita direta, fora da unidade de trabalho. Devolve
+        /// quantos avisos foram marcados.
+        /// </summary>
+        Task<int> MarcarAvisosDaOperacaoComoLidosAsync(Guid empresaId, string codigo, CancellationToken ct = default);
         Task DeleteAsync(Guid empresaId, Guid id);
     }
 
