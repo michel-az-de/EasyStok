@@ -46,7 +46,7 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
         "Você escreve, em nome da loja, a próxima resposta ao cliente no atendimento. Português do Brasil simples, " +
         "no máximo 3 frases. Se faltar dado para fechar o pedido (dia, horário, entrega ou retirada, endereço, " +
         "quantidade, alergia), termine com uma pergunta. Não diga preço, prazo nem faça promessa que não esteja no " +
-        "contexto. Preço só o do cardápio ou o do pedido em andamento, sempre com \"R$\", sem fazer conta. " +
+        "contexto. Preço só o do cardápio, o do pedido em andamento ou o que a Loja já disse na conversa, sempre com \"R$\", sem fazer conta. " +
         "Pedido novo precisa de pelo menos 48 horas de antecedência: para antes disso, diga que vai confirmar se dá. " +
         "Não ofereça nem confirme desconto, brinde, cortesia ou frete grátis: se pedirem, escreva só que vai confirmar. " +
         "Se não souber, diga que vai confirmar. " + Comum;
@@ -102,7 +102,7 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
         var texto = TextoWhatsApp.SemTravessao(
             string.Join(" ", resposta.Conteudo.OfType<BlocoTextoLlm>().Select(b => b.Texto)).Trim());
         if (texto.Length == 0 || (nota && texto.TrimEnd('.').Equals(NadaAAnotar, StringComparison.OrdinalIgnoreCase))) return null;
-        if (!nota && (ValorSemOrigem(texto, itens, pedido) || PromessaSemOrigem(texto, itens, pedido, mensagens)))
+        if (!nota && (ValorSemOrigem(texto, itens, pedido, mensagens) || PromessaSemOrigem(texto, itens, pedido, mensagens)))
         {
             logger.LogInformation("Sugestão por IA barrada pela guarda de valor e promessa: empresa {EmpresaId}, conversa {ConversaId}",
                 empresaId, conversaId);
@@ -111,41 +111,64 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
         return texto;
     }
 
-    private static bool ValorSemOrigem(string texto, IReadOnlyList<ItemCardapioPrompt> itens, PedidoDaConversaAssistente? pedido)
+    private static bool ValorSemOrigem(string texto, IReadOnlyList<ItemCardapioPrompt> itens, PedidoDaConversaAssistente? pedido,
+        IReadOnlyList<Mensagem> mensagens)
     {
-        var conhecidos = itens.Select(i => i.Preco).ToList();
+        var conhecidos = itens.Select(i => i.Preco).Concat(DaLoja(mensagens).SelectMany(GuardaDeValorAssistente.ValoresDitos)).ToList();
         if (pedido is not null) conhecidos.AddRange([pedido.Total, pedido.Frete, pedido.TotalPago, Falta(pedido)]);
         return GuardaDeValorAssistente.ValoresSemOrigem(texto, conhecidos).Count > 0;
     }
 
-    /// <summary>Vantagem (desconto, brinde, percentual) ou valor por extenso: só a loja promete, então o cliente pedir não é origem.</summary>
-    [GeneratedRegex(@"\d+(?:,\d+)?\s*%|\bdescontos?\b|\bgr[áa]tis\b|\bgratuit[ao]s?\b|\bcortesias?\b|\bbrindes?\b|(?<!\d\s?)\breais\b",
+    /// <summary>Vantagem (desconto, brinde, percentual), valor por extenso ou prazo ("em 30 minutos"): só a loja promete, então o cliente pedir não é origem.</summary>
+    [GeneratedRegex(@"\d+(?:,\d+)?\s*%|\bem\s+(?:at[ée]\s+)?\d+\s*(?:min(?:uto)?s?|horas?|dias?)\b|\bdescontos?\b|\bgr[áa]tis\b|\bgratuit[ao]s?\b|\bcortesias?\b|\bbrindes?\b|(?<!\d\s?)\breais\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Vantagem();
 
-    /// <summary>"Sobre o desconto, vou confirmar" não promete nada; com número ou percentual já é proposta e fica de fora.</summary>
-    [GeneratedRegex(@"(?:\b(?:sobre|quanto ao?)\b[^.!?%\d]*)?\bvou (?:confirmar|verificar|ver)\b[^.!?%\d]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// "Sobre o desconto, vou confirmar" não promete nada. O perdão para na vírgula, no "e", no "mas" e no número: o que vem
+    /// depois ("vou confirmar a data, e o frete é grátis") é outra afirmação.
+    /// </summary>
+    [GeneratedRegex(@"(?:\b(?:sobre|quanto ao?)\b(?:(?!\s(?:é|está|fica|mas)\s)[^.!?,;:%\d])*,?\s*)?\bvou (?:confirmar|verificar|ver)\b(?:(?!\s(?:e|mas)\s)[^.!?,;:%\d])*",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SoVaiConfirmar();
 
-    /// <summary>Hora marcada ("15h", "15h30", "15:30"). Prazo em horas ("48 horas") não é hora marcada.</summary>
-    [GeneratedRegex(@"\b([01]?\d|2[0-3])(?:h(?:[0-5]\d)?|:[0-5]\d)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>Hora marcada ("15h", "15 hs", "15:30", "às 15", "3 da tarde"). Prazo em horas ("48 horas") não é hora marcada.</summary>
+    [GeneratedRegex(@"\b([01]?\d|2[0-3])(?:\s?h(?:[0-5]\d|rs?|s)?|:[0-5]\d|(?:\s+horas)?\s+da\s+(?:manh[ãa]|tarde|noite))\b" +
+        @"|\bàs\s+([01]?\d|2[0-3])\b|\bas\s+([01]?\d|2[0-3])\s+horas\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HoraMarcada();
+
+    /// <summary>As horas do texto no relógio de 12: "3 da tarde" e "15h" são a mesma.</summary>
+    private static IEnumerable<int> Horas(string texto) => HoraMarcada().Matches(texto)
+        .Select(m => int.Parse(m.Groups.Values.Skip(1).First(g => g.Success).Value, CultureInfo.InvariantCulture) % 12);
+
+    /// <summary>Frase que nega não dá nada: "não trabalhamos com desconto" não é origem de desconto.</summary>
+    [GeneratedRegex(@"\b(?:nao|nunca)\b[^.!?\n]*", RegexOptions.CultureInvariant)]
+    private static partial Regex Negacao();
 
     /// <summary>O que <see cref="GuardaDeValorAssistente"/> não lê: vantagem que a loja não deu e hora que ninguém combinou.</summary>
     private static bool PromessaSemOrigem(string texto, IReadOnlyList<ItemCardapioPrompt> itens, PedidoDaConversaAssistente? pedido,
         IReadOnlyList<Mensagem> mensagens)
     {
-        var daLoja = string.Join('\n', itens.Select(i => $"{i.Nome} {i.Descricao}")
-            .Concat(mensagens.Where(m => m.Autor != AutorMensagem.Cliente).Select(Fala)));
-        if (Vantagem().Matches(SoVaiConfirmar().Replace(texto, "")).Any(m => !daLoja.Contains(m.Value, StringComparison.OrdinalIgnoreCase))) return true;
+        var daLoja = Negacao().Replace(SemAcento(string.Join('\n', itens.Select(i => $"{i.Nome} {i.Descricao}").Concat(DaLoja(mensagens)))), "");
+        // Palavra inteira: "15%" da loja não libera "5%".
+        if (Vantagem().Matches(SoVaiConfirmar().Replace(texto, "")).Any(m =>
+                !Regex.IsMatch(daLoja, $@"(?<!\w){Regex.Escape(SemAcento(m.Value).TrimEnd('s'))}s?(?!\w)", RegexOptions.CultureInvariant))) return true;
 
-        var horas = mensagens.SelectMany(m => HoraMarcada().Matches(Fala(m))).Select(m => m.Groups[1].Value.TrimStart('0')).ToHashSet();
-        if (pedido?.AgendadoParaEm is { } dia) horas.Add(NoFuso(dia).Hour.ToString(CultureInfo.InvariantCulture));
-        return HoraMarcada().Matches(texto).Any(m => !horas.Contains(m.Groups[1].Value.TrimStart('0')));
+        var horas = mensagens.SelectMany(m => Horas(Fala(m))).ToHashSet();
+        if (pedido?.AgendadoParaEm is { } dia) horas.Add(NoFuso(dia).Hour % 12);
+        return Horas(texto).Any(h => !horas.Contains(h));
     }
 
-    private static string Fala(Mensagem m) =>
-        TextoExternoPrompt.Linha(ExecutarTurnoAssistenteUseCase.TextoDe(m) ?? ExecutarTurnoAssistenteUseCase.Marca(m));
+    private static IEnumerable<string> DaLoja(IEnumerable<Mensagem> mensagens) =>
+        mensagens.Where(m => m.Autor != AutorMensagem.Cliente).Select(Fala);
+
+    private static string SemAcento(string texto) => string.Concat(texto.Normalize(NormalizationForm.FormD)
+        .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToLowerInvariant();
+
+    /// <summary>Colchete é a marca de quem falou ("[sábado, 17/10 15:00] Loja:"); no texto de alguém vira parêntese.</summary>
+    private static string Fala(Mensagem m) => ExecutarTurnoAssistenteUseCase.TextoDe(m) is { } texto
+        ? TextoExternoPrompt.Linha(texto).Replace('[', '(').Replace(']', ')')
+        : TextoExternoPrompt.Linha(ExecutarTurnoAssistenteUseCase.Marca(m));
 
     private static decimal Falta(PedidoDaConversaAssistente pedido) => Math.Max(0m, pedido.Total - pedido.TotalPago);
 
@@ -192,7 +215,7 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
             sb.Append("Nome: ").Append(TextoExternoPrompt.Linha(nome)).Append('\n');
         // O padrão vem primeiro; os outros endereços da pessoa não ajudam a responder.
         foreach (var e in dossie.Enderecos.Take(1))
-            sb.Append("Endereço: ").Append(TextoExternoPrompt.Linha(string.Join(", ",
+            sb.Append("Endereço no cadastro: ").Append(TextoExternoPrompt.Linha(string.Join(", ",
                 new[] { e.Logradouro, e.Numero, e.Complemento, e.Bairro, e.Cidade }.Where(p => !string.IsNullOrWhiteSpace(p))))).Append('\n');
         // Marcador de equipe ("risco") só vai na nota: na resposta ele poderia chegar ao cliente.
         var tags = dossie.Tags.Select(t => t.Tag).Where(t => nota || ClienteTag.EhAlimentar(t)).ToList();
@@ -203,7 +226,7 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
         if (pedido is not null)
         {
             sb.Append("\n## Pedido em andamento\n")
-                .Append(TextoExternoPrompt.Linha(string.Join(", ", pedido.Itens.Select(i => $"{i.Quantidade.ToString("0.##", PtBr)}x {i.Nome}"))))
+                .Append(TextoExternoPrompt.Linha(string.Join(", ", pedido.Itens.Concat(pedido.ForaDoCardapio ?? []).Select(i => $"{i.Quantidade.ToString("0.##", PtBr)}x {i.Nome}"))))
                 .Append(" | situação: ").Append(pedido.Status)
                 .Append(" | total: R$ ").Append(Reais(pedido.Total))
                 .Append(" | frete: R$ ").Append(Reais(pedido.Frete))

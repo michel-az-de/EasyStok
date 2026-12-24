@@ -78,7 +78,7 @@ public class AtendimentoIaControllerTests
 
         var ok = (await Sugerir(conversa.Id, "Olá!")).Should().BeAssignableTo<ObjectResult>().Subject;
         ok.StatusCode.Should().Be(200);
-        JsonSerializer.Serialize(ok.Value).Should().Contain("Texto");
+        JsonSerializer.Serialize(ok.Value).Should().Contain("Ol\\u00E1!", "o texto do modelo chega inteiro");
         (await Sugerir(conversa.Id, "")).Should().BeOfType<NoContentResult>();
     }
 
