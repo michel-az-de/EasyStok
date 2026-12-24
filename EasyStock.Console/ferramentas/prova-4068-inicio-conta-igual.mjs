@@ -72,21 +72,27 @@ const noBalcao = contarPrecisaDeVoce(doBalcao, Date.now())
 assert.equal(noBalcao, 4, 'aprovação, valor diferente, alergia e quem espera há 1 h')
 
 const noInicio = (dados) => indicadoresDoHall({ atendimento: { estado: 'ok', dados } }, ['atendimento'])[0].valor
-assert.equal(noInicio(await lerInboxDoHub()), noBalcao, 'o número do Início é o do Balcão')
+const completa = await lerInboxDoHub()
+assert.equal(noInicio(completa), noBalcao, 'o número do Início é o do Balcão')
+assert.equal(completa.parcial, false, 'leu tudo')
 const detalhes = chamadas.filter((c) => /\/(pedido|mensagens)$/.test(c)).map((c) => c.split('/').slice(-2).join('/')).sort()
 assert.deepEqual(detalhes, ['alergia/mensagens', 'divergente/pedido', 'normal/pedido', 'vencida/mensagens'],
   'só lê o que a lista não decide: quem já espera, quem foi respondida sem pedido e a encerrada não custam leitura')
 
 quebrado = true
 chamadas = []
-assert.equal(noInicio(await lerInboxDoHub()), 2, 'detalhe fora do ar: vale o que a lista diz (aprovação e espera), sem derrubar o Início')
+const semDetalhe = await lerInboxDoHub()
+assert.equal(noInicio(semDetalhe), 2, 'detalhe fora do ar: vale o que a lista diz (aprovação e espera), sem derrubar o Início')
+assert.equal(semDetalhe.parcial, true, 'sem o detalhe não afirma que leu tudo')
 
 // Um detalhe pendurado vence o prazo da etapa e não derruba a contagem (o ciclo manda o sinal dele).
 quebrado = false
 pendurado = 'divergente'
 let relogio
 const semResposta = new Promise((_, rejeitar) => { relogio = setTimeout(() => rejeitar(new Error('a contagem ficou presa no detalhe pendurado')), 2000) })
-assert.equal(noInicio(await Promise.race([lerInboxDoHub(new AbortController().signal, 50), semResposta])), noBalcao - 1, 'vale o que já foi lido')
+const noPrazo = await Promise.race([lerInboxDoHub(new AbortController().signal, 50), semResposta])
+assert.equal(noInicio(noPrazo), noBalcao - 1, 'vale o que já foi lido')
+assert.equal(noPrazo.parcial, true, 'cortado pelo prazo: "Nenhuma conversa esperando" seria chute')
 clearTimeout(relogio)
 pendurado = null
 

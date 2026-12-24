@@ -22,7 +22,8 @@ import {
 } from '../../dominio/formato'
 import { telefoneNaTela } from '../../dominio/cadastros'
 import {
-  avisoDaBuscaDoCep, enderecoDoCep, enderecoParaSalvar, ofertaDoCep, preencherPeloCep, usarEnderecoDoCep, valoresIniciaisDoCadastro,
+  avisoDaBuscaDoCep, enderecoDoCep, enderecoParaSalvar, ofertaDoCep, preencherPeloCep, ruaTrocadaPeloCep, usarEnderecoDoCep,
+  valoresIniciaisDoCadastro,
 } from '../../dominio/cadastroDoLead'
 import { ehCep } from '../../dominio/buscaDeEndereco'
 import { contextoCadastro } from '../../aplicacao/cadastros'
@@ -140,6 +141,11 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const oferta = ofertaDoCep(form, achadoDoCep)
   const avisoDoCep = avisoDaBuscaDoCep({ ...buscaDoCep, achado: achadoDoCep })
   const preenchidoPeloCep = Boolean(form.peloCep) && form.enderecoSemCep === form.peloCep
+  const ruaTrocada = ruaTrocadaPeloCep(form)
+  const dicaDaRua = (preenchidoPeloCep && 'Pelo CEP. Falta o número') || (ruaTrocada && 'Rua trocada pelo CEP. Confira o número')
+    || (cliente.enderecoCapturado ? 'Lido da conversa' : undefined)
+  const falaDaRua = (preenchidoPeloCep && `Endereço preenchido pelo CEP: ${form.peloCep}. Falta o número`)
+    || (ruaTrocada && `Rua trocada pelo CEP: ${form.enderecoSemCep}. Confira o número`) || ''
   const domicilio = mesmoDomicilio(conversa, conversas)
   const financeiro = resumoFinanceiro(historico)
 
@@ -223,9 +229,11 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const idDoCampo = (campo) => idDoCadastro + '-' + campo
   const marcarTocado = (campo) => setTocados((t) => ({ ...t, [campo]: true }))
 
+  // #4071: com a busca do CEP no ar o cadastro sairia sem a rua; o campo do CEP diz "Buscando o endereço".
+  const esperaParaSalvar = cadastro.salvando || buscaDoCep.carregando
   // Clicar em "Salvar cadastro" confere tudo de uma vez e leva o foco ao primeiro campo com erro.
   function aoPedirSalvar() {
-    if (cadastro.salvando) return
+    if (esperaParaSalvar) return
     setTocados({ nome: true, telefone: true, cep: true })
     const { primeiro } = validarCadastro({ campos: camposDoCadastro, nome: nomeDoCadastro, telefone: form.telefone, cep: form.cep })
     if (!primeiro) { aoSalvarCadastro(); return }
@@ -234,7 +242,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     else document.getElementById(idDoCampo(primeiro))?.focus()
   }
   const botaoSalvarCadastro = (
-    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={cadastro.salvando} onClick={aoPedirSalvar}>
+    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar}>
       {salvandoCadastro ? 'Salvando…' : 'Salvar cadastro'}
     </Botao>
   )
@@ -266,7 +274,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       value={form.enderecoSemCep}
       onChange={(e) => setForm((f) => ({ ...f, enderecoSemCep: e.target.value }))}
       placeholder="Rua, número, complemento e bairro"
-      dica={preenchidoPeloCep ? 'Pelo CEP. Falta o número' : cliente.enderecoCapturado ? 'Lido da conversa' : undefined}
+      dica={dicaDaRua}
     />
   )
   const campoCep = (<>
@@ -287,7 +295,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       </div>
     )}
     <p className="sr" role="status">
-      {avisoDoCep ?? (oferta ? `Endereço do CEP: ${oferta}` : preenchidoPeloCep ? `Endereço preenchido pelo CEP: ${form.peloCep}. Falta o número` : '')}
+      {avisoDoCep ?? (oferta ? `Endereço do CEP: ${oferta}` : falaDaRua)}
     </p>
   </>)
   const formulario = (
@@ -319,7 +327,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
         {erroCadastro && <p ref={erroRef} className={css.erroEmLinha} role="alert">{erroCadastro}</p>}
         {donoDoTelefone && (
           <div ref={vinculoRef}>
-            <Botao largo disabled={cadastro.salvando} onClick={() => aoSalvarCadastro({ confirmarVinculoExistente: true })}>
+            <Botao largo disabled={esperaParaSalvar} onClick={() => aoSalvarCadastro({ confirmarVinculoExistente: true })}>
               {salvandoCadastro ? 'Ligando…' : donoDoTelefone.nome ? `Ligar ao cadastro de ${donoDoTelefone.nome}` : 'Ligar ao cadastro'}
             </Botao>
           </div>

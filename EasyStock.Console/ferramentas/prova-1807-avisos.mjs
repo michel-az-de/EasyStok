@@ -335,6 +335,8 @@ await confere('K8. só o sinal pago avisa "pagou o sinal"; a quitação depois a
   assert.deepEqual(avisosDe(quitado, aumentou), [])
   assert.match(readFileSync(new URL('../src/aplicacao/useAvisoSonoro.js', import.meta.url), 'utf8'),
     /\.\.\.pagamentoDoRetrato\(c\.pedido\)/, 'o retrato do balcão usa a mesma regra')
+  assert.match(readFileSync(new URL('../src/aplicacao/useAvisoSonoro.js', import.meta.url), 'utf8'),
+    /motivoChave: motivo\?\.chave \?\? null/, 'o retrato leva a chave do motivo, que separa a cobrança')
 })
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

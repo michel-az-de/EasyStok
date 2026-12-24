@@ -9,7 +9,7 @@ import { combinarSinais } from './sinais'
 import { naFilaPrecisaDeVoce } from '../../dominio/grupoDaFila'
 
 const DETALHES_POR_VEZ = 4
-// #4068: prazo da etapa inteira dos detalhes; vencido, conta com o que já leu.
+// #4068: prazo da etapa inteira dos detalhes; vencido, conta com o que já leu e marca `parcial`.
 const PRAZO_DOS_DETALHES_MS = 10000
 
 // #4068: a conversa no formato da regra da fila, para o Início contar como o Balcão. A lista não traz pedido nem
@@ -21,6 +21,7 @@ async function comConversa(vistas, sinal, prazoMs) {
     && !naFilaPrecisaDeVoce(item.conversa, Date.now()))
   const prazo = AbortSignal.timeout(prazoMs)
   const daEtapa = combinarSinais([sinal, prazo].filter(Boolean))
+  let faltou = false
   for (let i = 0; i < emDuvida.length && !prazo.aborted; i += DETALHES_POR_VEZ) {
     await Promise.all(emDuvida.slice(i, i + DETALHES_POR_VEZ).map(async (item) => {
       try {
@@ -29,11 +30,11 @@ async function comConversa(vistas, sinal, prazoMs) {
           item.pedidoEmAndamentoId ? obterPedido(item.id, daEtapa) : null,
         ])
         item.conversa = { ...conversaDaApi(item, mensagens, null), pedido: pedidoDaApi(pedido) }
-      } catch { /* fica com o que a lista diz */ }
+      } catch { faltou = true /* fica com o que a lista diz */ }
     }))
     sinal?.throwIfAborted()
   }
-  return itens
+  return { itens, parcial: faltou || prazo.aborted }
 }
 
 // Só resumos e contagens, sem mensagens nem alterações (da fila vêm nome e foto, para os rostos do cartão). Teto da inbox é explícito.
@@ -43,9 +44,9 @@ export async function lerInboxDoHub(sinal, prazoDosDetalhesMs = PRAZO_DOS_DETALH
     const itens = await chamarApi(`/api/atendimento/conversas?limite=100&pagina=${pagina}`, { sinal })
     if (!Array.isArray(itens) || itens.some((item) => !item?.id || !['Assumida', 'Encerrada'].includes(item.situacao) || typeof item.aguardaResposta !== 'boolean')) throw new Error('Não foi possível conferir as conversas.')
     for (const item of itens) vistas.set(item.id, item)
-    if (itens.length < 100) return { itens: await comConversa(vistas, sinal, prazoDosDetalhesMs), parcial: false }
+    if (itens.length < 100) return comConversa(vistas, sinal, prazoDosDetalhesMs)
   }
-  return { itens: await comConversa(vistas, sinal, prazoDosDetalhesMs), parcial: true }
+  return { ...await comConversa(vistas, sinal, prazoDosDetalhesMs), parcial: true }
 }
 
 export async function lerPedidosDoHub(sinal) {

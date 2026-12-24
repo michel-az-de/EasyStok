@@ -79,27 +79,37 @@ export const enderecoDoCep = (item) => [item?.logradouro, item?.bairro].filter(B
 
 export const usarEnderecoDoCep = (form, achado) => ({ ...form, enderecoSemCep: achado, peloCep: achado, cepDoTexto: form.cep })
 
-// O que a pessoa escreveu depois do texto do CEP (número, complemento), com o separador; null se o texto é dela.
+// O que a pessoa escreveu (número, complemento) depois do texto do CEP ou entre a rua e o bairro, com o separador;
+// null se o texto é dela.
 const restoDoCep = (texto, peloCep) => {
-  const resto = peloCep && texto.startsWith(peloCep) ? texto.slice(peloCep.length) : null
+  if (!peloCep) return null
+  const [rua] = peloCep.split(', ')
+  const bairro = peloCep.slice(rua.length)
+  const noMeio = bairro && texto.startsWith(rua) && texto.endsWith(bairro) ? texto.slice(rua.length, -bairro.length) : null
+  const resto = texto.startsWith(peloCep) ? texto.slice(peloCep.length) : noMeio
   return resto === '' || /^[\s,-]/.test(resto ?? '') ? resto : null
 }
 const semSeparador = (resto) => resto.replace(/^[\s,-]+/, '')
 
 // Só escreve em campo vazio ou no que o próprio CEP escreveu antes (`peloCep`); o digitado fica.
-// Trocado o CEP e sem achado, a rua do anterior sai: não pode ser gravada com o CEP novo. A sobra fica
-// (#4071) e é guardada para voltar no endereço seguinte: a busca fica sem achado enquanto o CEP é redigitado.
+// Trocado o CEP e sem achado, a rua do anterior sai: não pode ser gravada com o CEP novo. A sobra fica (#4071), e
+// as duas são guardadas em `retirado`: a busca fica sem achado enquanto o CEP é redigitado. A sobra volta no
+// endereço seguinte; a rua volta se o CEP for de novo o dela, sem depender da busca.
 export function preencherPeloCep(form, achado) {
-  const guardado = !form.peloCep && Boolean(form.sobraDoCep) && form.enderecoSemCep === semSeparador(form.sobraDoCep)
-  const resto = guardado ? form.sobraDoCep : restoDoCep(form.enderecoSemCep, form.peloCep)
-  if (!achado) {
-    if (guardado || resto === null || form.cep === form.cepDoTexto) return form
-    return { ...form, enderecoSemCep: semSeparador(resto), peloCep: '', ...(resto && { sobraDoCep: resto }) }
-  }
-  if (resto === null) return form.enderecoSemCep.trim() ? form : usarEnderecoDoCep(form, achado)
-  if (achado === form.peloCep && form.cep === form.cepDoTexto) return form
-  return { ...usarEnderecoDoCep(form, achado), enderecoSemCep: achado + resto }
+  const { retirado, peloCep, enderecoSemCep: texto } = form
+  const saiu = !peloCep && Boolean(retirado) && texto === semSeparador(retirado.sobra)
+  const rua = saiu ? retirado.rua : peloCep
+  const resto = saiu ? retirado.sobra : restoDoCep(texto, rua)
+  if (resto === null) return achado && !texto.trim() ? usarEnderecoDoCep(form, achado) : form
+  const mesmoCep = form.cep === form.cepDoTexto
+  const nova = achado || (mesmoCep ? rua : '')
+  if (nova === peloCep && mesmoCep) return form
+  if (nova) return { ...usarEnderecoDoCep(form, nova), enderecoSemCep: nova + resto, trocadoPara: resto && nova !== rua ? nova + resto : '' }
+  return saiu ? form : { ...form, enderecoSemCep: semSeparador(resto), peloCep: '', retirado: { rua, sobra: resto } }
 }
+
+// A rua mudou com o número já escrito: a tela pede a conferência até alguém tocar no texto.
+export const ruaTrocadaPeloCep = (form) => Boolean(form.trocadoPara) && form.enderecoSemCep === form.trocadoPara
 
 // O número é escrito no fim de "Rua, Bairro", e `partesDoEndereco` leria a última parte como bairro:
 // o que sobra depois do texto do CEP vai para entre a rua e o bairro.
