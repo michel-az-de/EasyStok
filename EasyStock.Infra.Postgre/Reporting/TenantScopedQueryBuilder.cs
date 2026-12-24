@@ -106,7 +106,7 @@ public sealed class TenantScopedQueryBuilder(
         protected override Expression VisitConstant(ConstantExpression node)
         {
             if (node.Value is Guid g && g == oldValue)
-                return Expression.Constant(newValue, typeof(Guid?));
+                return Expression.Constant(newValue, node.Type); // #3809: Guid ou Guid?, como a propriedade
             return base.VisitConstant(node);
         }
     }

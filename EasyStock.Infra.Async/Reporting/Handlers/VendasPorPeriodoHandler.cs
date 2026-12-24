@@ -4,9 +4,10 @@ using System.Text.Json;
 using EasyStock.Application.Reporting;
 using EasyStock.Application.Reporting.Definitions.VendasPorPeriodo;
 using EasyStock.Domain.Defaults;
-using EasyStock.Domain.Enums;
+using EasyStock.Domain.Entities;
 using EasyStock.Domain.Reporting;
 using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 namespace EasyStock.Infra.Async.Reporting.Handlers;
@@ -14,11 +15,12 @@ namespace EasyStock.Infra.Async.Reporting.Handlers;
 /// <summary>
 /// Handler do relatório "Vendas por período" (Tenant).
 /// Usa <see cref="ITenantScopedQueryBuilder"/> para isolamento explícito por empresa (ADR-R07).
-/// Streaming via <see cref="IAsyncEnumerable{T}"/> — sem materializar toda a coleção.
+/// Lista o que a regra única do faturamento conta: pedido entregue e venda avulsa (#3809).
 /// </summary>
 public sealed class VendasPorPeriodoHandler(
     EasyStockDbContext       db,
-    ITenantScopedQueryBuilder tenantQuery)
+    ITenantScopedQueryBuilder tenantQuery,
+    IReportExecutionScope     scope)
     : IReportHandler<VendasPorPeriodoParams, VendasPorPeriodoRow>
 {
     private static readonly JsonSerializerOptions _jsonOptions = new()
@@ -67,56 +69,83 @@ public sealed class VendasPorPeriodoHandler(
     {
         // #2441: dia civil de Brasília em UTC real; timestamptz não aceita Kind=Unspecified.
         var (de, ate) = HorarioBrasil.JanelaPeriodoUtc(parametros.De, parametros.Ate);
+        var empresaId = scope.EmpresaId
+            ?? throw new InvalidOperationException("Relatório de vendas sem empresa no escopo da execução.");
 
-        // ADR-R07: query explícita com WHERE EmpresaId; IgnoreQueryFilters() via tenantQuery.Query<T>()
-        var query = tenantQuery.Query<EasyStock.Domain.Entities.Venda>()
-            .Where(v => v.DataVenda >= de && v.DataVenda < ate && v.CanceladaEm == null // #3754
-                && v.Natureza == NaturezaMovimentacaoEstoque.Venda); // #3758: como o dashboard (#2844), sem doacao, perda e ajuste
+        // #3809: quem entra e o valor vêm da regra única do faturamento; o resto aqui só preenche as colunas.
+        var lancamentos = await db.LancamentosDeFaturamentoAsync(empresaId, de, ate, parametros.LojaId);
+        var lojas = await tenantQuery.Query<Loja>().ToDictionaryAsync(l => l.Id, l => l.Nome, ct);
+        var colunas = await ColunasDasVendasAsync(lancamentos, parametros.VendedorId, ct);
+        if (parametros.VendedorId is null) // pedido não tem vendedor
+            await AcrescentarColunasDosPedidosAsync(colunas, lancamentos, ct);
 
-        if (parametros.LojaId.HasValue)
-            query = query.Where(v => v.LojaId == parametros.LojaId.Value);
+        foreach (var l in lancamentos.OrderBy(l => l.Em))
+        {
+            var id = l.PedidoId ?? l.VendaId!.Value;
+            if (!colunas.TryGetValue(id, out var c)) continue;
+            if (parametros.FormaPagamento is { Length: > 0 } forma && c.FormaPagamento != forma) continue;
 
-        if (parametros.FormaPagamento is { Length: > 0 } forma)
-            query = query.Where(v => v.FormaPagamentoPrincipal == forma);
+            yield return new VendasPorPeriodoRow(
+                DataVenda:               OperacionalFuso.ParaBrasilia(l.Em), // #3758: exibe em Brasilia, nao em UTC
+                NumeroNotaFiscal:        c.NumeroNotaFiscal,
+                IdCurto:                 id.ToString()[..8],
+                LojaNome:                l.LojaId is { } loja ? lojas.GetValueOrDefault(loja) : null,
+                VendedorNome:            c.VendedorNome,
+                FormaPagamentoPrincipal: c.FormaPagamento,
+                QtdItens:                c.QtdItens,
+                Subtotal:                c.Subtotal,
+                ValorDesconto:           c.Desconto,
+                ValorTotal:              l.Valor);
+        }
+    }
 
-        if (parametros.VendedorId.HasValue)
-            query = query.Where(v => v.VendedorId == parametros.VendedorId.Value);
+    private sealed record Colunas(
+        string? NumeroNotaFiscal, string? VendedorNome, string? FormaPagamento, int QtdItens, decimal Subtotal, decimal Desconto);
 
-        // Projeção com LEFT JOIN em Loja e Vendedor (via EF navigation ou subquery)
-        var projected = query
-            .OrderBy(v => v.DataVenda)
+    private async Task<Dictionary<Guid, Colunas>> ColunasDasVendasAsync(
+        IReadOnlyList<LancamentoFaturado> lancamentos, Guid? vendedorId, CancellationToken ct)
+    {
+        var ids = lancamentos.Where(l => l.VendaId.HasValue).Select(l => l.VendaId!.Value).ToList();
+        var query = tenantQuery.Query<Venda>().Where(v => ids.Contains(v.Id));
+        if (vendedorId.HasValue)
+            query = query.Where(v => v.VendedorId == vendedorId.Value);
+
+        return await query
             .Select(v => new
             {
                 v.Id,
-                v.DataVenda,
-                v.NumeroNotaFiscal,
-                v.FormaPagamentoPrincipal,
-                LojaNome      = v.LojaId == null ? null
-                    : db.Lojas.Where(l => l.Id == v.LojaId).Select(l => l.Nome).FirstOrDefault(),
-                VendedorNome  = v.VendedorId == null ? null
-                    : db.Usuarios.Where(u => u.Id == v.VendedorId).Select(u => u.Nome).FirstOrDefault(),
-                QtdItens      = db.ItensVenda.Count(i => i.VendaId == v.Id),
-                Subtotal      = v.Subtotal != null ? v.Subtotal.Valor : v.ValorTotal.Valor,
-                ValorDesconto = v.ValorDesconto != null ? v.ValorDesconto.Valor : 0m,
-                ValorTotal    = v.ValorTotal.Valor,
+                Colunas = new Colunas(
+                    v.NumeroNotaFiscal,
+                    v.VendedorId == null ? null
+                        : db.Usuarios.Where(u => u.Id == v.VendedorId).Select(u => u.Nome).FirstOrDefault(),
+                    v.FormaPagamentoPrincipal,
+                    db.ItensVenda.Count(i => i.VendaId == v.Id),
+                    v.Subtotal != null ? v.Subtotal.Valor : v.ValorTotal.Valor,
+                    v.ValorDesconto != null ? v.ValorDesconto.Valor : 0m)
             })
             .AsNoTracking()
-            .AsAsyncEnumerable();
+            .ToDictionaryAsync(v => v.Id, v => v.Colunas, ct);
+    }
 
-        await foreach (var r in projected.WithCancellation(ct))
-        {
-            yield return new VendasPorPeriodoRow(
-                DataVenda:               OperacionalFuso.ParaBrasilia(r.DataVenda), // #3758: exibe em Brasilia, nao em UTC
-                NumeroNotaFiscal:        r.NumeroNotaFiscal,
-                IdCurto:                 r.Id.ToString()[..8],
-                LojaNome:                r.LojaNome,
-                VendedorNome:            r.VendedorNome,
-                FormaPagamentoPrincipal: r.FormaPagamentoPrincipal,
-                QtdItens:                r.QtdItens,
-                Subtotal:                r.Subtotal,
-                ValorDesconto:           r.ValorDesconto,
-                ValorTotal:              r.ValorTotal);
-        }
+    private async Task AcrescentarColunasDosPedidosAsync(
+        Dictionary<Guid, Colunas> colunas, IReadOnlyList<LancamentoFaturado> lancamentos, CancellationToken ct)
+    {
+        var ids = lancamentos.Where(l => l.PedidoId.HasValue).Select(l => l.PedidoId!.Value).ToList();
+        var pedidos = await tenantQuery.Query<Pedido>()
+            .Include(p => p.Itens)
+            .Include(p => p.Pagamentos)
+            .Where(p => ids.Contains(p.Id))
+            .AsNoTracking()
+            .ToListAsync(ct);
+
+        foreach (var p in pedidos)
+            colunas[p.Id] = new Colunas(
+                NumeroNotaFiscal: null,
+                VendedorNome:     null,
+                FormaPagamento:   p.Pagamentos.MaxBy(x => x.Valor)?.Metodo,
+                QtdItens:         p.Itens.Count(i => !i.EhLinhaDeFrete),
+                Subtotal:         p.Total.Valor + p.Desconto,
+                Desconto:         p.Desconto);
     }
 
     public VendasPorPeriodoParams DeserializeParams(string paramsJson) =>

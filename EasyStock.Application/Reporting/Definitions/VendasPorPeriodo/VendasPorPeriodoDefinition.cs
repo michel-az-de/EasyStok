@@ -11,7 +11,7 @@ public sealed class VendasPorPeriodoDefinition : IReportDefinition
     public ReportCategoria Categoria           => ReportCategoria.Vendas;
     public ReportContexto  Contexto            => ReportContexto.Tenant;
     public string          Label               => "Vendas por período";
-    public string          Descricao           => "Todas as vendas finalizadas no intervalo escolhido, com totais e formas de pagamento.";
+    public string          Descricao           => "Pedidos entregues e vendas avulsas do intervalo, com totais e formas de pagamento. Pedido não tem vendedor: o filtro por vendedor mostra só vendas avulsas.";
     public string          PermissaoRequerida  => "relatorios.vendas.consultar";
     public string          SemanticVersion     => "1.2";
     public string          IconKey             => "bar-chart-2";
