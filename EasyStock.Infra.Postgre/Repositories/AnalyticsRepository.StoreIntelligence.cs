@@ -33,10 +33,13 @@ namespace EasyStock.Infra.Postgre.Repositories
             var cutoffValidade = ate.AddDays(30);
             var cutoffParado = ate.AddDays(-90);
 
+            // #3792, #3830: com uma loja so, o que nasceu sem loja conta nela (estoque, saidas e faturamento).
+            var lojaUnica = lojas.Count == 1 ? lojas[0].Id : (Guid?)null;
+
             // Stock aggregates grouped by LojaId
             var stockByLoja = await dbContext.ItensEstoque.AsNoTracking()
-                .Where(i => i.EmpresaId == empresaId && i.LojaId != null)
-                .GroupBy(i => i.LojaId!.Value)
+                .Where(i => i.EmpresaId == empresaId && (i.LojaId ?? lojaUnica) != null)
+                .GroupBy(i => (i.LojaId ?? lojaUnica)!.Value)
                 .Select(g => new
                 {
                     LojaId = g.Key,
@@ -60,8 +63,8 @@ namespace EasyStock.Infra.Postgre.Repositories
                     m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                     m.EstornadaEm == null && !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null) && // #3754
                     m.DataMovimentacao >= de && m.DataMovimentacao <= ate &&
-                    m.ItemEstoque != null && m.ItemEstoque.LojaId != null)
-                .GroupBy(m => m.ItemEstoque!.LojaId!.Value)
+                    m.ItemEstoque != null && (m.ItemEstoque.LojaId ?? lojaUnica) != null)
+                .GroupBy(m => (m.ItemEstoque!.LojaId ?? lojaUnica)!.Value)
                 .Select(g => new
                 {
                     LojaId = g.Key,
@@ -69,8 +72,6 @@ namespace EasyStock.Infra.Postgre.Repositories
                 })
                 .ToDictionaryAsync(x => x.LojaId);
 
-            // #3792: com uma loja so, o filtro dela ja traz o que nasceu sem loja.
-            var lojaUnica = lojas.Count == 1 ? lojas[0].Id : (Guid?)null;
             var (faturadoDe, faturadoAte) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias);
             var faturamento = await dbContext.FaturamentoAsync(empresaId, faturadoDe, faturadoAte, lojaUnica);
 
@@ -144,8 +145,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             var cutoffParado = ate.AddDays(-90);
 
             // Extra per-store metrics for health score
-            var storeItems = await dbContext.ItensEstoque.AsNoTracking()
-                .Where(i => i.EmpresaId == empresaId && i.LojaId == lojaId)
+            var storeItems = await dbContext.ItensEstoque.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
+                .Where(i => i.EmpresaId == empresaId)
                 .Select(i => new
                 {
                     IsCritical = (decimal)i.QuantidadeAtual <= 2,
@@ -181,7 +182,8 @@ namespace EasyStock.Infra.Postgre.Repositories
 
             // Last movement
             var ultimaMov = await dbContext.MovimentacoesEstoque.AsNoTracking()
-                .Where(m => m.EmpresaId == empresaId && m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId)
+                .Where(m => m.EmpresaId == empresaId)
+                .DaLojaDoLote(dbContext, empresaId, lojaId)
                 .OrderByDescending(m => m.DataMovimentacao)
                 .Select(m => (DateTime?)m.DataMovimentacao)
                 .FirstOrDefaultAsync();
@@ -229,9 +231,9 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .Where(m => m.EmpresaId == empresaId &&
                     m.Tipo == EasyStock.Domain.Enums.TipoMovimentacaoEstoque.Saida &&
                     m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
-                    m.DataMovimentacao >= de && m.DataMovimentacao <= ate &&
-                    m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId)
+                    m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
                 .Where(MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext))
+                .DaLojaDoLote(dbContext, empresaId, lojaId)
                 .Join(dbContext.Produtos.AsNoTracking(), m => m.ProdutoId, p => p.Id, (m, p) => new
                 {
                     m.ProdutoId,
