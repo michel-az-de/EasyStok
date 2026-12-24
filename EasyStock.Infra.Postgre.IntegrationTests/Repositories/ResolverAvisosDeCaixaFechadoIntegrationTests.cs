@@ -1,5 +1,6 @@
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Notifications;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.Enums.Notifications;
@@ -66,6 +67,43 @@ public class ResolverAvisosDeCaixaFechadoIntegrationTests(PostgreSqlDatabaseFixt
         (await Lidos(db, deOutra)).Should().Equal(true);
 
         (await repo.ResolverAvisosDeCaixaFechadoAsync()).Should().Be(0, "a segunda rodada não escreve nada");
+    }
+
+    // #4049: o aviso de caixa sem abertura sai do sino quando o caixa abre; só o daquela empresa e daquele código.
+    [SkippableFact]
+    public async Task MarcaComoLidoSoOAvisoDaOperacaoDaEmpresaEDoCodigo()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
+        await using var db = fixture.CreateDbContext();
+        var casa = Empresa.Criar("Casa caixa 4049", null);
+        var outra = Empresa.Criar("Outra caixa 4049", null);
+        db.Empresas.AddRange(casa, outra);
+        var pessoa = Guid.NewGuid();
+
+        Guid Operacao(Guid empresaId, string codigo, string sufixo) => Aviso(db, empresaId, pessoa,
+            TipoEventoNotificacao.AlertaOperacao, empresaId, "{}", AlertaOperacaoEvento.CorrelationId(codigo, empresaId, sufixo));
+
+        var daCasa = Operacao(casa.Id, CodigosAviso.CaixaSemAbertura, "1");
+        var jaLido = Operacao(casa.Id, CodigosAviso.CaixaSemAbertura, "2");
+        var outroCodigo = Operacao(casa.Id, CodigosAviso.PedidoParado, "1");
+        var deOutra = Operacao(outra.Id, CodigosAviso.CaixaSemAbertura, "1");
+        await db.SaveChangesAsync();
+        var lidoAntes = Abriu;
+        await db.Notificacoes.IgnoreQueryFilters().Where(n => n.Id == jaLido)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.Lida, true).SetProperty(n => n.LidaEm, lidoAntes));
+        db.ChangeTracker.Clear();
+
+        // Como no job: tenant fixado e RLS ligada, sem bypass. A conferência segue pelo contexto sem tenant.
+        await using var doJob = fixture.CreateRlsClientDbContext();
+        await doJob.Database.OpenConnectionAsync();
+        await doJob.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('app.empresa_id', {casa.Id.ToString()}, false)");
+        doJob.SetMobileTenantContext(casa.Id);
+        var repo = new NotificacaoRepository(doJob);
+
+        (await repo.MarcarAvisosDaOperacaoComoLidosAsync(casa.Id, CodigosAviso.CaixaSemAbertura)).Should().Be(1);
+        (await Lidos(db, daCasa, jaLido, outroCodigo, deOutra)).Should().Equal(true, true, false, false);
+        (await db.Notificacoes.IgnoreQueryFilters().Where(n => n.Id == jaLido).Select(n => n.LidaEm).SingleAsync())
+            .Should().Be(lidoAntes);
     }
 
     private static async Task<bool[]> Lidos(EasyStockDbContext db, params Guid[] ids)

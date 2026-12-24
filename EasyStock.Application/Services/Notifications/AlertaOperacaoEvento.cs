@@ -34,6 +34,8 @@ public static class AlertaOperacaoEvento
         CodigosAviso.SuspeitaAtendimento => "sa",
         CodigosAviso.CadastroComProblema => "cp",
         CodigosAviso.CorridaDePedidoCancelado => "cc",
+        CodigosAviso.PedidoParado => "pd",
+        CodigosAviso.CaixaSemAbertura => "ca",
         _ => throw new ArgumentOutOfRangeException(nameof(codigo), codigo, "Aviso sem sigla de correlação."),
     };
 

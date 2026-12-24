@@ -71,6 +71,25 @@ public class NotificadorComAvisosDaLojaTests
         await _interno.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!);
     }
 
+    [Theory]
+    [InlineData(CodigosAviso.PedidoParado, "av:pd:")]
+    [InlineData(CodigosAviso.CaixaSemAbertura, "av:ca:")]
+    public async Task PedidoParadoECaixaSemAberturaDesligadosNaoChegamAoMotor(string codigo, string prefixo)
+    {
+        var sut = Criar(new AvisosOperacao
+        {
+            PedidoParado = codigo != CodigosAviso.PedidoParado,
+            CaixaSemAbertura = codigo != CodigosAviso.CaixaSemAbertura,
+        });
+        var correlacao = AlertaOperacaoEvento.CorrelationId(codigo, Guid.NewGuid());
+        var payload = AlertaOperacaoEvento.Payload(codigo, "t", "r", "x", "l", correlacao);
+
+        await sut.EnfileirarEventoAsync(TipoEventoNotificacao.AlertaOperacao, _empresaId, payload);
+
+        correlacao.Should().StartWith(prefixo);
+        await _interno.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!);
+    }
+
     public static TheoryData<string> AvisosDaEquipeDesligaveis() => new()
     {
         CodigosAviso.EquipeAtencao, CodigosAviso.EquipePedido, CodigosAviso.EquipePagamento,

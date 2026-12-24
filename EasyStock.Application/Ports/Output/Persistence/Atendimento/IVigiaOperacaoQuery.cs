@@ -18,6 +18,12 @@ public sealed record PedidoAbertoComCliente(
     Guid PedidoId, string? ClienteNomePedido, Guid? ClienteId, string? NomeCadastro, string? TelefoneCadastro,
     string? FotoChave, string? EnderecoEntrega, DateTime? EnderecoConfirmadoEm, string? Origem = null);
 
+/// <summary>#4048: quantos pedidos estão parados e desde quando o mais antigo (nulo quando o total é zero).</summary>
+public sealed record PedidosParados(int Total, DateTime? MaisAntigoDesdeUtc);
+
+/// <summary>#4049: há sessão de caixa aberta na empresa e quando foi a última abertura não estornada (nulo: nunca).</summary>
+public sealed record SituacaoDoCaixa(bool SessaoAberta, DateTime? UltimaAberturaUtc);
+
 /// <summary>Leituras da vigia da operação, sempre de uma empresa só (o job liga o tenant antes).</summary>
 public interface IVigiaOperacaoQuery
 {
@@ -42,4 +48,23 @@ public interface IVigiaOperacaoQuery
     /// <summary>#2836: pedidos abertos e já aceitos, feitos a partir de <paramref name="criadoDesdeUtc"/>, mais novos primeiro.</summary>
     Task<IReadOnlyList<PedidoAbertoComCliente>> ListarPedidosAbertosComClienteAsync(
         Guid empresaId, DateTime criadoDesdeUtc, int limite, CancellationToken ct = default);
+
+    /// <summary>
+    /// #4048: pedidos sem horário (<c>AgendadoParaEm</c> nulo) em aguardando, aprovado_baba, preparando, pronto ou
+    /// saiu_para_entrega e parados desde antes de <paramref name="paradoAntesDeUtc"/>. "Parado desde" é o
+    /// <c>OcorridoEm</c> do último evento de mudança de etapa (<c>StatusNovo</c> preenchido e diferente de
+    /// <c>StatusAntigo</c>; nulo no antigo, o evento de criação, conta) quando o status dele é o atual do pedido; senão,
+    /// <c>AlteradoEm</c>. Total e mais antigo calculados no banco, sem limite de linhas.
+    /// </summary>
+    Task<PedidosParados> ContarPedidosParadosAsync(Guid empresaId, DateTime paradoAntesDeUtc, CancellationToken ct = default);
+
+    /// <summary>
+    /// #4049: a sessão está aberta quando o último movimento não estornado de abertura ou fechamento é uma abertura (a
+    /// noção de <c>ICaixaRepository.GetAberturaPendenteAsync</c>, sem filtro de loja). A última abertura considera só o
+    /// tipo abertura não estornado: fechamento não conta.
+    /// </summary>
+    Task<SituacaoDoCaixa> ObterSituacaoDoCaixaAsync(Guid empresaId, CancellationToken ct = default);
+
+    /// <summary>#4049: pedidos em aguardando, aprovado_baba, preparando, pronto ou saiu_para_entrega, com ou sem horário.</summary>
+    Task<int> ContarPedidosEmAndamentoAsync(Guid empresaId, CancellationToken ct = default);
 }
