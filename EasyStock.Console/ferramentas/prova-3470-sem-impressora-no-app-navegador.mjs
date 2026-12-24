@@ -276,7 +276,8 @@ try {
   })
 
   await conferir('botões "Baixar PDF" e "Imprimir"', async () => {
-    vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'silent' })
+    // Cache próprio: `hmr: false` muda a configuração, e o Vite apagaria o cache que as provas vizinhas estão usando (#3552).
+    vite = await createServer({ cacheDir: '.build/prova-3470/.cache-vite', server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'silent' })
     const { AcoesPdf } = await vite.ssrLoadModule('/src/componentes/AcoesPdf.jsx')
     const desenhar = () => renderToStaticMarkup(createElement(AcoesPdf, { gerar: () => ({}) }))
     assert.doesNotMatch(desenhar(), /disabled/, 'no navegador os botões ficam livres')

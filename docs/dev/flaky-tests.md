@@ -10,6 +10,38 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#3552): a prova-3470 apagava o cache do Vite que a prova-3487-moldura ia usar, e a prova-2495 lia a consulta antes de ela sair
+
+As duas caíam no job `qualidade` em PR que não tocava a tela delas. O produto não mudou.
+
+| Execução | Onde | Prova | Erro |
+|---|---|---|---|
+| run 46550794484, 1ª tentativa | PR #3550, 30/11/2026 | `prova-3487-moldura.mjs:30` | `Timeout 30000ms exceeded` esperando `#conteudo-principal` |
+| run 51640587621, 1ª tentativa | PR #4110 (`1088ced34`), 24/12/2026 | a mesma | o mesmo |
+| run 51642374314, 2ª tentativa | PR #4111 (`c1560fe13`), 24/12/2026 | a mesma | o mesmo |
+| run 51642374314, 1ª tentativa | PR #4111 (`c1560fe13`), 24/12/2026 | `prova-2495-cadastros-ordem-navegador.mjs:63` | `Nome A a Z é a padrão de clientes: sem sort`, com `ordercount` |
+
+- **Causa (3487):** a `prova-3470-sem-impressora-no-app-navegador.mjs` sobe um Vite só para montar três componentes, com
+  `hmr: false`. Essa opção muda o hash de configuração (`6d7b102a` no lugar de `db78140d`), e o Vite que encontra o cache
+  de outra configuração apaga `node_modules/.vite/deps` antes de refazer. A 3470 fecha logo depois, e a pasta fica sem
+  ninguém. Se a moldura já subiu o Vite dela e ainda não abriu a página, os módulos respondem 504 e a tela nunca monta.
+  Nas duas quedas de 24/12 com log lido, a moldura estourou os 30 s de 31 a 32 s depois do fim da 3470.
+- **Causa (2495):** a prova clicava em "Nome", esperava o `aria-sort` (muda na hora, na tela) e lia a última consulta
+  gravada, sem esperar o pedido sair.
+- **Correção:** a 3470 usa `cacheDir` próprio (`.build/prova-3470/.cache-vite`). A 2495 cria a espera do pedido antes do
+  clique e confere o próprio pedido. A `prova-3552-cache-do-vite.mjs` lê as chamadas de `createServer` das provas e
+  reprova opção que muda o cache sem `cacheDir`: é a segunda vez que a mesma causa volta (a primeira foi a #4025). Ela
+  não enxerga `root` de outra pasta.
+- **Prova:** com a 3470 subindo entre o `listen` da moldura e a primeira página, no mesmo cache, a pasta `deps` some, os
+  módulos `react` e `react-dom` respondem 504 e a tela não monta (2 em 2); com o cache próprio monta (2 em 2). Com cada
+  pedido atrasado 400 ms, a 2495 antiga cai sempre no mesmo ponto e a nova passa. Tirar o `cacheDir` da 3470 derruba a
+  prova nova.
+- **Ainda sem causa (#4114):** na 2ª tentativa do run 51642374314 caiu também a `prova-3537-f12c-navegador.mjs`, caso (P): o
+  clique em "Tirar um Lasanha Bolonhesa" não tirou o item em 8 s. Fora do CI não se repetiu em 6 rodadas, com a CPU
+  reduzida até 20x.
+
+---
+
 ## ✅ CORRIGIDO (#4025): a prova-3490-listas regravava o cache do Vite dividido com as outras provas e a prova-3537-f8a media a rolagem depois de 150 ms fixos
 
 As duas caíam no job `qualidade` em PR e no master sem que a mudança tocasse a tela delas. O produto não mudou.

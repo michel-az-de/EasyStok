@@ -242,8 +242,10 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     if (primeiroComErro === 'nome' && !cadastroForcado) nomeRef.current?.querySelector('button')?.click()
     else document.getElementById(idDoCampo(primeiroComErro))?.focus()
   }
+  // Sem tirar o foco do campo ao apertar: a frase de erro que chega na saída empurra o botão e o clique se perde. O nome
+  // no lápis é a exceção: ele só grava quando perde o foco.
   const botaoSalvarCadastro = (
-    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar}>
+    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar} onMouseDown={(e) => { if (!nomeRef.current?.contains(document.activeElement)) e.preventDefault() }}>
       {salvandoCadastro ? 'Salvando…' : 'Salvar cadastro'}
     </Botao>
   )

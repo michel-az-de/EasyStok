@@ -58,9 +58,10 @@ try {
   await esperarAriaSort('none')
 
   // Cabeçalho Nome: A a Z (padrão de clientes, sem sort), depois Z a A.
+  const porPadrao = pagina.waitForRequest(r => new URL(r.url()).pathname === '/api/clientes')
   await pagina.getByRole('button', { name: 'Nome', exact: true }).click()
+  assert.equal(new URL((await porPadrao).url()).searchParams.get('sort'), null, 'Nome A a Z é a padrão de clientes: sem sort')
   await esperarAriaSort('ascending')
-  assert.equal(ultima().sort, undefined, 'Nome A a Z é a padrão de clientes: sem sort')
   const porNome = pagina.waitForRequest(r => new URL(r.url()).searchParams.get('sort') === 'nome')
   await pagina.getByRole('button', { name: 'Nome', exact: true }).click()
   await porNome
