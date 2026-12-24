@@ -35,7 +35,8 @@ public class ValidadeEntradaReposicaoIntegrationTests(PostgreSqlDatabaseFixture 
 
         await using var db = Contexto(empresaId);
         (await db.ItensEstoque.SingleAsync()).ValidadeEm!.DataValidade.Should().Be(Dia31);
-        (await db.Set<LoteItem>().SingleAsync()).ExpiraEm.Should().Be(Dia31);
+        // O lote guarda instante: 00:00 de 31/12 em Brasília, para a tela do lote mostrar 31/12.
+        (await db.Set<LoteItem>().SingleAsync()).ExpiraEm.Should().Be(Dia31.AddHours(3));
     }
 
     [SkippableFact]

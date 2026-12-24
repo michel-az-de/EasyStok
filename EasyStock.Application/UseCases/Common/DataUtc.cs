@@ -30,7 +30,8 @@ public static class DataUtc
     /// <summary>
     /// DATA CIVIL (ex.: validade), guardada como meia-noite UTC do dia (#4058). Sem offset (Kind Unspecified) vale o
     /// dia escrito; meia-noite UTC já é essa forma (é o que o Web manda) e fica como está; qualquer outro instante
-    /// vale o dia de Brasília dele.
+    /// vale o dia de Brasília dele. Limite: instante com fuso que caia exatamente em 00:00Z (21:00 de Brasília)
+    /// é lido como data civil do dia UTC.
     /// </summary>
     public static DateTime ParaDataCivilUtc(DateTime d)
     {

@@ -217,7 +217,8 @@ namespace EasyStock.Application.UseCases.RegistrarEntradaEstoque
             DateTime? expira = null;
             if (command.Validade is { } val)
             {
-                expira = val;
+                // ExpiraEm do lote é instante (as telas convertem para Brasília): início do dia civil de lá.
+                expira = HorarioBrasil.InicioRealDoDiaUtc(DateOnly.FromDateTime(val));
                 var dias = (val.Date - command.DataEntrada.Date).Days;
                 validadeDias = dias > 0 ? dias : null;
             }
