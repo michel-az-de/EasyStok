@@ -50,6 +50,7 @@ public class PedidosNaoFinalizadosPostgresTests(PostgreSqlDatabaseFixture fixtur
         var lojaHaPouco = await SemearConversaAsync(empresaId, [(AutorMensagem.Dona, recente)]);
         var clienteRespondidoHaPouco = await SemearConversaAsync(empresaId, [(AutorMensagem.Cliente, recente), (AutorMensagem.Agente, recente.AddMinutes(1))]);
         var lojaPorUltimo = await SemearConversaAsync(empresaId, [(AutorMensagem.Cliente, antiga), (AutorMensagem.Atendente, antiga.AddMinutes(1))]);
+        var assistentePorUltimo = await SemearConversaAsync(empresaId, [(AutorMensagem.Cliente, antiga), (AutorMensagem.Agente, antiga.AddMinutes(1))]);
         var soAviso = await SemearConversaAsync(empresaId, [(AutorMensagem.Sistema, recente)]);
         var encerrada = await SemearConversaAsync(empresaId, [(AutorMensagem.Cliente, antiga)], encerrada: true);
 
@@ -57,7 +58,7 @@ public class PedidosNaoFinalizadosPostgresTests(PostgreSqlDatabaseFixture fixtur
         var lista = await new CobrancaPedidoRepository(leitura).ListarPedidosNaoFinalizadosAsync(Corte, FalaDesde, 500);
 
         var ids = lista.Where(p => p.EmpresaId == empresaId).Select(p => p.PedidoId).ToList();
-        ids.Should().BeEquivalentTo([lojaPorUltimo, soAviso, encerrada]);
+        ids.Should().BeEquivalentTo([lojaPorUltimo, assistentePorUltimo, soAviso, encerrada]);
         ids.Should().NotContain([semResposta, lojaHaPouco, clienteRespondidoHaPouco]);
     }
 

@@ -211,7 +211,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
             if (conversaAviso is { } conversaId)
             {
                 var enviado = await aviso.EnviarAsync(input.EmpresaId, conversaId,
-                    AvisoCobrancaConversa.TextoPedidoRecusadoEstornado(input.MensagemCliente), DateTime.UtcNow, ct);
+                    AvisoCobrancaConversa.TextoPedidoRecusadoEstornado(input.MensagemCliente), DateTime.UtcNow, ct, mesmoEncerrada: true);
                 resultado = resultado with { NotificacaoCliente = resultado.NotificacaoCliente with { Enfileirada = enviado } };
             }
         }

@@ -51,7 +51,7 @@ public sealed class EncerrarConversasVencidasUseCase(
 
     /// <summary>
     /// #4072: o link venceu de novo e o pedido do site foi cancelado; a conversa sai na hora, pela mesma via da noite.
-    /// Fica aberta se há fala sem resposta depois de <paramref name="desde"/> (<see cref="EsperaAEquipeAsync"/>) ou outro pedido em andamento.
+    /// Fica aberta se depois de <paramref name="desde"/> ela é da equipe (<see cref="EsperaAEquipeAsync"/>) ou se há outro pedido em andamento.
     /// </summary>
     public Task<bool> EncerrarPorPedidoCanceladoAsync(Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct) =>
         unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
@@ -64,13 +64,14 @@ public sealed class EncerrarConversasVencidasUseCase(
             return true;
         }, ct);
 
-    /// <summary>#4072: a última mensagem não automática depois de <paramref name="desde"/> é do cliente ou da loja, não da assistente.</summary>
+    /// <summary>#4072: depois de <paramref name="desde"/> alguém da loja falou, ou o cliente falou e nem a assistente respondeu.</summary>
     internal static async Task<bool> EsperaAEquipeAsync(IConversaRepository conversas, Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct)
     {
-        var ultima = (await conversas.ListarMensagensAsync(empresaId, conversaId, antesDe: null, limite: 100, ct))
-            .LastOrDefault(m => m.EnviadaEm > desde && m.Autor != AutorMensagem.Sistema
-                && m.Status is not (StatusMensagem.Falhou or StatusMensagem.Pendente));
-        return ultima is not null && ultima.Autor != AutorMensagem.Agente;
+        var falas = (await conversas.ListarMensagensAsync(empresaId, conversaId, antesDe: null, limite: 100, ct))
+            .Where(m => m.EnviadaEm > desde && m.Autor != AutorMensagem.Sistema
+                && m.Status is not (StatusMensagem.Falhou or StatusMensagem.Pendente)).ToList();
+        return falas.Any(m => m.Autor is AutorMensagem.Dona or AutorMensagem.Atendente)
+            || falas.LastOrDefault()?.Autor == AutorMensagem.Cliente;
     }
 
     private async Task EncerrarComNotaAsync(Conversa conversa, string nota, DateTime agora, CancellationToken token)

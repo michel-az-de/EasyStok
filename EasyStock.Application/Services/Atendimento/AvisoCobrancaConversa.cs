@@ -99,7 +99,8 @@ public sealed class AvisoCobrancaConversa(
             {
                 externoId = await resolvedorCanal.Obter(conversa.Canal).EnviarTextoAsync(conversa.ContatoIdExterno, texto, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // #4072: o tempo esgotado do canal chega como cancelamento sem ninguém ter cancelado; é envio que falhou.
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Falha ao enviar aviso de cobranca conversaId={ConversaId}", conversaId);
                 // #1765-11: grava o código estável (o console traduz); o texto do provedor fica no log acima.

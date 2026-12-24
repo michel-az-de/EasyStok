@@ -182,13 +182,13 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
             throw new EstornoAutomaticoFalhouException(input.PagamentoExternoId, erroEstorno);
 
         // Aviso do estorno automático: só depois do commit; best-effort, não desfaz nada se falhar.
+        // #4072: dinheiro devolvido sempre é avisado, mesmo com a conversa encerrada ou o provedor desistindo da chamada.
         if (conversaEstorno is { } conversaId)
             await aviso.EnviarAsync(empresaId.Value, conversaId,
                 resultado.Situacao == SituacaoConfirmacaoPagamento.PagamentoDuplicado
                     ? AvisoCobrancaConversa.TextoPagamentoDuplicadoEstornado
                     : AvisoCobrancaConversa.TextoPagamentoTardioEstornado,
-                relogio.GetUtcNow().UtcDateTime, ct,
-                mesmoEncerrada: resultado.Situacao == SituacaoConfirmacaoPagamento.PedidoCancelado);
+                relogio.GetUtcNow().UtcDateTime, CancellationToken.None, mesmoEncerrada: true);
 
         // Evento de UI: só depois do commit da transação, nunca para uma confirmação desfeita.
         if (pago is not null)

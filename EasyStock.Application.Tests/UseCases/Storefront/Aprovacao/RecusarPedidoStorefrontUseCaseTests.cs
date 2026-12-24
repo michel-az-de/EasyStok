@@ -74,7 +74,7 @@ public class RecusarPedidoStorefrontUseCaseTests
         }
     }
 
-    private static Sut BuildSut(Pedido? pedidoStub = null, IEfiPixService? pix = null)
+    private static Sut BuildSut(Pedido? pedidoStub = null, IEfiPixService? pix = null, ICanalMensageria? canal = null)
     {
         var pedidoRepo = Substitute.For<IPedidoStorefrontRepository>();
         pedidoRepo.GetForUpdateAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
@@ -101,7 +101,7 @@ public class RecusarPedidoStorefrontUseCaseTests
         cobrancaRepo.ListarDoPedidoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(_ => cobrancas.ToList());
 
-        var aviso = new AvisoCobrancaConversa(conversaRepo, new ResolvedorCanal(Array.Empty<ICanalMensageria>()), uow,
+        var aviso = new AvisoCobrancaConversa(conversaRepo, new ResolvedorCanal(canal is null ? [] : [canal]), uow,
             NullLogger<AvisoCobrancaConversa>.Instance);
 
         var operacao = Substitute.For<IOperacaoEventPublisher>();
@@ -370,6 +370,25 @@ public class RecusarPedidoStorefrontUseCaseTests
         await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente));
 
         await sut.ConversaRepo.Received(1).ObterPorIdAsync(EmpresaId, conversaId, Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>#4072: dinheiro devolvido sempre é avisado, mesmo com a conversa já encerrada.</summary>
+    [Fact]
+    public async Task Recusar_pedido_pago_avisa_o_cliente_com_a_conversa_encerrada()
+    {
+        var conversa = EasyStock.Domain.Entities.Atendimento.Conversa.Abrir(EmpresaId, "5511999990001", DateTime.UtcNow.AddHours(-2));
+        conversa.RegistrarEntrada(DateTime.UtcNow.AddHours(-2));
+        conversa.Encerrar(DateTime.UtcNow.AddHours(-1));
+        var canal = Substitute.For<ICanalMensageria>();
+        canal.Canal.Returns(conversa.Canal);
+        canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("wamid.recusa");
+        var sut = BuildSut(PedidoAguardandoAprovacaoBaba(), canal: canal);
+        sut.ConversaRepo.ObterPorIdAsync(EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        sut.AdicionarCobrancaPaga("pay-1", conversaId: conversa.Id);
+
+        await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente));
+
+        await canal.Received(1).EnviarTextoAsync(conversa.ContatoIdExterno, Arg.Is<string>(t => t.Contains("devolvemos")), Arg.Any<CancellationToken>());
     }
 
     [Fact]

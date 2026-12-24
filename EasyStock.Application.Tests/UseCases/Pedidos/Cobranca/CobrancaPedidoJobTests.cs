@@ -233,6 +233,18 @@ public class CobrancaPedidoJobTests
         r.Should().Be(ResultadoExpiracaoCobranca.AguardandoAtendente);
     }
 
+    /// <summary>#4072: se alguém da loja entrou na conversa, o pedido é da equipe, mesmo que a assistente tenha falado por último.</summary>
+    [Fact]
+    public async Task SegundaExpiracao_PedidoDoSite_LojaFalouEAssistenteRespondeu_EsperaAEquipe()
+    {
+        var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront);
+        Historico(f, conversa, (AutorMensagem.Cliente, 4), (AutorMensagem.Dona, 5), (AutorMensagem.Cliente, 6), (AutorMensagem.Agente, 7));
+
+        var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
+
+        r.Should().Be(ResultadoExpiracaoCobranca.AguardandoAtendente);
+    }
+
     /// <summary>#4072: com a conversa já encerrada o aviso de cancelamento não chegaria ao cliente; a equipe decide.</summary>
     [Fact]
     public async Task SegundaExpiracao_PedidoDoSite_ConversaJaEncerrada_NaoCancelaEAvisaAEquipe()
@@ -276,6 +288,9 @@ public class CobrancaPedidoJobTests
         conversa.EstaAberta.Should().BeTrue();
         // O cliente não soube: a equipe é chamada uma vez.
         await f.Notificador.ReceivedWithAnyArgs(1).EnfileirarEventoAsync(default, default, default!, default, default, default);
+        await f.Notificador.Received(1).EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento, f.EmpresaId,
+            Arg.Is<string>(p => p.Contains("cancelado por falta de pagamento")), f.Pedido.Id, Arg.Any<CancellationToken>(),
+            $"aviso-equipe-pagamento:cancelado-sem-aviso:{vencida.Id:N}");
     }
 
     /// <summary>#4072: sem conversa também: Pix em análise pode virar dinheiro, e o sistema não cancela.</summary>
