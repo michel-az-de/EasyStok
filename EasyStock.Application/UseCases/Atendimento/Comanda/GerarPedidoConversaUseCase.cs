@@ -97,7 +97,8 @@ public sealed class GerarPedidoConversaUseCase(
         var reservado = await criarPedido.ExecuteAsync(new CriarPedidoAtendimentoInput(
             input.EmpresaId, conversa.Id, input.ClienteId, input.Itens, input.JanelaId, input.DataEntrega, enderecoId,
             input.Observacoes, input.FreteCombinado, VinculoRevisaoEsperada: input.VinculoRevisao,
-            TetoPorItem: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe), ct);
+            TetoPorItem: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe,
+            LancadoPelaEquipe: new LancamentoDaEquipe(input.UsuarioId, input.UsuarioNome ?? "console")), ct);
 
         // #3539: com o aviso do registro ligado, o canhoto da entrega nasce sem o aviso antigo, que repetiria os dados.
         var cobranca = await CobrancaDoPedidoReservado.CobrarAsync(gerarCobranca, trocarForma, reservado, conversa.Id, forma,

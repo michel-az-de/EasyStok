@@ -333,6 +333,78 @@ public class ConfirmarPagamentoPedidoUseCaseTests
             .And.Contain("cancelado").And.Contain("devolvemos");
     }
 
+    /// <summary>#4072: o job encerra a conversa ao cancelar; o cliente ainda precisa saber do estorno.</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_ComConversaEncerrada_AvisaDoEstorno()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        var conversa = ConversaComCanal(f);
+        conversa.Encerrar(CobrancaPedidoFixture.Agora.AddMinutes(-1));
+        f.AdicionarOnline(conversaId: conversa.Id);
+
+        await f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+
+        await AvisoSaiuSemReabrir(f, conversa, EasyStock.Application.Services.Atendimento.AvisoCobrancaConversa.TextoPagamentoTardioEstornado);
+    }
+
+    /// <summary>#4072: dinheiro devolvido sempre é avisado; o segundo pagamento com a conversa encerrada também.</summary>
+    [Fact]
+    public async Task SegundoPagamento_ComConversaEncerrada_AvisaDoEstorno()
+    {
+        var f = new CobrancaPedidoFixture();
+        var conversa = ConversaComCanal(f);
+        f.AdicionarOnline(conversaId: conversa.Id);
+        var uc = f.Confirmar();
+        await uc.ExecuteAsync(Aprovado(f.Pedido.Id));
+        conversa.Encerrar(CobrancaPedidoFixture.Agora);
+
+        await uc.ExecuteAsync(Aprovado(f.Pedido.Id) with { PagamentoExternoId = "pay-10" });
+
+        await AvisoSaiuSemReabrir(f, conversa, EasyStock.Application.Services.Atendimento.AvisoCobrancaConversa.TextoPagamentoDuplicadoEstornado);
+    }
+
+    /// <summary>#4072: a ponte do WhatsApp devolve o tempo esgotado como cancelamento; vira aviso não entregue na conversa e chama a equipe, não erro do webhook.</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_CanalDemorou_GuardaOAvisoNaoEntregueEChamaAEquipe()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        var conversa = ConversaComCanal(f);
+        f.Canal!.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<string>(new TaskCanceledException()));
+        f.AdicionarOnline(conversaId: conversa.Id);
+
+        await f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+
+        await f.ConversaRepo.Received(1).AddMensagemAsync(
+            Arg.Is<EasyStock.Domain.Entities.Atendimento.Mensagem>(m => m.Status == EasyStock.Domain.Enums.Atendimento.StatusMensagem.Falhou),
+            Arg.Any<CancellationToken>());
+        await f.Notificador.Received(1).EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento, f.EmpresaId,
+            Arg.Is<string>(p => p.Contains("o pagamento foi devolvido e o cliente")), f.Pedido.Id, Arg.Any<CancellationToken>(),
+            "aviso-equipe-pagamento:estorno-sem-aviso:pay-9");
+    }
+
+    private static EasyStock.Domain.Entities.Atendimento.Conversa ConversaComCanal(CobrancaPedidoFixture f)
+    {
+        var conversa = EasyStock.Domain.Entities.Atendimento.Conversa.Abrir(f.EmpresaId, "5511999990001", CobrancaPedidoFixture.Agora.AddMinutes(-10));
+        conversa.RegistrarEntrada(CobrancaPedidoFixture.Agora.AddMinutes(-5));
+        f.ConversaRepo.ObterPorIdAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        f.ConversaRepo.ObterPorIdComLockAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        f.Canal = Substitute.For<EasyStock.Application.Ports.Output.Atendimento.ICanalMensageria>();
+        f.Canal.Canal.Returns(conversa.Canal);
+        f.Canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("wamid.estorno");
+        return conversa;
+    }
+
+    private static async Task AvisoSaiuSemReabrir(CobrancaPedidoFixture f, EasyStock.Domain.Entities.Atendimento.Conversa conversa, string texto)
+    {
+        await f.Canal!.Received(1).EnviarTextoAsync(conversa.ContatoIdExterno, texto, Arg.Any<CancellationToken>());
+        await f.ConversaRepo.Received(1).AddMensagemAsync(
+            Arg.Is<EasyStock.Domain.Entities.Atendimento.Mensagem>(m => m.Texto == texto), Arg.Any<CancellationToken>());
+        conversa.EstaAberta.Should().BeFalse("o aviso não reabre a conversa");
+        await f.Notificador.DidNotReceive().EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento,
+            Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string>());
+    }
+
     [Fact]
     public async Task PagoDepoisDeCanceladoEstornaEAvisa()
     {

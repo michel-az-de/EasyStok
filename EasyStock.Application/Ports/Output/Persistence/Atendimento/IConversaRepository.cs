@@ -48,7 +48,10 @@ public sealed record ConversaInboxItem(
     bool VinculoEmRevisao = false,
     bool? TemPedido = null,
     OrigemContato? Origem = null,
-    DateTime? IniciadaEm = null)
+    DateTime? IniciadaEm = null,
+    DateTime? UltimaPalavraEm = null,
+    bool? PedidoDoSite = null,
+    DateTime? PedidoLinkExpiraEm = null)
 {
     /// <summary>Linha a partir da entidade carregada. Sem <paramref name="aguardaResposta"/> vale a regra do dominio.</summary>
     public static ConversaInboxItem De(Conversa c, string? ultimaMensagemTexto, bool? aguardaResposta = null, string? assumidaPorNome = null, string? pedidoStatus = null) => new(
@@ -209,7 +212,10 @@ public interface IConversaRepository
     /// </summary>
     Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, DateTime clienteSemRespostaDesde, int limite, CancellationToken ct = default);
 
-    /// <summary>Quem falou por último foi o cliente? Mesmo critério do "aguardando resposta" da inbox; lê no tenant do escopo.</summary>
+    /// <summary>#4072: quando o cliente ou a loja falou por último, sem contar aviso automático; lê no tenant do escopo.</summary>
+    Task<DateTime?> ObterUltimaPalavraEmAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default);
+
+    /// <summary>Quem falou por último foi o cliente? Lê no tenant do escopo.</summary>
     Task<bool> ClienteFalouPorUltimoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default);
 
     /// <summary>Mesma regra de "pedido em andamento segura a conversa" da listagem acima, para reler sob a trava (#3765).</summary>

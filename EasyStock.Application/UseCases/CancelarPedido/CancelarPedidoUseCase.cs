@@ -19,7 +19,9 @@ public sealed record CancelarPedidoCommand(
     [property: MaxLength(500)] string? Motivo = null,
     [property: MaxLength(20)] string? Origem = "web",
     NivelAcesso NivelSolicitante = NivelAcesso.Operador,
-    DateTime? OcorridoEm = null);
+    DateTime? OcorridoEm = null,
+    // #4072: cancelamento automático; conferido sob a trava, porque a equipe pode ter avançado o pedido.
+    bool SoSeAguardandoPagamento = false);
 
 public class CancelarPedidoUseCase(
     IPedidoRepository pedidoRepo,
@@ -64,6 +66,7 @@ public class CancelarPedidoUseCase(
             await pedidoRepo.TravarAsync(cmd.EmpresaId, cmd.Id, ct);
             var pedido = await pedidoRepo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.Id);
             if (pedido is null || pedido.EmpresaId != cmd.EmpresaId) return null;
+            if (cmd.SoSeAguardandoPagamento && pedido.StatusEnum != StatusPedido.AguardandoPagamento) return null;
             var cobrancas = await cobrancaRepo.ListarDoPedidoAsync(cmd.EmpresaId, cmd.Id, ct);
             if (cobrancas.Any(c => c.EmpresaId != cmd.EmpresaId || c.PedidoId != cmd.Id))
                 throw new UseCaseValidationException("Cobrança não pertence ao pedido.");

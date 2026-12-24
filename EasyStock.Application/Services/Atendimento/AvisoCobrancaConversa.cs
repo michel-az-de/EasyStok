@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.Services.Atendimento;
 
@@ -60,8 +61,9 @@ public sealed class AvisoCobrancaConversa(
         "Não vamos conseguir atender seu pedido desta vez e já devolvemos o valor pelo Mercado Pago." +
         (string.IsNullOrWhiteSpace(mensagemDaLoja) ? string.Empty : $" {mensagemDaLoja.Trim()}");
 
-    public const string TextoPedidoCancelado =
-        "Seu pedido foi cancelado porque o pagamento não foi confirmado a tempo. Se ainda quiser, é só pedir de novo por aqui.";
+    /// <summary>#4072: o código é o de 8 letras, o mesmo que o cliente viu no site ao fechar o pedido.</summary>
+    public static string TextoPedidoCancelado(Guid pedidoId) =>
+        $"Seu pedido #{CodigoCurto.De(pedidoId)} foi cancelado porque o pagamento não foi confirmado a tempo. Se ainda quiser, é só pedir de novo por aqui.";
 
     /// <summary>#1717-3: o link venceu de novo; o pedido fica guardado e a atendente manda outro link ou combina o pagamento.</summary>
     public const string TextoLinkVencidoAguardandoAtendente =
@@ -71,13 +73,14 @@ public sealed class AvisoCobrancaConversa(
     /// #1991-7: quem disparou pelo console (resumo do pedido, link trocado). A mensagem é dele (autor humano e
     /// <c>EnviadaPorUsuarioId</c>), não automática; nulo para o que o sistema manda sozinho (expiração, webhook).
     /// </param>
+    /// <param name="mesmoEncerrada">#4072: aviso de dinheiro devolvido sai também com a conversa encerrada, que continua assim.</param>
     public async Task<bool> EnviarAsync(Guid empresaId, Guid conversaId, string texto, DateTime agora, CancellationToken ct = default,
-        Guid? enviadaPorUsuarioId = null)
+        Guid? enviadaPorUsuarioId = null, bool mesmoEncerrada = false)
     {
         try
         {
             var conversa = await conversaRepository.ObterPorIdAsync(empresaId, conversaId, ct);
-            if (conversa is null || !conversa.EstaAberta)
+            if (conversa is null || (!conversa.EstaAberta && !mesmoEncerrada))
             {
                 logger.LogInformation(
                     "Aviso de cobranca nao enviado conversaId={ConversaId}: conversa ausente ou encerrada",
@@ -96,7 +99,8 @@ public sealed class AvisoCobrancaConversa(
             {
                 externoId = await resolvedorCanal.Obter(conversa.Canal).EnviarTextoAsync(conversa.ContatoIdExterno, texto, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // #4072: o tempo esgotado do canal chega como cancelamento sem ninguém ter cancelado; é envio que falhou.
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Falha ao enviar aviso de cobranca conversaId={ConversaId}", conversaId);
                 // #1765-11: grava o código estável (o console traduz); o texto do provedor fica no log acima.

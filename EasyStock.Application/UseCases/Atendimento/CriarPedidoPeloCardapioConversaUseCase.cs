@@ -119,7 +119,8 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
                 var criado = await criarPedido.ExecuteAsync(new CriarPedidoAtendimentoInput(
                     link.EmpresaId, conversa.Id, clienteId, input.Itens, input.JanelaId, input.DataEntrega, enderecoId!.Value,
                     endereco?.Snapshot(input.Observacoes) ?? input.Observacoes, FreteCombinado: freteCombinado,
-                    SubtotalItensVisto: input.SubtotalItensVisto, FreteVisto: input.FreteVisto, TetoPorItem: input.TetoPorItem), token);
+                    SubtotalItensVisto: input.SubtotalItensVisto, FreteVisto: input.FreteVisto, TetoPorItem: input.TetoPorItem,
+                    LancadoPelaEquipe: peloAtendimento ? new LancamentoDaEquipe(null, "atendimento") : null), token);
 
                 conversa.RegistrarSaida(agora);
                 resumo = Mensagem.Saida(link.EmpresaId, conversa.Id, AutorMensagem.Sistema, agora, TipoConteudoMensagem.Texto,

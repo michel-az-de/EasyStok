@@ -52,7 +52,8 @@ public sealed class EncerramentoNoturnoBackgroundService(
         }
     }
 
-    private async Task RodadaAsync(CancellationToken ct)
+    /// <summary>Uma rodada completa; pública para o teste de integração.</summary>
+    public async Task RodadaAsync(CancellationToken ct)
     {
         using var scope = serviceProvider.CreateScope();
         var sp = scope.ServiceProvider;
@@ -60,6 +61,13 @@ public sealed class EncerramentoNoturnoBackgroundService(
 
         await sp.GetRequiredService<PostgresAdvisoryLock>().TentarExecutarAsync(LockKeys.EncerramentoNoturno, async token =>
         {
+            // #4072: cancela antes de encerrar, para a conversa do pedido cancelado sair na mesma madrugada.
+            try { await CancelarPedidosNaoFinalizadosAsync(sp, token); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Encerramento noturno: o cancelamento de pedidos falhou; as conversas seguem.");
+            }
+
             var porEmpresa = new Dictionary<Guid, int>();
             var tentadas = new HashSet<Guid>(); // a recusada sob trava ou que falhou não volta no mesmo laço
             while (!token.IsCancellationRequested)
@@ -74,7 +82,6 @@ public sealed class EncerramentoNoturnoBackgroundService(
             if (porEmpresa.Count > 0)
                 logger.LogInformation("Encerramento noturno: {Total} conversa(s) encerrada(s); por empresa: {PorEmpresa}.",
                     porEmpresa.Values.Sum(), string.Join(", ", porEmpresa.Select(p => $"{p.Key}={p.Value}")));
-            await CancelarPedidosNaoFinalizadosAsync(sp, token);
         }, ct);
     }
 
@@ -94,7 +101,7 @@ public sealed class EncerramentoNoturnoBackgroundService(
                 {
                     using var escopo = serviceProvider.CreateScope();
                     escopo.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(item.EmpresaId);
-                    if (await escopo.ServiceProvider.GetRequiredService<CancelarPedidosNaoFinalizadosUseCase>().CancelarAsync(item))
+                    if (await escopo.ServiceProvider.GetRequiredService<CancelarPedidosNaoFinalizadosUseCase>().CancelarAsync(item, ct))
                         cancelados++;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)

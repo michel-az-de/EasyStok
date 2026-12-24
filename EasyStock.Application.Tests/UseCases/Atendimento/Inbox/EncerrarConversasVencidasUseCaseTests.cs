@@ -45,10 +45,35 @@ public class EncerrarConversasVencidasUseCaseTests
     {
         var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(30), saidaHa: TimeSpan.FromHours(2));
 
+        _conversas.ObterUltimaPalavraEmAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(Agora.UtcDateTime.AddHours(-2));
+
         var encerrou = await Encerrar(conversa);
 
         encerrou.Should().BeFalse();
         conversa.EstaAberta.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AvisoAutomaticoPosteriorNaoSeguraAConversa()
+    {
+        var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(30), saidaHa: TimeSpan.FromHours(2)); // o aviso
+        _conversas.ObterUltimaPalavraEmAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(Agora.UtcDateTime.AddHours(-30));
+
+        (await Encerrar(conversa)).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task PedidoCancelado_SoEncerraSemOutroPedidoEmAndamento(bool outroPedido, bool encerra)
+    {
+        var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(1));
+        _conversas.TemPedidoEmAndamentoAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(outroPedido);
+
+        var encerrou = await UseCase.EncerrarPorPedidoCanceladoAsync(_empresa, conversa.Id, Agora.UtcDateTime.AddHours(-1), CancellationToken.None);
+
+        encerrou.Should().Be(encerra);
+        conversa.EstaAberta.Should().Be(!encerra);
     }
 
     [Fact]

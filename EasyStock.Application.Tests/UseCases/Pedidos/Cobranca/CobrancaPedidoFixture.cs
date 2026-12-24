@@ -144,7 +144,8 @@ internal sealed class CobrancaPedidoFixture
         Uow.SetupExecuteInTransactionSemRetry<CobrancaPedidoResult>();
         Uow.SetupExecuteInTransactionSemRetry<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>();
         Uow.SetupExecuteInTransactionSemRetry<DesfazerPagamentoManualResult>();
-        Uow.SetupExecuteInTransactionSemRetry<(ResultadoExpiracaoCobranca, Guid?, string?)>();
+        Uow.SetupExecuteInTransactionSemRetry<(ResultadoExpiracaoCobranca, Guid?, string?, DateTime)>();
+        Uow.SetupExecuteInTransactionSemRetry<bool>();
         Uow.SetupExecuteInTransactionSemRetry<PedidoResult?>();
         Uow.SetupExecuteInTransactionSemRetry<PedidoAtrasadoOperacao?>();
     }
@@ -163,10 +164,11 @@ internal sealed class CobrancaPedidoFixture
         return item;
     }
 
-    public CobrancaPedido AdicionarOnline(int tentativa = 1, DateTime? expiraEm = null, Guid? conversaId = null, string referencia = "pref-antiga", decimal? valor = null)
+    public CobrancaPedido AdicionarOnline(int tentativa = 1, DateTime? expiraEm = null, Guid? conversaId = null, string referencia = "pref-antiga", decimal? valor = null, string? conta = null)
     {
         var c = CobrancaPedido.CriarOnline(EmpresaId, Pedido.Id, valor ?? Pedido.Total.Valor, referencia,
-            $"https://mp.test/{referencia}", expiraEm ?? Agora.AddMinutes(30), tentativa, Agora.AddMinutes(-1), conversaId);
+            $"https://mp.test/{referencia}", expiraEm ?? Agora.AddMinutes(30), tentativa, Agora.AddMinutes(-1), conversaId,
+            contaRecebedoraId: conta);
         Cobrancas.Add(c);
         return c;
     }
@@ -178,8 +180,11 @@ internal sealed class CobrancaPedidoFixture
         return c;
     }
 
+    /// <summary>Sem canal, o aviso falha e fica gravado como não entregue; com ele, o aviso sai (#4072).</summary>
+    public ICanalMensageria? Canal { get; set; }
+
     public AvisoCobrancaConversa Aviso() =>
-        new(ConversaRepo, new ResolvedorCanal(Array.Empty<ICanalMensageria>()), Uow,
+        new(ConversaRepo, new ResolvedorCanal(Canal is null ? [] : [Canal]), Uow,
             NullLogger<AvisoCobrancaConversa>.Instance);
 
     public GerarCobrancaPedidoUseCase Gerar() =>
@@ -217,7 +222,7 @@ internal sealed class CobrancaPedidoFixture
             new RegistrarPagamentoPedidoUseCase(PedidoRepo, Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
                 new CalculadoraInicioPrevistoPedido(PrazoQueries), Quitacao()),
             Publicador, OperacaoEventos, Quitacao(), Tenant, Uow, Relogio, NullLogger<ConfirmarPagamentoPedidoUseCase>.Instance,
-            calculadora ?? new CalculadoraInicioPrevistoPedido(PrazoQueries), Estorno, Aviso(), PedidoRepo, Saldos());
+            calculadora ?? new CalculadoraInicioPrevistoPedido(PrazoQueries), Estorno, Aviso(), PedidoRepo, Saldos(), Notificador);
 
     public NotificarAtrasoPedidoUseCase NotificarAtraso() =>
         new(PedidoStorefrontRepo, OperacaoEventos, Tenant, Uow, Notificador, Options.Create(Prazos), Relogio,
@@ -268,7 +273,8 @@ internal sealed class CobrancaPedidoFixture
             expiracao: expiracao, corridaDoPedido: corridaDoPedido);
         return new ProcessarCobrancaVencidaUseCase(PedidoStorefrontRepo, CobrancaRepo, ConversaRepo, Gerar(), cancelar,
             Aviso(), MpClient, Confirmar(), Tenant, Uow, Relogio, NullLogger<ProcessarCobrancaVencidaUseCase>.Instance, OperacaoEventos,
-            Notificador);
+            Notificador, new EasyStock.Application.UseCases.Atendimento.Inbox.EncerrarConversasVencidasUseCase(ConversaRepo, Uow, Relogio),
+            PedidoRepo, Saldos());
     }
 
     public void AdicionarPagamento(string? referencia, decimal valor = 25m, string metodo = "pix")

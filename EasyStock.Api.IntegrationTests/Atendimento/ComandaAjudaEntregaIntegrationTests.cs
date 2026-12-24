@@ -63,6 +63,8 @@ public sealed partial class PedidoConversaConcorrenciaTests
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
         (await db.Pedidos.CountAsync()).Should().Be(1);
+        (await db.Set<PedidoEvento>().CountAsync(x => x.Tipo == PedidoEvento.TipoCriado))
+            .Should().Be(1, "sem ele o pedido lançado pela equipe conta como do cliente e é cancelado sozinho (#4072)");
         (await db.CobrancasPedido.CountAsync()).Should().Be(1, "sem cobrança a varredura de abandonados cancelava o pedido em silêncio (#1726)");
         (await db.AtendimentoMensagens.CountAsync(x => x.ConversaId == c.ConversaId && x.Texto!.StartsWith("Pedido confirmado pelo atendimento"))).Should().Be(1);
     }

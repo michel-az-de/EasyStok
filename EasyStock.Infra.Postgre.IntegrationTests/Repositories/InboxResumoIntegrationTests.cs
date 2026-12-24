@@ -5,8 +5,10 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
+using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
@@ -56,6 +58,9 @@ public sealed class InboxResumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
             linha.AsObject().Remove("temPedido");
             linha.AsObject().Remove("origem"); // #3972: prova própria em InboxOrigemIntegrationTests
             linha.AsObject().Remove("iniciadaEm");
+            linha.AsObject().Remove("ultimaPalavraEm"); // #4072: prova própria em ConversasVencidasIntegrationTests
+            linha.AsObject().Remove("pedidoDoSite"); // #4072: prova própria em Resumo_DizSeOPedidoEDoSite_EQuandoOLinkVence
+            linha.AsObject().Remove("pedidoLinkExpiraEm");
         }
 
         var esperado = JsonSerializer.SerializeToNode(new object[]
@@ -168,6 +173,63 @@ public sealed class InboxResumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
         depois.Single(r => r.Id == cenario.Escalada.Id).PedidoStatus.Should().BeNull();
         var json = JsonSerializer.SerializeToNode(depois.Single(r => r.Id == cenario.ComPedido.Id), Json)!.AsObject();
         json["pedidoStatus"]!.GetValue<string>().Should().Be("aguardando_pagamento");
+    }
+
+    [SkippableFact]
+    public async Task Resumo_DizSeOPedidoEDoSite_EQuandoOLinkVence()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var cenario = await SemearAsync();
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(cenario.EmpresaId);
+        async Task<ConversaResumoResult> Ler(Guid id) =>
+            (await Inbox(db).ExecuteAsync(new ListarConversasAtendimentoQuery(cenario.EmpresaId, null, null, 1, 10))).Single(r => r.Id == id);
+
+        var semCobranca = await Ler(cenario.ComPedido.Id);
+        semCobranca.PedidoDoSite.Should().BeFalse("pedido lançado pela equipe");
+        semCobranca.PedidoLinkExpiraEm.Should().BeNull();
+        (await Ler(cenario.Escalada.Id)).PedidoDoSite.Should().BeNull("conversa sem pedido");
+
+        var venceu = cenario.Agora.AddHours(-3);
+        await using (var alterar = fixture.CreateDbContext())
+        {
+            alterar.SetMobileTenantContext(cenario.EmpresaId);
+            (await alterar.Pedidos.SingleAsync(p => p.Id == cenario.PedidoId)).Origem = OrigemPedido.StorefrontGuest;
+            var primeira = CobrancaPedido.CriarOnline(cenario.EmpresaId, cenario.PedidoId, 23m, $"pref-{Guid.NewGuid():N}",
+                "https://mp.test/1", venceu, 1, venceu.AddHours(-1), cenario.ComPedido.Id);
+            primeira.Expirar(venceu.AddMinutes(1));
+            alterar.CobrancasPedido.Add(primeira);
+            await alterar.SaveChangesAsync();
+        }
+        var vencida = await Ler(cenario.ComPedido.Id);
+        vencida.PedidoDoSite.Should().BeTrue();
+        vencida.PedidoLinkExpiraEm.Should().Be(venceu, "a cobrança venceu e nenhuma outra a substituiu");
+
+        // Lançado pela equipe no chat do site: mesma origem, com o evento de criação.
+        async Task MudarPedido(Action<EasyStockDbContext, Pedido> muda)
+        {
+            await using var alterar = fixture.CreateDbContext();
+            alterar.SetMobileTenantContext(cenario.EmpresaId);
+            muda(alterar, await alterar.Pedidos.SingleAsync(p => p.Id == cenario.PedidoId));
+            await alterar.SaveChangesAsync();
+        }
+        await MudarPedido((alterar, p) => alterar.Add(new PedidoEvento { Id = Guid.NewGuid(), PedidoId = p.Id, Tipo = PedidoEvento.TipoCriado, OcorridoEm = venceu }));
+        (await Ler(cenario.ComPedido.Id)).PedidoDoSite.Should().BeFalse("quem lançou foi a equipe");
+
+        // Fora de aguardando pagamento, o link vencido não diz mais nada.
+        await MudarPedido((_, p) => p.Status = StatusPedidoMapper.Preparando);
+        (await Ler(cenario.ComPedido.Id)).PedidoLinkExpiraEm.Should().BeNull();
+        await MudarPedido((_, p) => p.Status = StatusPedidoMapper.AguardandoPagamento);
+        (await Ler(cenario.ComPedido.Id)).PedidoLinkExpiraEm.Should().Be(venceu);
+
+        // Outra cobrança em aberto manda na vencida; sem prazo (na entrega), não há link para vencer.
+        await using (var alterar = fixture.CreateDbContext())
+        {
+            alterar.SetMobileTenantContext(cenario.EmpresaId);
+            alterar.CobrancasPedido.Add(CobrancaPedido.CriarNaEntrega(cenario.EmpresaId, cenario.PedidoId, 23m, venceu.AddMinutes(-30)));
+            await alterar.SaveChangesAsync();
+        }
+        (await Ler(cenario.ComPedido.Id)).PedidoLinkExpiraEm.Should().BeNull();
     }
 
     [SkippableFact]
