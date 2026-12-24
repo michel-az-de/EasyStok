@@ -37,6 +37,34 @@ public sealed class RelatorioPorEmpresaDoSuperAdminRlsTests(PostgreSqlDatabaseFi
         new(new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql(fixture.RlsClientConnectionString)
             .AddInterceptors(new SetTenantOnConnectionInterceptor()).Options, usuario);
 
+    /// <summary>Sem RLS (superuser), para provar o filtro do repositorio e nao a politica do banco.</summary>
+    [SkippableFact]
+    public async Task Listagem_nao_traz_run_de_outro_solicitante_da_mesma_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        await fixture.ResetDatabaseAsync();
+
+        var empresa = EasyStock.Domain.Entities.Empresa.Criar("Empresa Ficticia do Relatorio", null);
+        ReportRun Run(Guid solicitante) => ReportRun.Enqueue(
+            empresa.Id, solicitante, Chave, ReportCategoria.Vendas, ReportContexto.Tenant, "{}", "hash",
+            ReportFormat.Csv, "1.0.0", TimeSpan.FromDays(7));
+        var eu = Guid.NewGuid();
+        var minha = Run(eu);
+        var doColega = Run(Guid.NewGuid());
+
+        await using var db = fixture.CreateDbContext();
+        db.AddRange(empresa, minha, doColega);
+        await db.SaveChangesAsync();
+
+        var repo = new ReportRunRepository(db);
+        Task<IReadOnlyList<ReportRun>> Listar(Guid? empresaId) =>
+            repo.ListMineAsync(empresaId, eu, new ReportListFilter(), 0, 10, CancellationToken.None);
+
+        using var _ = new FluentAssertions.Execution.AssertionScope();
+        (await Listar(empresa.Id)).Select(r => r.Id).Should().BeEquivalentTo([minha.Id], "usuario comum");
+        (await Listar(null)).Select(r => r.Id).Should().BeEquivalentTo([minha.Id], "SuperAdmin");
+    }
+
     [SkippableFact]
     public async Task Run_com_a_empresa_do_SuperAdmin_segue_dele_e_invisivel_para_outra_empresa()
     {
