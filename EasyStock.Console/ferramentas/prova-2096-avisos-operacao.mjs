@@ -40,17 +40,33 @@ const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + des
 
 const DA_API = {
   clienteSemResposta: true, pedidoAtrasado: true, impressaoTravada: false, caixaEsquecido: true,
+  pedidoParado: true, caixaSemAbertura: false,
   prontoSemEntregadorMinutos: 0, encomendaProximaHoras: 2, encomendaSemConfirmacaoHoras: 24,
   estoqueVencendoDias: 2, estoqueParadoDias: 0,
   slaRespostaMinutos: 7,
 }
 
-confere('aba Avisos: cinco grupos na ordem pedida, treze avisos, só no modo API', () => {
+confere('aba Avisos: cinco grupos na ordem pedida, quinze avisos, só no modo API', () => {
   assert.deepEqual(GRUPOS_DE_AVISOS.map((g) => g.titulo), ['Atendimento', 'Pedidos e cozinha', 'Encomendas', 'Estoque', 'WhatsApp da equipe'])
-  assert.equal(AVISOS.length, 13)
+  assert.equal(AVISOS.length, 15)
   const atendimento = moduloPorId('atendimento')
   assert.ok(telasDoMenu(atendimento, { fonteApi: true }).some((t) => t.id === 'avisos' && t.aba === 'avisos'))
   assert.ok(!telasDoMenu(atendimento, { fonteApi: false }).some((t) => t.id === 'avisos'))
+})
+
+// #4048 e #4049: os dois avisos entram no fim de Pedidos e cozinha e chegam ligados se a API ainda não os manda.
+confere('Pedidos e cozinha: pedido parado e caixa sem abertura, com liga e desliga', () => {
+  const pedidos = GRUPOS_DE_AVISOS.find((g) => g.id === 'pedidos').avisos.slice(-2)
+  assert.deepEqual(pedidos.map((a) => [a.campo, a.tipo, a.rotulo]), [
+    ['pedidoParado', 'ligado', 'Pedido confirmado parado há 1 dia'],
+    ['caixaSemAbertura', 'ligado', 'Caixa sem abertura há 2 dias com pedido em andamento'],
+  ])
+  const antiga = normalizarAvisos({})
+  assert.equal(antiga.pedidoParado, true)
+  assert.equal(antiga.caixaSemAbertura, true)
+  const corpo = corpoDosAvisos(normalizarAvisos(DA_API))
+  assert.equal(corpo.pedidoParado, true)
+  assert.equal(corpo.caixaSemAbertura, false)
 })
 
 // #3539: só o pedido gerado pela equipe avisa no registro; os do cardápio e da loja avisam na fila a receber ou na quitação.

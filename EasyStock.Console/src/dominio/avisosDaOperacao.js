@@ -2,7 +2,8 @@
 // sino. Liga e desliga por tipo; os de prazo guardam o número (0 = desligado). Faixas e padrões
 // são os mesmos que a API confere em `PUT api/atendimento/avisos`: aqui só para a tela avisar antes.
 
-const ligado = (campo, rotulo, dica = null) => ({ campo, tipo: 'ligado', rotulo, dica })
+// `seAusente`: o valor quando a API, ainda antiga, não manda o campo.
+const ligado = (campo, rotulo, dica = null, seAusente = false) => ({ campo, tipo: 'ligado', rotulo, dica, seAusente })
 const prazo = (campo, rotulo, { unidade, min, max, padrao, antes = false }, dica = null) =>
   ({ campo, tipo: 'prazo', rotulo, unidade, min, max, padrao, antes, dica })
 
@@ -28,6 +29,10 @@ export const GRUPOS_DE_AVISOS = [
         'Avisa quando o pedido fica pronto esse tempo sem ninguém para levar.'),
       ligado('impressaoTravada', 'Impressão travada'),
       ligado('caixaEsquecido', 'Caixa aberto de ontem'),
+      ligado('pedidoParado', 'Pedido confirmado parado há 1 dia',
+        'Um aviso por dia, das 8h às 20h, quando um pedido confirmado e sem horário marcado está na mesma etapa desde o dia anterior.', true),
+      ligado('caixaSemAbertura', 'Caixa sem abertura há 2 dias com pedido em andamento',
+        'Um aviso por dia, das 8h às 20h, quando há pedido em andamento e o caixa não é aberto há 2 dias ou mais. Some quando o caixa abre.', true),
     ],
   },
   {
@@ -76,7 +81,7 @@ export function normalizarAvisos(dados) {
   const avisos = {}
   for (const aviso of AVISOS) {
     const valor = dados?.[aviso.campo]
-    avisos[aviso.campo] = aviso.tipo === 'ligado' ? valor === true : Math.max(0, inteiro(valor) ?? 0)
+    avisos[aviso.campo] = aviso.tipo === 'ligado' ? (valor ?? aviso.seAusente) === true : Math.max(0, inteiro(valor) ?? 0)
   }
   const sla = inteiro(dados?.slaRespostaMinutos)
   avisos.slaRespostaMinutos = sla && sla > 0 ? sla : null
