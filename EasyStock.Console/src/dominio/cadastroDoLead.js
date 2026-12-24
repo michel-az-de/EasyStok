@@ -66,8 +66,8 @@ export function telefoneDaConversa(conversa) {
 export function valoresIniciaisDoCadastro(conversa) {
   const partes = partesDoEndereco(conversa.cliente?.enderecoCapturado || conversa.cliente?.endereco || '')
   return {
-    // #4071: "visitante-59" é o código do canal, não um nome para gravar.
-    nome: conversa.contatoInformado?.nome || (ehVisitante(conversa.nome) || conversa.nome === conversa.contato ? '' : conversa.nome),
+    // #4071: o nome corrigido no lápis vale sobre o que o visitante escreveu; "visitante-59" é o código do canal, não um nome.
+    nome: (conversa.nomeDaDona && conversa.nome) || conversa.contatoInformado?.nome || (ehVisitante(conversa.nome) || conversa.nome === conversa.contato ? '' : conversa.nome),
     telefone: telefoneDaConversa(conversa),
     enderecoSemCep: [partes.rua, partes.numero, partes.complemento, partes.bairro].filter(Boolean).join(', '),
     cep: partes.cep ? mascaraCep(partes.cep) : '',
@@ -77,31 +77,46 @@ export function valoresIniciaisDoCadastro(conversa) {
 // #4071: o que o CEP escreve no campo "Endereço" (rua e bairro, o que vier).
 export const enderecoDoCep = (item) => [item?.logradouro, item?.bairro].filter(Boolean).join(', ')
 
+// Texto que não veio do CEP é da pessoa: ninguém o troca, e salvar não espera a busca por ele.
+export const enderecoEscritoAMao = (form) => {
+  const texto = form.enderecoSemCep.trim()
+  return texto !== '' && texto !== form.peloCep
+}
+
 export const usarEnderecoDoCep = (form, achado) => ({ ...form, enderecoSemCep: achado, peloCep: achado, cepDoTexto: form.cep })
 
 // Só escreve em campo vazio ou no que o próprio CEP escreveu antes (`peloCep`); o digitado fica e a rua nova vira oferta.
 // CEP trocado sem achado não fica com a rua do anterior; o mesmo CEP redigitado a traz de volta sem depender da busca.
 export function preencherPeloCep(form, achado) {
+  if (enderecoEscritoAMao(form)) return form
   const texto = form.enderecoSemCep.trim()
-  if (texto && texto !== form.peloCep) return form
   const mesmoCep = form.cep === form.cepDoTexto
   const nova = achado || (mesmoCep && form.peloCep) || ''
   if (nova === texto && (!texto || mesmoCep)) return form
   return nova ? usarEnderecoDoCep(form, nova) : { ...form, enderecoSemCep: '' }
 }
 
-// A rua mudou com o número já escrito: a tela pede a conferência até alguém mexer no número.
-export const escreverNumero = (form, numero) => ({ ...form, numero, ruaDoNumero: form.peloCep })
-export const ruaTrocadaPeloCep = (form) => Boolean(form.numero?.trim()) && form.enderecoSemCep === form.peloCep && form.ruaDoNumero !== form.peloCep
+// O número é do endereço em que foi escrito. O endereço mudou depois: a tela pede a conferência até alguém mexer no número.
+export const escreverNumero = (form, numero) => ({ ...form, numero, enderecoDoNumero: form.enderecoSemCep.trim() })
+export function numeroAConferir(form) {
+  const texto = form.enderecoSemCep.trim()
+  return Boolean(form.numero?.trim() && texto) && texto !== form.enderecoDoNumero
+}
 
 // Com a rua do CEP, número e complemento têm campo próprio; no endereço salvo entram depois da rua, onde `partesDoEndereco` os lê.
-export function enderecoParaSalvar({ enderecoSemCep, numero = '', complemento = '' }) {
-  const texto = enderecoSemCep.trim()
-  const escritos = [numero.trim(), complemento.trim()].filter(Boolean)
-  if (!escritos.length) return texto
+// Endereço escrito à mão com número próprio: vale o digitado por último, nunca os dois. "13 de Julho" e "2º Distrito" são bairro.
+const COMECA_COM_NUMERO = /^\d+(?!\d|[ºª°]|[oa]?\s+de\b)/i
+const SO_NUMERO = /^\d+[\s-]?[a-z]?$/i
+export function enderecoParaSalvar(form) {
+  const texto = form.enderecoSemCep.trim()
+  const numero = form.numero?.trim() ?? ''
+  const complemento = form.complemento?.trim() ?? ''
+  if (!numero && !complemento) return texto
   const [rua, ...resto] = texto.split(SEPARADOR)
-  const numeroNoTexto = !numero.trim() && resto.length > 1 && /^\d/.test(resto[0]) ? resto.splice(0, 1) : []
-  return [rua, ...numeroNoTexto, ...escritos, ...resto].filter(Boolean).join(', ')
+  const noTexto = enderecoEscritoAMao(form) && COMECA_COM_NUMERO.test(resto[0]) ? resto.shift() : ''
+  const valeOTexto = !numero || (noTexto && numeroAConferir(form))
+  const escritos = valeOTexto ? [noTexto, complemento] : [numero, complemento, SO_NUMERO.test(noTexto) ? '' : noTexto]
+  return [rua, ...escritos, ...resto].filter(Boolean).join(', ')
 }
 
 // Oferece o achado quando há texto digitado. Quem só completou o número não recebe a oferta de volta.

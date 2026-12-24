@@ -84,6 +84,7 @@ ok('contato que não parece telefone não vira telefone')
 assert.equal(valoresIniciaisDoCadastro({ ...lead, cliente: { telefone: '21 91234-5678' } }).telefone, '(21) 91234-5678')
 assert.equal(valoresIniciaisDoCadastro({ ...lead, contatoInformado: { telefone: '31999998888', nome: 'Marina Souza' }, cliente: {} }).telefone, '(31) 99999-8888')
 assert.equal(valoresIniciaisDoCadastro({ ...lead, contatoInformado: { nome: 'Marina Souza' }, cliente: {} }).nome, 'Marina Souza')
+assert.equal(valoresIniciaisDoCadastro({ ...lead, nome: 'Joana Lima', nomeDaDona: true, contatoInformado: { nome: 'jo' }, cliente: {} }).nome, 'Joana Lima', 'o lápis da Ficha vale sobre o que o visitante escreveu')
 ok('o telefone do cadastro vale antes do contato informado, que vale antes do número do canal; o contato informado traz o nome nos valores iniciais (o salvar manda o nome da conversa, que a dona edita em linha)')
 
 // #3207 (revisão, achado 4): só o WhatsApp tem o número do canal no id; nos outros o id é externo.

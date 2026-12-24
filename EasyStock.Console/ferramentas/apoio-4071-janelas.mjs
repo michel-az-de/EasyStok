@@ -14,7 +14,8 @@ const conversa = { id: 'v59', canal: 'ChatSite', contatoNome: null, contatoIdExt
 
 const browser = await chromium.launch({ headless: true })
 const falhas = [], erros = []
-export async function abrir(largura = 1596) {
+// Com `informado` (o formulário do chat do site) a janela fica por conta da prova: há dois caminhos, o cartão e o botão.
+export async function abrir(largura = 1596, { informado = null } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: largura < 600 ? 844 : 760 }, locale: 'pt-BR', reducedMotion: 'reduce' })
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'x', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
@@ -25,7 +26,8 @@ export async function abrir(largura = 1596) {
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
     if (path === '/api/atendimento/conversas') return ok([conversa])
     if (path.endsWith('/mensagens')) return ok([{ id: 'm', direcao: 'Entrada', autor: 'Cliente', texto: 'Oi', enviadaEm: quando, tipoConteudo: 'Texto', status: 'Entregue' }])
-    if (path.endsWith('/pedido') || path.endsWith('/dossie')) return ok(null)
+    if (path.endsWith('/dossie')) return ok(informado && { cliente: { id: null, nome: informado.nome, telefone: null }, enderecos: [], totalPedidos: 0, contatoInformado: informado })
+    if (path.endsWith('/pedido')) return ok(null)
     if (path === '/api/atendimento/expediente') return ok({ horarios: [], controleManual: 'ForcarAberta', mensagemLojaFechada: '' })
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
@@ -37,6 +39,7 @@ export async function abrir(largura = 1596) {
   await p.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 60000 })
   await p.locator('button[data-conversa-id="v59"]').first().click({ timeout: 40000 })
   if (largura < 700) await p.locator('[role="tab"], button, a').filter({ hasText: /^Cliente$/ }).filter({ visible: true }).first().click()
+  if (informado) return p
   await p.getByRole('button', { name: 'Cadastrar cliente' }).filter({ visible: true }).first().click()
   await p.locator('dialog[open]').waitFor()
   return p
