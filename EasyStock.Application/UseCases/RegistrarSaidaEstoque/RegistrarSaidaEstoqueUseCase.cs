@@ -321,6 +321,8 @@ namespace EasyStock.Application.UseCases.RegistrarSaidaEstoque
                         command.DocumentoReferencia ?? command.NotaFiscal,
                         agora,
                         auditoria);
+                    // #3809: vale o valor rateado do lote; arredondar de novo desencontrava do total da venda.
+                    movimentacao.ValorTotal = totalDoLote;
 
                     itensVenda.Add(itemVenda);
                     movimentacoes.Add(movimentacao);

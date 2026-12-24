@@ -1,3 +1,4 @@
+using EasyStock.Web.Helpers;
 using EasyStock.Web.Models.Api;
 using EasyStock.Web.Models.ViewModels.Saidas;
 
@@ -62,11 +63,9 @@ public class SaidasService(ApiClient api, SessionService session) : TenantServic
                     descricao = vm.Descricao
                 }
             },
-            dataVenda = DateTime.SpecifyKind(vm.DtVenda.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc),
-            dataSaida = DateTime.SpecifyKind((vm.DtSaida ?? vm.DtVenda).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc),
-            dataEnvio = vm.DtEnvio.HasValue
-                ? DateTime.SpecifyKind(vm.DtEnvio.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc)
-                : (DateTime?)null,
+            dataVenda = InicioDoDiaUtc(vm.DtVenda),
+            dataSaida = InicioDoDiaUtc(vm.DtSaida ?? vm.DtVenda),
+            dataEnvio = vm.DtEnvio.HasValue ? InicioDoDiaUtc(vm.DtEnvio.Value) : (DateTime?)null,
             notaFiscal = vm.NotaFiscal,
             natureza = MapNatureza(vm.Natureza),
             canal = MapCanal(vm.Canal),
@@ -86,6 +85,10 @@ public class SaidasService(ApiClient api, SessionService session) : TenantServic
 
     public Task<ApiResult<object>> EstornarAsync(string id, string motivo) =>
         api.PostAsync<object>($"estoque/estorno/{Uri.EscapeDataString(id)}?empresaId={GetEmpresaId()}", new { motivo });
+
+    // #3809: o dia escolhido é o de Brasília; meia-noite UTC cairia às 21h do dia anterior.
+    private static DateTime InicioDoDiaUtc(DateOnly dia) =>
+        BrazilTime.DeBrasiliaParaUtc(dia.ToDateTime(TimeOnly.MinValue));
 
     // Maps lowercase UI natureza values to PascalCase API enum names.
     private static string MapNatureza(string? natureza) => natureza?.ToLowerInvariant() switch

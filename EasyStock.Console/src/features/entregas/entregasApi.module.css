@@ -138,7 +138,6 @@
 .controlesAgenda { display: grid; grid-template-columns: var(--toque) minmax(0, 160px) var(--toque); align-items: center; gap: var(--e-1); }
 .controlesAgenda > * { min-width: 0; }
 .controlesAgenda input { width: 100%; }
-.passoSemana { padding: 0; }
 .passoSemana:first-child svg { transform: rotate(180deg); }
 .intervaloAgenda { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); }
 .periodoAgenda > button { margin-left: auto; }

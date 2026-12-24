@@ -90,10 +90,10 @@ public class EfeitosCancelamentoPedido(
         // sem baixa cancela e a com baixa fecha no recebido, sem cobrar o resto. O Pix das parcelas que mudaram sai da parcela
         // aqui; quem commita remove na Efi depois.
         var pixARemover = new List<CobrancaPixObsoleta>();
-        if (recebido > 0m)
+        var mudou = await ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, usuarioId, pixARemover, ct, motivo);
+        if (mudou && recebido > 0m && contaReceber.Status == StatusContaFinanceira.Paga)
             logger.LogWarning("Pedido {Id} cancelado: ContaReceber {CrId} tem {Recebido} recebidos e fecha nesse valor; a baixa nao vira devolucao sozinha, estorne-a se for devolver.",
                 pedido.Id, contaReceber.Id, recebido);
-        var mudou = await ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, usuarioId, pixARemover, ct, motivo);
         return new(mudou && contaReceber.Status == StatusContaFinanceira.Cancelada, aviso) { CobrancasPixARemover = pixARemover };
     }
 }
