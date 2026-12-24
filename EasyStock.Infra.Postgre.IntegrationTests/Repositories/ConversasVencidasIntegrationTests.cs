@@ -33,6 +33,7 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         var respondidaHaPouco = Parada(empresa, "5511988880004", 30, horasSaida: 2);
         var comPedidoAtivo = Parada(empresa, "5511988880005", 30);
         var comPedidoEntregue = Parada(empresa, "5511988880006", 30);
+        var comAnteriorAtivo = Parada(empresa, "5511988880008", 30);
         var encerrada = Parada(empresa, "5511988880007", 30);
         encerrada.Encerrar(agora.AddHours(-20));
 
@@ -42,12 +43,14 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         entregue.Status = StatusPedidoMapper.Entregue;
         comPedidoAtivo.DefinirPedidoEmAndamento(ativo.Id);
         comPedidoEntregue.DefinirPedidoEmAndamento(entregue.Id);
+        comAnteriorAtivo.DefinirPedidoEmAndamento(ativo.Id);
+        comAnteriorAtivo.DefinirPedidoEmAndamento(entregue.Id);
 
         await using var db = fixture.CreateDbContext();
         using var bypass = db.UseRowLevelSecurityBypass();
         db.Empresas.AddRange(empresa, outra);
         db.Pedidos.AddRange(ativo, entregue);
-        db.AtendimentoConversas.AddRange(vencida, daOutra, recente, respondidaHaPouco, comPedidoAtivo, comPedidoEntregue, encerrada);
+        db.AtendimentoConversas.AddRange(vencida, daOutra, recente, respondidaHaPouco, comPedidoAtivo, comPedidoEntregue, comAnteriorAtivo, encerrada);
         db.AtendimentoMensagens.Add(Mensagem.Saida(empresa.Id, respondidaHaPouco.Id, AutorMensagem.Dona, agora.AddHours(-2),
             TipoConteudoMensagem.Texto, "já vejo", "wamid.respondida"));
         await db.SaveChangesAsync();
@@ -56,7 +59,7 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
 
         var ids = lista.Select(l => l.ConversaId).ToList();
         ids.Should().Contain([vencida.Id, daOutra.Id, comPedidoEntregue.Id]);
-        ids.Should().NotContain([recente.Id, respondidaHaPouco.Id, comPedidoAtivo.Id, encerrada.Id]);
+        ids.Should().NotContain([recente.Id, respondidaHaPouco.Id, comPedidoAtivo.Id, comAnteriorAtivo.Id, encerrada.Id]);
         lista.Single(l => l.ConversaId == daOutra.Id).EmpresaId.Should().Be(outra.Id);
     }
 
@@ -154,9 +157,13 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         inbox.Single(i => i.Id == conversa.Id).UltimaPalavraEm.Should().BeCloseTo(falaEm, TimeSpan.FromMilliseconds(1));
         inbox.Single(i => i.Id == outraSemMensagem.Id).UltimaPalavraEm.Should().BeNull();
         (await repo.ObterUltimaPalavraEmAsync(empresa.Id, conversa.Id)).Should().BeCloseTo(falaEm, TimeSpan.FromMilliseconds(1));
-        // Quem falou por último segue o critério antigo (o aviso responde): 24 h depois da fala, sai.
-        (await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), agora.AddDays(-7), 1000))
-            .Select(l => l.ConversaId).Should().Contain(conversa.Id);
+        // Só o relógio ignora o aviso. Quem falou por último continua sendo a loja, e vale o prazo das 24 h, não o dos 7 dias.
+        (await repo.ClienteFalouPorUltimoAsync(empresa.Id, conversa.Id)).Should().BeFalse();
+        var noAdmin = new ConversaRepository(db);
+        (await noAdmin.ListarVencidasParaEncerrarAsync(agora.AddHours(-24), agora.AddDays(-7), 1000))
+            .Select(l => l.ConversaId).Should().Contain(conversa.Id, "o relógio é o da fala, não o do aviso");
+        (await noAdmin.ListarVencidasParaEncerrarAsync(falaEm.AddMinutes(-1), agora.AddDays(-7), 1000))
+            .Select(l => l.ConversaId).Should().NotContain(conversa.Id, "a fala ainda está dentro do prazo");
     }
 
     [SkippableFact]

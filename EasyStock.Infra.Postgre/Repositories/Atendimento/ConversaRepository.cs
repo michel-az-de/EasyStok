@@ -226,9 +226,8 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
                 PedidoStatus = db.Pedidos
                     .Where(p => p.EmpresaId == empresaId && p.Id == c.PedidoEmAndamentoId)
                     .Select(p => p.Status).FirstOrDefault(),
-                PedidoDoSite = db.Pedidos
-                    .Where(p => p.EmpresaId == empresaId && p.Id == c.PedidoEmAndamentoId)
-                    .Select(p => (bool?)(p.Origem == OrigemPedido.Storefront || p.Origem == OrigemPedido.StorefrontGuest)).FirstOrDefault(),
+                PedidoDoSite = c.PedidoEmAndamentoId == null ? (bool?)null
+                    : db.Pedidos.Where(OrigemPedido.FeitoPeloClienteNoSite).Any(p => p.EmpresaId == empresaId && p.Id == c.PedidoEmAndamentoId),
                 // #4072: a cobrança que a rota do pedido mostra (pendente, senão paga, senão a última), sem o registro de pagamento a menor.
                 PedidoLinkExpiraEm = db.CobrancasPedido
                     .Where(k => k.EmpresaId == empresaId && k.PedidoId == c.PedidoEmAndamentoId
@@ -253,7 +252,9 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
             l.UltimoTexto, l.AguardaResposta, l.AssumidaPorNome, l.PedidoStatus, l.NumeroComanda, l.Assunto, l.FotoClienteChave, l.VinculoRevisao, l.VinculoEmRevisao, l.TemPedido,
             l.OrigemPlataforma is null ? null
                 : new OrigemContato(l.OrigemPlataforma, l.OrigemVia!, l.OrigemFonte, l.OrigemMeio, l.OrigemCampanha, l.OrigemTitulo, l.OrigemTipoIdClique is not null),
-            l.IniciadaEm, l.UltimaPalavraEm, l.PedidoDoSite, l.PedidoLinkExpiraEm)).ToList();
+            l.IniciadaEm, l.UltimaPalavraEm, l.PedidoDoSite,
+            // #4072: link vencido só diz algo do pedido que ainda espera pagamento.
+            l.PedidoStatus == StatusPedidoMapper.AguardandoPagamento ? l.PedidoLinkExpiraEm : null)).ToList();
     }
 
     public async Task<IReadOnlyList<Mensagem>> ListarMensagensAsync(
@@ -368,7 +369,8 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
             .IgnoreQueryFilters()
             .ToListAsync(ct);
 
-    // Pedido que ainda pede a atenção da loja segura a conversa; entregue, cancelado e rascunho não seguram.
+    // Pedido que ainda pede a atenção da loja segura a conversa; entregue, cancelado e rascunho não seguram. #4072: vale
+    // para todo pedido da conversa, não só o mais novo: o anterior pode estar em preparo quando o novo é cancelado.
     private static readonly string[] StatusDePedidoEmAndamento =
     [
         StatusPedidoMapper.AguardandoPagamento, StatusPedidoMapper.AguardandoAprovacaoBaba, StatusPedidoMapper.AprovadoBaba,
@@ -426,9 +428,9 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
                         .Where(UltimaPalavraConversa.Conta)
                         .OrderByDescending(m => m.EnviadaEm).ThenByDescending(m => m.Id)
                         .Select(m => (DirecaoMensagem?)m.Direcao).FirstOrDefault() != DirecaoMensagem.Entrada)
-                && (x.C.PedidoEmAndamentoId == null
-                    || !db.Pedidos.IgnoreQueryFilters().Any(p => p.EmpresaId == x.C.EmpresaId && p.Id == x.C.PedidoEmAndamentoId
-                        && StatusDePedidoEmAndamento.Contains(p.Status))))
+                && !db.Pedidos.IgnoreQueryFilters().Any(p => p.EmpresaId == x.C.EmpresaId
+                    && (p.Id == x.C.PedidoEmAndamentoId || x.C.PedidosHistoricoIds.Contains(p.Id))
+                    && StatusDePedidoEmAndamento.Contains(p.Status)))
             .OrderBy(x => x.PalavraEm).ThenBy(x => x.C.Id)
             .Take(Math.Clamp(limite, 1, 1000))
             .Select(x => new ConversaVencida(x.C.EmpresaId, x.C.Id))
@@ -449,8 +451,9 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
 
     public Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
         db.AtendimentoConversas.AsNoTracking().AnyAsync(c => c.EmpresaId == empresaId && c.Id == conversaId
-            && c.PedidoEmAndamentoId != null
-            && db.Pedidos.Any(p => p.EmpresaId == empresaId && p.Id == c.PedidoEmAndamentoId && StatusDePedidoEmAndamento.Contains(p.Status)), ct);
+            && db.Pedidos.Any(p => p.EmpresaId == empresaId
+                && (p.Id == c.PedidoEmAndamentoId || c.PedidosHistoricoIds.Contains(p.Id))
+                && StatusDePedidoEmAndamento.Contains(p.Status)), ct);
 
     public Task<bool> ExisteAguardandoClienteAsync(
         Guid empresaId, CanalConversa canal, string contatoIdExterno, Guid? clienteId, DateTime desde, CancellationToken ct = default) =>

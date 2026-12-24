@@ -29,8 +29,9 @@ internal static class UltimaPalavraConversa
             && m.Texto!.StartsWith(ReabrirConversaUseCase.PrefixoNotaReabertura));
 
     /// <summary>
-    /// #4072: aviso automático que saiu (cobrança, andamento do pedido, aviso da equipe) não é palavra: não renova o
-    /// relógio das 24 h. Aplicado depois de <see cref="Conta"/>, que continua decidindo quem falou por último.
+    /// #4072: aviso automático que saiu (cobrança, andamento do pedido, aviso da equipe) não renova o relógio
+    /// das 24 h do encerramento noturno. Vale só para o relógio: quem falou por último segue <see cref="Conta"/> sozinha,
+    /// como na inbox e nos contadores.
     /// </summary>
     public static readonly Expression<Func<Mensagem, bool>> NaoEAvisoAutomatico = m =>
         m.Autor != AutorMensagem.Sistema || m.ExternoId == null;

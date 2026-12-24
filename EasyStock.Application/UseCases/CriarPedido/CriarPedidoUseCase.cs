@@ -166,7 +166,7 @@ public class CriarPedidoUseCase(
         {
             Id = Guid.NewGuid(),
             PedidoId = pedido.Id,
-            Tipo = "criado",
+            Tipo = PedidoEvento.TipoCriado,
             StatusNovo = pedido.Status,
             UsuarioId = cmd.CriadoPorUserId,
             UsuarioNome = cmd.CriadoPorNome,

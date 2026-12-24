@@ -8,6 +8,7 @@ using EasyStock.Infra.Postgre.Data;
 using EasyStock.Api.BackgroundServices;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Application.UseCases.CriarPedido;
+using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
@@ -22,12 +23,15 @@ namespace EasyStock.Api.IntegrationTests.Atendimento;
 
 public sealed partial class PedidoConversaConcorrenciaTests
 {
-    /// <summary>#4072: a rotina das 4h cancela antes de encerrar; o pedido da equipe segue intocado.</summary>
+    /// <summary>#4072: a rotina das 4h cancela antes de encerrar; o pedido da equipe e o com pagamento em análise seguem intocados.</summary>
     [SkippableTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RodadaNoturna_PedidoDoSiteVencidoEConversaSaemJuntos_PedidoDaEquipeFica(bool doSite)
+    [InlineData("site")]
+    [InlineData("site com pagamento em análise")]
+    [InlineData("equipe no WhatsApp")]
+    [InlineData("equipe no chat do site")]
+    public async Task RodadaNoturna_PedidoDoSiteVencidoEConversaSaemJuntos_OsDemaisFicam(string caso)
     {
+        var sai = caso == "site";
         Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
         var mp = Provedor(new ConcurrentDictionary<string, CriarPreferenceCommand>());
         mp.ObterContaRecebedoraAsync(Arg.Any<CancellationToken>()).Returns("conta-da-prova");
@@ -47,8 +51,14 @@ public sealed partial class PedidoConversaConcorrenciaTests
         {
             var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
             db.SetMobileTenantContext(EmpresaId);
-            if (doSite)
+            if (caso != "equipe no WhatsApp")
                 await db.Pedidos.Where(p => p.Id == pedidoId).ExecuteUpdateAsync(s => s.SetProperty(p => p.Origem, OrigemPedido.Storefront));
+            if (caso.StartsWith("site", StringComparison.Ordinal))
+                (await db.Set<PedidoEvento>().Where(e => e.PedidoId == pedidoId && e.Tipo == PedidoEvento.TipoCriado).ExecuteDeleteAsync())
+                    .Should().Be(1, "o pedido lançado pelo atendimento grava quem o criou");
+            if (caso == "site com pagamento em análise")
+                mp.BuscarPagamentosPorReferenciaAsync(pedidoId.ToString(), Arg.Any<CancellationToken>()).Returns(
+                    [new PagamentoMercadoPago("pay-1", "in_process", null, pedidoId.ToString(), 25m, null, "pix", "bank_transfer", CollectorId: "conta-da-prova")]);
             await db.Set<CobrancaPedido>().Where(p => p.PedidoId == pedidoId)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.ExpiraEm, DateTime.UtcNow.AddDays(-2)));
             await db.AtendimentoMensagens.Where(m => m.ConversaId == c.ConversaId)
@@ -68,8 +78,13 @@ public sealed partial class PedidoConversaConcorrenciaTests
             db.SetMobileTenantContext(EmpresaId);
             var status = await db.Pedidos.Where(p => p.Id == pedidoId).Select(p => p.Status).SingleAsync();
             var situacao = await db.AtendimentoConversas.Where(x => x.Id == c.ConversaId).Select(x => x.Situacao).SingleAsync();
-            status.Should().Be(doSite ? StatusPedidoMapper.Cancelado : StatusPedidoMapper.AguardandoPagamento);
-            (situacao == SituacaoConversa.Encerrada).Should().Be(doSite);
+            status.Should().Be(sai ? StatusPedidoMapper.Cancelado : StatusPedidoMapper.AguardandoPagamento);
+            (situacao == SituacaoConversa.Encerrada).Should().Be(sai);
+            // Nada sai para o cliente de madrugada: a única mensagem nova é a nota interna do encerramento.
+            var novas = await db.AtendimentoMensagens.Where(m => m.ConversaId == c.ConversaId && m.EnviadaEm > antes)
+                .Select(m => new { m.Autor, m.ExternoId }).ToListAsync();
+            novas.Should().HaveCount(sai ? 1 : 0);
+            novas.Should().NotContain(m => m.ExternoId != null || m.Autor != AutorMensagem.Sistema);
         }
     }
 }

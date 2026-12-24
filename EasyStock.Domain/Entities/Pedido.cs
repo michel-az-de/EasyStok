@@ -644,6 +644,9 @@ namespace EasyStock.Domain.Entities
     /// </summary>
     public class PedidoEvento
     {
+        /// <summary>Criação lançada pela equipe ou pelo sistema. O pedido que o cliente faz não grava este evento (#4072).</summary>
+        public const string TipoCriado = "criado";
+
         public Guid Id { get; set; }
         public Guid PedidoId { get; set; }
 

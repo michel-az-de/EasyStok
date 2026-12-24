@@ -205,6 +205,23 @@ public sealed class InboxResumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
         vencida.PedidoDoSite.Should().BeTrue();
         vencida.PedidoLinkExpiraEm.Should().Be(venceu, "a cobrança venceu e nenhuma outra a substituiu");
 
+        // Lançado pela equipe no chat do site: mesma origem, com o evento de criação.
+        async Task MudarPedido(Action<EasyStockDbContext, Pedido> muda)
+        {
+            await using var alterar = fixture.CreateDbContext();
+            alterar.SetMobileTenantContext(cenario.EmpresaId);
+            muda(alterar, await alterar.Pedidos.SingleAsync(p => p.Id == cenario.PedidoId));
+            await alterar.SaveChangesAsync();
+        }
+        await MudarPedido((alterar, p) => alterar.Add(new PedidoEvento { Id = Guid.NewGuid(), PedidoId = p.Id, Tipo = PedidoEvento.TipoCriado, OcorridoEm = venceu }));
+        (await Ler(cenario.ComPedido.Id)).PedidoDoSite.Should().BeFalse("quem lançou foi a equipe");
+
+        // Fora de aguardando pagamento, o link vencido não diz mais nada.
+        await MudarPedido((_, p) => p.Status = StatusPedidoMapper.Preparando);
+        (await Ler(cenario.ComPedido.Id)).PedidoLinkExpiraEm.Should().BeNull();
+        await MudarPedido((_, p) => p.Status = StatusPedidoMapper.AguardandoPagamento);
+        (await Ler(cenario.ComPedido.Id)).PedidoLinkExpiraEm.Should().Be(venceu);
+
         // Outra cobrança em aberto manda na vencida; sem prazo (na entrega), não há link para vencer.
         await using (var alterar = fixture.CreateDbContext())
         {

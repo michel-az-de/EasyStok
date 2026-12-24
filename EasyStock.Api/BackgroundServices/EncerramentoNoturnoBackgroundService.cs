@@ -101,7 +101,7 @@ public sealed class EncerramentoNoturnoBackgroundService(
                 {
                     using var escopo = serviceProvider.CreateScope();
                     escopo.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(item.EmpresaId);
-                    if (await escopo.ServiceProvider.GetRequiredService<CancelarPedidosNaoFinalizadosUseCase>().CancelarAsync(item))
+                    if (await escopo.ServiceProvider.GetRequiredService<CancelarPedidosNaoFinalizadosUseCase>().CancelarAsync(item, ct))
                         cancelados++;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)

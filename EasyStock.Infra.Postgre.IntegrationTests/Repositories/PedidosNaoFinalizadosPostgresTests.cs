@@ -44,6 +44,7 @@ public class PedidosNaoFinalizadosPostgresTests(PostgreSqlDatabaseFixture fixtur
         var paga = await SemearAsync(empresaId, c => c.MarcarPaga("pg-1", 50m, "pix", Criada.AddMinutes(5)));
         var daConversa = await SemearAsync(empresaId, conversaId: Guid.NewGuid(), origem: OrigemPedido.StorefrontGuest);
         var daEquipe = await SemearAsync(empresaId, conversaId: Guid.NewGuid(), origem: OrigemPedido.WhatsApp);
+        var daEquipeNoChatDoSite = await SemearAsync(empresaId, conversaId: Guid.NewGuid(), origem: OrigemPedido.Storefront);
         var aguardaCredencial = await SemearAsync(empresaId, c => c.AguardarCredencial(Criada.AddMinutes(31)));
         var deHoje = await SemearAsync(empresaId, expiraEm: Corte.AddHours(2));
         var comManualPendente = await SemearAsync(empresaId, conversaId: Guid.NewGuid(), origem: OrigemPedido.StorefrontGuest);
@@ -53,6 +54,7 @@ public class PedidosNaoFinalizadosPostgresTests(PostgreSqlDatabaseFixture fixtur
         await using (var db = fixture.CreateDbContext())
         {
             db.SetMobileTenantContext(empresaId);
+            db.Set<PedidoEvento>().Add(new PedidoEvento { Id = Guid.NewGuid(), PedidoId = daEquipeNoChatDoSite, Tipo = PedidoEvento.TipoCriado, OcorridoEm = Criada });
             db.CobrancasPedido.Add(CobrancaPedido.CriarNaEntrega(empresaId, comManualPendente, 50m, Criada.AddHours(1), Guid.NewGuid()));
             db.CobrancasPedido.Add(CobrancaPedido.CriarOnline(empresaId, reemitidoValido, 50m, $"pref-{Guid.NewGuid():N}", "https://mp.test/pref",
                 Corte.AddHours(2), 2, Criada, Guid.NewGuid()));
@@ -65,6 +67,6 @@ public class PedidosNaoFinalizadosPostgresTests(PostgreSqlDatabaseFixture fixtur
 
         var ids = lista.Where(p => p.EmpresaId == empresaId).Select(p => p.PedidoId).ToList();
         ids.Should().BeEquivalentTo([entra, daConversa]);
-        ids.Should().NotContain([paga, daEquipe, comManualPendente, reemitidoValido, aguardaCredencial, deHoje, jaCancelado, pagoNoBalcao]);
+        ids.Should().NotContain([paga, daEquipe, daEquipeNoChatDoSite, comManualPendente, reemitidoValido, aguardaCredencial, deHoje, jaCancelado, pagoNoBalcao]);
     }
 }

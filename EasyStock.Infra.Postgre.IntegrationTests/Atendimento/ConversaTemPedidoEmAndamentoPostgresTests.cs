@@ -25,11 +25,13 @@ public sealed class ConversaTemPedidoEmAndamentoPostgresTests(PostgreSqlDatabase
         var cCancelado = Conversa(empresa.Id, "5511990000003", cancelado.Id);
         var cSemPedido = Conversa(empresa.Id, "5511990000004", null);
         var cAlheio = Conversa(empresa.Id, "5511990000005", deOutraEmpresa.Id);
+        var cAnteriorEmPreparo = Conversa(empresa.Id, "5511990000006", emAndamento.Id);
+        cAnteriorEmPreparo.DefinirPedidoEmAndamento(cancelado.Id);
         await using (var db = fixture.CreateDbContext())
         {
             db.Empresas.AddRange(empresa, externa);
             db.Pedidos.AddRange(emAndamento, entregue, cancelado, deOutraEmpresa);
-            db.AtendimentoConversas.AddRange(cEmAndamento, cEntregue, cCancelado, cSemPedido, cAlheio);
+            db.AtendimentoConversas.AddRange(cEmAndamento, cEntregue, cCancelado, cSemPedido, cAlheio, cAnteriorEmPreparo);
             await db.SaveChangesAsync();
         }
 
@@ -40,6 +42,7 @@ public sealed class ConversaTemPedidoEmAndamentoPostgresTests(PostgreSqlDatabase
         (await repo.TemPedidoEmAndamentoAsync(empresa.Id, cEmAndamento.Id)).Should().BeTrue();
         (await repo.TemPedidoEmAndamentoAsync(empresa.Id, cEntregue.Id)).Should().BeFalse();
         (await repo.TemPedidoEmAndamentoAsync(empresa.Id, cCancelado.Id)).Should().BeFalse();
+        (await repo.TemPedidoEmAndamentoAsync(empresa.Id, cAnteriorEmPreparo.Id)).Should().BeTrue("o pedido anterior segue em preparo (#4072)");
         (await repo.TemPedidoEmAndamentoAsync(empresa.Id, cSemPedido.Id)).Should().BeFalse();
         (await repo.TemPedidoEmAndamentoAsync(empresa.Id, cAlheio.Id)).Should().BeFalse("o pedido é de outra empresa");
         (await repo.TemPedidoEmAndamentoAsync(externa.Id, cEmAndamento.Id)).Should().BeFalse("a conversa é de outra empresa");

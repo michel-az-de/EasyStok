@@ -100,7 +100,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
 
             UseCase = new CriarPedidoPeloCardapioConversaUseCase(
                 LinkService, Tenant, ConversaRepo, clienteRepo,
-                Checkout.CriarPedidoAtendimento(ConversaRepo, clienteRepo, Uow),
+                Checkout.CriarPedidoAtendimento(ConversaRepo, clienteRepo, Uow, Pedidos),
                 gerar, trocar, Eventos, Uow, TimeProvider.System,
                 NullLogger<CriarPedidoPeloCardapioConversaUseCase>.Instance,
                 new ConfirmarEnderecoClienteUseCase(clienteRepo, Uow,
@@ -115,6 +115,17 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
             Itens: new List<ItemPedidoCheckout> { new(Checkout.CardapioItemId, quantidade, "sem granulado") },
             JanelaId: Checkout.JanelaId,
             DataEntrega: Checkout.DataEntrega);
+    }
+
+    /// <summary>#4072: o pedido que o cliente fecha pelo link não leva o evento de criação, que é o da equipe.</summary>
+    [Fact]
+    public async Task PedidoDoCliente_NaoLevaEventoDeCriacao()
+    {
+        var c = new Cenario();
+
+        await c.UseCase.ExecuteAsync(c.Input(await c.GerarTokenAsync()));
+
+        await c.Pedidos.DidNotReceive().AddEventoAsync(Arg.Is<PedidoEvento>(e => e.Tipo == PedidoEvento.TipoCriado));
     }
 
     [Fact]

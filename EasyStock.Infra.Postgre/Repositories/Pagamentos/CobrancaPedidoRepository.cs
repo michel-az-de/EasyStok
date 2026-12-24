@@ -64,9 +64,9 @@ public sealed class CobrancaPedidoRepository(EasyStockDbContext db) : ICobrancaP
         return await cobrancas
             .Where(c => c.Provedor == CobrancaPedido.ProvedorMercadoPago
                         && c.ExpiraEm < corteUtc
-                        && db.Pedidos.IgnoreQueryFilters().Any(p => p.Id == c.PedidoId && p.Status == StatusPedidoMapper.AguardandoPagamento && !p.Pagamentos.Any()
-                            && (p.Origem == OrigemPedido.Storefront || p.Origem == OrigemPedido.StorefrontGuest
-                                || !cobrancas.Any(o => o.PedidoId == p.Id && o.ConversaId != null)))
+                        && db.Pedidos.IgnoreQueryFilters().Any(p => p.Id == c.PedidoId && p.Status == StatusPedidoMapper.AguardandoPagamento && !p.Pagamentos.Any())
+                        && (db.Pedidos.IgnoreQueryFilters().Where(OrigemPedido.FeitoPeloClienteNoSite).Any(p => p.Id == c.PedidoId)
+                            || !cobrancas.Any(o => o.PedidoId == c.PedidoId && o.ConversaId != null))
                         && !cobrancas.Any(o => o.PedidoId == c.PedidoId
                             && (o.Status == StatusCobrancaPedido.Paga || (o.Status == StatusCobrancaPedido.Pendente && o.Provedor != CobrancaPedido.ProvedorMercadoPago) || o.AguardandoCredencialDesde != null
                                 || o.ExpiraEm >= corteUtc)))

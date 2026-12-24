@@ -57,10 +57,10 @@ public class CobrancaVencidaEfeitosExternosTests
         var vencida = _f.AdicionarOnline(tentativa: 1, conversaId: null, referencia: "pref-vencida");
         _f.AdicionarOnline(tentativa: 1, conversaId: null, referencia: "pref-aberta"); // outro link pendente: o cancelamento o expira
         _f.Uow.ExecuteInTransactionSemRetryAsync(
-                Arg.Any<Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?)>>>(), Arg.Any<CancellationToken>())
+                Arg.Any<Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?, DateTime)>>>(), Arg.Any<CancellationToken>())
             .Returns(async ci =>
             {
-                var r = await ci.Arg<Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?)>>>()(ci.Arg<CancellationToken>());
+                var r = await ci.Arg<Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?, DateTime)>>>()(ci.Arg<CancellationToken>());
                 _ordem.Add("commit-externo");
                 return r;
             });
@@ -77,8 +77,8 @@ public class CobrancaVencidaEfeitosExternosTests
         var vencida = _f.AdicionarOnline(tentativa: 1, conversaId: null, referencia: "pref-vencida");
         _f.AdicionarOnline(tentativa: 1, conversaId: null, referencia: "pref-aberta"); // outro link pendente: o cancelamento o expira
         _f.Uow.ExecuteInTransactionSemRetryAsync(
-                Arg.Any<Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?)>>>(), Arg.Any<CancellationToken>())
-            .Returns(ci => CommitExternoFalha(ci.Arg<Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?)>>>(), ci.Arg<CancellationToken>()));
+                Arg.Any<Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?, DateTime)>>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => CommitExternoFalha(ci.Arg<Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?, DateTime)>>>(), ci.Arg<CancellationToken>()));
 
         var act = () => _f.ProcessarVencida(_f.Expiracao(), CorridaDoPedido()).ExecuteAsync(Item(vencida.Id));
 
@@ -96,8 +96,8 @@ public class CobrancaVencidaEfeitosExternosTests
         _ordem.Should().Equal("corrida");
     }
 
-    private static async Task<(ResultadoExpiracaoCobranca, Guid?, string?)> CommitExternoFalha(
-        Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?)>> acao, CancellationToken ct)
+    private static async Task<(ResultadoExpiracaoCobranca, Guid?, string?, DateTime)> CommitExternoFalha(
+        Func<CancellationToken, Task<(ResultadoExpiracaoCobranca, Guid?, string?, DateTime)>> acao, CancellationToken ct)
     {
         await acao(ct);
         throw new InvalidOperationException("commit externo falhou");

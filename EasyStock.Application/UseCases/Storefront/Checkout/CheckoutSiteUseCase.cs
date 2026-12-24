@@ -156,8 +156,8 @@ public sealed class CheckoutSiteUseCase(
 
     /// <summary>
     /// #3597: o replay devolvia o link gravado com validade fixa. No pedido do site o job de cobrança vencida reemite o link
-    /// (a cobrança tem conversa) e nunca cancela; o replay devolve o link e a validade da cobrança pendente atual. Sem
-    /// cobrança pendente, o pedido segue o mesmo (cancelado só pela equipe, que não se desfaz) com o link gravado e validade 0.
+    /// uma vez e, no segundo vencimento, cancela o pedido abandonado (#4072); o replay devolve o link e a validade da cobrança
+    /// pendente atual. Sem cobrança pendente, o pedido segue o mesmo, com o link gravado e validade 0.
     /// </summary>
     private async Task<CheckoutCriadoDto> ReplayAsync(Guid empresaId, CheckoutCriadoDto replay, CancellationToken ct)
     {

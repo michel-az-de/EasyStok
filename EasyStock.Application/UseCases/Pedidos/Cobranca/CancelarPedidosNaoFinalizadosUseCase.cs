@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.UseCases.CancelarPedido;
 
@@ -10,8 +11,8 @@ namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 /// Cross-tenant: o host lista com bypass de RLS e cancela um a um, cada um num escopo com o tenant dele.
 /// </summary>
 public sealed class CancelarPedidosNaoFinalizadosUseCase(
-    ICobrancaPedidoRepository cobrancas, CancelarPedidoUseCase cancelarPedido, TimeProvider relogio,
-    ILogger<CancelarPedidosNaoFinalizadosUseCase> logger)
+    ICobrancaPedidoRepository cobrancas, CancelarPedidoUseCase cancelarPedido, IMercadoPagoClient mercadoPago,
+    ConfirmarPagamentoPedidoUseCase confirmar, TimeProvider relogio, ILogger<CancelarPedidosNaoFinalizadosUseCase> logger)
 {
     public const int LotePadrao = 100;
     public const string Motivo = "nao_finalizado_na_noite";
@@ -27,8 +28,14 @@ public sealed class CancelarPedidosNaoFinalizadosUseCase(
         cobrancas.ListarPedidosNaoFinalizadosAsync(CorteUtc(relogio.GetUtcNow().UtcDateTime), LotePadrao, ct);
 
     /// <remarks>O chamador fixa o tenant da empresa do item no escopo.</remarks>
-    public async Task<bool> CancelarAsync(PedidoNaoFinalizado item)
+    public async Task<bool> CancelarAsync(PedidoNaoFinalizado item, CancellationToken ct = default)
     {
+        if (!await SemPagamentoNoProvedorAsync(item, ct))
+        {
+            logger.LogInformation("Pedido {PedidoId} não cancelado na noite: pagamento achado, em análise ou sem como conferir.", item.PedidoId);
+            return false;
+        }
+
         try
         {
             var resultado = await cancelarPedido.ExecuteAsync(new CancelarPedidoCommand(
@@ -40,5 +47,19 @@ public sealed class CancelarPedidosNaoFinalizadosUseCase(
             logger.LogInformation(ex, "Pedido {PedidoId} não cancelado na noite: {Motivo}", item.PedidoId, ex.Message);
             return false;
         }
+    }
+
+    /// <summary>
+    /// #4072: como o job da cobrança vencida, consulta o Mercado Pago antes de cancelar. Aprovado que o webhook perdeu é
+    /// confirmado; em análise, ou com a credencial fora do alcance, o pedido fica. Provedor fora do ar propaga ao chamador.
+    /// </summary>
+    private async Task<bool> SemPagamentoNoProvedorAsync(PedidoNaoFinalizado item, CancellationToken ct)
+    {
+        var ultima = (await cobrancas.ListarDoPedidoAsync(item.EmpresaId, item.PedidoId, ct)).LastOrDefault(c => c.EhOnline);
+        if (ultima is null) return true;
+        var vencida = new CobrancaPedidoVencida(ultima.Id, item.EmpresaId, item.PedidoId, ultima.ContaRecebedoraId);
+        return !await ConferirPagamentoPedidoUseCase.CredencialNaoAlcancaAsync(mercadoPago, vencida, ct)
+            && (await ConferirPagamentoPedidoUseCase.ConsultarAsync(mercadoPago, confirmar, vencida, ct)).Situacao
+                == ConferirPagamentoPedidoUseCase.SituacaoNaoEncontrado;
     }
 }

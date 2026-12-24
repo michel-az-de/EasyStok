@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.Services.Atendimento;
 
@@ -60,8 +61,9 @@ public sealed class AvisoCobrancaConversa(
         "Não vamos conseguir atender seu pedido desta vez e já devolvemos o valor pelo Mercado Pago." +
         (string.IsNullOrWhiteSpace(mensagemDaLoja) ? string.Empty : $" {mensagemDaLoja.Trim()}");
 
-    public const string TextoPedidoCancelado =
-        "Seu pedido foi cancelado porque o pagamento não foi confirmado a tempo. Se ainda quiser, é só pedir de novo por aqui.";
+    /// <summary>#4072: o código é o de 8 letras, o mesmo que o cliente viu no site ao fechar o pedido.</summary>
+    public static string TextoPedidoCancelado(Guid pedidoId) =>
+        $"Seu pedido #{CodigoCurto.De(pedidoId)} foi cancelado porque o pagamento não foi confirmado a tempo. Se ainda quiser, é só pedir de novo por aqui.";
 
     /// <summary>#1717-3: o link venceu de novo; o pedido fica guardado e a atendente manda outro link ou combina o pagamento.</summary>
     public const string TextoLinkVencidoAguardandoAtendente =

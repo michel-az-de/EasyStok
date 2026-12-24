@@ -29,11 +29,15 @@ public sealed record CriarPedidoAtendimentoInput(
     decimal? SubtotalItensVisto = null,
     decimal? FreteVisto = null,
     int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
-    TimeOnly? HorarioRetirada = null)
+    TimeOnly? HorarioRetirada = null,
+    LancamentoDaEquipe? LancadoPelaEquipe = null)
 {
     /// <summary>Retirada na loja (#3449): com horário, o pedido sai sem endereço, frete, janela de entrega e vaga.</summary>
     public bool Retirada => HorarioRetirada is not null;
 }
+
+/// <summary>#4072: quem da equipe lançou o pedido na conversa. Sem isto, foi o cliente.</summary>
+public sealed record LancamentoDaEquipe(Guid? UsuarioId, string UsuarioNome);
 
 public sealed class ContextoPedidoAtendimentoAlteradoException(string message) : RegraDeDominioVioladaException(message);
 
@@ -230,6 +234,19 @@ public sealed class CriarPedidoAtendimentoUseCase(
         // S30: pedido de quem recebeu campanha na semana conta como conversão dela.
         if (destino.ClienteId is { } clienteId)
             await atribuicaoCampanha.AtribuirAsync(input.EmpresaId, clienteId, reservado.Pedido.Id, ct);
+        // #4072: no chat do site a origem é a mesma do checkout; é este evento que diz que a equipe lançou o pedido.
+        if (input.LancadoPelaEquipe is { } equipe)
+            await pedidoRepository.AddEventoAsync(new PedidoEvento
+            {
+                Id = Guid.NewGuid(),
+                PedidoId = reservado.Pedido.Id,
+                Tipo = PedidoEvento.TipoCriado,
+                StatusNovo = reservado.Pedido.Status,
+                UsuarioId = equipe.UsuarioId,
+                UsuarioNome = equipe.UsuarioNome,
+                Origem = "atendimento",
+                OcorridoEm = relogio.GetUtcNow().UtcDateTime,
+            });
         await unitOfWork.CommitAsync();
 
         return reservado;

@@ -318,11 +318,14 @@ public class GerarPedidoConversaUseCaseTests
         var c = new Cenario();
         var atendente = Guid.NewGuid();
 
-        await c.UseCase.ExecuteAsync(c.Input() with { UsuarioId = atendente });
+        var r = await c.UseCase.ExecuteAsync(c.Input() with { UsuarioId = atendente });
 
         var saida = c.Mensagens.Should().ContainSingle().Subject;
         saida.Autor.Should().Be(AutorMensagem.Dona);
         saida.EnviadaPorUsuarioId.Should().Be(atendente);
+        // #4072: é o evento de criação que separa o pedido da equipe, no chat do site, do que o cliente fez sozinho.
+        await c.Pedidos.Received(1).AddEventoAsync(Arg.Is<PedidoEvento>(e =>
+            e.Tipo == PedidoEvento.TipoCriado && e.PedidoId == r.PedidoId && e.UsuarioId == atendente));
     }
 
     [Fact]

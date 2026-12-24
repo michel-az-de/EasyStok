@@ -125,7 +125,7 @@ public class AvisoCobrancaConversaFalhaTests
     {
         var (aviso, conversa) = Montar(Agora.AddHours(-30));
 
-        var enviado = await aviso.EnviarAsync(_empresa, conversa.Id, AvisoCobrancaConversa.TextoPedidoCancelado, Agora);
+        var enviado = await aviso.EnviarAsync(_empresa, conversa.Id, AvisoCobrancaConversa.TextoPedidoCancelado(Guid.NewGuid()), Agora);
 
         enviado.Should().BeFalse();
         _gravadas.Should().ContainSingle().Which.Status.Should().Be(StatusMensagem.Falhou);
@@ -138,7 +138,7 @@ public class AvisoCobrancaConversaFalhaTests
         var (aviso, conversa) = Montar(Agora.AddMinutes(-10));
         _canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("wamid.1");
 
-        (await aviso.EnviarAsync(_empresa, conversa.Id, AvisoCobrancaConversa.TextoPedidoCancelado, Agora)).Should().BeTrue();
+        (await aviso.EnviarAsync(_empresa, conversa.Id, AvisoCobrancaConversa.TextoPedidoCancelado(Guid.NewGuid()), Agora)).Should().BeTrue();
 
         _gravadas.Should().ContainSingle().Which.Status.Should().Be(StatusMensagem.Enviada);
     }
