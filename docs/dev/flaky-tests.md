@@ -29,13 +29,14 @@ As duas caíam no job `qualidade` em PR que não tocava a tela delas. O produto 
 - **Causa (2495):** a prova clicava em "Nome", esperava o `aria-sort` (muda na hora, na tela) e lia a última consulta
   gravada, sem esperar o pedido sair.
 - **Correção:** a 3470 usa `cacheDir` próprio (`.build/prova-3470/.cache-vite`). A 2495 cria a espera do pedido antes do
-  clique e confere o próprio pedido. A `prova-3552-cache-do-vite.mjs` reprova quem subir Vite com opção que muda o cache
-  sem `cacheDir`: é a segunda vez que a mesma causa volta (a primeira foi a #4025).
+  clique e confere o próprio pedido. A `prova-3552-cache-do-vite.mjs` lê as chamadas de `createServer` das provas e
+  reprova opção que muda o cache sem `cacheDir`: é a segunda vez que a mesma causa volta (a primeira foi a #4025). Ela
+  não enxerga `root` de outra pasta.
 - **Prova:** com a 3470 subindo entre o `listen` da moldura e a primeira página, no mesmo cache, a pasta `deps` some, os
   módulos `react` e `react-dom` respondem 504 e a tela não monta (2 em 2); com o cache próprio monta (2 em 2). Com cada
   pedido atrasado 400 ms, a 2495 antiga cai sempre no mesmo ponto e a nova passa. Tirar o `cacheDir` da 3470 derruba a
   prova nova.
-- **Ainda sem causa:** na 2ª tentativa do run 51642374314 caiu também a `prova-3537-f12c-navegador.mjs`, caso (P): o
+- **Ainda sem causa (#4114):** na 2ª tentativa do run 51642374314 caiu também a `prova-3537-f12c-navegador.mjs`, caso (P): o
   clique em "Tirar um Lasanha Bolonhesa" não tirou o item em 8 s. Fora do CI não se repetiu em 6 rodadas, com a CPU
   reduzida até 20x.
 
