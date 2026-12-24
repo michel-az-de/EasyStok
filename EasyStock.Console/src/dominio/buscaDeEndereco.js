@@ -25,21 +25,33 @@ export function podeBuscar(texto) {
 
 export const mascaraDaBusca = (texto) => (/^\d+$/.test(aparado(texto)) ? mascaraCep(texto) : texto)
 
-// "Rua Augusta 1200" -> "1200"; o número é o último trecho depois de letra, com espaço ou vírgula antes.
-export function numeroDoTexto(texto) {
-  return aparado(texto).match(/[A-Za-zÀ-ÿ][\s,]+(\d{1,6})$/)?.[1] ?? ''
+const COMPLEMENTO = new Set(['ap', 'apto', 'apartamento', 'bloco', 'bl', 'casa', 'sala', 'cj', 'conjunto', 'lote', 'fundos', 'loja', 'andar', 'km'])
+
+// Número da casa no texto digitado: o primeiro trecho numérico que não faz parte da rua escolhida ("Avenida 9 de
+// Julho", "Rodovia BR 101") e não vem depois de palavra de complemento ("ap 3"). Na dúvida, vazio.
+export function numeroDoTexto(texto, logradouro = '') {
+  const daRua = new Set(String(logradouro ?? '').split(/[\s,.]+/))
+  const trechos = aparado(texto).split(/[\s,]+/)
+  const i = trechos.findIndex((t, k) => /^\d{1,6}$/.test(t) && !daRua.has(t)
+    && !COMPLEMENTO.has(semAcento(trechos[k - 1]).replace(/\./g, '')))
+  return i < 0 ? '' : trechos[i]
 }
+
+const numeroFinal = (texto) => aparado(texto).match(/[A-Za-zÀ-ÿ][\s,]+(\d{1,6})$/)?.[1] ?? ''
 
 export function textoDaRua(texto) {
   const t = aparado(texto)
-  const numero = numeroDoTexto(t)
-  return numero ? t.replace(/[\s,]+\d{1,6}$/, '') : t
+  return numeroFinal(t) ? t.replace(/[\s,]+\d{1,6}$/, '') : t
 }
 
-export const rotuloDaSugestao = (s) => [s.logradouro, s.numero].filter(Boolean).join(', ')
+// Sem logradouro (cidade de CEP único), a sugestão se nomeia pelo CEP.
+export const rotuloDaSugestao = (s) => (s.logradouro
+  ? [s.logradouro, s.numero].filter(Boolean).join(', ')
+  : `CEP ${mascaraCep(s.cep ?? '')}`)
 
 export function linhaDeApoio(s) {
   const cidadeUf = s.cidade && s.estado ? `${s.cidade} - ${s.estado}` : (s.cidade || s.estado || null)
+  if (!s.logradouro) return cidadeUf ?? ''
   return [s.bairro, cidadeUf, s.cep ? mascaraCep(s.cep) : null].filter(Boolean).join(' · ')
 }
 
@@ -65,7 +77,7 @@ export function trechoEmDestaque(rotulo, termo) {
 export function paraOForm(s, texto) {
   return {
     logradouro: s.logradouro ?? '',
-    numero: s.numero || numeroDoTexto(texto),
+    numero: s.numero || numeroDoTexto(texto, s.logradouro),
     complemento: '',
     bairro: s.bairro ?? '',
     cidade: s.cidade ?? '',
@@ -82,9 +94,10 @@ const ABREVIATURAS = {
 const forma = (rua) => semAcento(rua).replace(/[.,]/g, ' ').split(/\s+/).filter(Boolean).map(p => ABREVIATURAS[p] ?? p).join(' ')
 export const logradourosIguais = (a, b) => forma(a) === forma(b)
 
-// Confere o CEP da sugestão de origem "busca" com a segunda consulta (pelo CEP). Sem rua igual, não confere.
+// Confere o CEP da sugestão de origem "busca" com a segunda consulta (pelo CEP): mesma rua e mesma cidade.
+const mesmaCidade = (a, b) => semAcento(a).trim() === semAcento(b).trim()
 export function cepConferido(sugestao, resultados) {
-  const bate = (resultados ?? []).some(r => logradourosIguais(r.logradouro, sugestao.logradouro))
+  const bate = (resultados ?? []).some(r => logradourosIguais(r.logradouro, sugestao.logradouro) && mesmaCidade(r.cidade, sugestao.cidade))
   return bate ? (sugestao.cep || null) : null
 }
 

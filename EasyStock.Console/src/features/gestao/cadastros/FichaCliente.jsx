@@ -15,6 +15,7 @@ import { dataHora, mascaraCep, moeda } from '../../../dominio/formato'
 import { rotuloDaSituacao, tituloDoPedido } from '../../../dominio/pedidosCadastro'
 import { DetalhePedido } from './DetalhePedido'
 import { NovoEndereco } from './NovoEndereco'
+import { useConferenciaDeCep } from '../../../aplicacao/useSugestoesDeEndereco'
 import css from './cadastros.module.css'
 import perfil from './perfilDoCliente.module.css'
 
@@ -67,6 +68,9 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   const [busca, definirBusca] = useState('')
   const irParaEtapaEndereco = useCallback((etapa, campos) => { definirEtapaEndereco(etapa); if (campos) definirForm(atual => ({ ...atual, ...campos })) }, [])
   const preencherEndereco = useCallback(campos => definirForm(atual => (Object.entries(campos).every(([chave, valor]) => atual[chave] === valor) ? atual : { ...atual, ...campos })), [])
+  // A sugestão escolhida e a conferência do CEP moram aqui para o botão do rodapé e o Enter esperarem por ela.
+  const [sugestaoEndereco, escolherSugestaoEndereco] = useState(null)
+  const conferencia = useConferenciaDeCep(sugestaoEndereco, contexto)
   const [whatsapp, marcarWhatsapp] = useState(false)
   const [erros, definirErros] = useState({})
   const [erro, falhar] = useState(null)
@@ -99,10 +103,10 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   // Só abre daqui a conversa que o Atendimento já carregou; as outras ficam como registro.
   const noAtendimento = new Set(conversasNoAtendimento ?? [])
   const digitando = Boolean(intencao) && !intencao.acao.startsWith('remover')
-  const buscandoEndereco = intencao?.acao === 'endereco' && etapaEndereco === 'buscar'
+  const buscandoEndereco = intencao?.acao === 'endereco' && (etapaEndereco === 'buscar' || conferencia.estado === 'conferindo')
   const comTexto = digitando && (Object.values(form).some(valor => String(valor ?? '').trim()) || busca.trim() !== '')
 
-  const abrir = (acao, alvo = null) => { falhar(null); avisar(null); definirErros({}); definirForm(acao === 'telefone' ? { numero: '' } : ENDERECO_VAZIO); definirEtapaEndereco('buscar'); definirBusca(''); marcarWhatsapp(false); escolher({ acao, alvo }) }
+  const abrir = (acao, alvo = null) => { falhar(null); avisar(null); definirErros({}); definirForm(acao === 'telefone' ? { numero: '' } : ENDERECO_VAZIO); definirEtapaEndereco('buscar'); definirBusca(''); escolherSugestaoEndereco(null); marcarWhatsapp(false); escolher({ acao, alvo }) }
   const fechar = () => { if (!emVoo.current) escolher(null) }
   const mudar = (chave, valor) => { definirForm(atual => ({ ...atual, [chave]: comMascara(intencao?.acao, chave, valor) })); definirErros(atual => ({ ...atual, [chave]: null })) }
 
@@ -110,8 +114,12 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
     evento?.preventDefault()
     if (emVoo.current || !intencao) return
     const { acao, alvo } = intencao
+    // #4043: enquanto a conferência do CEP roda, Enter e gravar esperam: nada vai sem o CEP da sugestão.
+    if (acao === 'endereco' && conferencia.estado === 'conferindo') return
     const problemas = acao === 'endereco' ? errosDoEndereco(form) : acao === 'telefone' && erroDoTelefoneExtra(form.numero) ? { numero: erroDoTelefoneExtra(form.numero) } : {}
     if (Object.keys(problemas).length) {
+      // Erro de campo que a confirmação não mostra (rua, bairro, cidade, UF) abre o formulário completo, com o erro à vista.
+      if (acao === 'endereco' && etapaEndereco === 'confirmar' && ['logradouro', 'bairro', 'cidade', 'estado'].some(campo => campo in problemas)) definirEtapaEndereco('formulario')
       definirErros(problemas)
       requestAnimationFrame(() => formRef.current?.querySelector('[aria-invalid="true"]')?.focus())
       return
@@ -207,9 +215,9 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
     </section>}
     </div>
     {intencao && <Modal titulo={TITULO[intencao.acao]} largura={intencao.acao === 'endereco' ? 'md' : 'sm'} focarCampo={digitando} aoFechar={ocupado ? undefined : fechar} segurarFechamento={ocupado} confirmarDescarte={comTexto && !ocupado}
-      rodape={<><Botao disabled={ocupado} onClick={digitando ? pedirFechamento : fechar}>Cancelar</Botao><Botao variante={intencao.acao.startsWith('remover') ? 'perigo' : 'primario'} disabled={ocupado || buscandoEndereco} motivo={buscandoEndereco ? 'Escolha um endereço ou preencha à mão.' : undefined} {...(intencao.acao.startsWith('remover') ? { onClick: confirmar } : { tipo: 'submit', form: ids.form })}>{ocupado ? 'Salvando…' : CONFIRMAR[intencao.acao]}</Botao></>}>
+      rodape={<><Botao disabled={ocupado} onClick={digitando ? pedirFechamento : fechar}>Cancelar</Botao><Botao variante={intencao.acao.startsWith('remover') ? 'perigo' : 'primario'} disabled={ocupado || buscandoEndereco} aria-busy={conferencia.estado === 'conferindo' || undefined} motivo={buscandoEndereco ? (etapaEndereco === 'buscar' ? 'Escolha um endereço ou preencha à mão.' : 'Confirmando o CEP desta rua.') : undefined} {...(intencao.acao.startsWith('remover') ? { onClick: confirmar } : { tipo: 'submit', form: ids.form })}>{ocupado ? 'Salvando…' : CONFIRMAR[intencao.acao]}</Botao></>}>
       {intencao.acao === 'endereco' && <NovoEndereco etapa={etapaEndereco} irPara={irParaEtapaEndereco} preencher={preencherEndereco} busca={busca} aoMudarBusca={definirBusca}
-        form={form} mudar={mudar} erros={erros} ocupado={ocupado} contexto={contexto} formId={ids.form} formRef={formRef} aoEnviar={confirmar} />}
+        form={form} mudar={mudar} erros={erros} ocupado={ocupado} contexto={contexto} escolhida={sugestaoEndereco} escolher={escolherSugestaoEndereco} conferencia={conferencia} formId={ids.form} formRef={formRef} aoEnviar={confirmar} />}
       {intencao.acao === 'telefone' && <form id={ids.form} ref={formRef} onSubmit={confirmar} noValidate>
         <CampoTexto rotulo="Telefone" obrigatorio tipo="tel" inputMode="tel" value={form.numero ?? ''} erro={erros.numero} disabled={ocupado} onChange={e => mudar('numero', e.target.value)} />
         <label className={css.check}><input type="checkbox" checked={whatsapp} disabled={ocupado} onChange={e => marcarWhatsapp(e.target.checked)} />Tem WhatsApp</label>

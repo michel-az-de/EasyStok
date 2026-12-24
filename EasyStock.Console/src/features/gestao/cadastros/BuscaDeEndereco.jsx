@@ -15,7 +15,7 @@ export function BuscaDeEndereco({ busca, aoMudarBusca, aoEscolher, aoPreencherAM
   const [foco, focar] = useState(false)
   const [dispensado, dispensar] = useState(false)
   const [indice, ativar] = useState(0)
-  const { termo, itens, erro, carregando } = useSugestoesDeEndereco(busca, contexto)
+  const { termo, itens, erro, carregando, tentarDeNovo } = useSugestoesDeEndereco(busca, contexto)
   const aberta = foco && !dispensado && termo !== ''
   const ativo = Math.min(indice, Math.max(0, itens.length - 1))
   const trecho = ehCep(termo) ? '' : textoDaRua(termo)
@@ -52,11 +52,12 @@ export function BuscaDeEndereco({ busca, aoMudarBusca, aoEscolher, aoPreencherAM
     </div>
       : erro ? <div id={idLista} className={css.lista} role="status" onMouseDown={e => e.preventDefault()}>
         <p className={css.vazio}><strong>Não consegui consultar os endereços agora.</strong> Tente de novo em instantes ou preencha à mão.</p>
-        <Botao variante="texto" onClick={aoPreencherAMao}>Preencher à mão</Botao>
+        <span className={css.acoesDoCartao}>
+          <Botao variante="texto" onClick={tentarDeNovo}>Tentar de novo</Botao>
+        </span>
       </div>
         : vazio ? <div id={idLista} className={css.lista} role="status" onMouseDown={e => e.preventDefault()}>
           <p className={css.vazio}><strong>Nada achado para {busca}.</strong> Confira a grafia ou tire o número. Também dá para preencher à mão.</p>
-          <Botao variante="texto" onClick={aoPreencherAMao}>Preencher à mão</Botao>
         </div>
           : <ul id={idLista} role="listbox" aria-label="Endereços encontrados" className={css.lista}>
             {itens.map((s, i) => <li key={`${s.logradouro}-${s.numero}-${s.cep}-${i}`} id={idOpcao(i)} role="option" aria-selected={ativo === i}
@@ -70,7 +71,8 @@ export function BuscaDeEndereco({ busca, aoMudarBusca, aoEscolher, aoPreencherAM
           </ul>)}
     <div className={css.linhaAcao}>
       <p id={idDica} className={css.dica}>Digite o CEP ou o nome da rua, e escolha na lista.</p>
-      <Botao variante="texto" onClick={aoPreencherAMao}>Preencher à mão</Botao>
+      {/* Sem tirar o foco do campo: a lista some no blur, o botão sobe e o clique cairia no vazio. */}
+      <Botao variante="texto" onMouseDown={e => e.preventDefault()} onClick={aoPreencherAMao}>Preencher à mão</Botao>
     </div>
   </div>
 }

@@ -73,13 +73,16 @@ const AUGUSTAS = [
   { ...AUGUSTA, numero: null, bairro: 'Jardins', cep: '01410002', lat: -23.5622, lng: -46.6701 },
   { ...AUGUSTA, numero: null, bairro: 'Santa Cecília', cep: '01221000', lat: -23.5415, lng: -46.6539 },
 ]
-const porCep = { '01310100': [{ ...AVENIDA, origem: 'cep' }], '01305000': [{ ...AUGUSTA, origem: 'cep' }] }
+// Cidade de CEP único: a API devolve logradouro nulo (item 5).
+const CIDADE_UNICA = { logradouro: null, numero: null, bairro: null, cidade: 'Cidade Única', estado: 'SP', cep: '01000000', lat: null, lng: null, origem: 'cep' }
+const porCep = { '01310100': [{ ...AVENIDA, origem: 'cep' }], '01305000': [{ ...AUGUSTA, origem: 'cep' }], '01000000': [CIDADE_UNICA] }
 const buscar = (texto) => {
   const t = texto.toLowerCase()
   if (t.includes('paulista')) return PAULISTA
   if (t.includes('augusta')) return AUGUSTAS
   if (t.includes('acacias')) return [ACACIAS]
   if (t.includes('sem mapa')) return [SEM_MAPA]
+  if (t.includes('cidade unica')) return [CIDADE_UNICA]
   return []
 }
 
@@ -96,7 +99,9 @@ const resultados = []
 
 async function rodarVariante(variante) {
   const escritas = [], consultas = [], erros = []
-  let enderecos = [], proximo = 1, falharSugestoes = false
+  let enderecos = [], proximo = 1, falharSugestoes = false, indisponivelSugestoes = false
+  // Retenção controlada: o CEP segurado (conferência) e o termo retido (resposta atrasada) só voltam quando a prova solta.
+  let segurarCep = false, soltarCep = null, retencao = null, retidas = []
   const contexto = await browser.newContext({ viewport: { width: variante.largura, height: variante.altura }, locale: 'pt-BR', reducedMotion: 'no-preference', colorScheme: variante.tema })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', empresa: { id: 'empresa' }, usuario: { id: 'operador' }, expiraEm: Date.now() + 600000 })))
   await contexto.route('https://tile.openstreetmap.org/**', route => route.fulfill({ path: azulejo, contentType: 'image/png' }))
@@ -106,7 +111,10 @@ async function rodarVariante(variante) {
     if (path === '/api/enderecos/sugestoes') {
       const texto = url.searchParams.get('texto')
       consultas.push({ texto, empresaId: url.searchParams.get('empresaId') })
+      if (/^\d{8}$/.test(texto) && segurarCep) await new Promise(r => { soltarCep = r })
+      if (texto && retencao && texto.toLowerCase().includes(retencao)) await new Promise(r => { retidas.push(r) })
       if (falharSugestoes) return route.fulfill({ status: 500, json: { error: { message: 'Fora do ar.' } } })
+      if (indisponivelSugestoes) return route.fulfill({ json: { data: [], meta: { indisponivel: true } } })
       return route.fulfill({ json: { data: /^\d{8}$/.test(texto) ? (porCep[texto] ?? []) : buscar(texto) } })
     }
     const [, , recurso, id, sub, subId] = path.split('/')
@@ -215,7 +223,7 @@ async function rodarVariante(variante) {
     await campoBusca(modal).pressSequentially('zzz rua inexistente')
     await modal.getByText('Nada achado para zzz rua inexistente').waitFor()
     await print('sem-resultado')
-    await modal.getByRole('status').getByRole('button', { name: 'Preencher à mão', exact: true }).click()
+    await modal.getByRole('button', { name: 'Preencher à mão', exact: true }).click()
     await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).waitFor()
     assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), '', 'formulário vazio')
     await print('formulario-completo')
@@ -223,14 +231,102 @@ async function rodarVariante(variante) {
     await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
-    // 6. Serviço fora (500): mensagem honesta e queda para o formulário.
-    falharSugestoes = true
+    // 6. Serviço fora: 500 da nossa API e 200 com meta.indisponivel. Mesma mensagem; erro não fica guardado
+    // (limpar e digitar o mesmo termo consulta de novo, item 7); no 200, "Tentar de novo" consulta e mostra os itens.
+    for (const modo of ['erro', 'indisponivel']) {
+      falharSugestoes = modo === 'erro'
+      indisponivelSugestoes = modo === 'indisponivel'
+      ;({ modal } = await abrirNovoEndereco())
+      await campoBusca(modal).pressSequentially('Avenida Paulista')
+      await modal.getByText('Não consegui consultar os endereços agora.').waitFor()
+      if (modo === 'erro' && variante.nome === '1280-claro') await print('servico-fora')
+      falharSugestoes = false
+      indisponivelSugestoes = false
+      if (modo === 'erro') { await campoBusca(modal).fill(''); await campoBusca(modal).pressSequentially('Avenida Paulista') }
+      else await modal.getByRole('status').getByRole('button', { name: 'Tentar de novo', exact: true }).click()
+      await modal.getByRole('option', { name: /Avenida Paulista/ }).first().waitFor()
+      await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
+      await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+      await modal.waitFor({ state: 'detached' })
+    }
+
+    // 6b. Preencher à mão volta ao que estava; Trocar mantém Complemento e Ponto de referência (item 1).
+    ;({ modal } = await abrirNovoEndereco())
+    await modal.getByRole('button', { name: 'Preencher à mão', exact: true }).click()
+    await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).fill('Rua Manual')
+    await modal.getByRole('button', { name: 'Voltar à busca', exact: true }).click()
+    await modal.getByRole('button', { name: 'Preencher à mão', exact: true }).click()
+    assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), 'Rua Manual', 'preencher à mão volta ao formulário')
+    await modal.getByRole('button', { name: 'Voltar à busca', exact: true }).click()
+    await campoBusca(modal).fill('Avenida Paulista 1000')
+    await modal.getByRole('option', { name: /Avenida Paulista/ }).first().click()
+    await modal.getByRole('textbox', { name: 'Complemento', exact: true }).fill('Sala 9')
+    await modal.getByRole('textbox', { name: 'Ponto de referência', exact: true }).fill('Portão azul')
+    await modal.getByRole('button', { name: 'Trocar', exact: true }).click()
+    await campoBusca(modal).fill('Avenida Paulista 1000')
+    await modal.getByRole('option', { name: /Avenida Paulista/ }).first().click()
+    assert.equal(await modal.getByRole('textbox', { name: 'Complemento', exact: true }).inputValue(), 'Sala 9', 'trocar mantém o complemento')
+    assert.equal(await modal.getByRole('textbox', { name: 'Ponto de referência', exact: true }).inputValue(), 'Portão azul', 'trocar mantém o ponto')
+    await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.waitFor({ state: 'detached' })
+
+    // 6c. Conferência em curso: Enter não grava e o botão espera; estourado o teto, libera com o aviso (itens 2 e 3).
+    segurarCep = true
+    ;({ modal } = await abrirNovoEndereco())
+    await campoBusca(modal).pressSequentially('Rua Augusta')
+    await modal.getByRole('option', { name: /Rua Augusta/ }).first().click()
+    const escritasAntes = escritas.length
+    await modal.getByRole('textbox', { name: 'Número', exact: true }).press('Enter')
+    assert.equal(escritas.length, escritasAntes, 'Enter durante a conferência não grava')
+    assert.equal(await botaoGravar(modal).isDisabled(), true, 'gravar espera a conferência')
+    await modal.getByText('Não confirmei o CEP desta rua. Confira.').waitFor({ timeout: 8000 })
+    assert.equal(await botaoGravar(modal).isDisabled(), false, 'estourado o teto, libera')
+    await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.waitFor({ state: 'detached' })
+    segurarCep = false; soltarCep?.(); soltarCep = null
+
+    // 6d. CEP editado durante a conferência: a resposta que chega não troca o que a pessoa digitou (item 2).
+    segurarCep = true
+    ;({ modal } = await abrirNovoEndereco())
+    await campoBusca(modal).pressSequentially('Rua Augusta')
+    await modal.getByRole('option', { name: /Rua Augusta/ }).first().click()
+    await modal.getByRole('textbox', { name: 'CEP', exact: true }).fill('02000-000')
+    segurarCep = false; soltarCep?.(); soltarCep = null
+    await pagina.waitForTimeout(500)
+    assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '02000-000', 'CEP digitado não é trocado')
+    assert.equal(await modal.getByText('CEP conferido').count(), 0)
+    await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.waitFor({ state: 'detached' })
+
+    // 6e. CEP sem logradouro: a opção mostra o CEP e a cidade, e abre o formulário com o foco na rua (item 5).
+    ;({ modal } = await abrirNovoEndereco())
+    await campoBusca(modal).pressSequentially('cidade unica')
+    await modal.getByRole('option').filter({ hasText: 'Cidade Única - SP' }).waitFor()
+    await modal.getByRole('option', { name: /CEP 01000-000/ }).click()
+    await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).waitFor()
+    assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '01000-000')
+    assert.equal(await modal.getByRole('textbox', { name: 'Cidade', exact: true }).inputValue(), 'Cidade Única')
+    assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).evaluate(el => el === document.activeElement), true, 'foco na rua')
+    await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.waitFor({ state: 'detached' })
+
+    // 6f. Resposta atrasada de um termo antigo não aparece depois da resposta do termo novo (item 9).
+    retencao = 'paulista'
     ;({ modal } = await abrirNovoEndereco())
     await campoBusca(modal).pressSequentially('Avenida Paulista')
-    await modal.getByText('Não consegui consultar os endereços agora.').waitFor()
-    await modal.getByRole('status').getByRole('button', { name: 'Preencher à mão', exact: true }).click()
-    await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).waitFor()
-    falharSugestoes = false
+    await pagina.waitForTimeout(600)
+    await campoBusca(modal).fill('Rua Augusta')
+    await modal.getByRole('option', { name: /Rua Augusta/ }).first().waitFor()
+    retencao = null
+    for (const solta of retidas) solta()
+    retidas = []
+    await pagina.waitForTimeout(400)
+    assert.equal(await modal.getByRole('option', { name: /Avenida Paulista/ }).count(), 0, 'resposta antiga não aparece')
+    assert.equal(await modal.getByRole('option', { name: /Rua Augusta/ }).first().isVisible(), true, 'termo novo segue na lista')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
     await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
@@ -285,7 +381,8 @@ async function rodarVariante(variante) {
 }
 
 try {
-  for (const variante of VARIANTES) await rodarVariante(variante)
+  // As variantes rodam juntas, cada uma no seu contexto: em fila passam do teto de 180 s do rodador.
+  await Promise.all(VARIANTES.map(rodarVariante))
   writeFileSync(resolve(raiz, 'resultado-navegador.json'), JSON.stringify(resultados, null, 2))
   console.log(`#4043 navegador: ${resultados.length} variantes; ${resultados.map(r => `${r.variante}: ${r.prints} prints, ${r.posts} gravações`).join('; ')}`)
 } finally {

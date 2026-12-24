@@ -114,4 +114,30 @@ caso('selos de completude e resumo para leitor de tela', () => {
   assert.equal(resumoDeCompletude(selosDeCompletude({})), '0 de 5 dados preenchidos')
 })
 
+caso('número sugerido é o que não faz parte da rua escolhida nem vem depois de complemento', () => {
+  assert.equal(numeroDoTexto('Avenida 9', 'Avenida 9 de Julho'), '', 'nº 9 é da rua')
+  assert.equal(numeroDoTexto('Rua 25', 'Rua 25 de Março'), '', 'nº 25 é da rua')
+  assert.equal(numeroDoTexto('Rodovia BR 101', 'Rodovia BR 101'), '', 'nº 101 é da rodovia')
+  assert.equal(numeroDoTexto('Rua Augusta 1200 ap 3', 'Rua Augusta'), '1200', 'ap 3 é complemento')
+  assert.equal(numeroDoTexto('Rua Augusta ap 3', 'Rua Augusta'), '', 'só complemento não sugere')
+  assert.equal(numeroDoTexto('Avenida Paulista 1000', 'Avenida Paulista'), '1000')
+  assert.equal(numeroDoTexto('Rua 25 de Março 150', 'Rua 25 de Março'), '150')
+  assert.equal(numeroDoTexto('Avenida Paulista, 1578 ap 12', 'Avenida Paulista'), '1578')
+  assert.equal(numeroDoTexto('Paulista', 'Avenida Paulista'), '')
+  assert.equal(numeroDoTexto('01310100', 'Avenida Paulista'), '', 'CEP não é número da rua')
+  assert.equal(paraOForm({ logradouro: 'Avenida 9 de Julho', numero: null, origem: 'busca', cep: null, bairro: '', cidade: '', estado: '' }, 'Avenida 9').numero, '')
+})
+
+caso('CEP sem logradouro: título com o CEP e linha com cidade e UF', () => {
+  const s = { logradouro: null, numero: null, bairro: null, cidade: 'Cidade Única', estado: 'UF', cep: '01000000' }
+  assert.equal(rotuloDaSugestao(s), 'CEP 01000-000')
+  assert.equal(linhaDeApoio(s), 'Cidade Única - UF')
+})
+
+caso('conferência do CEP compara rua e cidade, sem acento e sem caixa', () => {
+  const s = { logradouro: 'Rua São Paulo', cidade: 'Santos', cep: '11000000' }
+  assert.equal(cepConferido(s, [{ logradouro: 'Rua São Paulo', cidade: 'Osasco', cep: '06000000' }]), null, 'mesma rua em outra cidade não confirma')
+  assert.equal(cepConferido(s, [{ logradouro: 'R. Sao Paulo', cidade: 'SANTOS', cep: '11000000' }]), '11000000')
+})
+
 console.log(`\n${passou} casos verdes`)

@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { useConferenciaDeCep } from '../../../aplicacao/useSugestoesDeEndereco'
+import { useEffect, useRef } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { CampoTexto } from '../../../componentes/Campo'
 import { Icone } from '../../../componentes/Icone'
 import { Esqueleto } from '../../../componentes/Esqueleto'
 import { mascaraCep, soDigitos } from '../../../dominio/formato'
-import { ENDERECO_VAZIO } from '../../../dominio/fichaCliente'
 import { paraOForm, rotuloDaSugestao, selosDeCompletude, resumoDeCompletude } from '../../../dominio/buscaDeEndereco.js'
 import { MapaDoPonto } from './MapaDoPonto'
 import { BuscaDeEndereco } from './BuscaDeEndereco'
@@ -13,7 +11,7 @@ import css from './novoEndereco.module.css'
 
 // #4043: o Novo endereço da ficha. Três etapas: buscar (CEP ou rua), confirmar (mapa, cartão e número) e o
 // formulário completo de 8 campos (o de antes), que também serve de "Preencher à mão". Quem grava é a FichaCliente,
-// pelo `form` e pelo botão do rodapé; esta tela só move os dados e mostra o que ficou.
+// pelo `form` e pelo botão do rodapé; a escolha e a conferência do CEP sobem para lá, para o botão saber esperar.
 const CAMPOS_ENDERECO = [
   ['logradouro', 'Rua ou avenida', true], ['numero', 'Número'], ['complemento', 'Complemento'], ['bairro', 'Bairro'],
   ['cidade', 'Cidade'], ['estado', 'UF'], ['cep', 'CEP'], ['referencia', 'Ponto de referência'],
@@ -21,14 +19,14 @@ const CAMPOS_ENDERECO = [
 const AVISO_DO_CEP = 'Não confirmei o CEP desta rua. Confira.'
 const localDaRua = (f) => [f.bairro, f.cidade && f.estado ? `${f.cidade} - ${f.estado}` : (f.cidade || f.estado)].filter(Boolean).join(' · ')
 
-export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, form, mudar, erros, ocupado, contexto, formId, formRef, aoEnviar }) {
-  const [escolhida, escolher] = useState(null)
-  const conferencia = useConferenciaDeCep(escolhida, contexto)
+export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, form, mudar, erros, ocupado, contexto, escolhida, escolher, conferencia, formId, formRef, aoEnviar }) {
   const buscaRef = useRef(null), numeroRef = useRef(null), primeiroRef = useRef(null)
+  // O operador que mexer no CEP depois da escolha não tem o valor trocado pela conferência que chega depois.
+  const cepMexido = useRef(false)
+  const mudarCep = (valor) => { cepMexido.current = true; mudar('cep', valor) }
 
-  // A confirmação do CEP só preenche o campo quando chega; o operador que digitar outro CEP não é sobrescrito.
   useEffect(() => {
-    if (conferencia.estado === 'conferido' && conferencia.cep) preencher({ cep: conferencia.cep })
+    if (conferencia.estado === 'conferido' && conferencia.cep && !cepMexido.current) preencher({ cep: conferencia.cep })
   }, [conferencia.estado, conferencia.cep, preencher])
 
   // O foco acompanha a etapa: a busca, o número (o que falta na confirmação) ou o primeiro campo do formulário.
@@ -37,8 +35,18 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
     alvo?.focus()
   }, [etapa])
 
-  const escolherSugestao = (sugestao) => { escolher(sugestao); irPara('confirmar', paraOForm(sugestao, busca)) }
-  const preencherAMao = () => { escolher(null); irPara('formulario', ENDERECO_VAZIO) }
+  // Trocar e voltar à busca mantêm Complemento e Ponto de referência já digitados.
+  const manter = { complemento: form.complemento, referencia: form.referencia }
+  const escolherSugestao = (sugestao) => {
+    cepMexido.current = false
+    const campos = { ...paraOForm(sugestao, busca), ...manter }
+    // Sem rua (cidade de CEP único), o cartão não tem o que confirmar: vai ao formulário completo.
+    if (!sugestao.logradouro) { escolher(null); irPara('formulario', campos); return }
+    escolher(sugestao)
+    irPara('confirmar', campos)
+  }
+  // "Preencher à mão" volta ao formulário como estava; só o início da busca o deixa vazio (abrir zera).
+  const preencherAMao = () => { escolher(null); irPara('formulario') }
   const selos = selosDeCompletude(form)
   const conferido = conferencia.estado === 'conferido' && soDigitos(form.cep) === soDigitos(conferencia.cep)
   const avisoDoCep = conferencia.estado === 'nao' && !soDigitos(form.cep) ? AVISO_DO_CEP : undefined
@@ -77,7 +85,7 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
       <CampoTexto rotulo="Complemento" value={form.complemento ?? ''} erro={erros.complemento} disabled={ocupado} onChange={e => mudar('complemento', e.target.value)} />
       <div>
         <CampoTexto rotulo="CEP" value={mascaraCep(form.cep)} erro={erros.cep} aviso={avisoDoCep} disabled={ocupado} inputMode="numeric" autoComplete="postal-code"
-          onChange={e => mudar('cep', e.target.value)} />
+          onChange={e => mudarCep(e.target.value)} />
         {conferido && <p className={css.conferido}><Icone nome="check" tamanho={16} />CEP conferido</p>}
         {conferencia.estado === 'conferindo' && <Esqueleto forma="linha" largura="8ch" />}
       </div>
@@ -96,7 +104,7 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
       {CAMPOS_ENDERECO.map(([chave, rotulo, obrigatorio], i) => <CampoTexto key={chave} ref={i === 0 ? primeiroRef : undefined} rotulo={rotulo} obrigatorio={obrigatorio}
         value={chave === 'cep' ? mascaraCep(form.cep) : (form[chave] ?? '')}
         erro={erros[chave]} disabled={ocupado} inputMode={chave === 'cep' ? 'numeric' : undefined} autoComplete={chave === 'cep' ? 'postal-code' : undefined}
-        onChange={e => mudar(chave, e.target.value)} />)}
+        onChange={e => (chave === 'cep' ? mudarCep(e.target.value) : mudar(chave, e.target.value))} />)}
     </div>
   </form>
 }
