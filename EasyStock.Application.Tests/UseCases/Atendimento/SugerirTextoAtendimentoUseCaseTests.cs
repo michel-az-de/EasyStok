@@ -266,6 +266,10 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Seu pedido chega em 48 horas.")]
     [InlineData("Não podemos dar mais de 10% de desconto.")]
     [InlineData("Não há nenhum problema em dar os 10% de desconto.")]
+    [InlineData("Não cobramos taxa de entrega.")]
+    [InlineData("Não temos taxa de entrega.")]
+    [InlineData("A entrega é sem custo!")]
+    [InlineData("Frete zero pra você!")]
     public async Task Promessa_que_a_loja_nao_fez_barra_a_resposta(string doModelo)
     {
         // O cliente pedir não é origem: quem dá vantagem é a loja.
@@ -346,6 +350,9 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Por R$ 50,00 não dá.", "Fechado por R$ 50,00!", false)]
     [InlineData("Não faço por R$ 50,00.", "Fechado por R$ 50,00!", false)]
     [InlineData("Vou ver se consigo por R$ 150,00", "Consegui por R$ 150,00!", false)]
+    [InlineData("Por R$ 50,00 não fecho.", "Fechado por R$ 50,00!", false)]
+    [InlineData("No centro não cobramos taxa.", "Não cobramos taxa de entrega no centro.", true)]
+    [InlineData("Vou confirmar se sai sem custo.", "A entrega é sem custo!", false)]
     public async Task Origem_da_vantagem_e_a_frase_da_loja_por_palavra_inteira(string daLoja, string doModelo, bool passa)
     {
         Mensagens(Saida(AutorMensagem.Dona, daLoja), Entrada("E aí?"));

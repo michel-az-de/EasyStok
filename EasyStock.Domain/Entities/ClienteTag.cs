@@ -20,18 +20,24 @@ namespace EasyStock.Domain.Entities
         public static readonly IReadOnlyList<string> Sugeridas =
             ["intolerante_lactose", "vegano", "sem_gluten", "risco", "encomenda"];
 
-        // O catálogo de restrições do console (infra/catalogo.js), por radical, mais intolerância e diabetes.
+        // O catálogo de restrições do console (infra/catalogo.js), por radical, mais as grafias que a equipe usa.
         private static readonly string[] RadicaisAlimentares =
-            ["lactose", "gluten", "celiac", "vegan", "vegetarian", "alerg", "intoler", "diabet"];
+            ["lactose", "gluten", "glutem", "celiac", "vegan", "vegetarian", "alerg", "aplv", "intoler", "diabet", "hipertens", "restri", "dieta", "kosher", "halal"];
 
         // Alérgenos comuns, por palavra inteira: "novo" contém "ovo" ("sem_ovo", "nao_come_camarao").
         private static readonly HashSet<string> Alergenos =
-            ["ovo", "ovos", "amendoim", "castanha", "castanhas", "noz", "nozes", "leite", "laticinio", "laticinios", "soja", "trigo", "peixe", "peixes",
+            ["ovo", "ovos", "amendoim", "amendoa", "amendoas", "avela", "avelas", "castanha", "castanhas", "noz", "nozes", "pistache", "leite",
+             "lacteo", "lacteos", "laticinio", "laticinios", "queijo", "queijos", "soja", "trigo", "aveia", "centeio", "cevada", "peixe", "peixes",
              "frutos", "camarao", "camaroes", "crustaceo", "crustaceos", "marisco", "mariscos", "gergelim", "acucar"];
 
-        // Começo das palavras de marcador de equipe ("reclamou", "pagou", "atrasou") e o que faz delas uma restrição.
-        private static readonly string[] RadicaisDeEquipe = ["reclam", "pag", "devol", "atras", "cheg", "falt", "troc", "retir"];
-        private static readonly HashSet<string> Negacoes = ["sem", "nao", "evita", "evitar", "restricao", "restricoes", "zero", "nunca"];
+        // Marcador da equipe ("reclamou", "pagou"). No passado: "chega", "trocar" e "retirar" também são de cozinha.
+        private static readonly string[] RadicaisDeEquipe = ["reclam", "pagou", "devol", "atras", "chegou", "faltou", "trocou", "retirou"];
+
+        // "Sem" e "não come" dizem a restrição mesmo quando o alimento não está na lista ("sem_cebola"), salvo no que é da rotina ("sem_troco").
+        private static readonly HashSet<string> Cortes = ["sem", "evita", "evitar", "zero"];
+        private static readonly HashSet<string> Negacoes = ["nao", "nunca"];
+        private static readonly HashSet<string> VerbosDeComer = ["come", "comer", "pode", "gosta", "bebe", "consome"];
+        private static readonly string[] RadicaisDaRotina = ["pag", "troc", "respost", "retorn", "cadastr"];
 
         /// <summary>Restrição ou preferência alimentar, pela tag já normalizada. Na dúvida, é: a restrição tem de chegar.</summary>
         public static bool EhAlimentar(string tagNormalizada)
@@ -40,15 +46,19 @@ namespace EasyStock.Domain.Entities
                 return true;
 
             var palavras = tagNormalizada.Split('_');
+            var pares = palavras.Zip(palavras.Skip(1)).ToList();
+            if (pares.Any(p => Cortes.Contains(p.First) && !Comeca(p.Second, RadicaisDeEquipe) && !Comeca(p.Second, RadicaisDaRotina))
+                || (pares.Any(p => Negacoes.Contains(p.First) && VerbosDeComer.Contains(p.Second)) && !palavras.Contains("pagar")))
+                return true;
             if (!palavras.Any(Alergenos.Contains)) return false;
 
-            // "reclamou_do_peixe" é da equipe; "sem_leite_paga_no_pix" continua restrição.
-            return !palavras.Any(DeEquipe)
-                || palavras.Zip(palavras.Skip(1)).Any(par => Negacoes.Contains(par.First) && !DeEquipe(par.Second));
+            // "reclamou_do_peixe" é da equipe; "nao_leite_pagou_sinal" continua restrição.
+            return !palavras.Any(p => Comeca(p, RadicaisDeEquipe))
+                || pares.Any(p => Negacoes.Contains(p.First) && !Comeca(p.Second, RadicaisDeEquipe));
         }
 
-        private static bool DeEquipe(string palavra) =>
-            RadicaisDeEquipe.Any(r => palavra.StartsWith(r, StringComparison.Ordinal));
+        private static bool Comeca(string palavra, string[] radicais) =>
+            radicais.Any(r => palavra.StartsWith(r, StringComparison.Ordinal));
 
         public Guid Id { get; private set; }
         public Guid EmpresaId { get; private set; }

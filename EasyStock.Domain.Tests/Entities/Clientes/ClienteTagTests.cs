@@ -32,6 +32,30 @@ public class ClienteTagTests
     [InlineData("camarao_nao_pode", true)]
     [InlineData("restricoes_leite", true)]
     [InlineData("nao_retirou_o_peixe", false)]
+    // Alimento fora da lista de alérgenos: "sem" e "não come" já dizem a restrição.
+    [InlineData("sem_amendoas", true)]
+    [InlineData("sem_lacteos", true)]
+    [InlineData("sem_queijo", true)]
+    [InlineData("sem_cebola", true)]
+    [InlineData("nao_come_porco", true)]
+    [InlineData("nao_pode_porco", true)]
+    [InlineData("avela", true)]
+    [InlineData("aplv", true)]
+    [InlineData("sem_glutem", true)]
+    [InlineData("tem_restricao", true)]
+    // Verbo de cozinha não é marcador da equipe.
+    [InlineData("nao_chega_perto_de_camarao", true)]
+    [InlineData("nao_trocar_por_peixe", true)]
+    [InlineData("retirar_o_camarao", true)]
+    [InlineData("trocar_leite_por_leite_de_soja", true)]
+    [InlineData("leite_e_ovo_paga_no_pix", true)]
+    [InlineData("trocou_o_peixe", false)]
+    [InlineData("devolucao_do_peixe", false)]
+    [InlineData("sem_troco", false)]
+    [InlineData("sem_resposta", false)]
+    [InlineData("sem_cadastro", false)]
+    [InlineData("nao_pagou", false)]
+    [InlineData("nao_pode_pagar", false)]
     public void EhAlimentar_exige_negacao_antes_do_alergeno(string tag, bool esperado) =>
         ClienteTag.EhAlimentar(tag).Should().Be(esperado);
 

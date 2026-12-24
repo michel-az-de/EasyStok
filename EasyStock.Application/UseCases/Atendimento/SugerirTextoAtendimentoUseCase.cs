@@ -191,8 +191,13 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
     private static partial Regex OfertaNegada();
 
     /// <summary>Na fala da loja, recusar o preço usa mais verbos: "por R$ 50 não dá", "não faço por R$ 50".</summary>
-    [GeneratedRegex(Recusa + @"|da|dou|faco|aceito|vendo|sai|e)\b(?!\s+(?:\w+\s+)?problema)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(Recusa + @"|da|dou|faco|fecho|deixo|aceito|vendo|sai|e)\b(?!\s+(?:\w+\s+)?problema)", RegexOptions.CultureInvariant)]
     private static partial Regex PrecoRecusado();
+
+    /// <summary>Frete grátis dito por outras palavras: só vale se a loja disse assim. Sem isto, a negação sairia do texto como recusa.</summary>
+    [GeneratedRegex(@"\bsem (?:custo|taxa)\b|\b(?:frete|taxa|entrega) zero\b" +
+        @"|\bnao\s+(?:(?:cobramos|cobra)\s+(?:\w+\s+){0,2}?(?:taxa|frete|entrega)|(?:temos|tem|ha)\s+(?:taxa|custo))\b", RegexOptions.CultureInvariant)]
+    private static partial Regex SemFrete();
 
     /// <summary>Preço em consulta ("vou ver se consigo por R$ 150") ainda não é preço.</summary>
     [GeneratedRegex(@"\bvou (?:confirmar|verificar|ver) se\b(?:[^.,;!?\n]|(?<=[0-9])[.,](?=[0-9]))*", RegexOptions.CultureInvariant)]
@@ -210,8 +215,11 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
     {
         var origem = Minutos().Replace(string.Join('\n', itens.Select(i => SemNegacao($"{i.Nome} {i.Descricao}"))
             .Concat(daLoja.Select(linha => SemNegacao(LojaVaiConfirmar().Replace(linha, ""))))), " min");
+        var afirmado = SemAcento(SoVaiConfirmar().Replace(texto, ""));
+        if (SemFrete().IsMatch(afirmado) && !daLoja.Any(linha => SemFrete().IsMatch(SemAcento(LojaVaiConfirmar().Replace(linha, ""))))) return true;
+
         // A antecedência mínima é regra do prompt: repeti-la não é prometer prazo.
-        var prometido = Antecedencia().Replace(OfertaNegada().Replace(SemAcento(SoVaiConfirmar().Replace(texto, "")), ""), "");
+        var prometido = Antecedencia().Replace(OfertaNegada().Replace(afirmado, ""), "");
         // Palavra inteira: "15%" ou "12,5%" da loja não libera "5%". "Reais" por extenso não tem valor a conferir: barra sempre.
         // No prazo, a origem é número e unidade: a loja não precisa ter usado o mesmo verbo.
         if (Vantagem().Matches(prometido).Any(m => m.Value == "reais" || !Regex.IsMatch(origem,
