@@ -32,6 +32,10 @@ namespace EasyStock.Infra.Postgre.Repositories
             db.Pedidos.Where(p => p.EmpresaId == empresaId && p.Id == pedidoId)
                 .AnyAsync(p => p.Eventos.Any(e => e.Tipo == tipo), ct);
 
+        public Task<bool> ExisteEventoComOrigemAsync(Guid empresaId, Guid pedidoId, string tipo, string origem, CancellationToken ct = default) =>
+            db.Pedidos.Where(p => p.EmpresaId == empresaId && p.Id == pedidoId)
+                .AnyAsync(p => p.Eventos.Any(e => e.Tipo == tipo && e.Origem == origem), ct);
+
         public async Task<IReadOnlyList<Domain.Entities.Mobile.Order>> GetOrdersDoCelularAsync(Guid empresaId, Guid pedidoId, string? mobileOrderId, CancellationToken ct = default)
         {
             // #3895: o eco do pedido do console ainda sem vínculo tem o id do Pedido (o pull o entrega assim).

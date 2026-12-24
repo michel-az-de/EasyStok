@@ -1,4 +1,5 @@
 using System.Globalization;
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
 
@@ -37,7 +38,9 @@ public class ReconciliarPixParcelaReceberUseCase(
     IEfiPixService pix,
     IUnitOfWork uow,
     ILogger<ReconciliarPixParcelaReceberUseCase> logger,
-    IPedidoRepository? pedidos = null)
+    IPedidoRepository? pedidos = null,
+    Lazy<QuitacaoPedido>? quitacao = null,
+    ITenantContextAccessor? tenant = null)
 {
     public async Task<ReconciliarPixResult> ExecuteAsync(ReconciliarPixParcelaReceberCommand cmd, CancellationToken ct = default)
     {
@@ -81,9 +84,14 @@ public class ReconciliarPixParcelaReceberUseCase(
             pagoEm = efi.PagoEm ?? DateTime.UtcNow;
         }
 
+        // #4044: webhook e job não têm claim; sem o tenant, o filtro global zera pedido, cobranças e saldo. O override vale
+        // para o escopo inteiro, então é redefinido a cada txid.
+        tenant?.SetCurrentTenant(conta.EmpresaId);
+
         try
         {
-            return await uow.ExecuteInTransactionSemRetryAsync(async tx =>
+            EfeitosQuitacao? quitado = null;
+            var resultado = await uow.ExecuteInTransactionSemRetryAsync(async tx =>
             {
                 // #2763: o Pix de parcela entra no Caixa como o recebimento manual (#2736): toma a trava que o
                 // fechamento também toma, e o instante do movimento é lido depois dela, nunca antes.
@@ -154,6 +162,7 @@ public class ReconciliarPixParcelaReceberUseCase(
 
                 await contaRepo.UpdateAsync(conta, ct);
                 await uow.CommitAsync();
+                quitado = await quitacao.QuitarSemDesfazerABaixaAsync(pedidos, conta, pagamento, uow, logger, tx);
 
                 logger.LogInformation("Pix reconciliado: parcela={ParcId} txid={Txid} valor={Valor}",
                     parcela.Id, cmd.Txid, aplicado);
@@ -162,9 +171,13 @@ public class ReconciliarPixParcelaReceberUseCase(
                     pagamento.Id, parcela.Id, conta.Id,
                     parcela.Status.ToString(), conta.Status.ToString(), true, null);
             }, ct);
+            if (quitado is not null) await quitacao!.Value.PublicarAsync(conta.EmpresaId, quitado, CancellationToken.None);
+            return resultado;
         }
         catch (RegraDeDominioVioladaException ex)
         {
+            // O rollback não limpa o rastreamento: sem isto, o próximo txid do mesmo POST gravaria o marco e o pedido.pago.
+            uow.DescartarAlteracoesPendentes();
             return new ReconciliarPixResult(null, parcela.Id, conta.Id,
                 parcela.Status.ToString(), conta.Status.ToString(), false, ex.Message);
         }

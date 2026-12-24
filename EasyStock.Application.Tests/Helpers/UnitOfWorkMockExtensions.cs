@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Services.Pedidos;
 
 namespace EasyStock.Application.Tests.Helpers;
 
@@ -43,6 +44,10 @@ internal static class UnitOfWorkMockExtensions
     // que nao podem ser reexecutados numa falha transitoria (RegistrarSaidaEstoque, issue 822).
     public static IUnitOfWork SetupExecuteInTransactionSemRetry<T>(this IUnitOfWork uow)
     {
+        // O ponto de salvamento só envolve a quitação dentro da baixa: o substituto apenas roda a ação.
+        uow.ExecutarComPontoDeSalvamentoAsync(Arg.Any<string>(), Arg.Any<Func<Task<EfeitosQuitacao?>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<Func<Task<EfeitosQuitacao?>>>()());
         uow.ExecuteInTransactionSemRetryAsync(
                 Arg.Any<Func<CancellationToken, Task<T>>>(),
                 Arg.Any<CancellationToken>())

@@ -34,6 +34,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         public bool EhViolacaoDeUnicidade(Exception ex) => false;
         public bool EhViolacaoDeUnicidade(Exception ex, string nomeDaConstraint) => false;
         public bool EhConflitoDeConcorrencia(Exception ex) => false;
+        public Task<T> ExecutarComPontoDeSalvamentoAsync<T>(string nome, Func<Task<T>> acao, CancellationToken ct = default) => acao();
         public Task<IDbTransactionScope> BeginTransactionAsync(CancellationToken ct = default) => throw new NotSupportedException();
         public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken ct = default) => action(ct);
         public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct = default) => action(ct);

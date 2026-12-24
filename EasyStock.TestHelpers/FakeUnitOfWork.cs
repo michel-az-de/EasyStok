@@ -40,6 +40,9 @@ public sealed class FakeUnitOfWork : IUnitOfWork
 
     public bool EhConflitoDeConcorrencia(Exception ex) => EhConflitoDeConcorrenciaPredicado(ex);
 
+    public Task<T> ExecutarComPontoDeSalvamentoAsync<T>(string nome, Func<Task<T>> acao, CancellationToken ct = default)
+        => acao();
+
     public Task<IDbTransactionScope> BeginTransactionAsync(CancellationToken ct = default)
         => Task.FromResult<IDbTransactionScope>(new FakeTransactionScope());
 
