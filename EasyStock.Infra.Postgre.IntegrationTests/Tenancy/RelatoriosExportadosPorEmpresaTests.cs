@@ -1,3 +1,4 @@
+using EasyStock.Application.Reporting;
 using EasyStock.Application.Reporting.Definitions.EstoquePosicaoAtual;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
@@ -74,12 +75,16 @@ public sealed class RelatoriosExportadosPorEmpresaTests(PostgreSqlDatabaseFixtur
         switch (relatorio)
         {
             case "vendas.por-periodo":
-                var venda = (await LerAsync(new VendasPorPeriodoHandler(db, builder).StreamAsync(new(de, ate), default)))
+            {
+                await using var leitura = ContextoDoWorker(contexto);
+                var venda = (await LerAsync(new VendasPorPeriodoHandler(leitura, new TenantScopedQueryBuilder(leitura, contexto), contexto)
+                        .StreamAsync(new(de, ate), default)))
                     .Should().ContainSingle().Subject;
                 venda.NumeroNotaFiscal.Should().Be("NF-A");
                 venda.LojaNome.Should().Be("Loja A");
                 venda.VendedorNome.Should().Be("Vendedor A", "vínculo inativo continua valendo, como na escrita");
                 break;
+            }
             case "estoque.posicao-atual":
                 var posicao = (await LerAsync(new EstoquePosicaoAtualHandler(db, builder)
                     .StreamAsync(new EstoquePosicaoAtualParams(), default))).Should().ContainSingle().Subject;
@@ -186,7 +191,8 @@ public sealed class RelatoriosExportadosPorEmpresaTests(PostgreSqlDatabaseFixtur
 
         var contexto = new ReportExecutionContext();
         using var escopo = contexto.Begin(A.Id, Guid.NewGuid(), ReportContexto.Tenant);
-        var handler = new VendasPorPeriodoHandler(db, new TenantScopedQueryBuilder(db, contexto));
+        await using var leitura = ContextoDoWorker(contexto);
+        var handler = new VendasPorPeriodoHandler(leitura, new TenantScopedQueryBuilder(leitura, contexto), contexto);
         var de = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2);
 
         var linha = (await LerAsync(handler.StreamAsync(new(de, de.AddDays(4)), default)))
@@ -213,6 +219,11 @@ public sealed class RelatoriosExportadosPorEmpresaTests(PostgreSqlDatabaseFixtur
         FluentActions.Invoking(() => builder.Query<AuditLog>())
             .Should().Throw<InvalidOperationException>().WithMessage("*sem empresa*");
     }
+
+    // Como o worker monta: o filtro global lê a empresa do escopo da execução e a regra única do faturamento depende dele.
+    private EasyStockDbContext ContextoDoWorker(IReportExecutionScope escopo) =>
+        new(new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql(fixture.ConnectionString).Options,
+            new WorkerCurrentUserAccessor(null, escopo));
 
     private async Task<EasyStockDbContext> PrepararAsync()
     {
