@@ -50,11 +50,11 @@ export const CANAIS = [
     horasJanela: 0,
     aceitaModelo: false,
     aceitaMidia: {
-      foto: false, figurinha: false, audio: false, arquivo: false,
+      foto: false, figurinha: false, audio: true, arquivo: false,
     },
     temFoto: false,
     explicacao: [
-      'Sem janela: dá para escrever a qualquer hora, só texto e link.',
+      'Sem janela: dá para enviar texto, link e áudio a qualquer hora.',
       'Sem foto de perfil nem anexo. Peça o WhatsApp depois.',
     ],
   },

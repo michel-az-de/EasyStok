@@ -433,7 +433,9 @@ await confere('F11. no modo API o áudio é só do WhatsApp; Instagram não ofer
   assert.equal(canalDominio.motivoDeAudio(canal('WhatsApp'), { fonteApi: true }), null)
   assert.equal(canalDominio.motivoDeAudio(canal('Instagram'), { fonteApi: true }), 'Instagram ainda não recebe áudio pelo EasyStok.')
   assert.equal(canalDominio.motivoDeAudio(canal('Instagram'), { fonteApi: false }), null, 'a demonstração segue igual')
-  assert.equal(canalDominio.motivoDeAudio(canal('Chat do site'), { fonteApi: true }), 'Chat do site não aceita áudio.', 'o canal sem áudio mantém o motivo dele')
+  assert.equal(canalDominio.motivoDeAudio(canal('Chat do site'), { fonteApi: true }), null, '#4076: o chat do site toca o áudio da loja')
+  assert.equal(canalDominio.motivoDeAudio(canal('E-mail'), { fonteApi: true }), 'E-mail não aceita áudio.', 'o canal sem áudio mantém o motivo dele')
+  assert.equal(canalDominio.restricoesDoCanal(canal('Chat do site')), 'Chat do site não aceita foto nem arquivo.', 'foto e arquivo seguem fora do chat do site')
 })
 
 // --- F27: fuso da casa ---------------------------------------------------------------------------------------

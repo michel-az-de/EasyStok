@@ -57,12 +57,15 @@ export function motivoDeAnexo(canal, tipo, { fonteApi = false } = {}) {
   return `${canal.nome} ainda não recebe ${NOME_DO_FORMATO[formato]} pelo EasyStok.`
 }
 
-// #2185 (F11): o áudio gravado também só sai pelo WhatsApp no modo API. No Instagram o microfone gravava,
-// o envio avisava "ainda não ligado" e a gravação se perdia sem balão. Sem o botão, não há o que perder.
+// #2185 (F11): no modo API o áudio gravado sai só por estes canais; o chat do site toca o áudio da loja desde a #4076.
+// No Instagram o microfone gravava, o envio avisava "ainda não ligado" e a gravação se perdia sem balão.
+const CANAIS_COM_AUDIO_NA_API = ['WhatsApp', 'Chat do site']
+export const mandaAudioNaApi = (nomeDoCanal) => CANAIS_COM_AUDIO_NA_API.includes(nomeDoCanal)
+
 export function motivoDeAudio(canal, { fonteApi = false } = {}) {
   const bloqueio = motivoDeFormato(canal, 'audio')
   if (bloqueio || !fonteApi) return bloqueio
-  return canal.nome === CANAL_COM_FOTO_NA_API ? null : `${canal.nome} ainda não recebe áudio pelo EasyStok.`
+  return mandaAudioNaApi(canal.nome) ? null : `${canal.nome} ainda não recebe áudio pelo EasyStok.`
 }
 
 // Uma linha só com tudo que o canal não aceita, para o pé do composer.

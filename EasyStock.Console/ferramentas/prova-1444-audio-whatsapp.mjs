@@ -157,13 +157,22 @@ await confere('formato recusado (400): balão falhou com o motivo do EasyStok', 
   assert.equal(falha.semIdServidor, true)
 })
 
+await confere('áudio no chat do site sai pela mesma rota (#4076)', async () => {
+  const { acoes, linha } = montar({ canal: 'Chat do site', responder: () => resposta(200, { data: RESPOSTA }) })
+  assert.equal(await acoes.enviarMidia(CONVERSA, GRAVADO), true)
+  const envio = linha.find((e) => e.evento === 'fetch')
+  assert.match(envio.url, /\/conversas\/conv-audio\/mensagens\/audio$/)
+  assert.equal(envio.arquivo.type, 'audio/webm')
+  assert.equal(linha.some((e) => e.tipo === acao.AVISO_API), false)
+})
+
 await confere('canal sem áudio no EasyStok (Instagram): avisa e não chama a API', async () => {
   const { acoes, linha } = montar({ canal: 'Instagram', responder: () => resposta(200, { data: RESPOSTA }) })
   assert.equal(await acoes.enviarMidia(CONVERSA, GRAVADO), false)
   assert.equal(linha.some((e) => e.evento === 'fetch'), false)
   const aviso = linha.find((e) => e.tipo === acao.AVISO_API)
   assert.match(aviso.mensagem, /Áudio/)
-  assert.match(aviso.mensagem, /WhatsApp/)
+  assert.match(aviso.mensagem, /WhatsApp e no chat do site/)
 })
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

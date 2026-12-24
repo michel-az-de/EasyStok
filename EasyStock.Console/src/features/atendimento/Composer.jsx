@@ -267,8 +267,8 @@ export function Composer({
   // "Anexar" cobre imagem e PDF (dois formatos, `aceitaFormato` por um só);
   // o motivo específico aparece depois de escolher o arquivo (`erroAnexo`),
   // porque só ali dá pra saber qual dos dois ela quis mandar.
-  // #2185 (F11): no modo API o áudio só sai pelo WhatsApp; fora dele o botão não promete o que se perde.
-  const podeAudio = !motivoDeAudio(canal, { fonteApi })
+  // #2185 (F11), #4070: onde o canal não recebe áudio, o microfone fica à vista, apagado e com o porquê.
+  const semAudio = motivoDeAudio(canal, { fonteApi })
   const restricao = restricoesDoCanal(canal)
   // #1761: no chat do site "Anexar" e "Fotos" pareciam ativos ao lado do aviso de que o canal não
   // aceita foto nem arquivo. Desligam de fato, e apontam para a linha que diz o motivo.
@@ -276,9 +276,7 @@ export function Composer({
   const podeAnexar = podeFoto || aceitaFormato(canal, 'arquivo')
   // #1868: o que o canal não entrega não ocupa a barra (eram 4 ícones apagados no chat do site).
   // O motivo fica escrito na linha da restrição, embaixo do campo, e no title do Enviar.
-  const acoes = acoesDoComposer({ podeAnexar, podeFoto, podeAudio })
-  // #4070: o microfone fica sempre à vista; onde o canal não recebe, apagado e com o porquê.
-  const semAudio = podeAudio ? null : canal.icone === 'globo' ? 'O chat do site ainda não recebe áudio' : motivoDeAudio(canal, { fonteApi })
+  const acoes = acoesDoComposer({ podeAnexar, podeFoto, podeAudio: !semAudio })
 
   // #1761 (L8): conversa encerrada eram três avisos do mesmo estado (botão no cabeçalho, faixa
   // amarela e o campo apagado com Programar e Nota ativos). Fica uma linha neutra no lugar do campo.
