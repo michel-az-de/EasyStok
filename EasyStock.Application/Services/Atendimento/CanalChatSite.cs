@@ -8,7 +8,7 @@ namespace EasyStock.Application.Services.Atendimento;
 /// que o visitante recebe, lida do banco pelo stream da sessão. O adaptador só devolve um id externo,
 /// e é esse id que separa o que foi enviado ao visitante das notas internas do sistema (sem id).
 /// </summary>
-public sealed class CanalChatSite : ICanalMensageria
+public sealed class CanalChatSite : ICanalMensageria, ICanalComAudio
 {
     public const string PrefixoIdExterno = "chatsite:";
 
@@ -26,9 +26,13 @@ public sealed class CanalChatSite : ICanalMensageria
     public Task<string> EnviarImagemAsync(string contatoIdExterno, string urlPublica, string? legenda = null, CancellationToken ct = default) =>
         Task.FromResult(PrefixoIdExterno + Guid.NewGuid().ToString("N"));
 
+    /// <summary>#4076: como a foto, o áudio é a mensagem gravada; o visitante toca o arquivo pela sessão.</summary>
+    public Task<string> EnviarAudioAsync(string contatoIdExterno, string urlPublica, bool notaDeVoz, CancellationToken ct = default) =>
+        Task.FromResult(PrefixoIdExterno + Guid.NewGuid().ToString("N"));
+
     public Task<string> EnviarBotoesAsync(
         string contatoIdExterno, string corpo, IReadOnlyList<(string Id, string Titulo)> botoes, CancellationToken ct = default) =>
-        throw new NotSupportedException("O chat do site só aceita texto.");
+        throw new NotSupportedException("O chat do site só aceita texto e áudio.");
 
     public Task<string> EnviarModeloAsync(
         string contatoIdExterno, string nome, string idioma, IReadOnlyList<string> parametros, CancellationToken ct = default) =>

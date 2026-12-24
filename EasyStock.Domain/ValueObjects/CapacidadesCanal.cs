@@ -39,7 +39,7 @@ public sealed record CapacidadesCanal(
         CanalConversa.Messenger => new(canal, 24, AceitaModelo: false, SoAgenteHumano, 7,
             AceitaImagem: true, AceitaAudio: true, AceitaDocumento: true, AceitaBotoes: true),
         CanalConversa.ChatSite => new(canal, null, AceitaModelo: false, SemTags, null,
-            AceitaImagem: false, AceitaAudio: false, AceitaDocumento: false, AceitaBotoes: false),
+            AceitaImagem: false, AceitaAudio: true, AceitaDocumento: false, AceitaBotoes: false),
         CanalConversa.Email => new(canal, null, AceitaModelo: false, SemTags, null,
             AceitaImagem: true, AceitaAudio: false, AceitaDocumento: true, AceitaBotoes: false),
         CanalConversa.Sms => new(canal, null, AceitaModelo: false, SemTags, null,

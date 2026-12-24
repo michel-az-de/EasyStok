@@ -1,7 +1,9 @@
 using System.Text;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Storage;
+using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
+using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
@@ -47,6 +49,25 @@ public partial class AtendimentoConversasControllerTests
             && m.Autor == AutorMensagem.Dona && m.TipoConteudo == TipoConteudoMensagem.Audio
             && m.MidiaChave == "atendimento/x/voz.ogg" && m.MidiaMime == "audio/ogg" && m.ExternoId == "wamid.voz1");
         conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
+    }
+
+    // #4076: no chat do site não há provedor; o que o visitante ouve é a mensagem gravada com o arquivo.
+    [Fact]
+    public async Task AudioEmConversaDoSiteFicaGravadoParaOVisitante()
+    {
+        var agora = DateTime.UtcNow.AddMinutes(-5);
+        var conversa = Conversa.Abrir(_empresaId, "site-1", agora.AddMinutes(-1), "Visitante do site", canal: CanalConversa.ChatSite);
+        conversa.RegistrarEntrada(agora);
+        _repositorio.Conversas.Add(conversa);
+        StorageDevolveAudio();
+
+        var result = await _controller.EnviarAudio(conversa.Id, Arquivo(WebmOpusMono(), "audio.webm", "audio/webm;codecs=opus"), default);
+
+        Dados<MensagemAtendimentoResult>(result).TipoConteudo.Should().Be(TipoConteudoMensagem.Audio);
+        _repositorio.Mensagens.Should().ContainSingle(m => m.ConversaId == conversa.Id && m.Direcao == DirecaoMensagem.Saida
+            && m.TipoConteudo == TipoConteudoMensagem.Audio && m.MidiaChave == "atendimento/x/voz.ogg"
+            && m.ExternoId!.StartsWith(CanalChatSite.PrefixoIdExterno));
+        await CanalComAudio.DidNotReceiveWithAnyArgs().EnviarAudioAsync(default!, default!, default, default);
     }
 
     [Fact]
