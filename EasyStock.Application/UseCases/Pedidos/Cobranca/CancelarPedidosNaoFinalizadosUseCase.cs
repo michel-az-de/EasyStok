@@ -24,8 +24,11 @@ public sealed class CancelarPedidosNaoFinalizadosUseCase(
         return agoraUtc - (HorarioBrasil.ConverterParaBrasilia(agoraUtc) - hoje);
     }
 
-    public Task<IReadOnlyList<PedidoNaoFinalizado>> ListarAsync(CancellationToken ct = default) =>
-        cobrancas.ListarPedidosNaoFinalizadosAsync(CorteUtc(relogio.GetUtcNow().UtcDateTime), LotePadrao, ct);
+    public Task<IReadOnlyList<PedidoNaoFinalizado>> ListarAsync(CancellationToken ct = default)
+    {
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        return cobrancas.ListarPedidosNaoFinalizadosAsync(CorteUtc(agora), agora.AddHours(-24), LotePadrao, ct);
+    }
 
     /// <remarks>O chamador fixa o tenant da empresa do item no escopo.</remarks>
     public async Task<bool> CancelarAsync(PedidoNaoFinalizado item, CancellationToken ct = default)
@@ -39,7 +42,8 @@ public sealed class CancelarPedidosNaoFinalizadosUseCase(
         try
         {
             var resultado = await cancelarPedido.ExecuteAsync(new CancelarPedidoCommand(
-                item.EmpresaId, item.PedidoId, UsuarioNome: "Sistema", Motivo: Motivo, Origem: "sistema"));
+                item.EmpresaId, item.PedidoId, UsuarioNome: "Sistema", Motivo: Motivo, Origem: "sistema",
+                SoSeAguardandoPagamento: true));
             return resultado is not null;
         }
         catch (Exception ex) when (ex is RegraDeDominioVioladaException or UseCaseValidationException or UnauthorizedAccessException)

@@ -8,6 +8,7 @@ using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
 
@@ -88,14 +89,24 @@ public class CobrancaPedidoJobTests
         nova.Tentativa.Should().Be(2);
     }
 
+    /// <summary>Minutos contados do instante base; o primeiro link sai em -1.</summary>
+    private static Mensagem Fala(Guid empresa, Guid conversa, AutorMensagem autor, int min) => autor == AutorMensagem.Cliente
+        ? Mensagem.Entrada(empresa, conversa, CobrancaPedidoFixture.Agora.AddMinutes(min), TipoConteudoMensagem.Texto, "oi")
+        : Mensagem.Saida(empresa, conversa, autor, CobrancaPedidoFixture.Agora.AddMinutes(min), TipoConteudoMensagem.Texto, "oi", $"wamid.{min}");
+
+    private static void Historico(CobrancaPedidoFixture f, Conversa conversa, params (AutorMensagem Autor, int Min)[] falas) =>
+        f.ConversaRepo.ListarMensagensAsync(f.EmpresaId, conversa.Id, Arg.Any<DateTime?>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(falas.Select(x => Fala(f.EmpresaId, conversa.Id, x.Autor, x.Min)).ToArray());
+
     /// <summary>#4072: pedido do site com conversa, tentativa 2 e o cliente falando antes do link.</summary>
-    private static (CobrancaPedidoFixture, Conversa, CobrancaPedido) SiteNaSegunda(string origem, int entradaMin = -5, string? conta = null)
+    private static (CobrancaPedidoFixture, Conversa, CobrancaPedido) SiteNaSegunda(string origem, string? conta = null)
     {
         var f = new CobrancaPedidoFixture();
         f.Pedido.Origem = origem;
         f.Relogio.Agora = CobrancaPedidoFixture.Agora.AddMinutes(31);
         var conversa = Conversa.Abrir(f.EmpresaId, "5511999990001", CobrancaPedidoFixture.Agora.AddMinutes(-10));
-        conversa.RegistrarEntrada(CobrancaPedidoFixture.Agora.AddMinutes(entradaMin));
+        conversa.RegistrarEntrada(CobrancaPedidoFixture.Agora.AddMinutes(-5));
+        Historico(f, conversa, (AutorMensagem.Cliente, -5));
         f.ConversaRepo.ObterPorIdAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
         f.ConversaRepo.ObterPorIdComLockAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
         f.Canal = Substitute.For<EasyStock.Application.Ports.Output.Atendimento.ICanalMensageria>();
@@ -130,7 +141,6 @@ public class CobrancaPedidoJobTests
     }
 
     [Theory]
-    [InlineData("escreveu")]
     [InlineData("a menor")]
     [InlineData("outra cobranca paga")]
     [InlineData("in_process")]
@@ -138,10 +148,10 @@ public class CobrancaPedidoJobTests
     [InlineData("aprovado sem conciliar")]
     [InlineData("cupom")]
     [InlineData("lancado pela equipe")]
-    public async Task SegundaExpiracao_PedidoDoSite_ComFalaOuDinheiroEmJogo_EsperaAEquipe(string caso)
+    public async Task SegundaExpiracao_PedidoDoSite_ComDinheiroEmJogoOuDaEquipe_EsperaAEquipe(string caso)
     {
         const string conta = "conta-da-loja";
-        var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront, caso == "escreveu" ? 5 : -5, conta);
+        var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront, conta);
         f.MpClient.ObterContaRecebedoraAsync(Arg.Any<CancellationToken>()).Returns(conta);
         PagamentoMercadoPago NoMercadoPago(string status, string recebedora) => new("pay-1", status, null, f.Pedido.Id.ToString(), 25m,
             status == "approved" ? CobrancaPedidoFixture.Agora : null, "pix", "bank_transfer", CollectorId: recebedora);
@@ -175,6 +185,54 @@ public class CobrancaPedidoJobTests
         await EquipeAvisadaUmaVez(f, vencida);
     }
 
+    /// <summary>#4072: fala sem resposta da assistente depois do link segura o pedido; vale a mensagem, não a data do pedido.</summary>
+    [Theory]
+    [InlineData(AutorMensagem.Cliente)]
+    [InlineData(AutorMensagem.Dona)]
+    [InlineData(AutorMensagem.Atendente)]
+    public async Task SegundaExpiracao_PedidoDoSite_FalaDepoisDoLink_EsperaAEquipe(AutorMensagem autor)
+    {
+        var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront);
+        Historico(f, conversa, (autor, 5), (AutorMensagem.Sistema, 30));
+
+        var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
+
+        r.Should().Be(ResultadoExpiracaoCobranca.AguardandoAtendente);
+        f.Pedido.Status.Should().Be(StatusPedidoMapper.AguardandoPagamento);
+        await EquipeAvisadaUmaVez(f, vencida);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SegundaExpiracao_PedidoDoSite_SemFalaPendente_CancelaEEncerra(bool assistenteRespondeu)
+    {
+        var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront);
+        if (assistenteRespondeu) Historico(f, conversa, (AutorMensagem.Cliente, 5), (AutorMensagem.Agente, 6));
+        conversa.RegistrarEntrada(CobrancaPedidoFixture.Agora.AddMinutes(5)); // o pedido pelo chat renova o campo sem ser fala
+
+        var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
+
+        r.Should().Be(ResultadoExpiracaoCobranca.PedidoCancelado);
+        conversa.EstaAberta.Should().BeFalse();
+    }
+
+    /// <summary>#4072: a medida é desde o primeiro link; a fala entre o primeiro e o segundo conta.</summary>
+    [Fact]
+    public async Task SegundaExpiracao_PedidoDoSite_FalaAposOPrimeiroLink_EsperaAEquipe()
+    {
+        var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront);
+        var primeira = CobrancaPedido.CriarOnline(f.EmpresaId, f.Pedido.Id, 25m, "pref-1", "https://mp.test/pref-1",
+            CobrancaPedidoFixture.Agora, 1, CobrancaPedidoFixture.Agora.AddMinutes(-31), conversa.Id);
+        primeira.Expirar(CobrancaPedidoFixture.Agora);
+        f.Cobrancas.Insert(0, primeira);
+        Historico(f, conversa, (AutorMensagem.Cliente, -20));
+
+        var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
+
+        r.Should().Be(ResultadoExpiracaoCobranca.AguardandoAtendente);
+    }
+
     /// <summary>#4072: com a conversa já encerrada o aviso de cancelamento não chegaria ao cliente; a equipe decide.</summary>
     [Fact]
     public async Task SegundaExpiracao_PedidoDoSite_ConversaJaEncerrada_NaoCancelaEAvisaAEquipe()
@@ -195,8 +253,9 @@ public class CobrancaPedidoJobTests
     {
         var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront);
         var comFala = Conversa.Abrir(f.EmpresaId, "5511999990001", CobrancaPedidoFixture.Agora.AddMinutes(-10));
-        comFala.RegistrarEntrada(f.Relogio.Agora.AddSeconds(-1));
         f.ConversaRepo.ObterPorIdComLockAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(comFala);
+        f.ConversaRepo.ListarMensagensAsync(f.EmpresaId, conversa.Id, Arg.Any<DateTime?>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns([], [Fala(f.EmpresaId, conversa.Id, AutorMensagem.Cliente, 30)]);
 
         var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
 
@@ -215,6 +274,8 @@ public class CobrancaPedidoJobTests
 
         r.Should().Be(ResultadoExpiracaoCobranca.PedidoCancelado);
         conversa.EstaAberta.Should().BeTrue();
+        // O cliente não soube: a equipe é chamada uma vez.
+        await f.Notificador.ReceivedWithAnyArgs(1).EnfileirarEventoAsync(default, default, default!, default, default, default);
     }
 
     /// <summary>#4072: sem conversa também: Pix em análise pode virar dinheiro, e o sistema não cancela.</summary>

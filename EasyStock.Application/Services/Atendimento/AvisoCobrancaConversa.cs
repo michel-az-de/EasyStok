@@ -73,13 +73,14 @@ public sealed class AvisoCobrancaConversa(
     /// #1991-7: quem disparou pelo console (resumo do pedido, link trocado). A mensagem é dele (autor humano e
     /// <c>EnviadaPorUsuarioId</c>), não automática; nulo para o que o sistema manda sozinho (expiração, webhook).
     /// </param>
+    /// <param name="mesmoEncerrada">#4072: aviso de dinheiro devolvido sai também com a conversa encerrada, que continua assim.</param>
     public async Task<bool> EnviarAsync(Guid empresaId, Guid conversaId, string texto, DateTime agora, CancellationToken ct = default,
-        Guid? enviadaPorUsuarioId = null)
+        Guid? enviadaPorUsuarioId = null, bool mesmoEncerrada = false)
     {
         try
         {
             var conversa = await conversaRepository.ObterPorIdAsync(empresaId, conversaId, ct);
-            if (conversa is null || !conversa.EstaAberta)
+            if (conversa is null || (!conversa.EstaAberta && !mesmoEncerrada))
             {
                 logger.LogInformation(
                     "Aviso de cobranca nao enviado conversaId={ConversaId}: conversa ausente ou encerrada",

@@ -187,7 +187,8 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
                 resultado.Situacao == SituacaoConfirmacaoPagamento.PagamentoDuplicado
                     ? AvisoCobrancaConversa.TextoPagamentoDuplicadoEstornado
                     : AvisoCobrancaConversa.TextoPagamentoTardioEstornado,
-                relogio.GetUtcNow().UtcDateTime, ct);
+                relogio.GetUtcNow().UtcDateTime, ct,
+                mesmoEncerrada: resultado.Situacao == SituacaoConfirmacaoPagamento.PedidoCancelado);
 
         // Evento de UI: só depois do commit da transação, nunca para uma confirmação desfeita.
         if (pago is not null)

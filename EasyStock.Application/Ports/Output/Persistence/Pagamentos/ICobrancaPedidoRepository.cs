@@ -33,7 +33,7 @@ public interface ICobrancaPedidoRepository
     /// #3964: pedido ainda em aguardando pagamento cujo link venceu antes de <paramref name="corteUtc"/> (o início do dia
     /// em Brasília), sem cobrança paga, o pedido da conversa inclusive (#3989), e sem credencial em espera. Cross-tenant (exige bypass de RLS no escopo).
     /// </summary>
-    Task<IReadOnlyList<PedidoNaoFinalizado>> ListarPedidosNaoFinalizadosAsync(DateTime corteUtc, int maximo, CancellationToken ct = default);
+    Task<IReadOnlyList<PedidoNaoFinalizado>> ListarPedidosNaoFinalizadosAsync(DateTime corteUtc, DateTime falaDesdeUtc, int maximo, CancellationToken ct = default);
 
     Task<IReadOnlyList<CobrancaPedidoVencida>> ListarPendentesVencidasAsync(DateTime limite, int maximo, int pular = 0, CancellationToken ct = default);
 

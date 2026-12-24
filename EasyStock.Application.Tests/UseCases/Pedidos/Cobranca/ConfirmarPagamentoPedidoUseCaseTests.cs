@@ -333,6 +333,27 @@ public class ConfirmarPagamentoPedidoUseCaseTests
             .And.Contain("cancelado").And.Contain("devolvemos");
     }
 
+    /// <summary>#4072: o job encerra a conversa ao cancelar; o cliente ainda precisa saber do estorno.</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_ComConversaEncerrada_AvisaDoEstorno()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        var conversa = EasyStock.Domain.Entities.Atendimento.Conversa.Abrir(f.EmpresaId, "5511999990001", CobrancaPedidoFixture.Agora.AddMinutes(-10));
+        conversa.RegistrarEntrada(CobrancaPedidoFixture.Agora.AddMinutes(-5));
+        conversa.Encerrar(CobrancaPedidoFixture.Agora.AddMinutes(-1));
+        f.ConversaRepo.ObterPorIdAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        f.ConversaRepo.ObterPorIdComLockAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        f.Canal = Substitute.For<EasyStock.Application.Ports.Output.Atendimento.ICanalMensageria>();
+        f.Canal.Canal.Returns(conversa.Canal);
+        f.Canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("wamid.estorno");
+        f.AdicionarOnline(conversaId: conversa.Id);
+
+        await f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+
+        await f.Canal.Received(1).EnviarTextoAsync(conversa.ContatoIdExterno,
+            EasyStock.Application.Services.Atendimento.AvisoCobrancaConversa.TextoPagamentoTardioEstornado, Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task PagoDepoisDeCanceladoEstornaEAvisa()
     {

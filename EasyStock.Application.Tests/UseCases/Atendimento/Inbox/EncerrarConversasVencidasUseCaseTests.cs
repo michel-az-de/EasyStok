@@ -62,6 +62,20 @@ public class EncerrarConversasVencidasUseCaseTests
         (await Encerrar(conversa)).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task PedidoCancelado_SoEncerraSemOutroPedidoEmAndamento(bool outroPedido, bool encerra)
+    {
+        var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(1));
+        _conversas.TemPedidoEmAndamentoAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(outroPedido);
+
+        var encerrou = await UseCase.EncerrarPorPedidoCanceladoAsync(_empresa, conversa.Id, Agora.UtcDateTime.AddHours(-1), CancellationToken.None);
+
+        encerrou.Should().Be(encerra);
+        conversa.EstaAberta.Should().Be(!encerra);
+    }
+
     [Fact]
     public async Task MantemQuandoUmPedidoEmAndamentoFoiVinculadoDepoisDaListagem()
     {
