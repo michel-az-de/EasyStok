@@ -78,6 +78,7 @@ public class JobsDeEstoqueLigadosPorEmpresaTests
     [Theory]
     [InlineData("EasyStock.Api/BackgroundServices/AnalisadorEstoqueBackgroundService.cs")]
     [InlineData("EasyStock.Api/BackgroundServices/RecalcularVelocidadesJob.cs")]
+    [InlineData("EasyStock.Api/BackgroundServices/RelatorioMensalJob.cs")] // #3809
     public void JobDeEstoqueRodaPorEmpresaSemBypassDeRls(string arquivo)
     {
         var codigo = File.ReadAllText(Path.Combine(RepoPaths.FindRepoRoot(), arquivo.Replace('/', Path.DirectorySeparatorChar)));
