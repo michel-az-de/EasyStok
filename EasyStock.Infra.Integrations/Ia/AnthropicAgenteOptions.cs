@@ -25,6 +25,9 @@ public sealed class AnthropicAgenteOptions
 
     public string ModeloAgente { get; set; } = RequisicaoLlm.ModeloPadrao;
     public int MaxTokensAgente { get; set; } = 4096;
+
+    /// <summary>#4074: <c>output_config.effort</c>; nulo não manda o campo.</summary>
+    public string? Esforco { get; set; }
     public string BaseUrl { get; set; } = "https://api.anthropic.com/";
     public int TimeoutSegundos { get; set; } = 60;
 

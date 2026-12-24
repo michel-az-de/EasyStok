@@ -9,6 +9,9 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Application.UseCases.Cliente.Dossie;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Application.Services.Atendimento.Assistente;
+using EasyStock.Application.UseCases.Atendimento.Comanda;
+using EasyStock.Domain.Enums.Atendimento;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -26,6 +29,8 @@ public class AtendimentoIaControllerTests
         tipo.GetMethod(nameof(AtendimentoIaController.MontarFicha))!
             .GetCustomAttribute<EnableRateLimitingAttribute>()!.PolicyName.Should().Be("ai");
         tipo.GetMethod(nameof(AtendimentoIaController.SugerirCadastro))!
+            .GetCustomAttribute<EnableRateLimitingAttribute>()!.PolicyName.Should().Be("ai");
+        tipo.GetMethod(nameof(AtendimentoIaController.SugerirResposta))!
             .GetCustomAttribute<EnableRateLimitingAttribute>()!.PolicyName.Should().Be("ai");
     }
 
@@ -47,6 +52,44 @@ public class AtendimentoIaControllerTests
         _conversas.ObterPorIdAsync(_empresa, c.Id, Arg.Any<CancellationToken>()).Returns(c);
         _conversas.ObterComMensagensAsync(_empresa, c.Id, Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new ConversaComMensagens(c, []));
         return c;
+    }
+
+    private Task<IActionResult> Sugerir(Guid conversaId, string? texto, string para = "resposta")
+    {
+        var llm = Substitute.For<ISugestaoAtendimentoLlmClient>();
+        llm.DisponivelAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(texto is not null);
+        llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
+            .Returns(new RespostaLlm("end_turn", [new BlocoTextoLlm(texto ?? "")], 1, 1));
+        _conversas.ListarMensagensAsync(_empresa, conversaId, null, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns([Mensagem.Entrada(_empresa, conversaId, DateTime.UtcNow, TipoConteudoMensagem.Texto, "oi")]);
+        var consultas = Substitute.For<IConsultasAssistente>();
+        consultas.CardapioAsync(_empresa, Arg.Any<CancellationToken>()).Returns(new CardapioDaComandaResult(
+            [], "Casa", "casa", new Dictionary<Guid, IReadOnlyList<PorcaoDaComanda>>()));
+        return Controller().SugerirResposta(new(conversaId, para), new SugerirTextoAtendimentoUseCase(llm, _conversas,
+            new ObterDossieClienteUseCase(Substitute.For<IClienteRepository>(), Substitute.For<IClienteCrmRepository>(),
+                Substitute.For<IHistoricoPedidosClienteQueries>(), Substitute.For<IDomicilioQueries>(), _conversas),
+            consultas, TimeProvider.System, NullLogger<SugerirTextoAtendimentoUseCase>.Instance));
+    }
+
+    [Fact]
+    public async Task SugestaoDevolve200ComTextoE204QuandoNaoHaOQueSugerir()
+    {
+        var conversa = ConversaPropria();
+
+        var ok = (await Sugerir(conversa.Id, "Olá!")).Should().BeAssignableTo<ObjectResult>().Subject;
+        ok.StatusCode.Should().Be(200);
+        JsonSerializer.Serialize(ok.Value).Should().Contain("\"Texto\":\"Ol\\u00E1!\"", "o texto do modelo chega inteiro");
+        (await Sugerir(conversa.Id, "")).Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task SugestaoDevolve404ParaConversaAlheia503SemIaE400ParaTipoDesconhecido()
+    {
+        var conversa = ConversaPropria();
+
+        (await Sugerir(Guid.NewGuid(), "x")).Should().BeAssignableTo<ObjectResult>().Which.StatusCode.Should().Be(404);
+        (await Sugerir(conversa.Id, null)).Should().BeAssignableTo<ObjectResult>().Which.StatusCode.Should().Be(503);
+        (await Sugerir(conversa.Id, "x", "outra")).Should().BeAssignableTo<ObjectResult>().Which.StatusCode.Should().Be(400);
     }
 
     [Fact]

@@ -21,7 +21,8 @@ public sealed class AnthropicMessagesClient(
     HttpClient http,
     IOptions<AnthropicAgenteOptions> options,
     ResiliencePipelineProvider<string> pipelines,
-    ILogger<AnthropicMessagesClient> logger) : IAgenteLlmClient
+    ILogger<AnthropicMessagesClient> logger,
+    string categoria = IntegrationCategories.Anthropic) : IAgenteLlmClient
 {
     public const string AnthropicVersion = "2023-06-01";
     private const string Endpoint = "v1/messages";
@@ -50,7 +51,7 @@ public sealed class AnthropicMessagesClient(
         HttpResponseMessage enviada;
         try
         {
-            enviada = await pipelines.GetPipeline(IntegrationCategories.Anthropic)
+            enviada = await pipelines.GetPipeline(categoria)
                 .ExecuteAsync(async pollyCt => await http.SendAsync(request, pollyCt), ct);
         }
         catch (BrokenCircuitException ex)
@@ -78,10 +79,10 @@ public sealed class AnthropicMessagesClient(
     }
 
     internal byte[] MontarCorpo(RequisicaoLlm requisicao) =>
-        MontarCorpo(requisicao, ModeloDe(requisicao.Modelo), _opcoes.MaxTokensAgente);
+        MontarCorpo(requisicao, ModeloDe(requisicao.Modelo), _opcoes.MaxTokensAgente, _opcoes.Esforco);
 
     /// <summary>#3064: o mesmo corpo para o cliente do <c>.env</c> e para o provedor da loja.</summary>
-    internal static byte[] MontarCorpo(RequisicaoLlm requisicao, string modelo, int maxTokens)
+    internal static byte[] MontarCorpo(RequisicaoLlm requisicao, string modelo, int maxTokens, string? esforco = null)
     {
         using var buffer = new MemoryStream();
         using (var w = new Utf8JsonWriter(buffer))
@@ -89,6 +90,13 @@ public sealed class AnthropicMessagesClient(
             w.WriteStartObject();
             w.WriteString("model", modelo);
             w.WriteNumber("max_tokens", maxTokens);
+            // #4074: regula o pensamento (Haiku 5.5). Sem valor, o campo não vai: outro provedor pode recusar.
+            if (!string.IsNullOrWhiteSpace(esforco))
+            {
+                w.WriteStartObject("output_config");
+                w.WriteString("effort", esforco);
+                w.WriteEndObject();
+            }
             EscreverSystem(w, requisicao.System);
 
             w.WriteStartArray("messages");

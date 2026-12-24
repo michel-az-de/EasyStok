@@ -12,4 +12,5 @@ public enum FinalidadeIa
     SugestaoReceita = 6,
     Ficha = 7,
     Descricao = 8,
+    SugestaoAtendimento = 9,
 }

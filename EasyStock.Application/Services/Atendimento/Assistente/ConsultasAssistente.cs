@@ -8,9 +8,10 @@ namespace EasyStock.Application.Services.Atendimento.Assistente;
 public sealed record ItemDoPedidoAssistente(string ItemId, string Nome, decimal Quantidade, decimal PrecoUnitario);
 
 /// <summary>Pedido em andamento da conversa.</summary>
+/// <param name="ForaDoCardapio">#4074: item lançado à mão pela equipe. Entra no total e na leitura; as ferramentas da assistente não o alteram.</param>
 public sealed record PedidoDaConversaAssistente(
     Guid Id, string Status, decimal Total, decimal TotalPago, decimal Frete, DateTime? AgendadoParaEm,
-    IReadOnlyList<ItemDoPedidoAssistente> Itens);
+    IReadOnlyList<ItemDoPedidoAssistente> Itens, IReadOnlyList<ItemDoPedidoAssistente>? ForaDoCardapio = null);
 
 /// <summary>Linha do histórico de pedidos do cliente da conversa.</summary>
 public sealed record PedidoRecenteAssistente(Guid Id, string Status, decimal Total, DateTime CriadoEm, DateTime? AgendadoParaEm, int ItensCount);
@@ -54,7 +55,9 @@ public sealed class ConsultasAssistente(
                 pedido.PedidoId, pedido.Status, pedido.Total, PagoEfetivo(pedido.Total, pedido.TotalPago, pedido.AReceber), pedido.Frete, pedido.AgendadoParaEm,
                 pedido.Itens.Where(i => i.CardapioItemId is not null).Select(i => new ItemDoPedidoAssistente(
                     i.VariacaoId is { } porcao ? $"{i.CardapioItemId}/{porcao}" : i.CardapioItemId!.Value.ToString(),
-                    i.Nome, i.Quantidade, i.PrecoUnitario)).ToList());
+                    i.Nome, i.Quantidade, i.PrecoUnitario)).ToList(),
+                pedido.Itens.Where(i => i.CardapioItemId is null)
+                    .Select(i => new ItemDoPedidoAssistente(string.Empty, i.Nome, i.Quantidade, i.PrecoUnitario)).ToList());
     }
 
     /// <summary>#3802: o pago que a assistente enxerga é o total menos o que falta com a baixa da conta; sem o saldo, o do pedido.</summary>

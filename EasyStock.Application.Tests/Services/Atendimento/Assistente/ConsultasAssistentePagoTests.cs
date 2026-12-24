@@ -29,9 +29,33 @@ public class ConsultasAssistentePagoTests
     [Fact]
     public async Task Pedido_da_conversa_quitado_pela_conta_nao_sai_sem_pagamento()
     {
-        var empresaId = Guid.NewGuid();
+        var resultado = await LerPedidoAsync(NovoPedido(), recebidoDaConta: 100m);
+
+        resultado.TotalPago.Should().Be(100m, "100 baixados na conta quitam o pedido sem pagamento: não é 'sem pagamento'");
+    }
+
+    [Fact]
+    public async Task Item_lancado_a_mao_sai_fora_do_cardapio_e_a_linha_de_frete_nao_e_item()
+    {
+        var pedido = NovoPedido();
+        var cardapioItemId = Guid.NewGuid();
+        pedido.Itens.Add(new PedidoItem { Id = Guid.NewGuid(), Nome = "Lasanha", CardapioItemId = cardapioItemId, Quantidade = 1, PrecoUnitario = 45m, Subtotal = 45m });
+        pedido.Itens.Add(new PedidoItem { Id = Guid.NewGuid(), Nome = "Lançado à mão", Quantidade = 1, PrecoUnitario = 45m, Subtotal = 45m });
+        pedido.Itens.Add(new PedidoItem { Id = Guid.NewGuid(), Nome = PedidoItem.PrefixoDoFrete + "Centro", Quantidade = 1, PrecoUnitario = 10m, Subtotal = 10m });
+
+        var resultado = await LerPedidoAsync(pedido, recebidoDaConta: 0m);
+
+        resultado.Itens.Should().ContainSingle().Which.ItemId.Should().Be(cardapioItemId.ToString());
+        resultado.ForaDoCardapio.Should().ContainSingle().Which.Nome.Should().Be("Lançado à mão");
+    }
+
+    private static Pedido NovoPedido() =>
+        new() { Id = Guid.NewGuid(), EmpresaId = Guid.NewGuid(), Status = "entregue", Total = Dinheiro.FromDecimal(100m), CriadoEm = DateTime.UtcNow };
+
+    private static async Task<PedidoDaConversaAssistente> LerPedidoAsync(Pedido pedido, decimal recebidoDaConta)
+    {
+        var empresaId = pedido.EmpresaId;
         var conversa = Conversa.Abrir(empresaId, "5511999998888", DateTime.UtcNow, "Maria");
-        var pedido = new Pedido { Id = Guid.NewGuid(), EmpresaId = empresaId, Status = "entregue", Total = Dinheiro.FromDecimal(100m), CriadoEm = DateTime.UtcNow };
         conversa.DefinirPedidoEmAndamento(pedido.Id);
         var conversas = Substitute.For<IConversaRepository>();
         conversas.ObterPorIdAsync(empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
@@ -44,13 +68,11 @@ public class ConsultasAssistentePagoTests
         var creditos = Substitute.For<ICreditoClienteComandaRepository>();
         creditos.TotaisDoPedidoAsync(empresaId, pedido.Id, Arg.Any<CancellationToken>()).Returns((0m, 0m));
         var contas = Substitute.For<IContaReceberRepository>();
-        contas.RecebidoDaContaDoPedidoAsync(empresaId, pedido.Id, Arg.Any<CancellationToken>()).Returns(100m);
+        contas.RecebidoDaContaDoPedidoAsync(empresaId, pedido.Id, Arg.Any<CancellationToken>()).Returns(recebidoDaConta);
         var obter = new ObterPedidoConversaUseCase(conversas, pedidos, Substitute.For<ICobrancaPedidoRepository>(),
             Substitute.For<IVagaOcupadaRepository>(), new SaldoFinanceiroPedido(pedidos, estornos, creditos, contas));
         var sut = new ConsultasAssistente(null!, obter, null!, null!);
 
-        var resultado = await sut.PedidoDaConversaAsync(empresaId, conversa.Id, CancellationToken.None);
-
-        resultado!.TotalPago.Should().Be(100m, "100 baixados na conta quitam o pedido sem pagamento: não é 'sem pagamento'");
+        return (await sut.PedidoDaConversaAsync(empresaId, conversa.Id, CancellationToken.None))!;
     }
 }
