@@ -120,7 +120,7 @@ for (const [texto, lido] of [
   ['Rua Nova, 45 fundos, Centro', '45'], ['Rua Nova, 45 apto 12, Centro', '45'], ['Rua Nova, 45/47, Centro', '45'],
   ['Rua Nova, nº 45, Centro', '45'], ['Rua Nova, N. 45', '45'], ['Rua Nova, s/n, Centro', 's/n'], ['Rua Nova, 1.374, Centro', '1.374'],
   ['Rua Nova, número 45, Centro', '45'], ['Rua Nova, num. 45', '45'], ['Rua Nova, nr 45', '45'], ['Rua Nova, nº: 45', '45'],
-  ['Rua Nova, 45 c 2, Centro', '45'], ['Rua B, Moema, 45', '45'], ['Rua Nova, apto 3, 45', '45'],
+  ['Rua Nova, 45 c 2, Centro', '45'], ['Rua Nova, 45 c/ 2', '45'], ['Rua Nova, 45 A fundos', '45 A'], ['Rua B, Moema, 45', '45'], ['Rua Nova, apto 3, 45', '45'],
 ]) {
   assert.equal(erroDosNumeros(reescrito(texto)), pergunta(lido, '1000'), texto)
   assert.equal(numeroAConferir(reescrito(texto)), false, 'quem fala é a pergunta')

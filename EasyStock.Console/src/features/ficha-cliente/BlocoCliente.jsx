@@ -279,7 +279,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       }}
       placeholder={form.peloCep ? 'Rua e bairro' : 'Rua, número, complemento e bairro'}
       dica={dicaDaRua}
-      onBlur={() => marcarTocado('numero')}
+      onBlur={(e) => { if (e.relatedTarget?.tagName !== 'BUTTON') marcarTocado('numero') }} // indo para um botão, a frase empurraria o botão e o clique se perderia
     />
   )
   const campoCep = (<>

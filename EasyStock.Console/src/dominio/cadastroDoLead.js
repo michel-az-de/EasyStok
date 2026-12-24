@@ -98,7 +98,7 @@ export function preencherPeloCep(form, achado) {
 
 // O número da casa no endereço escrito à mão é a primeira parte, depois da rua, que começa com número: "45", "45A", "nº 45",
 // "número 45", "45 apto 12", "s/n". "13 de Julho" e "2º Distrito" são bairro, e "05435-000" é CEP. O texto do CEP nunca traz número.
-const COM_NUMERO = /^(?!\d{2}\.?\d{3}-?\d{3}\b)(?:n(?:[úu]m(?:ero)?|ro?)?[º°o.:]*\s*)?((\d+(?:\.\d{3})*(?!\d|[ºª°]|[oa]?\s+de\b)(?:[a-z]\b|[\s-][a-z](?=\s*$))?|s\/n\b).*)$/i
+const COM_NUMERO = /^(?!\d{2}\.?\d{3}-?\d{3}\b)(?:n(?:[úu]m(?:ero)?|ro?)?[º°o.:]*\s*)?((\d+(?:\.\d{3})*(?!\d|[ºª°]|[oa]?\s+de\b)(?:[a-z]\b|[\s-][a-z]\b(?![\s\/.]*\d))?|s\/n\b).*)$/i
 function separarNumero(form) {
   const [rua, ...partes] = form.enderecoSemCep.trim().split(SEPARADOR)
   const lidas = enderecoEscritoAMao(form) ? partes.map((parte) => COM_NUMERO.exec(parte)) : []
