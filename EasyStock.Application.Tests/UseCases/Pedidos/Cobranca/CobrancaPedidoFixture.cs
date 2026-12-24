@@ -145,6 +145,7 @@ internal sealed class CobrancaPedidoFixture
         Uow.SetupExecuteInTransactionSemRetry<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>();
         Uow.SetupExecuteInTransactionSemRetry<DesfazerPagamentoManualResult>();
         Uow.SetupExecuteInTransactionSemRetry<(ResultadoExpiracaoCobranca, Guid?, string?)>();
+        Uow.SetupExecuteInTransactionSemRetry<bool>();
         Uow.SetupExecuteInTransactionSemRetry<PedidoResult?>();
         Uow.SetupExecuteInTransactionSemRetry<PedidoAtrasadoOperacao?>();
     }
@@ -268,7 +269,7 @@ internal sealed class CobrancaPedidoFixture
             expiracao: expiracao, corridaDoPedido: corridaDoPedido);
         return new ProcessarCobrancaVencidaUseCase(PedidoStorefrontRepo, CobrancaRepo, ConversaRepo, Gerar(), cancelar,
             Aviso(), MpClient, Confirmar(), Tenant, Uow, Relogio, NullLogger<ProcessarCobrancaVencidaUseCase>.Instance, OperacaoEventos,
-            Notificador);
+            Notificador, new EasyStock.Application.UseCases.Atendimento.Inbox.EncerrarConversasVencidasUseCase(ConversaRepo, Uow, Relogio));
     }
 
     public void AdicionarPagamento(string? referencia, decimal valor = 25m, string metodo = "pix")

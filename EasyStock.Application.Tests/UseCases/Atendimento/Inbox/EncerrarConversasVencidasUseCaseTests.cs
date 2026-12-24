@@ -45,10 +45,21 @@ public class EncerrarConversasVencidasUseCaseTests
     {
         var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(30), saidaHa: TimeSpan.FromHours(2));
 
+        _conversas.ObterUltimaPalavraEmAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(Agora.UtcDateTime.AddHours(-2));
+
         var encerrou = await Encerrar(conversa);
 
         encerrou.Should().BeFalse();
         conversa.EstaAberta.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AvisoAutomaticoPosteriorNaoSeguraAConversa()
+    {
+        var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(30), saidaHa: TimeSpan.FromHours(2)); // o aviso
+        _conversas.ObterUltimaPalavraEmAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(Agora.UtcDateTime.AddHours(-30));
+
+        (await Encerrar(conversa)).Should().BeTrue();
     }
 
     [Fact]

@@ -48,6 +48,8 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         db.Empresas.AddRange(empresa, outra);
         db.Pedidos.AddRange(ativo, entregue);
         db.AtendimentoConversas.AddRange(vencida, daOutra, recente, respondidaHaPouco, comPedidoAtivo, comPedidoEntregue, encerrada);
+        db.AtendimentoMensagens.Add(Mensagem.Saida(empresa.Id, respondidaHaPouco.Id, AutorMensagem.Dona, agora.AddHours(-2),
+            TipoConteudoMensagem.Texto, "já vejo", "wamid.respondida"));
         await db.SaveChangesAsync();
 
         var lista = await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), agora.AddDays(-7), 1000);
@@ -117,6 +119,44 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         (await repoA.ClienteFalouPorUltimoAsync(empresa.Id, c3A.Id)).Should().BeFalse();
         (await repoA.ClienteFalouPorUltimoAsync(empresa.Id, c4A.Id)).Should().BeTrue("a saída que falhou não responde ao cliente");
         (await repoA.ClienteFalouPorUltimoAsync(outra.Id, c1B.Id)).Should().BeFalse("o tenant do escopo é a outra empresa");
+    }
+
+    [SkippableFact]
+    public async Task AvisoAutomaticoEFalhaNaoContamComoUltimaPalavra()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var agora = DateTime.UtcNow;
+        var falaEm = agora.AddHours(-30);
+        var empresa = Empresa.Criar("Ultima palavra", null);
+        var conversa = Conversa.Abrir(empresa.Id, "5511988880021", falaEm.AddMinutes(-1));
+        conversa.RegistrarEntrada(falaEm);
+        conversa.RegistrarSaida(agora.AddHours(-2));
+        var falhou = Mensagem.Saida(empresa.Id, conversa.Id, AutorMensagem.Dona, agora.AddHours(-1), TipoConteudoMensagem.Texto, "x", "wamid.falhou");
+        falhou.AtualizarStatusEntrega(StatusMensagem.Falhou, "erro");
+        var outraSemMensagem = Conversa.Abrir(empresa.Id, "5511988880022", falaEm);
+        outraSemMensagem.RegistrarEntrada(falaEm);
+
+        await using var db = fixture.CreateDbContext();
+        using var bypass = db.UseRowLevelSecurityBypass();
+        db.Empresas.Add(empresa);
+        db.AtendimentoConversas.AddRange(conversa, outraSemMensagem);
+        db.AtendimentoMensagens.AddRange(
+            Mensagem.Entrada(empresa.Id, conversa.Id, falaEm, TipoConteudoMensagem.Texto, "oi"),
+            Mensagem.Saida(empresa.Id, conversa.Id, AutorMensagem.Sistema, agora.AddHours(-2), TipoConteudoMensagem.Texto, "aviso", "wamid.aviso"),
+            falhou);
+        await db.SaveChangesAsync();
+        await using var dbTenant = fixture.CreateDbContext();
+        dbTenant.SetMobileTenantContext(empresa.Id);
+        var repo = new ConversaRepository(dbTenant);
+
+        var inbox = await repo.ListarInboxAsync(empresa.Id, null, null, null, 1, 10);
+
+        inbox.Single(i => i.Id == conversa.Id).UltimaPalavraEm.Should().BeCloseTo(falaEm, TimeSpan.FromMilliseconds(1));
+        inbox.Single(i => i.Id == outraSemMensagem.Id).UltimaPalavraEm.Should().BeNull();
+        (await repo.ObterUltimaPalavraEmAsync(empresa.Id, conversa.Id)).Should().BeCloseTo(falaEm, TimeSpan.FromMilliseconds(1));
+        // Quem falou por último segue o critério antigo (o aviso responde): 24 h depois da fala, sai.
+        (await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), agora.AddDays(-7), 1000))
+            .Select(l => l.ConversaId).Should().Contain(conversa.Id);
     }
 
     [SkippableFact]

@@ -6,6 +6,9 @@ using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Notifications;
+using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.UseCases.Atendimento.Inbox;
+using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
@@ -40,7 +43,8 @@ public enum ResultadoExpiracaoCobranca
 
     /// <summary>
     /// #1717-3 (decisão do Felipe, #1889): link vencido na última tentativa. A cobrança expira, o pedido continua
-    /// <c>AguardandoPagamento</c> e a conversa recebe o aviso; a atendente reemite ou cancela.
+    /// <c>AguardandoPagamento</c> e a conversa recebe o aviso; a atendente reemite ou cancela. #4072: no pedido do
+    /// site sem pagamento e sem fala do cliente depois do link, o resultado é <see cref="PedidoCancelado"/>.
     /// </summary>
     AguardandoAtendente = 7,
 
@@ -55,9 +59,11 @@ public enum ResultadoExpiracaoCobranca
 /// <list type="bullet">
 ///   <item>Pedido fora de <c>AguardandoPagamento</c> (pago, na fila na entrega, cancelado): só expira a cobrança.</item>
 ///   <item>Tentativa 1 e pedido da conversa: gera a tentativa 2 e envia o link na conversa.</item>
-///   <item>Tentativa 2 e pedido da conversa (#1717-3, decisão do Felipe em #1889): não cancela. A cobrança expira,
+///   <item>Tentativa 2 e pedido do site com conversa (decisão do Felipe, 23/12/2026, #4072): sem pagamento e sem o
+///     cliente ter escrito depois do link, cancela, avisa na conversa e a encerra.</item>
+///   <item>Demais casos da tentativa 2 com conversa (#1717-3, decisão do Felipe em #1889): não cancela. A cobrança expira,
 ///     o pedido fica <c>AguardandoPagamento</c> e a conversa recebe o aviso; a atendente reemite ou cancela.</item>
-///   <item>Pedido do site (sem conversa): <see cref="CancelarPedidoUseCase"/> com motivo <c>pagamento_expirado</c>
+///   <item>Pedido sem conversa: <see cref="CancelarPedidoUseCase"/> com motivo <c>pagamento_expirado</c>
 ///     e libera a vaga (pelo próprio <see cref="CancelarPedidoUseCase"/>, #1506). Aviso ao cliente do site: S13.</item>
 /// </list>
 ///
@@ -81,7 +87,9 @@ public sealed class ProcessarCobrancaVencidaUseCase(
     TimeProvider relogio,
     ILogger<ProcessarCobrancaVencidaUseCase> logger,
     IOperacaoEventPublisher operacaoEventos,
-    INotificadorService notificador)
+    INotificadorService notificador,
+    EncerrarConversasVencidasUseCase encerramento,
+    SaldoFinanceiroPedido? saldos = null)
 {
     public const string MotivoCancelamento = "pagamento_expirado";
 
@@ -130,7 +138,11 @@ public sealed class ProcessarCobrancaVencidaUseCase(
             if (resultado == ResultadoExpiracaoCobranca.Reemitida && link is not null)
                 await aviso.EnviarAsync(item.EmpresaId, conversa, AvisoCobrancaConversa.TextoNovoLink(link), agora, ct);
             else if (resultado == ResultadoExpiracaoCobranca.PedidoCancelado)
+            {
                 await aviso.EnviarAsync(item.EmpresaId, conversa, AvisoCobrancaConversa.TextoPedidoCancelado, agora, ct);
+                // #4072: só depois do aviso, que não sai em conversa encerrada.
+                await encerramento.EncerrarPorPedidoCanceladoAsync(item.EmpresaId, conversa, agora, ct);
+            }
             else if (resultado == ResultadoExpiracaoCobranca.AguardandoAtendente)
                 await aviso.EnviarAsync(item.EmpresaId, conversa, AvisoCobrancaConversa.TextoLinkVencidoAguardandoAtendente, agora, ct);
         }
@@ -207,11 +219,13 @@ public sealed class ProcessarCobrancaVencidaUseCase(
         }
 
         // #1717-3: pedido da conversa não é cancelado pelo job ("avisa, não trava"). Fica aguardando a atendente.
+        // Decisão nova do Felipe, 23/12/2026 (#4072), só para pedido do site: o segundo link vencido cancela.
         // #1889 (decisão do Felipe, 21/10): a equipe é chamada pelo sino na mesma transação; com a conversa encerrada
         // o aviso ao cliente não sai, e sem isso ninguém ficava sabendo.
         // #1724-7: o pedido do site com pagamento a menor registrado tem dinheiro recebido; o sistema não o cancela
         // (exigiria a dona) e a equipe decide o acerto: cobrar o restante ou devolver.
-        if (cobranca.ConversaId is not null || cobrancas.Any(c => c.RegistraPagamentoAMenor && c.Status == StatusCobrancaPedido.Paga))
+        if (cobrancas.Any(c => c.RegistraPagamentoAMenor && c.Status == StatusCobrancaPedido.Paga)
+            || (cobranca.ConversaId is { } daConversa && !await SiteAbandonadoAsync(pedido, cobranca, cobrancas, daConversa, ct)))
         {
             await AvisarEquipeAsync(pedido, cobranca, ct);
             await unitOfWork.CommitAsync();
@@ -223,6 +237,20 @@ public sealed class ProcessarCobrancaVencidaUseCase(
             publicarOperacao: false, // O evento de UI espera o commit da transação externa.
             aposCommitExterno: aposCommit);
         return (ResultadoExpiracaoCobranca.PedidoCancelado, cobranca.ConversaId, null);
+    }
+
+    /// <summary>
+    /// #4072: pedido do site, sem pagamento nenhum (a mesma regra do cancelamento) e sem fala do cliente depois do link.
+    /// </summary>
+    private async Task<bool> SiteAbandonadoAsync(EasyStock.Domain.Entities.Pedido pedido, CobrancaPedido cobranca,
+        IReadOnlyList<CobrancaPedido> cobrancas, Guid conversaId, CancellationToken ct)
+    {
+        if (pedido.Origem is not (OrigemPedido.Storefront or OrigemPedido.StorefrontGuest)) return false;
+        var saldo = saldos is null ? null : await saldos.ConsultarAsync(pedido, ct);
+        if (EfeitosCancelamentoPedido.TemPagamento(pedido.TotalPago,
+                cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), saldo?.Alocado)) return false;
+        var conversa = await conversas.ObterPorIdAsync(pedido.EmpresaId, conversaId, ct);
+        return !(conversa?.UltimaMensagemEntradaEm > cobranca.CriadaEm);
     }
 
     public static string CorrelacaoAvisoEquipe(Guid cobrancaId) => $"cobranca-aguardando-equipe:{cobrancaId:N}";

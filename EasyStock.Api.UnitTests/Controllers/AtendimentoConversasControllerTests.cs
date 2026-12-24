@@ -1095,6 +1095,7 @@ public partial class AtendimentoConversasControllerTests
 
         public Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult(false);
 
+        public Task<DateTime?> ObterUltimaPalavraEmAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult<DateTime?>(null);
         public Task<bool> ClienteFalouPorUltimoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult(false);
 
         public Task<IReadOnlyList<MensagemNaoEntregue>> ListarNaoEntreguesAsync(Guid empresaId, int limite, CancellationToken ct = default) =>

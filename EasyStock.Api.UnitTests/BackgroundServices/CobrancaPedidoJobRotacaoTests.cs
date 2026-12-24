@@ -235,7 +235,7 @@ public sealed class CobrancaPedidoJobRotacaoTests
                 tenant.When(t => t.SetCurrentTenant(Arg.Any<Guid>())).Do(call => db.SetMobileTenantContext(call.Arg<Guid>()));
                 return new ProcessarCobrancaVencidaUseCase(pedidos, sp.GetRequiredService<ICobrancaPedidoRepository>(),
                     Substitute.For<IConversaRepository>(), null!, null!, null!, mercadoPago, null!, tenant, db, _relogio,
-                    NullLogger<ProcessarCobrancaVencidaUseCase>.Instance, null!, null!);
+                    NullLogger<ProcessarCobrancaVencidaUseCase>.Instance, null!, null!, null!);
             });
             _services = services.BuildServiceProvider();
             _job = CriarJob();

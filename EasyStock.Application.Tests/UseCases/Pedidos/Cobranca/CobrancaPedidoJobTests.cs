@@ -1,8 +1,11 @@
+using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
+using EasyStock.Application.UseCases.Atendimento.Inbox;
+using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.Sales;
 
@@ -89,6 +92,56 @@ public class CobrancaPedidoJobTests
     /// #1717-3, decisão do Felipe (20/10/2026): o link vencido pela segunda vez não cancela o pedido. Ele fica
     /// aguardando pagamento, a conversa recebe o aviso e a atendente reemite (<c>POST /cobranca</c>) ou cancela.
     /// </summary>
+    /// <summary>#4072: pedido do site com conversa, tentativa 2 e o cliente falando antes do link.</summary>
+    private static (CobrancaPedidoFixture, Conversa, CobrancaPedido) SiteNaSegunda(string origem, int entradaMin = -5)
+    {
+        var f = new CobrancaPedidoFixture();
+        f.Pedido.Origem = origem;
+        f.Relogio.Agora = CobrancaPedidoFixture.Agora.AddMinutes(31);
+        var conversa = Conversa.Abrir(f.EmpresaId, "5511999990001", CobrancaPedidoFixture.Agora.AddMinutes(-10));
+        conversa.RegistrarEntrada(CobrancaPedidoFixture.Agora.AddMinutes(entradaMin));
+        f.ConversaRepo.ObterPorIdAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        f.ConversaRepo.ObterPorIdComLockAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        return (f, conversa, f.AdicionarOnline(tentativa: 2, conversaId: conversa.Id));
+    }
+
+    [Theory]
+    [InlineData(OrigemPedido.Storefront)]
+    [InlineData(OrigemPedido.StorefrontGuest)]
+    public async Task SegundaExpiracao_PedidoDoSite_CancelaAvisaEEncerraNessaOrdem(string origem)
+    {
+        var (f, conversa, vencida) = SiteNaSegunda(origem);
+        var textos = new List<string?>();
+        f.ConversaRepo.When(r => r.AddMensagemAsync(Arg.Any<Mensagem>(), Arg.Any<CancellationToken>()))
+            .Do(ci => textos.Add(ci.Arg<Mensagem>().Texto));
+
+        var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
+
+        r.Should().Be(ResultadoExpiracaoCobranca.PedidoCancelado);
+        f.Pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
+        textos.Should().Equal(AvisoCobrancaConversa.TextoPedidoCancelado, EncerrarConversasVencidasUseCase.TextoNotaPedidoCancelado);
+        conversa.EstaAberta.Should().BeFalse();
+        await f.Notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task SegundaExpiracao_PedidoDoSite_ComFalaDepoisDoLinkOuPagamentoAMenor_EsperaAEquipe(bool escreveu, bool aMenor)
+    {
+        var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront, escreveu ? 5 : -5);
+        if (aMenor)
+        {
+            f.Cobrancas.Add(CobrancaPedido.RegistrarPagamentoAMenor(vencida, "mp-1", 1m, "pix", CobrancaPedidoFixture.Agora, "menor"));
+        }
+
+        var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
+
+        r.Should().Be(ResultadoExpiracaoCobranca.AguardandoAtendente);
+        f.Pedido.Status.Should().Be(StatusPedidoMapper.AguardandoPagamento);
+        conversa.EstaAberta.Should().BeTrue();
+    }
+
     [Fact]
     public async Task SegundaExpiracaoAvisaENaoCancela()
     {

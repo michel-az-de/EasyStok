@@ -27,4 +27,11 @@ internal static class UltimaPalavraConversa
                     || m.ExternoId.StartsWith(ComandaClienteUseCase.PrefixoAvisoChatSite))))
         || (m.Autor == AutorMensagem.Sistema && m.EnviadaPorUsuarioId != null
             && m.Texto!.StartsWith(ReabrirConversaUseCase.PrefixoNotaReabertura));
+
+    /// <summary>
+    /// #4072: aviso automático que saiu (cobrança, andamento do pedido, aviso da equipe) não é palavra: não renova o
+    /// relógio das 24 h. Aplicado depois de <see cref="Conta"/>, que continua decidindo quem falou por último.
+    /// </summary>
+    public static readonly Expression<Func<Mensagem, bool>> NaoEAvisoAutomatico = m =>
+        m.Autor != AutorMensagem.Sistema || m.ExternoId == null;
 }
