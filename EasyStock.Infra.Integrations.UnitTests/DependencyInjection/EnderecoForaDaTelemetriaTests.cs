@@ -25,6 +25,7 @@ public class EnderecoForaDaTelemetriaTests
     [InlineData("https://nominatim.openstreetmap.org/search?street=4242+Rua+X", "https://nominatim.openstreetmap.org/")]
     [InlineData("https://maps.googleapis.com/maps/api/geocode/json?address=Rua+X", "https://maps.googleapis.com/")]
     [InlineData("https://api.tomtom.com/search/2/geocode/Rua%20X%2C%204242.json", "https://api.tomtom.com/")]
+    [InlineData("https://photon.komoot.io/api/?q=Rua+X+4242", "https://photon.komoot.io/")]
     [InlineData("https://API.TOMTOM.COM/routing/1/calculateRoute/-23.5,-46.6:-23.6,-46.7/json", "https://api.tomtom.com/")]
     public void Provedor_de_endereco_fica_so_com_a_origem(string url, string esperado)
     {
@@ -58,8 +59,10 @@ public class EnderecoForaDaTelemetriaTests
         {
             ["Storefront:Frete:NominatimBaseUrl"] = "http://nominatim.interno:8088/",
             ["Storefront:Frete:ViaCepBaseUrl"] = "nao e url",
+            ["Enderecos:Sugestoes:PhotonBaseUrl"] = "http://photon.interno:2322/",
         };
 
         Assert.Equal("http://nominatim.interno:8088/", UrlNoSpan("http://nominatim.interno:8088/search?street=4242+Rua+X", config));
+        Assert.Equal("http://photon.interno:2322/", UrlNoSpan("http://photon.interno:2322/api/?q=Rua+X+4242", config));
     }
 }

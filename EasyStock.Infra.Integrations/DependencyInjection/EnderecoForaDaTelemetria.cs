@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace EasyStock.Infra.Integrations.DependencyInjection;
 
 /// <summary>
-/// Endereço e CEP do cliente fora do span e do log (I8.2, #1661). ViaCEP, Nominatim, Google e TomTom
+/// Endereço e CEP do cliente fora do span e do log (I8.2, #1661). ViaCEP, Nominatim, Photon, Google e TomTom
 /// recebem o dado na URL (caminho ou query), e a URL é o que a instrumentação HTTP do OpenTelemetry
 /// grava em <c>url.full</c> e o que o <c>IHttpClientFactory</c> escreve no log de cada requisição.
 /// </summary>
@@ -17,6 +17,7 @@ public static class EnderecoForaDaTelemetria
     private static readonly string[] HostsConhecidos =
     [
         "viacep.com.br", "nominatim.openstreetmap.org", "maps.googleapis.com", "routes.googleapis.com", "api.tomtom.com",
+        "photon.komoot.io",
     ];
 
     /// <summary>
@@ -27,6 +28,7 @@ public static class EnderecoForaDaTelemetria
     [
         nameof(ICepLookupClient), nameof(IGeocodingClient), nameof(NominatimGeocodingClient),
         nameof(GoogleGeocodingClient), "TomTomBaseUrl",
+        nameof(PhotonSugestaoEnderecoClient), GeocodingServiceCollectionExtensions.SugestaoViaCepClient,
     ];
 
     /// <summary>
@@ -66,7 +68,12 @@ public static class EnderecoForaDaTelemetria
     internal static HashSet<string> Hosts(IConfiguration configuration)
     {
         var hosts = new HashSet<string>(HostsConhecidos, StringComparer.OrdinalIgnoreCase);
-        foreach (var chave in new[] { "Storefront:Frete:ViaCepBaseUrl", "Storefront:Frete:NominatimBaseUrl" })
+        string[] chaves =
+        [
+            "Storefront:Frete:ViaCepBaseUrl", "Storefront:Frete:NominatimBaseUrl",
+            GeocodingServiceCollectionExtensions.PhotonBaseUrlKey,
+        ];
+        foreach (var chave in chaves)
         {
             if (Uri.TryCreate(configuration[chave], UriKind.Absolute, out var url))
                 hosts.Add(url.Host);
