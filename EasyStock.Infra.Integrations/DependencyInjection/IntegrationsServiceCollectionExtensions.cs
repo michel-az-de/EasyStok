@@ -94,8 +94,11 @@ public static class IntegrationsServiceCollectionExtensions
             });
         }
 
-        services.AddResiliencePipeline(IntegrationCategories.Anthropic,
-            builder => builder.AddCircuitBreaker(Disjuntor(FalhaHttpTransitoria.ContaNoDisjuntor)));
+        foreach (var destino in new[] { IntegrationCategories.Anthropic, IntegrationCategories.AnthropicSugestao })
+        {
+            services.AddResiliencePipeline(destino,
+                builder => builder.AddCircuitBreaker(Disjuntor(FalhaHttpTransitoria.ContaNoDisjuntor)));
+        }
 
         return services;
     }

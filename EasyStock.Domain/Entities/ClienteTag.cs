@@ -20,6 +20,14 @@ namespace EasyStock.Domain.Entities
         public static readonly IReadOnlyList<string> Sugeridas =
             ["intolerante_lactose", "vegano", "sem_gluten", "risco", "encomenda"];
 
+        // O catálogo de restrições do console (infra/catalogo.js), por radical, mais intolerância e diabetes.
+        private static readonly string[] RadicaisAlimentares =
+            ["lactose", "gluten", "celiac", "vegan", "vegetarian", "alerg", "intoler", "diabet"];
+
+        /// <summary>Restrição ou preferência alimentar, pela tag já normalizada.</summary>
+        public static bool EhAlimentar(string tagNormalizada) =>
+            RadicaisAlimentares.Any(r => tagNormalizada.Contains(r, StringComparison.Ordinal));
+
         public Guid Id { get; private set; }
         public Guid EmpresaId { get; private set; }
         public Guid ClienteId { get; private set; }

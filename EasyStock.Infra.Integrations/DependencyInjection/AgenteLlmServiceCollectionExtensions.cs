@@ -5,9 +5,11 @@ using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Ia;
 using Microsoft.Extensions.Logging;
 using EasyStock.Infra.Integrations.Ia;
+using EasyStock.Infra.Integrations.Resilience;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Polly.Registry;
 
 namespace EasyStock.Infra.Integrations.DependencyInjection;
 
@@ -56,6 +58,8 @@ public static class AgenteLlmServiceCollectionExtensions
         // scoped para a flag e a rota ficarem em memória durante a requisição.
         services.AddScoped<IAgenteLlmClient>(sp => ComRoteador(sp, ComRegistro(sp, sp.GetRequiredService<AnthropicMessagesClient>())));
 
+        AdicionarSugestao(services, configuration);
+
         // #1398: transcrição de áudio no faster-whisper da VPS (ADR-0058); a Fireworks desativou o áudio.
         services.Configure<TranscricaoAudioOptions>(configuration.GetSection(TranscricaoAudioOptions.Secao));
         services.AddHttpClient<ITranscritorAudio, FireworksTranscritorAudio>((sp, client) =>
@@ -66,6 +70,38 @@ public static class AgenteLlmServiceCollectionExtensions
         });
 
         return services;
+    }
+
+    /// <summary>
+    /// #4074: com <c>AnthropicSugestao</c> configurada, o mesmo <see cref="AnthropicMessagesClient"/> com destino e disjuntor
+    /// próprios (registro de uso e roteador por fora); sem chave, o provedor que a API já tem. Desligada, fica indisponível.
+    /// </summary>
+    private static void AdicionarSugestao(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<AnthropicSugestaoOptions>(configuration.GetSection(AnthropicSugestaoOptions.Secao));
+        services.AddHttpClient(AnthropicSugestaoOptions.Secao, (sp, client) =>
+        {
+            var opts = sp.GetRequiredService<IOptions<AnthropicSugestaoOptions>>().Value;
+            client.BaseAddress = new Uri(opts.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSegundos);
+        });
+        services.AddScoped<ISugestaoAtendimentoLlmClient>(sp =>
+        {
+            var opts = sp.GetRequiredService<IOptions<AnthropicSugestaoOptions>>().Value;
+            if (opts.Enabled && !opts.Configurada) return new SugestaoLlmClient(sp.GetRequiredService<IAgenteLlmClient>());
+            var cliente = new AnthropicMessagesClient(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(AnthropicSugestaoOptions.Secao),
+                Options.Create(new AnthropicAgenteOptions
+                {
+                    Enabled = opts.Enabled, ApiKey = opts.ApiKey, ModeloAgente = opts.Modelo,
+                    MaxTokensAgente = opts.MaxTokens, Esforco = "low", // tela de atendimento: resposta rápida
+                }),
+                sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
+                sp.GetRequiredService<ILogger<AnthropicMessagesClient>>(),
+                IntegrationCategories.AnthropicSugestao);
+            // Desligada não passa pelo roteador: ele levaria a chamada ao provedor da loja.
+            return new SugestaoLlmClient(opts.Enabled ? ComRoteador(sp, ComRegistro(sp, cliente)) : cliente);
+        });
     }
 
     /// <summary>
@@ -91,6 +127,14 @@ public static class AgenteLlmServiceCollectionExtensions
             ? new RoteadorIaLlmClient(doEnv, flags, tenant, rotas, cofre, sp.GetRequiredService<IClienteProvedorIa>(), registro,
                 sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<ILogger<RoteadorIaLlmClient>>())
             : doEnv;
+
+    internal sealed class SugestaoLlmClient(IAgenteLlmClient client) : ISugestaoAtendimentoLlmClient
+    {
+        internal IAgenteLlmClient Interno => client;
+        public bool Disponivel => client.Disponivel;
+        public Task<bool> DisponivelAsync(Guid empresaId, CancellationToken ct = default) => client.DisponivelAsync(empresaId, ct);
+        public Task<RespostaLlm> EnviarAsync(RequisicaoLlm requisicao, CancellationToken ct = default) => client.EnviarAsync(requisicao, ct);
+    }
 
     internal sealed class MontagemFichaApiClient(IAgenteLlmClient client) : IMontagemFichaLlmClient
     {

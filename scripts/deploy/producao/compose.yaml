@@ -69,6 +69,10 @@ services:
       Anthropic__AutenticacaoBearer: "true"
       Anthropic__BaseUrl: "https://api.fireworks.ai/inference/"
       Anthropic__ModeloAgente: "accounts/fireworks/models/deepseek-v4p1-flash"
+      # #4074: sugestao de resposta e de nota pela Claude Haiku. Sem chave, usa o provedor de cima; EZ_SUGESTAO_ENABLED=false desliga.
+      AnthropicSugestao__Enabled: "${EZ_SUGESTAO_ENABLED:-true}"
+      AnthropicSugestao__ApiKey: "${EZ_ASSISTENTE_API_KEY:-}"
+      AnthropicSugestao__Modelo: "${EZ_SUGESTAO_MODELO:-claude-haiku-5-5}"
       FileStorage__Provider: Local
       # Absoluta de proposito: relativa quebra a imagem na Web e no Admin, que sao outra origem.
       FileStorage__PublicBaseUrl: "https://${API_HOST}/files"

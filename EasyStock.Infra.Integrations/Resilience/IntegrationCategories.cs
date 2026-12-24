@@ -37,6 +37,9 @@ public static class IntegrationCategories
     /// </summary>
     public const string Anthropic = "anthropic";
 
+    /// <summary>Sugestão de texto no atendimento (#4074): como a <see cref="Anthropic"/>, sem derrubar o agente junto.</summary>
+    public const string AnthropicSugestao = "anthropic-sugestao";
+
     /// <summary>Leitura do iFood (GET): repete falha de rede e 5xx/408/429, não repete 4xx (#3858).</summary>
     public const string IfoodLeitura = "ifood-leitura";
 

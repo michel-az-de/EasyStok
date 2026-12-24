@@ -163,13 +163,13 @@ public sealed class ExecutarTurnoAssistenteUseCase(
     private static bool MidiaSemTexto(Mensagem m) =>
         m.TipoConteudo is TipoConteudoMensagem.Audio or TipoConteudoMensagem.Imagem && TextoDe(m) is null;
 
-    private static string? TextoDe(Mensagem m)
+    internal static string? TextoDe(Mensagem m)
     {
         var texto = m.TipoConteudo == TipoConteudoMensagem.Audio && !string.IsNullOrWhiteSpace(m.Transcricao) ? m.Transcricao : m.Texto;
         return string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
     }
 
-    private static string Marca(Mensagem m) => m.TipoConteudo switch
+    internal static string Marca(Mensagem m) => m.TipoConteudo switch
     {
         TipoConteudoMensagem.Imagem => "[imagem]",
         TipoConteudoMensagem.Audio => "[áudio]",
