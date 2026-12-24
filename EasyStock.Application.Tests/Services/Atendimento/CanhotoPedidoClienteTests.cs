@@ -174,6 +174,30 @@ public class CanhotoPedidoClienteTests
     }
 
     [Fact]
+    public async Task PedidoEntregue_QuitadoPelaBaixaDaConta_EnviaComPago()
+    {
+        // #4044: o fiado é quitado depois da entrega; o "Pago" ainda chega à cliente.
+        var c = new Cenario();
+        c.Pedido.Status = StatusPedidoMapper.Entregue;
+
+        (await c.EnviarAsync(GatilhoCanhoto.Pagamento)).Should().BeTrue();
+
+        c.Desenhado!.Pago.Should().BeTrue();
+        c.Eventos.Should().ContainSingle(e => e.Tipo == CanhotoPedidoCliente.Marco);
+    }
+
+    [Fact]
+    public async Task PedidoEntregue_EmPreparo_NaoEnvia()
+    {
+        var c = new Cenario();
+        c.Pedido.Status = StatusPedidoMapper.Entregue;
+
+        (await c.EnviarAsync(GatilhoCanhoto.EmPreparo)).Should().BeFalse();
+
+        c.NadaSaiu();
+    }
+
+    [Fact]
     public async Task FalhaNoEnvio_NaoLancaNemMarca()
     {
         var c = new Cenario();

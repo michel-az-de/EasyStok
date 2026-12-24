@@ -1,3 +1,4 @@
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
 
@@ -14,4 +15,18 @@ internal static class TravaDoPedidoDaConta
         pedidos is not null && conta is { Origem: OrigemContaFinanceira.Pedido, OrigemRefId: { } pedidoId }
             ? pedidos.TravarAsync(conta.EmpresaId, pedidoId, ct)
             : Task.CompletedTask;
+
+    /// <summary>
+    /// #4044: quita o pedido quando a baixa da conta zera o saldo dele. Chamar depois do commit da baixa (o saldo lê o
+    /// banco) e dentro da mesma transação, com a trava do pedido já tomada. A empresa sai sempre da conta.
+    /// </summary>
+    public static async Task<EfeitosQuitacao?> QuitarPedidoDaContaAsync(this Lazy<QuitacaoPedido>? quitacao,
+        IPedidoRepository? pedidos, ContaReceber conta, PagamentoParcela baixa, CancellationToken ct)
+    {
+        if (quitacao is null || pedidos is null
+            || conta is not { Origem: OrigemContaFinanceira.Pedido, OrigemRefId: { } pedidoId }) return null;
+        var pedido = await pedidos.GetByIdWithDetailsAsync(conta.EmpresaId, pedidoId);
+        if (pedido is null || pedido.EmpresaId != conta.EmpresaId) return null;
+        return await quitacao.Value.ConcluirPelaContaAsync(pedido, baixa, ct);
+    }
 }

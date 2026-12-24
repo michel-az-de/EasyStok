@@ -1,4 +1,5 @@
 using EasyStock.Application.UseCases.Financeiro.Common;
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
 
@@ -21,7 +22,8 @@ public class RegistrarPagamentoParcelaReceberUseCase(
     ICaixaRepository caixaRepo,
     IUnitOfWork uow,
     ILogger<RegistrarPagamentoParcelaReceberUseCase> logger,
-    IPedidoRepository? pedidos = null)
+    IPedidoRepository? pedidos = null,
+    Lazy<QuitacaoPedido>? quitacao = null)
 {
     public async Task<RegistrarPagamentoResult?> ExecuteAsync(RegistrarPagamentoParcelaReceberCommand cmd, CancellationToken ct = default)
     {
@@ -56,7 +58,8 @@ public class RegistrarPagamentoParcelaReceberUseCase(
         {
             conta.GarantirAceitaPagamento();
 
-            return await uow.ExecuteInTransactionSemRetryAsync(async tx =>
+            EfeitosQuitacao? quitado = null;
+            var resultado = await uow.ExecuteInTransactionSemRetryAsync(async tx =>
             {
                 // #2736: o recebimento toma a trava do Caixa, que o fechamento também toma (dia fechado não recusa).
                 await caixaRepo.TravarSaidasAsync(cmd.EmpresaId, conta.LojaId, tx);
@@ -100,6 +103,8 @@ public class RegistrarPagamentoParcelaReceberUseCase(
 
                 await contaRepo.UpdateAsync(conta, ct);
                 await uow.CommitAsync();
+                quitado = await quitacao.QuitarPedidoDaContaAsync(pedidos, conta, pagamento, tx);
+                if (quitado is not null) await uow.CommitAsync();
 
                 logger.LogInformation("Recebimento {PagId} registrado em parcela {ParcId} (CR={ContaId}). Caixa={MovId}",
                     pagamento.Id, parcela.Id, conta.Id, mov.Id);
@@ -109,6 +114,9 @@ public class RegistrarPagamentoParcelaReceberUseCase(
                     parcela.Status.ToString(), conta.Status.ToString(),
                     parcela.ValorPago, parcela.Saldo, mov.Id);
             }, ct);
+            // Depois do commit e sem o token da requisição: a baixa já está gravada.
+            if (quitado is not null) await quitacao!.Value.PublicarAsync(conta.EmpresaId, quitado, CancellationToken.None);
+            return resultado;
         }
         catch (RegraDeDominioVioladaException ex)
         {

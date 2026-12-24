@@ -90,7 +90,7 @@ public sealed class CanhotoPedidoCliente(
         tenant.SetCurrentTenant(empresaId);
 
         var pedido = await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId);
-        if (pedido is null || pedido.EmpresaId != empresaId || PedidoStateMachine.EstaFinalizado(pedido.StatusEnum)) return false;
+        if (pedido is null || pedido.EmpresaId != empresaId || !GatilhoValeParaOStatus(gatilho, pedido.StatusEnum)) return false;
         if (await pedidos.ExisteEventoAsync(empresaId, pedidoId, Marco, ct)) return false;
         if (await PagoAsync(pedido, gatilho, ct) is not { } pago) return false;
 
@@ -204,6 +204,15 @@ public sealed class CanhotoPedidoCliente(
             unitOfWork.DescartarAlteracoesPendentes();
         }
     }
+
+    /// <summary>
+    /// #4044: o fiado é quitado pela baixa da conta depois da entrega, e o "Pago" ainda sai. Cancelado nunca recebe; o
+    /// preparo não vale para pedido já finalizado.
+    /// </summary>
+    private static bool GatilhoValeParaOStatus(GatilhoCanhoto gatilho, StatusPedido status) =>
+        gatilho == GatilhoCanhoto.Pagamento
+            ? status != StatusPedido.Cancelado
+            : !PedidoStateMachine.EstaFinalizado(status);
 
     /// <summary>Nulo quando o gatilho não vale para o pedido; senão, se a imagem leva o selo "Pago".</summary>
     private async Task<bool?> PagoAsync(Pedido pedido, GatilhoCanhoto gatilho, CancellationToken ct)
