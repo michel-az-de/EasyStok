@@ -251,13 +251,8 @@ for (const width of [1280, 390]) {
           await p.keyboard.press('Enter')
         }
         assert.equal(await alvo.isDisabled(), true)
+        // #4060: o botão que desliga com o foco nele não emite blur; o Tooltip fecha a dica sozinho, sem Esc.
         await p.waitForTimeout(400)
-        // LIMITE do componentes/Tooltip (#4060): sem blur no botão que desliga, a dica só sai com Esc, rolagem ou
-        // ponteiro. Não é desta tela; aqui fica o aviso, e a garantia de que o Esc ainda a fecha.
-        const presa = (await dicasVisiveis(p)).some((texto) => texto.includes(nome))
-        if (presa) console.log(`PENDENTE ${width} ${cena}: a dica de "${nome}" segue aberta com o botão desligado`)
-        await p.keyboard.press('Escape')
-        await p.waitForTimeout(200)
         assert.deepEqual((await dicasVisiveis(p)).filter((texto) => texto.includes(nome)), [])
       })
     }
