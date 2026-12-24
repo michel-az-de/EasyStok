@@ -93,7 +93,12 @@ public class ResolverAvisosDeCaixaFechadoIntegrationTests(PostgreSqlDatabaseFixt
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.Lida, true).SetProperty(n => n.LidaEm, lidoAntes));
         db.ChangeTracker.Clear();
 
-        var repo = new NotificacaoRepository(db);
+        // Como no job: tenant fixado e RLS ligada, sem bypass. A conferência segue pelo contexto sem tenant.
+        await using var doJob = fixture.CreateRlsClientDbContext();
+        await doJob.Database.OpenConnectionAsync();
+        await doJob.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('app.empresa_id', {casa.Id.ToString()}, false)");
+        doJob.SetMobileTenantContext(casa.Id);
+        var repo = new NotificacaoRepository(doJob);
 
         (await repo.MarcarAvisosDaOperacaoComoLidosAsync(casa.Id, CodigosAviso.CaixaSemAbertura)).Should().Be(1);
         (await Lidos(db, daCasa, jaLido, outroCodigo, deOutra)).Should().Equal(true, true, false, false);

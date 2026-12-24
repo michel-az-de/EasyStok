@@ -67,22 +67,33 @@ public sealed class VigiarOperacaoUseCase(
         var estoque = await FreezerAsync(empresaId, agoraUtc, avisos, opcoes, ct);
         var cadastros = await CadastrosComProblemaAsync(empresaId, agoraUtc, avisos, opcoes, ct);
 
-        var parados = await PedidosParadosAsync(empresaId, agoraUtc, avisos, opcoes, ct);
-        var caixa = await CaixaSemAberturaAsync(empresaId, agoraUtc, avisos, opcoes, ct);
-
-        var resultado = new ResultadoVigiaOperacao(prontos, proximas, semConfirmacao, estoque, cadastros, parados, caixa);
+        var resultado = new ResultadoVigiaOperacao(prontos, proximas, semConfirmacao, estoque, cadastros);
         if (resultado.Total > 0)
         {
             await unitOfWork.CommitAsync();
             // Só depois do commit: uma falha ao gravar não perde o resumo do freezer do dia.
             if (estoque > 0) FreezerOlhadoEm[empresaId] = DateOnly.FromDateTime(HorarioBrasil.ConverterParaBrasilia(agoraUtc));
-            logger.LogInformation(
-                "Vigia da operação empresa={EmpresaId}: prontos={Prontos} encomendas={Proximas} semConfirmacao={SemConfirmacao} estoque={Estoque} cadastros={Cadastros} parados={Parados} caixa={Caixa}",
-                empresaId, prontos, proximas, semConfirmacao, estoque, cadastros, parados, caixa);
+            Registrar(empresaId, resultado);
+        }
+
+        // Depois do commit de propósito: uma falha nos avisos do dia sobe para o job sem descartar os de cima.
+        var parados = await PedidosParadosAsync(empresaId, agoraUtc, avisos, opcoes, ct);
+        var caixa = await CaixaSemAberturaAsync(empresaId, agoraUtc, avisos, opcoes, ct);
+        if (parados + caixa > 0)
+        {
+            await unitOfWork.CommitAsync();
+            resultado = resultado with { PedidosParados = parados, CaixaSemAbertura = caixa };
+            Registrar(empresaId, resultado);
         }
 
         return resultado;
     }
+
+    private void Registrar(Guid empresaId, ResultadoVigiaOperacao r) =>
+        logger.LogInformation(
+            "Vigia da operação empresa={EmpresaId}: prontos={Prontos} encomendas={Proximas} semConfirmacao={SemConfirmacao} estoque={Estoque} cadastros={Cadastros} parados={Parados} caixa={Caixa}",
+            empresaId, r.ProntosSemEntregador, r.EncomendasProximas, r.EncomendasSemConfirmacao, r.ResumosEstoque,
+            r.CadastrosComProblema, r.PedidosParados, r.CaixaSemAbertura);
 
     private async Task<int> ProntosSemEntregadorAsync(
         Guid empresaId, DateTime agora, AvisosOperacao avisos, PrazosOptions opcoes, CancellationToken ct)

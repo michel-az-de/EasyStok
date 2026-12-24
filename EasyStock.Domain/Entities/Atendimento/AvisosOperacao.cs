@@ -49,7 +49,7 @@ public sealed record AvisosOperacao
     /// <summary>#4048: pedido em aberto sem andar.</summary>
     public bool PedidoParado { get; init; } = true;
 
-    /// <summary>#4049: loja sem o caixa do dia aberto.</summary>
+    /// <summary>#4049: sem abertura de caixa há 2 dias ou mais, ou nunca, com pedido em andamento; vale por empresa.</summary>
     public bool CaixaSemAbertura { get; init; } = true;
 
     /// <summary>Confere as faixas. Lança <see cref="RegraDeDominioVioladaException"/> com a mensagem para a tela.</summary>

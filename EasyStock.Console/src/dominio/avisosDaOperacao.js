@@ -32,7 +32,7 @@ export const GRUPOS_DE_AVISOS = [
       ligado('pedidoParado', 'Pedido confirmado parado há 1 dia',
         'Um aviso por dia, das 8h às 20h, quando um pedido confirmado e sem horário marcado está na mesma etapa desde o dia anterior.', true),
       ligado('caixaSemAbertura', 'Caixa sem abertura há 2 dias com pedido em andamento',
-        'Um aviso por dia, das 8h às 20h, quando há pedido em andamento e o caixa não é aberto há 2 dias ou mais. Some quando o caixa abre.', true),
+        'Um aviso por dia, das 8h às 20h, quando há pedido em andamento e o caixa não é aberto há 2 dias ou mais, ou nunca foi aberto. Some do sino quando o caixa abre.', true),
     ],
   },
   {

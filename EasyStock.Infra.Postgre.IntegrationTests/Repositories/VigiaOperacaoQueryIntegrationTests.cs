@@ -318,6 +318,56 @@ public class VigiaOperacaoQueryIntegrationTests(PostgreSqlDatabaseFixture fixtur
     }
 
     [SkippableFact]
+    public async Task EventoSemMudancaDeEtapaNaoReiniciaORelogioDoPedidoParado()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var casa = Empresa.Criar("Vigia parado sem mudança", null);
+        var ontem = Agora.AddDays(-1);
+        var pedido = Desde(casa.Id, StatusPedidoMapper.Pronto, Agora);
+        // Remover ou desfazer pagamento grava evento de hoje com a mesma etapa nos dois lados.
+        var semMudanca = Pronto(pedido, Agora.AddHours(-1));
+        semMudanca.StatusAntigo = StatusPedidoMapper.Pronto;
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.Empresas.Add(casa);
+            db.Pedidos.Add(pedido);
+            db.Set<PedidoEvento>().AddRange(Pronto(pedido, ontem), semMudanca);
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = await ComTenantAsync(casa.Id);
+        var parados = await new VigiaOperacaoQuery(leitura).ContarPedidosParadosAsync(casa.Id, Corte);
+
+        parados.Total.Should().Be(1);
+        parados.MaisAntigoDesdeUtc.Should().BeCloseTo(ontem, TimeSpan.FromSeconds(1));
+    }
+
+    [SkippableFact]
+    public async Task EventoDeCriacaoContaComoMudancaDeEtapa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var casa = Empresa.Criar("Vigia parado criação", null);
+        var ontem = Agora.AddDays(-1);
+        // AlteradoEm de hoje: só o evento de criação (StatusAntigo nulo) coloca o pedido entre os parados.
+        var pedido = Desde(casa.Id, StatusPedidoMapper.Aguardando, Agora);
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.Empresas.Add(casa);
+            db.Pedidos.Add(pedido);
+            db.Set<PedidoEvento>().Add(Mudou(pedido, StatusPedidoMapper.Aguardando, ontem));
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = await ComTenantAsync(casa.Id);
+        var parados = await new VigiaOperacaoQuery(leitura).ContarPedidosParadosAsync(casa.Id, Corte);
+
+        parados.Total.Should().Be(1);
+        parados.MaisAntigoDesdeUtc.Should().BeCloseTo(ontem, TimeSpan.FromSeconds(1));
+    }
+
+    [SkippableFact]
     public async Task PedidoParadoNaoTemTetoNaContagemEDevolveZeroSemPedidos()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");

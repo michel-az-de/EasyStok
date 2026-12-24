@@ -129,7 +129,8 @@ public sealed class VigiaOperacaoQuery(EasyStockDbContext db) : IVigiaOperacaoQu
             .Where(p => p.EmpresaId == empresaId && p.AgendadoParaEm == null && EmAndamento.Contains(p.Status))
             // Parado desde a última mudança de etapa; se ela não bate com o status atual (pedido retomado), vale AlteradoEm.
             .Select(p => db.Set<PedidoEvento>()
-                .Where(e => e.PedidoId == p.Id && e.StatusNovo != null && e.StatusNovo != "")
+                // Evento com a mesma etapa nos dois lados (pagamento removido ou desfeito) não conta; o de criação conta.
+                .Where(e => e.PedidoId == p.Id && e.StatusNovo != null && e.StatusNovo != "" && e.StatusNovo != e.StatusAntigo)
                 .OrderByDescending(e => e.OcorridoEm)
                 .Select(e => (DateTime?)(e.StatusNovo == p.Status ? e.OcorridoEm : p.AlteradoEm))
                 .FirstOrDefault() ?? p.AlteradoEm)

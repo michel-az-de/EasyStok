@@ -43,7 +43,7 @@ NotificadorService (motor) ──> Push + E-mail + Sino para gestores
 
 Pedido parado é o pedido em `aguardando`, `aprovado_baba`, `preparando`, `pronto` ou `saiu_para_entrega`, sem horário marcado, na mesma etapa desde o dia anterior; sai um resumo por empresa por dia.
 
-Caixa sem abertura vale por empresa: nenhuma sessão aberta, última abertura há 2 dias ou mais (ou nenhuma) e pedido em andamento. Fechamento não conta como abertura, e o aviso some quando o caixa abre.
+Caixa sem abertura vale por empresa: nenhuma sessão aberta, última abertura há 2 dias ou mais (ou nenhuma) e pedido em andamento. Fechamento não conta como abertura, e o aviso some quando o caixa abre: a vigia marca o aviso como lido no sino em até 1 minuto; o que já foi para o aparelho ou para o e-mail não volta.
 
 Tempo 0 desliga. "Pronto sem entregador" é pedido em `pronto`, com endereço de entrega, sem viagem ativa com entregador e sem corrida chamada (despacho Lalamove de pé). A cotação Lalamove, congelada, não foi tocada: a vigia só lê.
 

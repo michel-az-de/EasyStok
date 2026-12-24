@@ -52,8 +52,9 @@ public interface IVigiaOperacaoQuery
     /// <summary>
     /// #4048: pedidos sem horário (<c>AgendadoParaEm</c> nulo) em aguardando, aprovado_baba, preparando, pronto ou
     /// saiu_para_entrega e parados desde antes de <paramref name="paradoAntesDeUtc"/>. "Parado desde" é o
-    /// <c>OcorridoEm</c> do último evento de mudança de status (<c>StatusNovo</c> preenchido) quando o status dele é o
-    /// atual do pedido; senão, <c>AlteradoEm</c>. Total e mais antigo calculados no banco, sem limite de linhas.
+    /// <c>OcorridoEm</c> do último evento de mudança de etapa (<c>StatusNovo</c> preenchido e diferente de
+    /// <c>StatusAntigo</c>; nulo no antigo, o evento de criação, conta) quando o status dele é o atual do pedido; senão,
+    /// <c>AlteradoEm</c>. Total e mais antigo calculados no banco, sem limite de linhas.
     /// </summary>
     Task<PedidosParados> ContarPedidosParadosAsync(Guid empresaId, DateTime paradoAntesDeUtc, CancellationToken ct = default);
 
