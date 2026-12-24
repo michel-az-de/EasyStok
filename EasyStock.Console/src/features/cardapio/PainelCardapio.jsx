@@ -4,6 +4,7 @@ import { AjusteLargura } from '../../componentes/AjusteLargura'
 import { Icone } from '../../componentes/Icone'
 import { Pilula } from '../../componentes/Pilula'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcaoDisponivel } from '../../aplicacao/useAcaoDisponivel'
 import { useEscape } from '../../hooks/useEscape'
@@ -103,25 +104,14 @@ function Gerir({
                       Hoje
                     </label>
                     {item.estoque != null ? <span className={css.saldo}>
-                      <button
-                        type="button"
-                        onClick={() => aoAjustar(item.sku, -1)}
-                        disabled={item.estoque === 0}
-                      >
-                        <Icone nome="menos" rotulo={'Tirar uma porção de ' + item.nome} />
-                      </button>
+                      <BotaoIcone icone="menos" tamanhoIcone={16} rotulo={'Tirar uma porção de ' + item.nome}
+                        disabled={item.estoque === 0} onClick={() => aoAjustar(item.sku, -1)} />
                       <b>{item.estoque}</b>
-                      <button type="button" onClick={() => aoAjustar(item.sku, 1)}>
-                        <Icone nome="mais" rotulo={'Somar uma porção de ' + item.nome} />
-                      </button>
+                      <BotaoIcone icone="mais" tamanhoIcone={16} rotulo={'Somar uma porção de ' + item.nome} onClick={() => aoAjustar(item.sku, 1)} />
                     </span> : <span className={css.semSaldo}>Sem controle de saldo</span>}
                     {podeEditar && <span className={css.acoesItem}>
-                      <button type="button" onClick={() => aoAbrirEditar(item)}>
-                        <Icone nome="lapis" rotulo={'Editar ' + item.nome} />
-                      </button>
-                      <button type="button" onClick={() => aoTirar(item.sku)}>
-                        <Icone nome="x" rotulo={'Tirar ' + item.nome + ' do cardápio'} />
-                      </button>
+                      <BotaoIcone icone="lapis" tamanhoIcone={16} rotulo={'Editar ' + item.nome} onClick={() => aoAbrirEditar(item)} />
+                      <BotaoIcone icone="x" tamanhoIcone={16} rotulo={'Tirar ' + item.nome + ' do cardápio'} onClick={() => aoTirar(item.sku)} />
                     </span>}
                   </div>
                 </li>
@@ -379,32 +369,26 @@ export function PainelCardapio({
           <div className={css.ferramentasPainel}>
             <AjusteLargura nome="do cardápio" valor={largura} {...limitesLargura} aoMudar={aoRedimensionar} />
             {/* #1806: lado e tamanho do painel, lembrados por aparelho. Só ícone para caber nos
-                440 px do painel ao lado do título; o nome vai no aria-label e no title. */}
+                440 px do painel ao lado do título; o nome e a dica vêm do BotaoIcone (#4060). */}
             {aoTrocarLado && (
-              <button
-                type="button"
-                className={css.fechar}
-                aria-label={`Mover o cardápio para a ${ladoDoBalcao ? 'direita, sobre o Resumo' : 'esquerda, sobre o Balcão'}`}
-                title={ladoDoBalcao ? 'Mover para a direita' : 'Mover para a esquerda'}
+              <BotaoIcone
+                icone="trocarLado"
+                tamanhoIcone={16}
+                rotulo={`Mover o cardápio para a ${ladoDoBalcao ? 'direita, sobre o Resumo' : 'esquerda, sobre o Balcão'}`}
+                dica={ladoDoBalcao ? 'Mover para a direita' : 'Mover para a esquerda'}
                 onClick={aoTrocarLado}
-              >
-                <Icone nome="trocarLado" />
-              </button>
+              />
             )}
             {aoAlternarAmplo && (
-              <button
-                type="button"
-                className={css.fechar}
-                aria-label={`${amplo ? 'Reduzir' : 'Ampliar'} o cardápio`}
-                title={amplo ? 'Reduzir' : 'Ampliar'}
+              <BotaoIcone
+                icone={amplo ? 'reduzir' : 'ampliar'}
+                tamanhoIcone={16}
+                rotulo={`${amplo ? 'Reduzir' : 'Ampliar'} o cardápio`}
+                dica={amplo ? 'Reduzir' : 'Ampliar'}
                 onClick={aoAlternarAmplo}
-              >
-                <Icone nome={amplo ? 'reduzir' : 'ampliar'} />
-              </button>
+              />
             )}
-            <button type="button" ref={fecharRef} className={css.fechar} aria-label="Fechar cardápio" title="Fechar cardápio" onClick={aoFechar}>
-              <Icone nome="fechar" />
-            </button>
+            <BotaoIcone ref={fecharRef} icone="fechar" tamanhoIcone={16} rotulo="Fechar cardápio" onClick={aoFechar} />
           </div>
         </header>
         {/* #1587 e #2634: pedido já criado não soma nem tira por aqui. O motivo vem antes dos pratos,

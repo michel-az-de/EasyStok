@@ -30,7 +30,10 @@ registerHooks({
 
 const fonte = (caminho) => readFileSync(new URL(`../src/${caminho}`, import.meta.url), 'utf8')
 const { rotuloDoResumo } = await import('../src/dominio/pedido.js')
-const { gavetaDoFechamento } = await import('../src/dominio/aberturaDaLoja.js')
+const {
+  gavetaDoFechamento, situacaoDoCaixaParaAbrirLoja, retificacaoDoSaldo, aberturaPedeConfirmacao,
+  textoDaConfirmacaoDaAbertura, observacaoDaAbertura,
+} = await import('../src/dominio/aberturaDaLoja.js')
 const { mascaraTelefone, telefoneDoE164 } = await import('../src/dominio/formato.js')
 
 let passou = 0
@@ -53,7 +56,20 @@ confere('1  .sr resiste a regra de módulo com a mesma especificidade (largura, 
 
 confere('2  a gaveta do fechamento é o dinheiro, não o total com Pix e cartão', () => {
   assert.equal(gavetaDoFechamento({ saldoFinal: 288, dinheiroNaGaveta: 188 }), 188)
-  assert.equal(gavetaDoFechamento({ saldoFinal: 120, dinheiroNaGaveta: null }), 120, 'fechamento antigo segue o saldo final')
+  assert.equal(gavetaDoFechamento({ saldoFinal: 120, dinheiroNaGaveta: null }), null, '#2709: sem o campo, o saldo final (Pix e cartão) não vira gaveta')
+})
+confere('2  #2709: fechamento sem a gaveta não sugere o saldo final nem cobra diferença contra ele', () => {
+  const situacao = situacaoDoCaixaParaAbrirLoja({}, { data: '2026-10-19', saldoFinal: 180 })
+  assert.equal(situacao.saldoSugerido, null)
+  assert.deepEqual(retificacaoDoSaldo(50, situacao), { diferenca: 0, exigeMotivo: false })
+  assert.equal(aberturaPedeConfirmacao(50, situacao), false)
+  assert.equal(aberturaPedeConfirmacao(1, situacao), true, 'sem referência, vale o limite da primeira abertura')
+  assert.doesNotMatch(textoDaConfirmacaoDaAbertura(1, situacao), /180|na gaveta|Sem valor/)
+  assert.match(observacaoDaAbertura({ saldoInformado: 50, situacao }), /^O fechamento de 19\/10 não informa o dinheiro na gaveta\. Abertura conferida: R\$\s50,00\.$/)
+  assert.match(fonte('features/gestao/caixa/AbaCaixaApi.jsx'), /\{gavetaDoFechamento\(ultimo\) != null \? ` O fechamento de/)
+})
+confere('2  #2709: sem a gaveta, a loja não afirma que o saldo já vem do fechamento', () => {
+  assert.match(fonte('features/loja/GestoLoja.jsx'), /\$\{situacao\.saldoSugerido != null \? ` Já vem com o que o fechamento de/)
 })
 confere('2  Caixa, Abrir a loja e Últimos fechamentos mostram a gaveta, o mesmo número da sugestão', () => {
   const caixa = fonte('features/gestao/caixa/AbaCaixaApi.jsx')

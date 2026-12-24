@@ -20,7 +20,7 @@ globalThis.__galeria2021 = {
   useRef: (current) => ({ current }),
 }
 const substitutos = {
-  '../../componentes/Botao': ['Botao'], '../../componentes/Campo': ['CampoArea', 'CampoTexto'],
+  '../../componentes/Botao': ['Botao'], '../../componentes/BotaoIcone': ['BotaoIcone'], '../../componentes/Tooltip': ['Tooltip'], '../../componentes/Campo': ['CampoArea', 'CampoTexto'],
   '../../componentes/Icone': ['Icone'], '../../componentes/Modal': ['Modal'], '../../componentes/Vazio': ['Vazio'],
   '../../aplicacao/contextos': ['useAcoes', 'useAtendimento', 'useCatalogo'],
   '../../dominio/canal': ['aceitaFormato', 'canalDaConversa', 'motivoDeFormato'],

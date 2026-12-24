@@ -298,7 +298,7 @@ public sealed class IdempotencyMiddleware(
         context.Response.Headers["Retry-After"] = "1";
         context.Response.ContentType = "application/json";
         await context.Response.WriteAsync(
-            """{"error":{"code":"IDEMPOTENCY_IN_FLIGHT","message":"Outra operacao com esta chave ja esta em andamento. Tente novamente em instantes."}}""");
+            """{"error":{"code":"IDEMPOTENCY_IN_FLIGHT","message":"Outra operacao com esta chave ja esta em andamento. Tente de novo em instantes."}}""");
     }
 
     private static async Task WriteMismatchAsync(HttpContext context, string key)

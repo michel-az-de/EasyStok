@@ -113,7 +113,7 @@ public sealed partial class EnviarModeloConversaUseCase(
             if (falha is not null && atual.Status == StatusMensagem.Pendente)
                 atual.RegistrarFalhaEnvio(tipo == TipoFalhaEnvio.Incerta
                     ? AvisoEnvioIncerto
-                    : "O WhatsApp não confirmou o envio deste modelo. Confira a conexão e o modelo antes de tentar novamente.", tipo,
+                    : "O WhatsApp não confirmou o envio deste modelo. Confira a conexão e o modelo antes de tentar de novo.", tipo,
                     relogio.GetUtcNow().UtcDateTime);
             await unitOfWork.CommitAsync();
             if (eventos is not null) await eventos.AvisarEncerradasAsync(command.EmpresaId, encerradas, token);

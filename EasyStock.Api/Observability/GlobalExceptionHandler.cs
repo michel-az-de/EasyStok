@@ -153,7 +153,7 @@ public class GlobalExceptionHandler(
                 StatusCodes.Status409Conflict,
                 "CONCURRENCY_CONFLICT",
                 "Conflito de concorrência",
-                "Os dados foram alterados por outro processo. Recarregue as informações e tente novamente.",
+                "Os dados foram alterados por outro processo. Recarregue as informações e tente de novo.",
                 false),
 
             // Postgres unique constraint violation (23505) — duplicação detectada
@@ -235,7 +235,7 @@ public class GlobalExceptionHandler(
                 StatusCodes.Status500InternalServerError,
                 "INTERNAL_ERROR",
                 "Erro interno do servidor",
-                "Ocorreu um erro inesperado. Tente novamente mais tarde.",
+                "Ocorreu um erro inesperado. Tente de novo mais tarde.",
                 true)
         };
 

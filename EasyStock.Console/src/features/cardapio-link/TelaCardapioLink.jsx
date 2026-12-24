@@ -21,6 +21,7 @@ import { useRef, useState } from 'react'
 import { useRelogio } from '../../hooks/useRelogio'
 import { useEspelhoCardapioLink } from '../../aplicacao/useEspelhoCardapioLink'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { Chip } from '../../componentes/Chip'
 import { Icone } from '../../componentes/Icone'
@@ -288,18 +289,16 @@ function CartaoItem({ item, qtd, obs, adicionais, aoAdicionar, aoAjustar, aoAnot
         )}
         {!indisponivel && qtd > 0 && (
           <span className={css.contador}>
-            <button type="button" aria-label={`Tirar uma unidade de ${item.nome}`} onClick={() => aoAjustar(item.sku, -1)}>
-              <Icone nome="menos" />
-            </button>
+            <BotaoIcone rotulo={`Tirar uma unidade de ${item.nome}`} icone="menos" tom="secundario" tamanhoIcone={16} onClick={() => aoAjustar(item.sku, -1)} />
             <b aria-live="polite">{qtd}</b>
-            <button
-              type="button"
-              aria-label={`Mais uma unidade de ${item.nome}`}
+            <BotaoIcone
+              rotulo={`Mais uma unidade de ${item.nome}`}
+              icone="mais"
+              tom="secundario"
+              tamanhoIcone={16}
               disabled={!podeSomarMais}
               onClick={() => aoAjustar(item.sku, 1)}
-            >
-              <Icone nome="mais" />
-            </button>
+            />
           </span>
         )}
       </div>
@@ -387,22 +386,22 @@ function Sacola({
                   {linha.obs.trim() && <em className={css.linhaResumoObs}>{linha.obs.trim()}</em>}
                 </span>
                 <span className={css.contador}>
-                  <button
-                    type="button"
-                    aria-label={`Tirar uma unidade de ${linha.produto?.nome}`}
+                  <BotaoIcone
+                    rotulo={`Tirar uma unidade de ${linha.produto?.nome}`}
+                    icone="menos"
+                    tom="secundario"
+                    tamanhoIcone={16}
                     onClick={() => aoAjustar(linha.sku, -1)}
-                  >
-                    <Icone nome="menos" />
-                  </button>
+                  />
                   <b>{linha.qtd}</b>
-                  <button
-                    type="button"
-                    aria-label={`Mais uma unidade de ${linha.produto?.nome}`}
+                  <BotaoIcone
+                    rotulo={`Mais uma unidade de ${linha.produto?.nome}`}
+                    icone="mais"
+                    tom="secundario"
+                    tamanhoIcone={16}
                     disabled={linha.qtd >= (linha.produto?.estoque ?? 0)}
                     onClick={() => aoAjustar(linha.sku, 1)}
-                  >
-                    <Icone nome="mais" />
-                  </button>
+                  />
                 </span>
                 <span className={css.linhaResumoPreco}>{moeda((linha.produto?.preco ?? 0) * linha.qtd)}</span>
               </li>

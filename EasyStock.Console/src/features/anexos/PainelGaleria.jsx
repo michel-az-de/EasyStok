@@ -9,9 +9,11 @@
 // com dois donos diferentes; agora é um só, com CRUD de verdade por cima.
 import { useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { CampoArea, CampoTexto } from '../../componentes/Campo'
 import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
+import { Tooltip } from '../../componentes/Tooltip'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { FOTO_NAO_ENVIADA, tipoDeArquivo, validarArquivo, validarPeca, mensagemDePeca } from '../../dominio/anexos'
@@ -201,23 +203,22 @@ export function PainelGaleria({ aoFechar }) {
               <div className={css.cartaoAcoes}>
                 {peca.doCardapio && <a href={peca.foto} target="_blank" rel="noreferrer">Abrir foto</a>}
                 {!fonteApi && <>
-                <button
-                  type="button"
-                  className={css.cartaoIcone}
-                  aria-label={`Editar ${peca.nome}`}
+                <BotaoIcone
+                  rotulo={`Editar ${peca.nome}`} icone="lapis" tamanhoIcone={16}
                   onClick={() => { setConfirmandoTirar(null); setModal({ modo: 'editar', peca }) }}
-                >
-                  <Icone nome="lapis" />
-                </button>
-                <button
-                  type="button"
-                  className={`${css.cartaoIcone} ${confirmandoTirar === peca.id ? css.confirmarTirar : ''}`}
-                  aria-label={confirmandoTirar === peca.id ? `Confirmar exclusão de ${peca.nome}` : `Tirar ${peca.nome} da galeria`}
-                  onClick={() => aoCliqueTirar(peca.id)}
-                >
-                  <Icone nome="lixeira" />
-                  {confirmandoTirar === peca.id && <span>Confirmar</span>}
-                </button>
+                />
+                {/* Segue <button>: confirmando, leva texto, e trocar de componente perderia o foco. */}
+                <Tooltip texto={confirmandoTirar === peca.id ? `Confirmar exclusão de ${peca.nome}` : `Tirar ${peca.nome} da galeria`}>
+                  <button
+                    type="button"
+                    className={`${css.cartaoIcone} ${confirmandoTirar === peca.id ? css.confirmarTirar : ''}`}
+                    aria-label={confirmandoTirar === peca.id ? `Confirmar exclusão de ${peca.nome}` : `Tirar ${peca.nome} da galeria`}
+                    onClick={() => aoCliqueTirar(peca.id)}
+                  >
+                    <Icone nome="lixeira" />
+                    {confirmandoTirar === peca.id && <span>Confirmar</span>}
+                  </button>
+                </Tooltip>
                 </>}
                 <Botao
                   variante="primario"

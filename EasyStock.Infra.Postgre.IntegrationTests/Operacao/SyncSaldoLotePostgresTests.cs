@@ -20,8 +20,11 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Operacao;
 [Collection("PostgreSqlTestCollection")]
 public sealed class SyncSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture)
 {
-    [SkippableFact]
-    public async Task Sync_com_1_e_20_pedidos_faz_as_mesmas_consultas_e_desconta_a_baixa_da_conta()
+    // SuperAdmin ignora o filtro global: prova os WHERE EmpresaId do lote. Sem ele, prova o caminho do usuário da empresa.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Sync_com_1_e_20_pedidos_faz_as_mesmas_consultas_e_desconta_a_baixa_da_conta(bool superAdmin)
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
         var empresa = Guid.NewGuid();
@@ -30,10 +33,14 @@ public sealed class SyncSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture
         var pedidos = Enumerable.Range(0, 20).Select(_ => NovoPedido(empresa)).ToList();
         seed.Pedidos.AddRange(pedidos);
         ContaDoPedidoComBaixa.Semear(seed, empresa, pedidos[0].Id, 40m);
+        // #4032 (D): outra empresa com conta apontando para um pedido desta não pode abater o que ele deve.
+        var outra = Guid.NewGuid();
+        seed.Empresas.Add(new Empresa { Id = outra, Nome = "Outra empresa", Documento = outra.ToString("N")[..14], CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+        ContaDoPedidoComBaixa.Semear(seed, outra, pedidos[1].Id, 25m);
         await seed.SaveChangesAsync();
 
         var contador = new ContadorConsultas();
-        await using var db = Contexto(contador);
+        await using var db = Contexto(contador, superAdmin ? null : empresa);
         var saldos = new SaldoFinanceiroPedido(new PedidoRepository(db), new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db),
             new ContaReceberRepository(db), new SaldosFinanceirosPedidosEmLote(db));
 
@@ -50,13 +57,14 @@ public sealed class SyncSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture
         contador.Total.Should().Be(consultasDeUm, "o lote não faz uma leitura por pedido");
     }
 
-    private EasyStockDbContext Contexto(ContadorConsultas? contador = null)
+    private EasyStockDbContext Contexto(ContadorConsultas? contador = null, Guid? tenant = null)
     {
         var options = new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql(fixture.ConnectionString);
         if (contador is not null) options.AddInterceptors(contador);
         var user = Substitute.For<ICurrentUserAccessor>();
         user.IsAuthenticated.Returns(true);
-        user.Nivel.Returns(NivelAcesso.SuperAdmin); // ignora filtros globais: a prova depende dos WHERE EmpresaId do lote
+        user.Nivel.Returns(tenant is null ? NivelAcesso.SuperAdmin : NivelAcesso.Admin);
+        user.EmpresaId.Returns(tenant ?? Guid.Empty);
         return new(options.Options, user);
     }
 

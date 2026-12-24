@@ -46,7 +46,7 @@ public sealed class LogisticaUseCases(ILogisticaRepository repository, IUnitOfWo
             try { cotacao = await provider.CotarAsync(solicitacao, ct); }
             catch (HttpRequestException)
             {
-                cotacao = new(provider.Provedor, "", 0, 0, Agora.AddMinutes(1), true, "O serviço não respondeu. Tente novamente ou escolha outra opção.");
+                cotacao = new(provider.Provedor, "", 0, 0, Agora.AddMinutes(1), true, "O serviço não respondeu. Tente de novo ou escolha outra opção.");
             }
             var indisponibilidade = cotacao.Indisponibilidade;
             if (cotacao.ValorCentavos < 0 || cotacao.DuracaoMinutos <= 0)

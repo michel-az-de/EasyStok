@@ -20,7 +20,8 @@ public class RegistrarPagamentoParcelaReceberUseCase(
     IContaReceberRepository contaRepo,
     ICaixaRepository caixaRepo,
     IUnitOfWork uow,
-    ILogger<RegistrarPagamentoParcelaReceberUseCase> logger)
+    ILogger<RegistrarPagamentoParcelaReceberUseCase> logger,
+    IPedidoRepository? pedidos = null)
 {
     public async Task<RegistrarPagamentoResult?> ExecuteAsync(RegistrarPagamentoParcelaReceberCommand cmd, CancellationToken ct = default)
     {
@@ -59,6 +60,7 @@ public class RegistrarPagamentoParcelaReceberUseCase(
             {
                 // #2736: o recebimento toma a trava do Caixa, que o fechamento também toma (dia fechado não recusa).
                 await caixaRepo.TravarSaidasAsync(cmd.EmpresaId, conta.LojaId, tx);
+                await pedidos.TravarPedidoDaContaAsync(conta, tx);
                 // #3759: igual ao lado Pagar. Relê atrás da trava e valida de novo: a segunda baixa recusa com
                 // "conta paga" (400) em vez de depender só do token de concorrência (409).
                 await contaRepo.RecarregarContaAsync(conta, tx);

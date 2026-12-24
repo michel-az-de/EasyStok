@@ -104,7 +104,7 @@ function AbrirCaixa({ dia, ultimo, executar, enviando, abrindo }) {
     <div className={`${css.painel} ${css.abertura}`}>
       <p className={css.corpoBloco}>
         O caixa de hoje ainda não foi aberto.
-        {ultimo ? ` O fechamento de ${diaMes(ultimo.data)} deixou ${moeda(gavetaDoFechamento(ultimo))} na gaveta.` : ''}
+        {gavetaDoFechamento(ultimo) != null ? ` O fechamento de ${diaMes(ultimo.data)} deixou ${moeda(gavetaDoFechamento(ultimo))} na gaveta.` : ''}
       </p>
       <CampoDinheiro
         rotulo="Saldo inicial"

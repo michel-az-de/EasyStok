@@ -300,13 +300,13 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
                     $"{cobranca.Valor.ToString("C", Cultura.PtBr)} ficam para receber na entrega. Cadastre a chave em Integrações ou use Link de pagamento na Ficha.", agora, t, chamar);
             else if (cobranca?.Provedor == CobrancaPedido.ProvedorNaEntrega)
                 await AvisarEquipeAsync(input, $"Link do Mercado Pago indisponível na alteração da comanda: {cobranca.Valor.ToString("C", Cultura.PtBr)} " +
-                    "ficam para receber na entrega. Para mandar um link, use Link de pagamento na Ficha.", agora, t, chamar);
+                    "ficam para receber na entrega. Para enviar um link, use Link de pagamento na Ficha.", agora, t, chamar);
             // A comanda do cliente não mostra o Pix na chave da loja: sem esta nota ele paga o código do valor antigo. O Pix que
             // caiu pelo valor depois do envio diz que o código mudou, mesmo quando um segundo aceite reaproveita o novo.
             else if (cobranca is { Provedor: CobrancaPedido.ProvedorPixDireto } &&
                 (await cobrancas.ListarDoPedidoAsync(input.EmpresaId, provisorio.PedidoId, t)).Any(c =>
                     c.EhPixDireto && c.Motivo == GerarCobrancaPedidoUseCase.MotivoValorAlterado && c.AtualizadaEm >= link.UsadoEm))
-                await AvisarEquipeAsync(input, "A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e mande ao cliente: " +
+                await AvisarEquipeAsync(input, "A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e envie ao cliente: " +
                     "o anterior cobra o valor antigo.", agora, t, chamar);
             link.RegistrarResultado(resposta.PedidoId, JsonSerializer.Serialize(resposta, ComandaClienteUseCase.Json));
             await uow.CommitAsync();

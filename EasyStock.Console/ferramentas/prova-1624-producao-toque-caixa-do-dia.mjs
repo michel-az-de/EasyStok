@@ -171,6 +171,8 @@ const doTipo = (no, tipo) => andar(no, (n) => n.type === tipo)
 // #2512 (Q08): o resumo tem duas contas (onde está, de onde veio) e o total; as linhas vêm das três listas, na ordem da tela.
 const itensDoResumo = (arvore) => andar(arvore, (n) => n.type === 'dl' && String(n.props.className).includes('resumoLista')).flatMap((dl) => doTipo(dl, 'div'))
 const comRotulo = (no, rotulo) => andar(no, (n) => n.props?.['aria-label'] === rotulo)
+// #4060: o "−" é BotaoIcone; o nome vem em `rotulo`, que vira o aria-label e a dica do sistema.
+const botaoIcone = (no, rotulo) => andar(no, (n) => n.type === 'BotaoIcone' && n.props.rotulo === rotulo)
 const campos = (no, rotulo) => andar(no, (n) => n.type === 'CampoTexto' && n.props.rotulo === rotulo)
 const evento = { preventDefault() {} }
 const digitar = (valor) => ({ target: { value: valor } })
@@ -303,10 +305,10 @@ await confere('Produção do dia: tocar no prato soma 1 porção, mostra o saldo
   assert.equal(campos(t.arvore, 'Porções')[0].props.value, '2')
   assert.equal(campos(t.arvore, 'Peso de cada porção (g)')[0].props.value, '500', 'o peso do prato já vem preenchido')
   assert.match(limpo(andar(t.arvore, (n) => String(n.props?.className).includes('barraDoLote'))[0]), /2 porções · 1 prato/)
-  comRotulo(t.arvore, 'Tirar 1 porção de Talharim 500 g')[0].props.onClick()
-  comRotulo(t.renderizar(), 'Tirar 1 porção de Talharim 500 g')[0].props.onClick()
+  botaoIcone(t.arvore, 'Tirar 1 porção de Talharim 500 g')[0].props.onClick()
+  botaoIcone(t.renderizar(), 'Tirar 1 porção de Talharim 500 g')[0].props.onClick()
   assert.equal(itensDoLote(t.renderizar()).length, 0)
-  assert.equal(comRotulo(t.arvore, 'Tirar 1 porção de Talharim 500 g').length, 0, 'sem porção no lote, não há o que tirar')
+  assert.equal(botaoIcone(t.arvore, 'Tirar 1 porção de Talharim 500 g').length, 0, 'sem porção no lote, não há o que tirar')
 })
 
 await confere('Produção do dia: "Falta produzir" põe a quantidade no lote; prato com porções pede o tamanho', async () => {

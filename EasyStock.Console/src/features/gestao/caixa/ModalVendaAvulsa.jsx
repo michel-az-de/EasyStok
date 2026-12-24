@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Modal } from '../../../componentes/Modal'
 import { METODOS_CAIXA, nomeDoMetodoCaixa } from '../../../dominio/caixa'
@@ -79,9 +80,9 @@ export function ModalVendaAvulsa({ cardapio, aoFechar, aoLancar }) {
                 <span className={css.dicaItem}>{item.porcao} · {moeda(item.preco)} · {situacao.rotulo}</span>
               </span>
               <span className={css.qtdControle}>
-                <Botao variante="secundario" icone="menos" aria-label={`Tirar um ${item.nome}`} onClick={() => mudarQtd(item.sku, -1)} disabled={qtd === 0} />
+                <BotaoIcone tom="secundario" icone="menos" rotulo={`Tirar um ${item.nome}`} onClick={() => mudarQtd(item.sku, -1)} disabled={qtd === 0} />
                 <span className={css.qtdValor}>{qtd}</span>
-                <Botao variante="secundario" icone="mais" aria-label={`Somar um ${item.nome}`} onClick={() => mudarQtd(item.sku, 1)} />
+                <BotaoIcone tom="secundario" icone="mais" rotulo={`Somar um ${item.nome}`} onClick={() => mudarQtd(item.sku, 1)} />
               </span>
             </li>
           )

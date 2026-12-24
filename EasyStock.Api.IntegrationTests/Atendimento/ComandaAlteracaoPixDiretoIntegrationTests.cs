@@ -49,6 +49,8 @@ public sealed partial class PedidoConversaConcorrenciaTests
         pendente.Valor.Should().Be(25m);
         pendente.PixCopiaCola.Should().Be(PixDiretoDoPedido.CopiaECola(RecebedorDaLoja, pedidoId, 25m));
         (await TemNotaDoPixNovoAsync(factory, c)).Should().BeTrue("o cliente ainda tem o código antigo, de outro valor");
+        (await NotaNaConversaAsync(factory, c, "envie ao cliente: o anterior cobra o valor antigo."))
+            .Should().BeTrue("a nota sai inteira, com o espaço depois dos dois-pontos (#4061)");
         var conversa = await ConversaDoCenarioAsync(factory, c);
         conversa.AssumidaPorUsuarioId.Should().BeNull("a alteração entrou sozinha: a conversa volta para a fila e chama a equipe");
         conversa.MotivoEscalada.Should().Contain("Pix novo");
