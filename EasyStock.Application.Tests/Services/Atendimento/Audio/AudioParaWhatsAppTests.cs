@@ -87,6 +87,19 @@ public class AudioParaWhatsAppTests
         acao.Should().Throw<UseCaseValidationException>().WithMessage("*formato*");
     }
 
+    // A foto do iPhone e o vídeo usam a mesma caixa do MP4; no chat do site não há provedor para recusar depois.
+    [Theory]
+    [InlineData("heic")]
+    [InlineData("mif1")]
+    [InlineData("avif")]
+    [InlineData("qt  ")]
+    public void FotoOuVideoNaCaixaDoMp4EhRecusado(string marca)
+    {
+        var acao = () => AudioParaWhatsApp.Preparar([0, 0, 0, 0x20, .. Encoding.ASCII.GetBytes("ftyp" + marca)]);
+
+        acao.Should().Throw<UseCaseValidationException>().WithMessage("*formato*");
+    }
+
     [Fact]
     public void VazioEhRecusado()
     {

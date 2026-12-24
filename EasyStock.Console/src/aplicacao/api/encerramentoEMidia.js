@@ -137,7 +137,7 @@ export function criarAcoesEncerramentoEMidiaApi({
     enviarMidia: async (id, { formato, arte, texto, ...extra }) => {
       if (formato === 'audio') return enviarAudioGravado(id, { arte, texto, ...extra })
       if (formato !== 'imagem' && formato !== 'peca') {
-        avisar(`${ROTULO_DA_MIDIA[formato] ?? 'Mídia'}: ainda não ligado nesta versão. Pelo EasyStok saem só foto e áudio no WhatsApp.`)
+        avisar(`${ROTULO_DA_MIDIA[formato] ?? 'Mídia'}: ainda não ligado nesta versão. Pelo EasyStok saem foto e áudio no WhatsApp, e áudio no chat do site.`)
         return false
       }
       const canal = conversaDe(id)?.canal
