@@ -29,6 +29,11 @@ public sealed class TenantScopedQueryBuilder(
         EnsureSet();
         var empresaId = scope.EmpresaId;
 
+        // Falha fechada: filtrar por empresa vazia devolveria relatório em branco como sucesso.
+        if (empresaId is null || empresaId == Guid.Empty)
+            throw new InvalidOperationException(
+                "Execução de relatório sem empresa: não é possível consultar os dados. Gere o relatório novamente.");
+
         var filter = (Expression<Func<T, bool>>)_filterCache.GetOrAdd(
             typeof(T),
             static _ => BuildEmpresaIdFilter<T>());

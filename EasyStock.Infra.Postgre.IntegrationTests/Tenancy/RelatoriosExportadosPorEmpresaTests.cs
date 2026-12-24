@@ -27,7 +27,7 @@ public sealed class RelatoriosExportadosPorEmpresaTests(PostgreSqlDatabaseFixtur
 
     private sealed record Empresa(string Sigla, Guid Id, decimal Valor, string Cfop, long Numero);
 
-    private sealed record Semente(Categoria Categoria, Produto Produto, ProdutoVariacao Variacao, Loja Loja);
+    private sealed record Semente(Categoria Categoria, Produto Produto, ProdutoVariacao Variacao, Loja Loja, Venda Venda);
 
     [SkippableFact]
     public async Task Builder_devolve_so_as_linhas_da_empresa_do_escopo()
@@ -74,8 +74,11 @@ public sealed class RelatoriosExportadosPorEmpresaTests(PostgreSqlDatabaseFixtur
         switch (relatorio)
         {
             case "vendas.por-periodo":
-                (await LerAsync(new VendasPorPeriodoHandler(db, builder).StreamAsync(new(de, ate), default)))
-                    .Should().ContainSingle().Which.NumeroNotaFiscal.Should().Be("NF-A");
+                var venda = (await LerAsync(new VendasPorPeriodoHandler(db, builder).StreamAsync(new(de, ate), default)))
+                    .Should().ContainSingle().Subject;
+                venda.NumeroNotaFiscal.Should().Be("NF-A");
+                venda.LojaNome.Should().Be("Loja A");
+                venda.VendedorNome.Should().Be("Vendedor A", "vínculo inativo continua valendo, como na escrita");
                 break;
             case "estoque.posicao-atual":
                 var posicao = (await LerAsync(new EstoquePosicaoAtualHandler(db, builder)
@@ -171,6 +174,46 @@ public sealed class RelatoriosExportadosPorEmpresaTests(PostgreSqlDatabaseFixtur
             .Select(l => l.Sku).Should().Equal(["SKU-AX"], "só o produto de A aponta para essa categoria; o produto de B não entra");
     }
 
+    [SkippableFact]
+    public async Task Vendas_nao_trazem_loja_nem_vendedor_de_outra_empresa()
+    {
+        await using var db = await PrepararAsync();
+        var daOutra = await SemearAsync(db, B);
+        var daCasa = await SemearAsync(db, A);
+        daCasa.Venda.LojaId = daOutra.Loja.Id;
+        daCasa.Venda.VendedorId = daOutra.Venda.VendedorId;
+        await db.SaveChangesAsync();
+
+        var contexto = new ReportExecutionContext();
+        using var escopo = contexto.Begin(A.Id, Guid.NewGuid(), ReportContexto.Tenant);
+        var handler = new VendasPorPeriodoHandler(db, new TenantScopedQueryBuilder(db, contexto));
+        var de = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2);
+
+        var linha = (await LerAsync(handler.StreamAsync(new(de, de.AddDays(4)), default)))
+            .Should().ContainSingle().Subject;
+
+        linha.NumeroNotaFiscal.Should().Be("NF-A");
+        linha.LojaNome.Should().BeNull();
+        linha.VendedorNome.Should().BeNull();
+    }
+
+    [SkippableTheory]
+    [InlineData(null)]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task Builder_recusa_escopo_sem_empresa(string? empresa)
+    {
+        await using var db = await PrepararAsync();
+        var contexto = new ReportExecutionContext();
+        using var escopo = contexto.Begin(empresa is null ? null : Guid.Parse(empresa), Guid.NewGuid(), ReportContexto.Tenant);
+        var builder = new TenantScopedQueryBuilder(db, contexto);
+
+        // Venda tem EmpresaId Guid; AuditLog tem Guid? e viraria "EmpresaId IS NULL".
+        FluentActions.Invoking(() => builder.Query<Venda>())
+            .Should().Throw<InvalidOperationException>().WithMessage("*sem empresa*");
+        FluentActions.Invoking(() => builder.Query<AuditLog>())
+            .Should().Throw<InvalidOperationException>().WithMessage("*sem empresa*");
+    }
+
     private async Task<EasyStockDbContext> PrepararAsync()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
@@ -193,14 +236,21 @@ public sealed class RelatoriosExportadosPorEmpresaTests(PostgreSqlDatabaseFixtur
             Sku = CodigoSku.From($"VAR-{sigla}"), Ativa = true, CriadoEm = agora, AlteradoEm = agora,
         };
         var loja = Loja.Criar(empresa.Id, $"Loja {sigla}");
-        db.AddRange(categoria, produto, variacao, loja);
-        db.ItensEstoque.Add(Item(empresa.Id, produto.Id, variacao.Id, loja.Id));
-        db.Vendas.Add(new Venda
+        var vendedor = Usuario.Criar($"Vendedor {sigla}", $"vendedor.{sigla.ToLowerInvariant()}@exemplo.test", "hash-ficticio");
+        db.AddRange(categoria, produto, variacao, loja, vendedor);
+        db.UsuariosEmpresas.Add(new UsuarioEmpresa
         {
+            Id = Guid.NewGuid(), UsuarioId = vendedor.Id, EmpresaId = empresa.Id, Ativo = false, CriadoEm = agora,
+        });
+        db.ItensEstoque.Add(Item(empresa.Id, produto.Id, variacao.Id, loja.Id));
+        var venda = new Venda
+        {
+            LojaId = loja.Id, VendedorId = vendedor.Id,
             Id = Guid.NewGuid(), EmpresaId = empresa.Id, Canal = CanalVenda.LojaPropria,
             Natureza = NaturezaMovimentacaoEstoque.Venda, DataVenda = agora, NumeroNotaFiscal = $"NF-{sigla}",
             ValorTotal = Dinheiro.FromDecimal(empresa.Valor), CriadoEm = agora,
-        });
+        };
+        db.Vendas.Add(venda);
 
         var autorizada = Nota(empresa, empresa.Numero);
         var cancelada = Nota(empresa, empresa.Numero + 1);
@@ -208,7 +258,7 @@ public sealed class RelatoriosExportadosPorEmpresaTests(PostgreSqlDatabaseFixtur
         db.NfeDocumentos.AddRange(autorizada, cancelada);
 
         await db.SaveChangesAsync();
-        return new Semente(categoria, produto, variacao, loja);
+        return new Semente(categoria, produto, variacao, loja, venda);
     }
 
     private static Produto NovoProduto(Guid empresaId, Guid categoriaId, string nome, string sku) => new()
