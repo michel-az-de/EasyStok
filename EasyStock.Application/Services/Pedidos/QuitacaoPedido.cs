@@ -6,6 +6,7 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Operacao;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Notifications;
+using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Entities.Operacao;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
@@ -39,6 +40,9 @@ public sealed class QuitacaoPedido(
 
     public const string Marco = "quitacao_confirmada";
 
+    /// <summary>#4044: origem do marco quando a baixa da conta a receber quita o pedido.</summary>
+    public const string OrigemContaReceber = "conta_receber";
+
     public async Task<bool> PodeReceberSinalManualAsync(Pedido pedido, CancellationToken ct)
     {
         if (pedido.StatusEnum != StatusPedido.AguardandoPagamento
@@ -63,7 +67,26 @@ public sealed class QuitacaoPedido(
         return new(pedido.Id, anterior, pedido.Status);
     }
 
-    public async Task<EfeitosQuitacao?> ConcluirManualAsync(Pedido pedido, PedidoPagamento pagamento, CancellationToken ct)
+    public Task<EfeitosQuitacao?> ConcluirManualAsync(Pedido pedido, PedidoPagamento pagamento, CancellationToken ct) =>
+        ConcluirAsync(pedido, new($"manual-{pagamento.Id:N}", pagamento.Valor, pagamento.Metodo, pagamento.PagoEm), ct);
+
+    /// <summary>
+    /// #4044: a baixa da conta a receber do pedido zerou o saldo. Roda o mesmo miolo da quitação manual; o que entrou
+    /// pela conta não vira valor pago da cobrança (o saldo já o soma como <c>RecebidoPelaConta</c>).
+    /// </summary>
+    public Task<EfeitosQuitacao?> ConcluirPelaContaAsync(Pedido pedido, PagamentoParcela baixa, CancellationToken ct) =>
+        pedido.StatusEnum == StatusPedido.Cancelado || pedido.QuitadoHistorico
+            ? Task.FromResult<EfeitosQuitacao?>(null)
+            : ConcluirAsync(pedido, new($"conta-{baixa.Id:N}", baixa.Valor, baixa.Metodo, baixa.DataPagamento,
+                OrigemContaReceber, ImprimePelaConta(pedido)), ct);
+
+    // #4044: o entregue pago depois não imprime na cozinha; a cliente recebe o "Pago" e a equipe o aviso.
+    private static bool ImprimePelaConta(Pedido pedido) => pedido.StatusEnum != StatusPedido.Entregue;
+
+    private sealed record Recebimento(string IdExterno, decimal Valor, string Metodo, DateTime PagoEm,
+        string? Origem = null, bool Imprimir = true);
+
+    private async Task<EfeitosQuitacao?> ConcluirAsync(Pedido pedido, Recebimento pagamento, CancellationToken ct)
     {
         var saldo = saldos is null ? null : await saldos.ConsultarAsync(pedido, ct);
         if (pedido.Total.Valor <= 0 || (saldo?.Alocado ?? pedido.TotalPago) < pedido.Total.Valor || pedido.Origem == "balcao") return null;
@@ -87,18 +110,19 @@ public sealed class QuitacaoPedido(
         }
         // A pendente pode ter nascido com o pedido inteiro, antes do iFood; paga a menor, a esteira a leria como sem pagamento.
         else if (pedido.RecebidoPeloIfood > 0m || saldo?.RecebidoPelaConta > 0m) manual.AjustarValorManual(aCobrar);
-        manual.MarcarPaga($"manual-{pagamento.Id:N}", pedido.TotalPago - pagoPorFora, pagamento.Metodo, pagamento.PagoEm);
+        manual.MarcarPaga(pagamento.IdExterno, pedido.TotalPago - pagoPorFora, pagamento.Metodo, pagamento.PagoEm);
         var substituidas = new List<string>();
         foreach (var outra in lista.Where(c => c.EstaPendente && c.Id != manual.Id))
         {
             outra.Cancelar("quitacao_manual", pagamento.PagoEm);
             if (outra is { EhOnline: true, ReferenciaExterna: { } preferencia }) substituidas.Add(preferencia);
         }
-        var efeitos = await PrepararAsync(pedido, manual, pagamento.PagoEm, ct);
+        var efeitos = await PrepararAsync(pedido, manual, pagamento.PagoEm, ct, pagamento.Origem, pagamento.Imprimir);
         return substituidas.Count == 0 ? efeitos : (efeitos ?? new(null, null)) with { PreferenciasSubstituidas = substituidas };
     }
 
-    public async Task<EfeitosQuitacao?> PrepararAsync(Pedido pedido, CobrancaPedido cobranca, DateTime agora, CancellationToken ct)
+    public async Task<EfeitosQuitacao?> PrepararAsync(Pedido pedido, CobrancaPedido cobranca, DateTime agora, CancellationToken ct,
+        string? origem = null, bool imprimir = true)
     {
         var alocado = saldos is not null ? (await saldos.ConsultarAsync(pedido, ct)).Alocado : pedido.TotalPago;
         if (pedido.Total.Valor <= 0 || alocado < pedido.Total.Valor) return null;
@@ -106,7 +130,7 @@ public sealed class QuitacaoPedido(
         await pedidos.AddEventoAsync(new PedidoEvento
         {
             Id = Guid.NewGuid(), PedidoId = pedido.Id, Tipo = Marco, OcorridoEm = agora,
-            Origem = cobranca.EhOnline ? "mercadopago" : "manual", Detalhes = "Pedido quitado. Confirmação emitida uma vez."
+            Origem = origem ?? (cobranca.EhOnline ? "mercadopago" : "manual"), Detalhes = "Pedido quitado. Confirmação emitida uma vez."
         });
         var conversaId = cobranca.ConversaId ?? await conversas.ObterIdPorPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
         await publicador.PublicarAsync(pedido.EmpresaId, PedidoPagoEvent.TipoEvento, "pedido", pedido.Id,
@@ -114,16 +138,16 @@ public sealed class QuitacaoPedido(
                 cobranca.Provedor, cobranca.PagamentoExternoId!, cobranca.MetodoPagamento!, cobranca.ValorPago!.Value,
                 pedido.Status, agora), correlationId: pedido.Id.ToString(), ct: ct);
         return new(new PedidoPagoOperacao(pedido.Id, CodigoCurto.De(pedido.Id),
-            pedido.ClienteNome, pedido.Total.Valor, pedido.AgendadoParaEm), await CanhotoDaQuitacaoAsync(pedido, agora, ct));
+            pedido.ClienteNome, pedido.Total.Valor, pedido.AgendadoParaEm), await CanhotoDaQuitacaoAsync(pedido, agora, imprimir, ct));
     }
 
     /// <summary>
     /// #3168: o pedido que já tem canhoto (entrou na fila a receber ou foi reimpresso) não ganha outro na quitação; a equipe ainda
     /// precisa saber que ele foi pago. Só os caminhos de quitação passam aqui, depois do saldo e do marco (#3002).
     /// </summary>
-    private async Task<ImpressaoPendenteOperacao?> CanhotoDaQuitacaoAsync(Pedido pedido, DateTime agora, CancellationToken ct)
+    private async Task<ImpressaoPendenteOperacao?> CanhotoDaQuitacaoAsync(Pedido pedido, DateTime agora, bool imprimir, CancellationToken ct)
     {
-        var impressao = await PrepararCanhotoAsync(pedido, agora, ct);
+        var impressao = imprimir ? await PrepararCanhotoAsync(pedido, agora, ct) : null;
         if (impressao is null && notificador is not null)
             await new PublicadorAvisoEquipe(notificador).PedidoComCanhotoAsync(
                 pedido.EmpresaId, pedido.Id, pedido.ClienteNome, pedido.Total.Valor, ct, pagoDepois: true);
@@ -155,7 +179,7 @@ public sealed class QuitacaoPedido(
             new PedidoPagoEvent(pedido.Id, pedido.EmpresaId, pedido.LojaId, pedido.ClienteId, conversaId, Guid.Empty,
                 "credito_cliente", "cupom", "cupom", 0m, pedido.Status, agora), correlationId: pedido.Id.ToString(), ct: ct);
         return new(new PedidoPagoOperacao(pedido.Id, CodigoCurto.De(pedido.Id),
-            pedido.ClienteNome, pedido.Total.Valor, pedido.AgendadoParaEm), await CanhotoDaQuitacaoAsync(pedido, agora, ct));
+            pedido.ClienteNome, pedido.Total.Valor, pedido.AgendadoParaEm), await CanhotoDaQuitacaoAsync(pedido, agora, true, ct));
     }
 
     /// <summary>

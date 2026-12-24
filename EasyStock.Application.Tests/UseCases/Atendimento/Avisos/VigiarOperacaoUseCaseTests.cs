@@ -23,6 +23,7 @@ public class VigiarOperacaoUseCaseTests
     private readonly IEventoNotificacaoRepository _eventos = Substitute.For<IEventoNotificacaoRepository>();
     private readonly INotificadorService _notificador = Substitute.For<INotificadorService>();
     private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>();
+    private readonly INotificacaoRepository _notificacoes = Substitute.For<INotificacaoRepository>();
     private readonly PrazosOptions _prazos = new();
 
     public VigiarOperacaoUseCaseTests()
@@ -31,6 +32,8 @@ public class VigiarOperacaoUseCaseTests
         _consultas.ListarEncomendasAsync(default, default, default, default).ReturnsForAnyArgs([]);
         _consultas.ListarFreezerParaConferirAsync(default, default, default, default).ReturnsForAnyArgs([]);
         _consultas.ListarPedidosAbertosComClienteAsync(default, default, default).ReturnsForAnyArgs([]);
+        _consultas.ContarPedidosParadosAsync(default, default).ReturnsForAnyArgs(new PedidosParados(0, null));
+        _consultas.ObterSituacaoDoCaixaAsync(default).ReturnsForAnyArgs(new SituacaoDoCaixa(false, null));
         Avisos(AvisosOperacao.Padrao);
     }
 
@@ -41,7 +44,7 @@ public class VigiarOperacaoUseCaseTests
         _configuracoes.GetOrDefaultAsync(_empresaId).Returns(c);
     }
 
-    private VigiarOperacaoUseCase Criar() => new(_configuracoes, _consultas, _eventos, _notificador, _uow,
+    private VigiarOperacaoUseCase Criar() => new(_configuracoes, _consultas, _eventos, _notificador, _notificacoes, _uow,
         Options.Create(_prazos), NullLogger<VigiarOperacaoUseCase>.Instance);
 
     private List<(TipoEventoNotificacao Tipo, JsonElement Payload, string Correlacao)> Enfileirados() =>
@@ -92,11 +95,14 @@ public class VigiarOperacaoUseCaseTests
         {
             ProntoSemEntregadorMinutos = 0, EncomendaProximaHoras = 0, EncomendaSemConfirmacaoHoras = 0,
             EstoqueVencendoDias = 0, EstoqueParadoDias = 0, CadastroComProblema = false,
+            PedidoParado = false, CaixaSemAbertura = false,
         });
 
         await Criar().ExecuteAsync(_empresaId, Agora);
 
-        _consultas.ReceivedCalls().Should().BeEmpty();
+        // A sessão do caixa é lida mesmo com o aviso desligado: é ela que limpa o sino do aviso antigo.
+        _consultas.ReceivedCalls().Should().OnlyContain(
+            c => c.GetMethodInfo().Name == nameof(IVigiaOperacaoQuery.ObterSituacaoDoCaixaAsync));
     }
 
     [Fact]
@@ -347,5 +353,189 @@ public class VigiarOperacaoUseCaseTests
         await falha.Should().ThrowAsync<TimeoutException>();
 
         (await Criar().ExecuteAsync(_empresaId, Agora.AddMinutes(1))).CadastrosComProblema.Should().Be(1);
+    }
+
+    // #4048 e #4049. Hoje é 27/10/2026; horários de Brasília = UTC - 3.
+    private static readonly DateTime InicioDeHoje = new(2026, 10, 27, 3, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime DesdeVinteDeOutubro = new(2026, 10, 20, 15, 0, 0, DateTimeKind.Utc);
+
+    private void Parados(int total) =>
+        _consultas.ContarPedidosParadosAsync(_empresaId, InicioDeHoje, Arg.Any<CancellationToken>())
+            .Returns(new PedidosParados(total, total > 0 ? DesdeVinteDeOutubro : null));
+
+    private void Caixa(bool aberto, DateTime? ultimaAbertura, int pedidos = 8)
+    {
+        _consultas.ObterSituacaoDoCaixaAsync(_empresaId, Arg.Any<CancellationToken>())
+            .Returns(new SituacaoDoCaixa(aberto, ultimaAbertura));
+        _consultas.ContarPedidosEmAndamentoAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(pedidos);
+    }
+
+    private static DateTime Brasilia(int hora, int minuto) =>
+        new DateTime(2026, 10, 27, hora, minuto, 0, DateTimeKind.Utc).AddHours(3);
+
+    private string Texto() => Enfileirados().Single().Payload.GetProperty("texto").GetString()!;
+
+    [Theory]
+    [InlineData(4, "4 pedidos confirmados e sem horário estão na mesma etapa desde ontem ou antes. O mais antigo está parado desde 20/10. Confira em Pedidos.")]
+    [InlineData(1, "1 pedido confirmado e sem horário está na mesma etapa desde 20/10. Confira em Pedidos.")]
+    public async Task PedidoParadoAvisaComQuantidadeEData(int total, string texto)
+    {
+        Parados(total);
+
+        var r = await Criar().ExecuteAsync(_empresaId, Brasilia(8, 0));
+
+        r.PedidosParados.Should().Be(1);
+        var (tipo, payload, correlacao) = Enfileirados().Single();
+        tipo.Should().Be(TipoEventoNotificacao.AlertaOperacao);
+        correlacao.Should().Be($"av:pd:{_empresaId:N}:20261027");
+        payload.GetProperty("aviso").GetString().Should().Be(CodigosAviso.PedidoParado);
+        payload.GetProperty("titulo").GetString().Should().Be("Pedido confirmado parado");
+        payload.GetProperty("texto").GetString().Should().Be(texto);
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task SemPedidoParadoNaoAvisa()
+    {
+        Parados(0);
+
+        (await Criar().ExecuteAsync(_empresaId, Agora)).Total.Should().Be(0);
+        Enfileirados().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(7, 59, 0)]
+    [InlineData(8, 0, 1)]
+    [InlineData(19, 59, 1)]
+    [InlineData(20, 0, 0)]
+    [InlineData(23, 0, 0)]
+    public async Task AvisosNovosSoSaemDas8AsAte20(int hora, int minuto, int esperado)
+    {
+        Parados(2);
+        Caixa(aberto: false, ultimaAbertura: null);
+
+        var r = await Criar().ExecuteAsync(_empresaId, Brasilia(hora, minuto));
+
+        r.PedidosParados.Should().Be(esperado);
+        r.CaixaSemAbertura.Should().Be(esperado);
+    }
+
+    [Fact]
+    public async Task AvisosNovosDesligadosNaoContamNemAvisam()
+    {
+        Avisos(new AvisosOperacao { PedidoParado = false, CaixaSemAbertura = false });
+        Parados(2);
+        Caixa(aberto: false, ultimaAbertura: null);
+
+        (await Criar().ExecuteAsync(_empresaId, Agora)).Total.Should().Be(0);
+
+        await _consultas.DidNotReceiveWithAnyArgs().ContarPedidosParadosAsync(default, default);
+        await _consultas.DidNotReceiveWithAnyArgs().ContarPedidosEmAndamentoAsync(default);
+    }
+
+    [Fact]
+    public async Task AvisosNovosJaEnviadosHojeNaoConsultamDeNovo()
+    {
+        Parados(2);
+        Caixa(aberto: false, ultimaAbertura: null);
+        _eventos.ExisteCorrelacaoAsync(_empresaId, $"av:pd:{_empresaId:N}:20261027", Arg.Any<CancellationToken>()).Returns(true);
+        _eventos.ExisteCorrelacaoAsync(_empresaId, $"av:ca:{_empresaId:N}:20261027", Arg.Any<CancellationToken>()).Returns(true);
+
+        (await Criar().ExecuteAsync(_empresaId, Agora)).Total.Should().Be(0);
+
+        Enfileirados().Should().BeEmpty();
+        await _consultas.DidNotReceiveWithAnyArgs().ContarPedidosParadosAsync(default, default);
+        await _consultas.DidNotReceiveWithAnyArgs().ContarPedidosEmAndamentoAsync(default);
+    }
+
+    [Theory]
+    [InlineData(25, 8, "Sem abertura de caixa desde 25/10, com 8 pedidos em andamento. Abra o caixa para registrar os recebimentos.")]
+    [InlineData(25, 1, "Sem abertura de caixa desde 25/10, com 1 pedido em andamento. Abra o caixa para registrar os recebimentos.")]
+    [InlineData(null, 8, "Nenhuma abertura de caixa registrada, com 8 pedidos em andamento. Abra o caixa para registrar os recebimentos.")]
+    public async Task CaixaSemAberturaAvisa(int? dia, int pedidos, string texto)
+    {
+        Caixa(aberto: false, dia is { } d ? new DateTime(2026, 10, d, 15, 0, 0, DateTimeKind.Utc) : null, pedidos);
+
+        var r = await Criar().ExecuteAsync(_empresaId, Agora);
+
+        r.CaixaSemAbertura.Should().Be(1);
+        var (tipo, payload, correlacao) = Enfileirados().Single();
+        tipo.Should().Be(TipoEventoNotificacao.AlertaOperacao);
+        correlacao.Should().Be($"av:ca:{_empresaId:N}:20261027");
+        payload.GetProperty("aviso").GetString().Should().Be(CodigosAviso.CaixaSemAbertura);
+        payload.GetProperty("titulo").GetString().Should().Be("Caixa sem abertura");
+        Texto().Should().Be(texto);
+        await _notificacoes.DidNotReceiveWithAnyArgs().MarcarAvisosDaOperacaoComoLidosAsync(default, default!);
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Theory]
+    [InlineData("2026-10-26T15:00:00Z", 8)] // ontem
+    [InlineData("2026-10-27T11:00:00Z", 8)] // hoje
+    [InlineData("2026-10-26T02:00:00Z", 0)] // 25/10 às 23h de Brasília, mas sem pedido
+    public async Task CaixaRecenteOuSemPedidoNaoAvisa(string ultimaAbertura, int pedidos)
+    {
+        Caixa(aberto: false, DateTime.Parse(ultimaAbertura).ToUniversalTime(), pedidos);
+
+        (await Criar().ExecuteAsync(_empresaId, Agora)).Total.Should().Be(0);
+        Enfileirados().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(12, true)]
+    [InlineData(23, true)]
+    [InlineData(12, false)]
+    public async Task CaixaAbertoNaoAvisaELimpaOSino(int hora, bool ligado)
+    {
+        Avisos(new AvisosOperacao { CaixaSemAbertura = ligado });
+        Caixa(aberto: true, DesdeVinteDeOutubro);
+
+        (await Criar().ExecuteAsync(_empresaId, Brasilia(hora, 0))).Total.Should().Be(0);
+
+        Enfileirados().Should().BeEmpty();
+        await _notificacoes.Received(1).MarcarAvisosDaOperacaoComoLidosAsync(
+            _empresaId, CodigosAviso.CaixaSemAbertura, Arg.Any<CancellationToken>());
+    }
+
+    private void ProntoParado() =>
+        _consultas.ListarProntosSemEntregadorAsync(default, default, default, default).ReturnsForAnyArgs(
+            [new PedidoProntoSemEntregador(Guid.NewGuid(), "Maria", Agora.AddMinutes(-20))]);
+
+    [Fact]
+    public async Task FalhaNosAvisosNovosNaoDescartaOsAntigos()
+    {
+        ProntoParado();
+        _consultas.ContarPedidosParadosAsync(default, default).ReturnsForAnyArgs<Task<PedidosParados>>(
+            _ => throw new InvalidOperationException("consulta nova fora"));
+
+        await Criar().Invoking(u => u.ExecuteAsync(_empresaId, Agora))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("consulta nova fora");
+
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Theory]
+    [InlineData(true, 2, 2)]
+    [InlineData(true, 0, 1)]
+    [InlineData(false, 2, 1)]
+    [InlineData(false, 0, 0)]
+    public async Task UmCommitParaOsAntigosEOutroSoQuandoHaAvisoNovo(bool antigo, int parados, int commits)
+    {
+        if (antigo) ProntoParado();
+        Parados(parados);
+
+        await Criar().ExecuteAsync(_empresaId, Agora);
+
+        await _uow.Received(commits).CommitAsync();
+    }
+
+    [Fact]
+    public async Task CaixaContaOsDiasPeloCalendarioDeBrasilia()
+    {
+        // 25/10 às 23h de Brasília já é 26/10 em UTC: pelo dia de Brasília são 2 dias, pelo UTC seria 1.
+        Caixa(aberto: false, new DateTime(2026, 10, 26, 2, 0, 0, DateTimeKind.Utc));
+
+        (await Criar().ExecuteAsync(_empresaId, Agora)).CaixaSemAbertura.Should().Be(1);
+        Texto().Should().StartWith("Sem abertura de caixa desde 25/10");
     }
 }

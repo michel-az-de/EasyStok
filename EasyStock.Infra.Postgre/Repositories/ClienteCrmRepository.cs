@@ -19,6 +19,14 @@ public sealed class ClienteCrmRepository(EasyStockDbContext db) : IClienteCrmRep
             .Take(maximo)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<ClienteNota>> ListarNotasDaConversaAsync(Guid empresaId, Guid conversaId, int maximo, CancellationToken ct = default) =>
+        await db.ClienteNotas
+            .AsNoTracking()
+            .Where(n => n.EmpresaId == empresaId && n.ConversaId == conversaId)
+            .OrderByDescending(n => n.CriadoEm)
+            .Take(maximo)
+            .ToListAsync(ct);
+
     public Task AdicionarNotaAsync(ClienteNota nota, CancellationToken ct = default) =>
         db.ClienteNotas.AddAsync(nota, ct).AsTask();
 

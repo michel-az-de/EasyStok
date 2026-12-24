@@ -92,6 +92,9 @@ public static partial class ServiceCollectionExtensions
             () => sp.GetRequiredService<EasyStock.Application.Ports.Output.Pagamentos.IMercadoPagoClient>()));
         services.AddScoped<EasyStock.Application.Services.Pedidos.ExpiracaoPreferenciaMercadoPago>();
         services.AddScoped<EasyStock.Application.Services.Pedidos.QuitacaoPedido>();
+        // #4044: preguiçosa na baixa da conta; o grafo arrasta o Mercado Pago, que os testes de banco não têm (#1726).
+        services.AddScoped(sp => new Lazy<EasyStock.Application.Services.Pedidos.QuitacaoPedido>(
+            () => sp.GetRequiredService<EasyStock.Application.Services.Pedidos.QuitacaoPedido>()));
         services.AddScoped<EasyStock.Application.Services.Pedidos.CanhotoClienteDoApp>(); // #3190: canhoto pelo app
         services.AddScoped<RegistrarPagamentoPedidoUseCase>();
         services.AddScoped<RemoverPagamentoPedidoUseCase>();

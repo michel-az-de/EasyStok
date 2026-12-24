@@ -367,6 +367,7 @@ public partial class CardapioItemFotoUploadE2ETests
         public bool EhViolacaoDeUnicidade(Exception ex) => db.EhViolacaoDeUnicidade(ex);
         public bool EhViolacaoDeUnicidade(Exception ex, string nomeDaConstraint) => db.EhViolacaoDeUnicidade(ex, nomeDaConstraint);
         public bool EhConflitoDeConcorrencia(Exception ex) => db.EhConflitoDeConcorrencia(ex);
+        public Task<T> ExecutarComPontoDeSalvamentoAsync<T>(string nome, Func<Task<T>> acao, CancellationToken ct = default) => db.ExecutarComPontoDeSalvamentoAsync(nome, acao, ct);
         public void DescartarAlteracoesPendentes() => db.DescartarAlteracoesPendentes();
         public Task<IDbTransactionScope> BeginTransactionAsync(CancellationToken ct = default) => db.BeginTransactionAsync(ct);
         public async Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken ct = default) { await db.ExecuteInTransactionAsync(action, ct); ConfirmacaoPerdida(); }

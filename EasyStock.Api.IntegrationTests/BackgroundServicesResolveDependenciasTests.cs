@@ -56,6 +56,21 @@ public sealed class BackgroundServicesResolveDependenciasTests : IAsyncLifetime
         naoResolvidos.Should().BeEmpty("o job pede ao contêiner e quebra no tick se faltar registro");
     }
 
+    // #4044: a baixa do Pix resolve a quitação só na hora; se o grafo não montar, a baixa desfaz e a Efí reenvia sem fim.
+    [SkippableFact]
+    public async Task QuitacaoPreguicosaDaBaixaDaConta_ResolveNoConteinerDaApi()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        using var _ = factory.CreateClient();
+        using var escopo = factory.Services.CreateScope();
+
+        var montar = () => escopo.ServiceProvider
+            .GetRequiredService<Lazy<EasyStock.Application.Services.Pedidos.QuitacaoPedido>>().Value;
+
+        montar.Should().NotThrow().Which.Should().NotBeNull();
+    }
+
     private static List<Type> TiposPedidos()
     {
         var pasta = new DirectoryInfo(AppContext.BaseDirectory);

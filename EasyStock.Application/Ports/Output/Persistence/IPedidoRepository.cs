@@ -46,6 +46,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Task AdicionarEstornoManualAsync(PedidoEstornoManual estorno);
         Task<bool> TemEstornoOnlineAsync(Guid empresaId, Guid pagamentoId, CancellationToken ct = default);
         Task<bool> ExisteEventoAsync(Guid empresaId, Guid pedidoId, string tipo, CancellationToken ct = default);
+        Task<bool> ExisteEventoComOrigemAsync(Guid empresaId, Guid pedidoId, string tipo, string origem, CancellationToken ct = default);
 
         /// <summary>
         /// Verifica se existe pedido aberto (status aguardando/preparando/pronto)
