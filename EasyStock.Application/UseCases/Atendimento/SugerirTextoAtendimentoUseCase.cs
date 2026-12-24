@@ -51,6 +51,7 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
         "Não ofereça nem confirme desconto, brinde, cortesia ou frete grátis: se pedirem, escreva só que vai confirmar. " +
         "Se não souber, diga que vai confirmar. " +
         "O que vier em \"Interno da equipe\" serve só para você não oferecer o que a pessoa não pode ou não quer comer: " +
+        "se ela pedir algo que bate com isso, pergunte se há alergia ou restrição, sem dizer de onde sabe; " +
         "nunca cite, comente nem dê a entender. " + Comum;
 
     /// <summary>O que o modelo devolve quando não há nota nova: pedir texto vazio não é confiável.</summary>
@@ -197,9 +198,12 @@ public sealed partial class SugerirTextoAtendimentoUseCase(
     private static partial Regex PrecoRecusado();
 
     /// <summary>Frete grátis dito por outras palavras: só vale se a loja disse assim. Sem isto, a negação sairia do texto como recusa.</summary>
-    [GeneratedRegex(@"\bsem (?:(?:nenhuma?|qualquer) )?(?:custos?|taxas?)\b|\b(?:frete|taxa|entrega)(?: (?!nao\b)\w+){0,2} (?:zero|inclus[oa])\b" +
-        @"|\bnao\s+(?:(?:cobr\w+|pag\w+)\s+(?:(?:nada|nenhuma?|o|a|pel[oa])\s+){0,3}(?:taxas?|frete|entrega)" +
-        @"|(?:temos|tem|ha)\s+(?:nenhuma?\s+)?(?:taxas?|custos?))\b(?!\s+(?:fixa|unica|definida))", RegexOptions.CultureInvariant)]
+    /// <remarks>"Total já com o frete incluso" é preço cobrado dentro do total: só conta "o frete está incluso".</remarks>
+    [GeneratedRegex(@"\bsem (?:(?:nenhuma?|qualquer) )?(?:custos?|taxas?)\b(?! (?:de entrega )?(?:fixa|unica|definida))" +
+        @"|\b(?:frete|taxa|entrega)(?: ja)?(?: (?:e|esta|fica|sai|vai)(?: ja)?)? zero\b" +
+        @"|\b(?:frete|taxa|entrega)(?: ja)? (?:e|esta|fica|sai|vai) (?:ja )?inclu(?:s|id)[oa]\b" +
+        @"|\bnao\s+(?:(?:cobr\w+|pag(?:a|am|ara))\s+(?:(?:nada|nenhuma?|o|a|pel[oa]|mais|de|por|sua|essa|valor)\s+){0,3}(?:taxas?|frete|entrega)" +
+        @"|(?:temos|tem|ha)\s+(?:nenhuma?\s+)?(?:taxas?|custos?))\b(?!\s+(?:de entrega )?(?:fixa|unica|definida))", RegexOptions.CultureInvariant)]
     private static partial Regex SemFrete();
 
     /// <summary>Preço em consulta ("vou ver se consigo por R$ 150") ainda não é preço.</summary>

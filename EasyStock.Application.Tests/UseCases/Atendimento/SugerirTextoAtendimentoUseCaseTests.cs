@@ -216,7 +216,7 @@ public class SugerirTextoAtendimentoUseCaseTests
         await Executar();
 
         Pedido().Should().Contain(ClienteTag.Normalizar(tag));
-        SugerirTextoAtendimentoUseCase.PromptResposta.Should().Contain("Interno da equipe").And.Contain("nunca cite");
+        SugerirTextoAtendimentoUseCase.PromptResposta.Should().Contain("Interno da equipe").And.Contain("nunca cite").And.Contain("pergunte se há alergia ou restrição");
     }
 
     [Theory]
@@ -233,6 +233,7 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("O total é R$ 82,00, com R$ 12,00 de frete. Faltam R$ 62,00.", true)]
     [InlineData("Marcado para sábado às 15h.", true)]
     [InlineData("Marcado para sábado às 18h.", false)]
+    [InlineData("O total fica R$ 82,00, já com o frete incluso.", true)]
     public async Task Valor_e_hora_do_pedido_em_andamento_tem_origem(string doModelo, bool passa)
     {
         ClienteCadastrado();
@@ -290,8 +291,12 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("A entrega é sem custos!")]
     [InlineData("A entrega sai sem nenhum custo.")]
     [InlineData("O frete já está incluso.")]
+    [InlineData("O frete já está incluído.")]
     [InlineData("Você não paga frete.")]
     [InlineData("Não cobro taxa de entrega.")]
+    [InlineData("Não cobramos nada de frete.")]
+    [InlineData("Não cobramos mais taxa de entrega.")]
+    [InlineData("Não cobramos sua entrega.")]
     [InlineData("Frete zero pra você!")]
     public async Task Promessa_que_a_loja_nao_fez_barra_a_resposta(string doModelo)
     {
@@ -378,6 +383,11 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Vou confirmar se sai sem custo.", "A entrega é sem custo!", false)]
     [InlineData("Não temos taxa fixa, depende do bairro.", "Não cobramos taxa de entrega.", false)]
     [InlineData("Oi, tudo bem?", "Não temos taxa fixa, depende do bairro.", true)]
+    [InlineData("Não temos taxa de entrega fixa, depende do bairro.", "Não cobramos taxa de entrega.", false)]
+    [InlineData("Fica R$ 82,00 com o frete incluso", "A entrega é sem custo!", false)]
+    [InlineData("Você ainda não pagou o frete.", "A entrega é sem custo!", false)]
+    [InlineData("Oi, tudo bem?", "Você ainda não pagou o frete.", true)]
+    [InlineData("Oi, tudo bem?", "A entrega do bolo zero açúcar fica para sábado.", true)]
     [InlineData("Oi, tudo bem?", "Não cobramos na entrega, o pagamento é pelo Pix.", true)]
     public async Task Origem_da_vantagem_e_a_frase_da_loja_por_palavra_inteira(string daLoja, string doModelo, bool passa)
     {
