@@ -180,7 +180,7 @@ export function AbaAcervo() {
       <p>Canva: baixe o original, edite o design e adicione a exportação como nova versão. A conexão por conta ainda não está configurada.</p>
       <details><summary>Prompt e referências</summary><p className={css.texto}>{imagem.prompt || 'Sem prompt.'}</p><p className={css.texto}>{imagem.referencias || 'Sem referências registradas.'}</p><small>SHA-256: {imagem.sha256}</small></details>
       <h4>Adequação por canal</h4><p>{imagem.largura && imagem.altura ? `${imagem.largura} × ${imagem.altura} px` : 'Dimensões serão conferidas ao confirmar o uso.'} · {imagem.natureza === 'Comunicacao' ? 'Peça de comunicação' : imagem.natureza === 'Produto' ? 'Imagem de produto' : 'Classificação pendente'}</p>
-      <Botao disabled={a.ocupado} onClick={() => setDialogo('classificar')}>Classificar imagem ou peça</Botao>
+      <Botao disabled={a.ocupado} onClick={() => setDialogo('classificar')}>Classificar imagem</Botao>
       <p>{a.usos.filter((u) => u.imagemId === imagem.id).map((u) => `${canaisAcervo[u.canal]}${u.larguraMm ? ` (${u.larguraMm} × ${u.alturaMm} mm)` : ''}`).join(' · ') || 'Nenhum uso confirmado.'}</p>
       <Botao disabled={!imagem.aprovadoEm || !previa.url || a.ocupado} onClick={() => setDialogo('uso')}>Confirmar adequação a um canal</Botao>
       <h4>Usar no cardápio</h4>
@@ -206,7 +206,7 @@ export function AbaAcervo() {
       {a.solicitacoes.map((s) => <details key={s.id}><summary>{a.itens.find((i) => i.cardapioItemId === s.itemId)?.nome || 'Item'} · {s.formato} · {s.concluidoEm ? 'Concluída; revisar resultado' : 'Pendente'}</summary><p className={css.texto}>{s.brief}</p><p>Referências: {JSON.parse(s.referenciasJson).map((id) => a.imagens.find((i) => i.id === id)?.titulo || id).join(', ') || 'Nenhuma'}</p><small>Solicitação: {s.id}{s.briefingId && ` · Briefing: ${s.briefingId}`}</small></details>)}
       {!a.solicitacoes.length && <p>Nenhuma solicitação registrada.</p>}
     </section>
-    {dialogo && <Modal titulo={({ upload: 'Adicionar original', retorno: 'Adicionar exportação do Canva', canva: 'Vincular design', aprovar: 'Aprovar esta versão', publicar: 'Conferir publicação', escolherImagem: pratoAlvo ? `Imagem para ${pratoAlvo.nome}` : 'Imagem para o prato', solicitar: 'Solicitar nova imagem', uso: 'Confirmar adequação ao canal', classificar: 'Classificar imagem ou peça' })[dialogo]} aoFechar={a.ocupado ? undefined : () => setDialogo(null)}>
+    {dialogo && <Modal titulo={({ upload: 'Adicionar original', retorno: 'Adicionar exportação do Canva', canva: 'Vincular design', aprovar: 'Aprovar esta versão', publicar: 'Conferir publicação', escolherImagem: pratoAlvo ? `Imagem para ${pratoAlvo.nome}` : 'Imagem para o prato', solicitar: 'Solicitar nova imagem', uso: 'Confirmar adequação ao canal', classificar: 'Classificar imagem' })[dialogo]} aoFechar={a.ocupado ? undefined : () => setDialogo(null)}>
       {a.erro && <p role="alert" className={css.erro}>{a.erro}</p>}
       {(dialogo === 'upload' || dialogo === 'retorno') && <form ref={formArquivo} className={css.formulario} onSubmit={enviarArquivo} onInput={(e) => setPassou(algumCampoPassaDoLimite(e.currentTarget, LIMITES_ARQUIVO))}>
         <CampoComLimite rotulo="Título" como="input" limite={160} name="titulo" required defaultValue={dialogo === 'retorno' ? `${imagem.titulo} · Canva` : ''} />

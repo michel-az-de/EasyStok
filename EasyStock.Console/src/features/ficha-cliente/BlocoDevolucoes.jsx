@@ -93,7 +93,7 @@ export function BlocoDevolucoes({ pedidoId, cancelado = false, aoAlterado = null
             {data(e.registradoEm)}{e.usuarioNome ? ` · ${e.usuarioNome}` : ''}<br />
             {e.motivo}{e.referencia && <><br />Referência: {e.referencia}</>}
           </p>)}
-          {!podeRegistrar && <p className={css.corpoBloco}>Só a dona ou um gerente pode confirmar a devolução.</p>}
+          {!podeRegistrar && <p className={css.corpoBloco}>Somente a gerência pode confirmar a devolução.</p>}
           {!pendente && podeRegistrar && disponiveis.length > 0 && !aberto && <Botao onClick={() => { escolher(disponiveis[0].id); setAberto(true) }}>Registrar devolução manual</Botao>}
           {!pendente && podeRegistrar && !disponiveis.length && <p className={css.corpoBloco}>Nenhum recebimento manual com saldo para devolver.</p>}
         </>}

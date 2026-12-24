@@ -1153,7 +1153,7 @@ await confere('#2078 B6: caixa e loja fechados dizem quem destrava e onde, sem m
   g.caixa = caixaCom(dia({ aberto: true, fechado: true, fechamento: { id: 'f', data: '2026-10-11', fechadoEm: '2026-10-11T23:14:00Z' } }))
   const t = montar(ModalAbrirLoja, { aoFechar() {} })
   t.renderizar()
-  assert.match(limpo(t.arvore), /não reabre\. A loja só abre com o caixa aberto\. Para a loja voltar a seguir o horário da semana, a dona usa Atendimento › Horários e mensagens › Voltar a seguir o horário\./)
+  assert.match(limpo(t.arvore), /não reabre\. A loja só abre com o caixa aberto\. Para a loja voltar a seguir o horário da semana, a administração da loja usa Atendimento › Horários e mensagens › Voltar a seguir o horário\./)
   assert.ok(!doTipo(t.arvore.props.rodape, 'Botao').some((b) => /Abrir/.test(texto(b))), 'continua sem botão de abrir')
 })
 

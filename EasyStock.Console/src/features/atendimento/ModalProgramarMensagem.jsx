@@ -121,7 +121,7 @@ export function ModalProgramarMensagem({
   return (
     <Modal
       titulo="Programar mensagem"
-      descricao={`Tentaremos enviar para ${primeiroNomeDaConversa(conversa)} pelo ${canal.nome}, mesmo com o console fechado.`}
+      descricao={`Tentaremos enviar para ${primeiroNomeDaConversa(conversa)} pelo ${canal.nome}, mesmo com o sistema fechado.`}
       aoFechar={fechar}
       segurarFechamento={sujo}
       rodape={(
@@ -135,7 +135,7 @@ export function ModalProgramarMensagem({
     >
       <div className={css.programar}>
         {bloqueado && <p className={css.programarErro}>Cliente bloqueado. Novas mensagens não podem ser programadas.</p>}
-        {!editavel && <p className={css.restricao}>Só a dona ou um gerente programa e cancela mensagens. Aqui você consulta as programadas desta conversa.</p>}
+        {!editavel && <p className={css.restricao}>Somente a gerência pode programar e cancelar mensagens. Aqui você consulta as programadas desta conversa.</p>}
         <fieldset className={css.programarCampos} disabled={salvando || bloqueado || !editavel}>
         <div className={css.programarQuando}>
         <CampoTexto

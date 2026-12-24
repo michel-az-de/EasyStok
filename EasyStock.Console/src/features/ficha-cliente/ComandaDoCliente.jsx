@@ -301,7 +301,7 @@ export function SelecaoCompartilhada({ comanda: c, ocupado, erro, salvar, confir
     </> : c.rascunho.observacoes && <p>Observação: {c.rascunho.observacoes}</p>}
     {c.pedido && <p>{c.podeEditar || pendente ? 'Após aprovar a alteração: ' + resumoSaldo : resumoSaldo}</p>}
     <AcertoDaComanda comanda={c} />
-    {exigeGerente && !podeDevolver && <p>A dona ou um gerente precisa conferir esta devolução. Avise pelo atendimento.</p>}
+    {exigeGerente && !podeDevolver && <p>A gerência precisa conferir esta devolução. Avise pelo atendimento.</p>}
     {pendente && <div>
       <Botao disabled={ocupado} onClick={() => confirmar(c.linkId, false)}>Manter pedido original</Botao>
       <Botao variante="primario" disabled={ocupado || exigeGerente && !podeDevolver} onClick={() => confirmar(c.linkId, true)}>Confirmar alteração</Botao>
