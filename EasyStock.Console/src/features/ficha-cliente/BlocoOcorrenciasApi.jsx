@@ -66,7 +66,7 @@ function Ocorrencia({ o, podeGerenciar, ocupado, apurar, encerrar, retomar }) {
     {!aberta && o.reembolsoValor != null && !o.reembolsoEm && <p className={css.corpoBloco}>Devolução manual indicada: {moeda(o.reembolsoValor)}. Este registro não confirma que o dinheiro foi devolvido. Confira em Devoluções.</p>}
     {pendente && <p className={css.corpoBloco}>Solicitação de {moeda(o.reembolsoValor)}: {o.resolucao}. {o.reembolsoSituacao === 'confirmado' ? 'O reembolso foi confirmado; falta concluir a ocorrência.' : 'Aguardando confirmação. Confira a mesma solicitação para concluir.'}</p>}
     {o.reembolsoSituacao === 'recusado' && <p className={css.corpoBloco}>A solicitação de reembolso foi recusada.</p>}
-    {aberta && !podeGerenciar && <p className={css.corpoBloco}>Só a dona ou um gerente pode apurar e encerrar.</p>}
+    {aberta && !podeGerenciar && <p className={css.corpoBloco}>Somente a gerência pode apurar e encerrar.</p>}
     {aberta && podeGerenciar && <>
       {!o.apuradaEm && <Botao disabled={ocupado} onClick={() => apurar(o.id)}>Iniciar apuração</Botao>}
       {pendente ? <Botao disabled={ocupado} onClick={() => retomar(o)}>Conferir reembolso e concluir</Botao> : <>

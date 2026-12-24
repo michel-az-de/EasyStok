@@ -239,7 +239,7 @@ function AbrirLojaComCaixa({ aoFechar }) {
             {situacao.fechamento?.fechadoEm ? ` às ${horaCurta(situacao.fechamento.fechadoEm)}` : ''} e não reabre.
             A loja só abre com o caixa aberto.
             {/* #2078 (B6): o modal ficava sem caminho. Só a dona devolve a loja ao horário. */}
-            {' '}Para a loja voltar a seguir o horário da semana, a dona usa Atendimento › Horários e mensagens › Voltar a seguir o horário.
+            {' '}Para a loja voltar a seguir o horário da semana, a administração da loja usa Atendimento › Horários e mensagens › Voltar a seguir o horário.
           </p>
         )}
 

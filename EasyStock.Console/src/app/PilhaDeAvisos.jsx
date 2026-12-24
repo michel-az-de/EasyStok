@@ -30,7 +30,7 @@ export function PilhaDeAvisos() {
   // Permissão do navegador pedida no primeiro aviso, sempre por um clique dela (navegador
   // nenhum concede sem gesto). Depois de respondida, o botão some.
   const rodape = permissaoNotificacao === 'default' && pedirNotificacaoDoNavegador
-    ? <Botao variante="secundario" className={css.permissao} onClick={pedirNotificacaoDoNavegador}>Avisar também com o console minimizado</Botao>
+    ? <Botao variante="secundario" className={css.permissao} onClick={pedirNotificacaoDoNavegador}>Avisar também com o sistema minimizado</Botao>
     : null
   return <Toast itens={itens} aoFechar={dispensarAviso} aoAbrir={abrir} aoPausar={pausarAvisos} aoRetomar={retomarAvisos} rotulo="Avisos do atendimento" rodape={rodape} />
 }

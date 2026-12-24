@@ -161,7 +161,7 @@ try {
   if (!prova.solicitado) {
     await login('Atendimento'); await page.getByRole('button', { name: 'Ações da ficha', exact: true }).click()
     assert.equal(await page.getByRole('menuitem', { name: 'Cancelar pedido', exact: true }).count(), 0); await page.keyboard.press('Escape')
-    const modal = await posVenda(); await secao(modal, 'Devoluções'); await modal.getByText('Só a dona ou um gerente pode confirmar a devolução.', { exact: true }).waitFor()
+    const modal = await posVenda(); await secao(modal, 'Devoluções'); await modal.getByText('Somente a gerência pode confirmar a devolução.', { exact: true }).waitFor()
     await page.screenshot({ path: resolve(pasta, 'atendente-restrita.png'), fullPage: true }); await modal.getByRole('button', { name: 'Fechar janela', exact: true }).click()
     await page.getByRole('button', { name: 'Adicionar nota', exact: true }).click()
     const nota = page.getByRole('dialog', { name: /^Nota interna/ }); await nota.getByRole('textbox', { name: /^Texto da nota/ }).fill(`Ensaio R4 pedido ${prova.pedidoId}: falta de uma unidade e atraso; solicito à gerente cancelar e conferir devolução de ${prova.total}. Cliente informado.`)

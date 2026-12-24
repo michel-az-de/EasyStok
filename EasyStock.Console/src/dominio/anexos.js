@@ -93,7 +93,7 @@ export function amplitudeSimulada(indice) {
 export function validarPeca({ nome, descricao, foto }) {
   const problemas = []
   if (!foto) problemas.push({ campo: 'foto', mensagem: 'Escolha uma foto do computador.' })
-  if (!nome?.trim()) problemas.push({ campo: 'nome', mensagem: 'Dê um nome para a peça.' })
+  if (!nome?.trim()) problemas.push({ campo: 'nome', mensagem: 'Dê um nome para a foto.' })
   if (!descricao?.trim()) problemas.push({ campo: 'descricao', mensagem: 'Escreva uma descrição curta.' })
   return problemas
 }
