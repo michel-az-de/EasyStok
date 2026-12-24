@@ -600,7 +600,7 @@ await confere('C  "Salvar cadastro" espera a resposta, trava o segundo toque e m
   assert.match(fonte, /async function aoSalvarCadastro\((?:opcoes = \{\})?\) \{\s+if \(cadastrando\.current\) return\s+cadastrando\.current = true/)
   assert.match(fonte, /const resultado = await salvarCadastroRapido\(/)
   // #2258 (auditoria T14): o botão só para durante o envio e a busca do CEP (#4071); telefone ou CEP inválido vira erro no campo.
-  assert.match(fonte, /const esperaParaSalvar = cadastro\.salvando \|\| buscaDoCep\.carregando\s/)
+  assert.match(fonte, /const esperaParaSalvar = cadastro\.salvando \|\| \(buscaDoCep\.carregando && cepAindaPreenche\(form\)\)\s/)
   assert.match(fonte, /disabled=\{esperaParaSalvar\} onClick=\{aoPedirSalvar\}/)
   assert.match(fonte, /\{salvandoCadastro \? 'Salvando…' : 'Salvar cadastro'\}/)
   // #3207: o aviso ganhou ref para rolar até ele quando a recusa cai fora da tela (390 px).

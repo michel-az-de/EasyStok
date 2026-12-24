@@ -16,7 +16,7 @@ registerHooks({
   },
 })
 
-const { enderecoDoCep, preencherPeloCep, ofertaDoCep, usarEnderecoDoCep, avisoDaBuscaDoCep, valoresIniciaisDoCadastro, enderecoParaSalvar, ruaTrocadaPeloCep, temPosVenda } = await import('../src/dominio/cadastroDoLead.js')
+const { enderecoDoCep, preencherPeloCep, ofertaDoCep, usarEnderecoDoCep, avisoDaBuscaDoCep, valoresIniciaisDoCadastro, enderecoParaSalvar, ruaTrocadaPeloCep, cepAindaPreenche, temPosVenda } = await import('../src/dominio/cadastroDoLead.js')
 
 const nomeInicial = (nome) => valoresIniciaisDoCadastro({ nome, contato: 'visitante-59', canal: 'ChatSite', cliente: {} }).nome
 assert.equal(nomeInicial('visitante-59'), '', 'código do canal não é nome')
@@ -67,6 +67,7 @@ assert.equal(salvar(' Avenida Paulista, Bela Vista '), 'Avenida Paulista, Bela V
 assert.equal(salvar('Avenida Paulista, Bela Vistazinha'), 'Avenida Paulista, Bela Vistazinha', 'emendou a palavra: não muda')
 assert.equal(enderecoParaSalvar(digitado), 'Rua das Flores, 3')
 
+const vencidoPeloCepDigitado = { ...doCep, enderecoSemCep: 'Rua Outra, 3' }
 // CEP trocado sem achado (errado, ou salvo antes de a busca voltar) não deixa a rua do anterior.
 const trocado = { ...doCep, cep: '99999-999' }
 const semNada = preencherPeloCep(trocado, '')
@@ -88,6 +89,16 @@ assert.equal(preencherPeloCep(noMeio, 'Rua B, Moema').enderecoSemCep, 'Rua B, Mo
 assert.equal(preencherPeloCep(noMeio, '').enderecoSemCep, '1000, apto 5')
 assert.equal(salvar('Avenida Paulista 1000, Bela Vista'), 'Avenida Paulista, 1000, Bela Vista')
 assert.equal(salvar('Avenida Paulistana, Bela Vista'), 'Avenida Paulistana, Bela Vista', 'outra rua: não muda')
+// O nome completado à mão é texto da pessoa: só vírgula, hífen ou número separam a sobra.
+for (const completo of ['Avenida Paulista Nova, 10, Bela Vista', 'Avenida Paulista, Bela Vista Alta, 10']) {
+  assert.equal(salvar(completo), completo)
+  const comOutroCep = { ...trocado, enderecoSemCep: completo }
+  assert.equal(preencherPeloCep(comOutroCep, 'Rua B, Moema'), comOutroCep)
+}
+assert.equal(salvar('Avenida Paulista, Bela Vista nº 1000'), 'Avenida Paulista, nº 1000, Bela Vista')
+// O Salvar só espera a busca que ainda pode escrever no campo.
+for (const form of [vazio, doCep, completado, semRua]) assert.equal(cepAindaPreenche(form), true)
+for (const form of [digitado, vencidoPeloCepDigitado]) assert.equal(cepAindaPreenche(form), false)
 // A rua trocada com o número já escrito pede conferência; tocar no texto ou voltar ao CEP de antes tira o aviso.
 assert.equal(ruaTrocadaPeloCep(preencherPeloCep(noMeio, 'Rua B, Moema')), true)
 assert.equal(ruaTrocadaPeloCep(preencherPeloCep(semRua, 'Rua B, Moema')), true)

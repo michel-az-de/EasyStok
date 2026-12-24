@@ -80,14 +80,15 @@ export const enderecoDoCep = (item) => [item?.logradouro, item?.bairro].filter(B
 export const usarEnderecoDoCep = (form, achado) => ({ ...form, enderecoSemCep: achado, peloCep: achado, cepDoTexto: form.cep })
 
 // O que a pessoa escreveu (número, complemento) depois do texto do CEP ou entre a rua e o bairro, com o separador;
-// null se o texto é dela.
+// null se o texto é dela. Palavra depois de espaço completa o nome: "Rua São João" virou "Rua São João Batista".
+const COMECO_DA_SOBRA = /^\s*[,-]|^\s+(n[º°.]\s*)?\d/i
 const restoDoCep = (texto, peloCep) => {
   if (!peloCep) return null
   const [rua] = peloCep.split(', ')
   const bairro = peloCep.slice(rua.length)
   const noMeio = bairro && texto.startsWith(rua) && texto.endsWith(bairro) ? texto.slice(rua.length, -bairro.length) : null
   const resto = texto.startsWith(peloCep) ? texto.slice(peloCep.length) : noMeio
-  return resto === '' || /^[\s,-]/.test(resto ?? '') ? resto : null
+  return resto === '' || COMECO_DA_SOBRA.test(resto ?? '') ? resto : null
 }
 const semSeparador = (resto) => resto.replace(/^[\s,-]+/, '')
 
@@ -107,6 +108,9 @@ export function preencherPeloCep(form, achado) {
   if (nova) return { ...usarEnderecoDoCep(form, nova), enderecoSemCep: nova + resto, trocadoPara: resto && nova !== rua ? nova + resto : '' }
   return saiu ? form : { ...form, enderecoSemCep: semSeparador(resto), peloCep: '', retirado: { rua, sobra: resto } }
 }
+
+// Com o endereço escrito à mão a busca só faz a oferta: salvar não precisa esperar por ela.
+export const cepAindaPreenche = (form) => preencherPeloCep(form, '?') !== form
 
 // A rua mudou com o número já escrito: a tela pede a conferência até alguém tocar no texto.
 export const ruaTrocadaPeloCep = (form) => Boolean(form.trocadoPara) && form.enderecoSemCep === form.trocadoPara

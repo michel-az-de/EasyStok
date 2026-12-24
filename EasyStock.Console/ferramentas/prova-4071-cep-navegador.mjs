@@ -62,6 +62,15 @@ await conferir('Salvar espera a busca do CEP e volta com o endereço na tela', a
   assert.ok(await salvar.isEnabled())
   await p.context().close()
 })
+await conferir('com o endereço escrito à mão, Salvar não espera a busca', async () => {
+  const { p, endereco, cep } = await abrirCom([rua])
+  await p.context().route('**/api/enderecos/sugestoes**', () => {})
+  await endereco.fill('Rua das Flores, 3')
+  await cep.fill('01001000')
+  await texto(p, 'Buscando o endereço')
+  assert.ok(await janela(p).getByRole('button', { name: 'Salvar cadastro' }).isEnabled())
+  await p.context().close()
+})
 await conferir('CEP sem resposta mostra a dica', async () => {
   const { p, endereco, cep } = await abrirCom([])
   await cep.fill('99999999')

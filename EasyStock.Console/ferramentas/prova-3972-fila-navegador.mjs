@@ -26,7 +26,7 @@ const conversas = [
     origem: { plataforma: 'google', via: 'site', fonte: 'google', meio: 'cpc', campanha: 'Verão', tituloAnuncio: null, temIdClique: true } }),
   resumo('c-ana-w', { canal: 'WhatsApp', contatoNome: 'Ana', contatoIdExterno: '5511990000003', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 6, inicio: 7, naoLidas: 0, texto: 'Prefiro continuar por aqui, pode ser?', numeroComanda: 57 }),
   resumo('c-ana-s', { canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 8, inicio: 8, naoLidas: 1, texto: 'Oi, vi o anúncio e queria ver o cardápio', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
-  resumo('c-bia', { canal: 'WhatsApp', contatoNome: 'Bia', contatoIdExterno: '5511990000004', clienteId: '33333333-3333-4333-8333-333333333304', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 1, inicio: 1, naoLidas: 2, texto: 'Bom dia, tem cardápio da semana?', numeroComanda: 58 }),
+  resumo('c-bia', { pedidoStatus: 'aguardando_pagamento', canal: 'WhatsApp', contatoNome: 'Bia', contatoIdExterno: '5511990000004', clienteId: '33333333-3333-4333-8333-333333333304', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 1, inicio: 1, naoLidas: 2, texto: 'Bom dia, tem cardápio da semana?', numeroComanda: 58 }),
   resumo('c-vis-3', { canal: 'ChatSite', contatoNome: 'Visitante', contatoIdExterno: 'visitante-4', clienteId: null, temPedido: null, ha: 30, texto: 'Posso retirar na loja?', numeroComanda: 59 }),
   resumo('c-vis-1', { canal: 'ChatSite', contatoNome: null, contatoIdExterno: 'visitante-2', clienteId: null, temPedido: null, ha: 40, texto: 'Aceitam pagamento na entrega?', numeroComanda: 53,
     origem: { plataforma: 'outra', via: 'site_chat', fonte: 'direto', meio: 'organico', campanha: null, tituloAnuncio: null, temIdClique: false } }),
@@ -215,6 +215,14 @@ try {
     const texto = (await cabecalho.innerText()).replace(/\s+/g, ' ')
     assert.match(texto, /Atendimento nº 59 · direto no site/, `linha de apoio: ${texto}`)
     assert.equal(texto.match(/59/g).length, 1, `o número aparece uma vez só: ${texto}`)
+  })
+
+  await caso('#4070: cliente novo que já tem pedido: o cabeçalho diz "Novo", sem "sem pedido"', async () => {
+    const page = await abrir()
+    await cartao(page, 'c-bia').click()
+    const nome = page.locator('[data-cabecalho-conversa] h2')
+    await nome.getByText('Novo', { exact: true }).waitFor()
+    assert.doesNotMatch(await nome.innerText(), /sem pedido/)
   })
 
   await caso('a conversa: "Atendimento nº 57" com o caminho na linha de apoio e a origem na linha do topo da Ficha', async () => {

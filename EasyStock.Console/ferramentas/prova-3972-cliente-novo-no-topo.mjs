@@ -28,7 +28,7 @@ const { agruparFila } = await import('../src/dominio/grupoDaFila.js')
 const { conversasDoBalcao, contarPorCanal, ordenarBalcao, proximaDaFila, filaEmGrupos } = await import('../src/dominio/conversa.js')
 const { contarPrecisaDeVoce } = await import('../src/dominio/grupoDaFila.js')
 const { filasDoAgora } = await import('../src/dominio/agora.js')
-const { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, seloDoNovo, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
+const { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, seloDoNovo, seloDoClienteNovo, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
 const { marcaDoPedido } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
 const { contextoDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
@@ -294,6 +294,14 @@ confere('selo do novo: "Novo" ou "Visto" junto da origem, em âmbar ou verde, co
   assert.deepEqual(seloDoNovo(ESTADO_DO_NOVO.VISTO, { texto: 'Direto no WhatsApp', icone: 'whatsapp' }), { texto: 'Visto · Direto no WhatsApp', icone: 'circle-check', tom: 'ok' })
   assert.equal(seloDoNovo(ESTADO_DO_NOVO.NAO_VISTO, null, { semPedido: true }).texto, 'Novo · sem pedido')
   assert.equal(seloDoNovo(ESTADO_DO_NOVO.VISTO).texto, 'Visto')
+})
+
+confere('#4070: quem já fez pedido pelo site sem cadastro é "Novo", nunca "sem pedido"', () => {
+  assert.equal(seloDoClienteNovo(novaSemCadastro).texto, 'Novo · sem pedido')
+  assert.equal(seloDoClienteNovo({ ...novaSemCadastro, pedidoStatus: 'aguardando_pagamento' }).texto, 'Novo', 'pelo resumo da lista')
+  assert.equal(seloDoClienteNovo({ ...novaSemCadastro, pedido: { statusApi: 'aguardando_pagamento' } }).texto, 'Novo', 'pelo pedido carregado')
+  assert.equal(seloDoClienteNovo({ ...novaSemCadastro, pedido: { estado: 'montagem' } }).texto, 'Novo · sem pedido', 'comanda que a loja ainda monta não é pedido')
+  assert.equal(filasDoAgora([{ ...novaRecente, pedidoStatus: 'aguardando_pagamento' }], AGORA).responder[0].rotulo, 'Novo')
 })
 
 confere('na fila a origem só vira pílula quando informa algo; "Direto no site", "Site direto" e "Direto no WhatsApp" ficam de fora', () => {

@@ -22,7 +22,7 @@ import {
 } from '../../dominio/formato'
 import { telefoneNaTela } from '../../dominio/cadastros'
 import {
-  avisoDaBuscaDoCep, enderecoDoCep, enderecoParaSalvar, ofertaDoCep, preencherPeloCep, ruaTrocadaPeloCep, usarEnderecoDoCep,
+  avisoDaBuscaDoCep, enderecoDoCep, enderecoParaSalvar, ofertaDoCep, preencherPeloCep, cepAindaPreenche, ruaTrocadaPeloCep, usarEnderecoDoCep,
   valoresIniciaisDoCadastro,
 } from '../../dominio/cadastroDoLead'
 import { ehCep } from '../../dominio/buscaDeEndereco'
@@ -230,7 +230,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const marcarTocado = (campo) => setTocados((t) => ({ ...t, [campo]: true }))
 
   // #4071: com a busca do CEP no ar o cadastro sairia sem a rua; o campo do CEP diz "Buscando o endereço".
-  const esperaParaSalvar = cadastro.salvando || buscaDoCep.carregando
+  const esperaParaSalvar = cadastro.salvando || (buscaDoCep.carregando && cepAindaPreenche(form))
   // Clicar em "Salvar cadastro" confere tudo de uma vez e leva o foco ao primeiro campo com erro.
   function aoPedirSalvar() {
     if (esperaParaSalvar) return
