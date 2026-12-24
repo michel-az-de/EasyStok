@@ -34,7 +34,11 @@ public class VendasPorPeriodoHandlerTests
             bypass);
         var tenantQuery = Substitute.For<ITenantScopedQueryBuilder>();
         tenantQuery.Query<Venda>().Returns(_ => _db.Vendas.Where(v => v.EmpresaId == Empresa));
-        _handler = new VendasPorPeriodoHandler(_db, tenantQuery);
+        tenantQuery.Query<Pedido>().Returns(_ => _db.Pedidos.Where(p => p.EmpresaId == Empresa));
+        tenantQuery.Query<Loja>().Returns(_ => _db.Lojas.Where(l => l.EmpresaId == Empresa));
+        var escopo = Substitute.For<IReportExecutionScope>();
+        escopo.EmpresaId.Returns(Empresa);
+        _handler = new VendasPorPeriodoHandler(_db, tenantQuery, escopo);
     }
 
     private void Venda(decimal valor, bool cancelada, string? obs = null, NaturezaMovimentacaoEstoque natureza = NaturezaMovimentacaoEstoque.Venda, DateTime? quando = null)
