@@ -38,7 +38,7 @@ public sealed partial class CatalogoModelosWhatsApp(
             {
                 using var response = await http.SendAsync(request, ct);
                 if (!response.IsSuccessStatusCode)
-                    throw new CatalogoModelosException("Não foi possível consultar os modelos na Meta. Confira a conexão e tente novamente.");
+                    throw new CatalogoModelosException("Não foi possível consultar os modelos na Meta. Confira a conexão e tente de novo.");
                 using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
                 if (!json.RootElement.TryGetProperty("data", out var dados) || dados.ValueKind != JsonValueKind.Array)
                     throw new CatalogoModelosException("A Meta devolveu uma lista de modelos inválida.");
@@ -51,10 +51,10 @@ public sealed partial class CatalogoModelosWhatsApp(
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException || ex is OperationCanceledException && !ct.IsCancellationRequested)
             {
-                throw new CatalogoModelosException("A consulta dos modelos não foi confirmada. Tente novamente.");
+                throw new CatalogoModelosException("A consulta dos modelos não foi confirmada. Tente de novo.");
             }
         }
-        throw new CatalogoModelosException("A lista de modelos da Meta não pôde ser carregada por completo. Tente novamente.");
+        throw new CatalogoModelosException("A lista de modelos da Meta não pôde ser carregada por completo. Tente de novo.");
     }
 
     private static ModeloAtendimento Ler(JsonElement item)

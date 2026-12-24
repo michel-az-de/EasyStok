@@ -1,4 +1,4 @@
-using EasyStock.Infra.Postgre.Data;
+using EasyStock.Application.Common;
 
 namespace EasyStock.Api.BackgroundServices;
 
@@ -19,7 +19,7 @@ public sealed class RelatorioMensalJob(
             try
             {
                 var now = DateTime.UtcNow;
-                var nextRun = new DateTime(now.Year, now.Month, 1).AddMonths(1);
+                var nextRun = ProximaExecucaoUtc(now);
                 var delay = nextRun - now;
 
                 if (delay > TimeSpan.Zero)
@@ -28,7 +28,8 @@ public sealed class RelatorioMensalJob(
                     await Task.Delay(delay, stoppingToken);
                 }
 
-                await GerarRelatoriosMensaisAsync(stoppingToken);
+                // O instante agendado, nao o relogio: um timer adiantado em milissegundos ainda cairia no mes anterior.
+                await GerarRelatoriosMensaisAsync(nextRun, stoppingToken);
             }
             catch (Exception ex)
             {
@@ -38,50 +39,41 @@ public sealed class RelatorioMensalJob(
         }
     }
 
-    private async Task GerarRelatoriosMensaisAsync(CancellationToken cancellationToken)
+    /// <summary>#3809: meia-noite de Brasilia do proximo dia 1 (a meia-noite UTC ainda e o ultimo dia do mes).</summary>
+    private static DateTime ProximaExecucaoUtc(DateTime agoraUtc)
     {
-        using var scope = serviceProvider.CreateScope();
-        // #3768: job sem usuario; sem o bypass a policy RLS zera o Analytics e o relatorio sai com zeros.
-        using var _ = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().UseRowLevelSecurityBypass();
-        var analyticsRepo = scope.ServiceProvider.GetRequiredService<IAnalyticsRepository>();
-        var empresaRepo = scope.ServiceProvider.GetRequiredService<IEmpresaRepository>();
-        var storageService = scope.ServiceProvider.GetRequiredService<IStorageService>();
-
-        var empresas = await empresaRepo.GetAllAsync();
-        foreach (var empresa in empresas)
-        {
-            await GerarRelatorioEmpresaAsync(empresa, analyticsRepo, storageService, cancellationToken);
-        }
+        var hoje = HorarioBrasil.DataOperacional(agoraUtc);
+        return HorarioBrasil.InicioRealDoDiaUtc(new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(1));
     }
 
-    private async Task GerarRelatorioEmpresaAsync(
-        Empresa empresa,
-        IAnalyticsRepository analyticsRepo,
-        IStorageService storageService,
-        CancellationToken cancellationToken)
+    private async Task GerarRelatoriosMensaisAsync(DateTime referenciaUtc, CancellationToken cancellationToken)
     {
-        try
-        {
-            var mesAnterior = DateTime.UtcNow.AddMonths(-1);
-            var ano = mesAnterior.Year;
-            var mes = mesAnterior.Month;
+        var mesAnterior = HorarioBrasil.DataOperacional(referenciaUtc).AddMonths(-1);
+        // #3809: job sem usuario. Cada empresa num escopo com o tenant ligado; sem ele o filtro do EF zera o relatorio.
+        await RodadaPorEmpresa.ExecutarAsync(
+            serviceProvider.GetRequiredService<IServiceScopeFactory>(), logger, "Relatório mensal",
+            (sp, empresaId, ct) => GerarRelatorioEmpresaAsync(sp, empresaId, mesAnterior.Year, mesAnterior.Month),
+            cancellationToken);
+    }
 
-            var receita = await analyticsRepo.GetReceitaPorPeriodoAsync(empresa.Id, 1);
-            var (margem, _) = await analyticsRepo.GetMargemPorProdutoAsync(empresa.Id, 30, 1, 50);
-            var dashboard = await analyticsRepo.GetDashboardResumoAsync(empresa.Id, 30);
+    private async Task GerarRelatorioEmpresaAsync(IServiceProvider sp, Guid empresaId, int ano, int mes)
+    {
+        var empresa = await sp.GetRequiredService<IEmpresaRepository>().GetByIdAsync(empresaId);
+        if (empresa is null) return;
+        var analyticsRepo = sp.GetRequiredService<IAnalyticsRepository>();
 
-            var htmlReport = GerarHtmlRelatorio(empresa, dashboard, receita.FirstOrDefault(), margem, ano, mes);
+        var receita = await analyticsRepo.GetReceitaPorPeriodoAsync(empresa.Id, 1);
+        var (margem, _) = await analyticsRepo.GetMargemPorProdutoAsync(empresa.Id, 30, 1, 50);
+        var dashboard = await analyticsRepo.GetDashboardResumoAsync(empresa.Id, 30);
 
-            var fileName = $"relatorio-{empresa.Id}-{ano}-{mes:00}.html";
-            await using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(htmlReport));
-            var fileUrl = await storageService.UploadAsync("relatorios", fileName, stream, "text/html");
+        var htmlReport = GerarHtmlRelatorio(
+            empresa, dashboard, receita.FirstOrDefault(r => r.Ano == ano && r.Mes == mes), margem, ano, mes);
 
-            logger.LogInformation("Relatório mensal gerado para empresa {EmpresaId}: {FileUrl}", empresa.Id, fileUrl);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Erro ao gerar relatório para empresa {EmpresaId}", empresa.Id);
-        }
+        var fileName = $"relatorio-{empresa.Id}-{ano}-{mes:00}.html";
+        await using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(htmlReport));
+        var fileUrl = await sp.GetRequiredService<IStorageService>().UploadAsync("relatorios", fileName, stream, "text/html");
+
+        logger.LogInformation("Relatório mensal gerado para empresa {EmpresaId}: {FileUrl}", empresa.Id, fileUrl);
     }
 
     private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");

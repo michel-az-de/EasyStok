@@ -5,7 +5,7 @@
 //   2. enviar numa conversa sem responsável assume ANTES (assumir e depois enviar, nessa ordem) e
 //      avisa "Você assumiu a conversa"; se assumir falhar a mensagem NÃO sai, o texto fica no
 //      campo e o erro aparece junto do campo; conversa que já é da atendente não assume de novo;
-//   3. o botão de fechar do painel do cardápio tem nome (aria-label e title).
+//   3. o botão de fechar do painel do cardápio tem nome (aria-label) e dica (BotaoIcone, #4060).
 //
 // Componentes reais (PainelAtendimento, Composer, BarraModo, PainelCardapio) com CSS real, em
 // Chromium, com ações de mentira que anotam a ordem das chamadas. Nenhum servidor: o roteiro
@@ -272,7 +272,7 @@ try {
     await ctx.close()
   })
 
-  await confere('4. o botão de fechar do cardápio tem aria-label e title', async () => {
+  await confere('4. o botão de fechar do cardápio tem aria-label e dica', async () => {
     const { ctx } = await contexto()
     const p = await ctx.newPage()
     p.on('pageerror', (e) => erros.push('pageerror: ' + e.message))
@@ -280,7 +280,12 @@ try {
     const botao = p.getByRole('button', { name: 'Fechar cardápio', exact: true })
     await botao.waitFor({ timeout: 4000 })
     assert.equal(await botao.getAttribute('aria-label'), 'Fechar cardápio')
-    assert.equal(await botao.getAttribute('title'), 'Fechar cardápio')
+    assert.equal(await botao.getAttribute('data-botao-icone'), 'true')
+    // #4060: a dica saiu do `title` nativo e é o Tooltip, que abre no foco por teclado.
+    await p.keyboard.press('Shift')
+    await botao.evaluate((b) => b.blur())
+    await botao.focus()
+    await p.locator('[role="tooltip"]:popover-open').filter({ hasText: 'Fechar cardápio' }).waitFor({ timeout: 4000 })
     await ctx.close()
   })
 } finally {

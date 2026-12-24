@@ -61,11 +61,11 @@ public sealed class ConferirPagamentoPedidoUseCase(
         }
         catch (HttpRequestException ex)
         {
-            throw new MercadoPagoIndisponivelException("Não foi possível conferir o pagamento. Tente novamente em instantes.", ex);
+            throw new MercadoPagoIndisponivelException("Não foi possível conferir o pagamento. Tente de novo em instantes.", ex);
         }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            throw new MercadoPagoIndisponivelException("Não foi possível conferir o pagamento. Tente novamente em instantes.", ex);
+            throw new MercadoPagoIndisponivelException("Não foi possível conferir o pagamento. Tente de novo em instantes.", ex);
         }
     }
 

@@ -200,7 +200,7 @@ if (paineis && preferencia && larguras) {
     assert.match(painel, /max=\{larguraMaxima\}/)
     assert.match(painel, /amplo \? 'Reduzir' : 'Ampliar'/)
     assert.match(painel, /Mover o cardápio para a/)
-    assert.match(painel, /aria-label=\{`\$\{amplo \? 'Reduzir' : 'Ampliar'\} o cardápio`\}/)
+    assert.match(painel, /rotulo=\{`\$\{amplo \? 'Reduzir' : 'Ampliar'\} o cardápio`\}/)
   })
 
 }

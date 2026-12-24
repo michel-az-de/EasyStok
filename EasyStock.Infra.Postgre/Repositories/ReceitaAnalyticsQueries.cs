@@ -45,9 +45,11 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
         if (cached is not null) return cached;
 
         // #3792: a regra unica do faturamento. O mes e o de Brasilia: agrupar por Year/Month em UTC jogava a venda das
-        // 22h as 23h59 no mes seguinte, na virada.
+        // 22h as 23h59 no mes seguinte, na virada. #3809: a janela comeca no dia 1, para o mes mais antigo sair inteiro.
         var agora = DateTime.UtcNow;
-        var lancamentos = await dbContext.LancamentosDeFaturamentoAsync(empresaId, agora.AddMonths(-meses), agora, lojaId);
+        var hoje = HorarioBrasil.DataOperacional(agora);
+        var inicio = HorarioBrasil.InicioRealDoDiaUtc(new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(-meses));
+        var lancamentos = await dbContext.LancamentosDeFaturamentoAsync(empresaId, inicio, agora, lojaId);
 
         var result = lancamentos
             .GroupBy(l => { var d = HorarioBrasil.DataOperacional(l.Em); return new { d.Year, d.Month }; })

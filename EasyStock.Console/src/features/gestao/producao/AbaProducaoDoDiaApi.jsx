@@ -476,9 +476,7 @@ export function AbaProducaoDoDiaApi() {
                       </button>
                       {noLote > 0 && (
                         <div className={grade.passo}>
-                          <button type="button" className={grade.menos} disabled={enviando} title={`Tirar 1 porção de ${nome}`} aria-label={`Tirar 1 porção de ${nome}`} onClick={() => somar(cartao, -1)}>
-                            <Icone nome="menos" tamanho={20} />
-                          </button>
+                          <BotaoIcone tom="secundario" icone="menos" rotulo={`Tirar 1 porção de ${nome}`} className={grade.menos} disabled={enviando} onClick={() => somar(cartao, -1)} />
                           <span id={idDaContagem} className="sr">{naSelecao}</span>
                           <button type="button" className={grade.contagem} disabled={enviando} title={`${naSelecao}. Toque para digitar a quantidade.`}
                             aria-label={`Digitar a quantidade de ${nome}`} onClick={() => abrirDigitacao(cartao)}>

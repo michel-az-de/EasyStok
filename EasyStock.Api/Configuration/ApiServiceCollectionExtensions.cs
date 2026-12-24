@@ -414,7 +414,7 @@ public static class ApiServiceCollectionExtensions
                     new ApiError(
                         "RATE_LIMIT_EXCEEDED",
                         "Muitas requisicoes",
-                        "Limite de requisicoes atingido. Tente novamente mais tarde.",
+                        "Limite de requisicoes atingido. Tente de novo mais tarde.",
                         correlationId));
                 await context.HttpContext.Response.WriteAsJsonAsync(envelope, cancellationToken);
             };

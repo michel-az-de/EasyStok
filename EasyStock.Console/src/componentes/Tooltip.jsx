@@ -84,6 +84,10 @@ export function Tooltip({ texto, atalho, soSeCortado = false, children }) {
     }
   }, [aberta, fechar])
 
+  // #4060: gatilho que desliga com o foco nele não dispara `blur`; sem isto a dica ficava aberta sobre o botão parado.
+  const desligado = Boolean(filho.props.disabled)
+  useEffect(() => { if (desligado) fechar() }, [desligado, fechar])
+
   // Acima do gatilho, centralizada; cai para baixo quando não cabe em cima. Nunca sai da janela.
   useLayoutEffect(() => {
     const dica = dicaRef.current

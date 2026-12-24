@@ -620,7 +620,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             await Task.Delay(TimeSpan.FromMilliseconds(200), ct);
             var link = await links.ObterPorTokenHashAsync(acesso.TokenHash, ct);
             if (link?.UsadoEm is null)
-                throw new MercadoPagoIndisponivelException("O envio anterior não foi concluído. Tente novamente em instantes.");
+                throw new MercadoPagoIndisponivelException("O envio anterior não foi concluído. Tente de novo em instantes.");
             var atual = Ler<EnvioComandaCliente>(link.ResultadoJson);
             if (atual is { EmCobranca: false }) return atual;
             // Provisório antigo (processo caiu no meio da cobrança) não segura cada reenvio pelo limite inteiro.
