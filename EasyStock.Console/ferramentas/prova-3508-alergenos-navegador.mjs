@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const pasta = resolve(process.env.EVIDENCIAS_3508 ?? join(import.meta.dirname, '../.build/3508'))
 mkdirSync(pasta, { recursive: true })
@@ -58,7 +59,7 @@ async function abrir(lista, { produto = (route) => route.fulfill(comFicha('lacto
   page.setDefaultNavigationTimeout(60000)
   page.on('pageerror', (e) => erros.push(e.message))
   await page.goto(`${origem}/#/m/atendimento/balcao`)
-  await page.getByRole('button', { name: /^Todas/ }).click({ timeout: 30000 })
+  await abrirFilaInteira(page, { timeout: 30000 })
   await page.getByRole('button', { name: /^Maria/ }).first().click()
   await page.getByRole('button', { name: 'Adicionar itens', exact: true }).click()
   await page.getByRole('heading', { name: 'Cardápio de hoje', exact: true }).waitFor()

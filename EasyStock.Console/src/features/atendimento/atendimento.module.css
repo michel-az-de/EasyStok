@@ -651,8 +651,9 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
 .avisoDeRisco { background: var(--erro-pastel); color: var(--erro); font-weight: 600; }
 .linhaDaPassagem { align-self: center; margin: var(--e-3) 0; font-size: var(--t-apoio); color: var(--tinta-2); text-align: center; }
 @media (max-width: 759px) { .quemAtende { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-/* #4070: tela estreita ou toque; o nome sai inteiro e a tecla some. */
+/* #4070: tela estreita ou toque; o nome sai inteiro, o selo fica só com "Novo" e a tecla some. */
 @media (max-width: 759px) {
+  .restoDoSelo { display: none; }
   .cabecalho h2 .nomeCliente { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   .cabecalho .identidade > span:first-child { display: none; }
   .assumir kbd { display: none; }

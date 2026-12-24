@@ -158,8 +158,17 @@ await confere('B6. o mesmo retrato pode trazer eventos de conversas diferentes',
 
 // --- C. Prioridades -----------------------------------------------------------------
 await confere('C1. passou para você e mensagem nova no mesmo retrato: só o passou (achado 6)', () => {
-  const depois = retrato([['c1', linha({ etapa: 'aguardando', precisa: true, ultimaMensagemClienteId: 'm2' })]])
+  const depois = retrato([['c1', linha({ etapa: 'aguardando', precisa: true, motivo: 'Restrição alimentar', ultimaMensagemClienteId: 'm2' })]])
   assert.deepEqual(tipos(avisosDe(base, depois)), [T.PASSOU_PARA_VOCE])
+})
+
+await confere('C1b. #4068: cliente respondeu e voltou para a fila, sem outro motivo: é mensagem nova (e cala na conversa à vista)', () => {
+  const depois = retrato([['c1', linha({ etapa: 'aguardando', precisa: true, ultimaMensagemClienteId: 'm2' })]])
+  const avisos = avisosDe(base, depois)
+  assert.deepEqual(tipos(avisos), [T.MENSAGEM_NOVA])
+  assert.equal(aviso.avisoJaEstaNaTela(avisos[0], { selecionadaId: 'c1', painelNaTela: true, abaVisivel: true }), true)
+  const semFala = retrato([['c1', linha({ etapa: 'aguardando', precisa: true })]])
+  assert.deepEqual(tipos(avisosDe(base, semFala)), [T.PASSOU_PARA_VOCE], 'sem mensagem nova, passar para a fila continua avisando')
 })
 
 await confere('C2. pedido que virou pago avisa como pagamento, não como etapa', () => {
@@ -284,11 +293,14 @@ await confere('#1989-8 no celular a pilha de avisos fica no topo, fora da barra 
   assert.match(celular, /top:\s*calc\([^;]*env\(safe-area-inset-top/, 'topo com a área segura do aparelho')
   // Revisão da PR #1997: abaixo do topo da Moldura, para não cobrir o menu e o sino.
   // #2185 (R10): o topo da Moldura passou a ter a altura do token `--altura-regiao` (64 px); a pilha parte da mesma medida.
-  const regraDoTopo = readFileSync(new URL('../src/app/moldura.module.css', import.meta.url), 'utf8').split('.topo {')[1] ?? ''
-  const topo = /min-height:\s*(\d+)px/.exec(regraDoTopo)?.[1]
-  const topoPorToken = /min-height:\s*var\(--altura-regiao\)/.test(regraDoTopo)
-  assert.ok(topo || topoPorToken, 'altura do topo da Moldura não encontrada')
-  assert.match(celular, new RegExp(`top:\\s*calc\\(${topoPorToken ? 'var\\(--altura-regiao\\)' : `${topo}px`}`), `a pilha começa dentro do topo de ${topoPorToken ? '--altura-regiao' : topo + ' px'}`)
+  // #4069: o topo é max(piso, --altura-regiao); a pilha parte do token, então o piso não pode passar dele no celular.
+  const regraDoTopo = readFileSync(new URL('../src/app/moldura.module.css', import.meta.url), 'utf8').split('.topo {')[1]?.split('}')[0] ?? ''
+  const altura = /min-height:\s*(?:max\((\d+)px,\s*)?var\(--altura-regiao\)/.exec(regraDoTopo)
+  assert.ok(altura, 'altura do topo da Moldura não encontrada')
+  const tokens = readFileSync(new URL('../src/estilos/tokens.css', import.meta.url), 'utf8')
+  const noCelular = Number(/@media \(max-width: 759px\)[^{]*\{\s*:root \{[^}]*--altura-regiao:\s*(\d+)px/.exec(tokens)?.[1])
+  assert.ok(noCelular >= Number(altura[1] ?? 0), `a pilha começa dentro do topo de ${altura[1]} px`)
+  assert.match(celular, /top:\s*calc\(var\(--altura-regiao\)\s*\+/, 'a pilha começa abaixo do topo')
   assert.match(celular, /left:\s*var\(--e-16\)/, 'largura da tela com o respiro de 16 px dos dois lados')
 })
 

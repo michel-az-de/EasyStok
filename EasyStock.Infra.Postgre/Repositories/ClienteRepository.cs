@@ -172,8 +172,8 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .GroupBy(o => o.ClienteId)
                 .Select(g => new { Id = g.Key, Total = g.Count(), Abertas = g.Count(o => o.Status == StatusOcorrencia.Aberta) })
                 .ToListAsync(ct)).ToDictionary(o => o.Id);
-            var notas = (await db.ClienteNotas.Where(n => n.EmpresaId == empresaId && ids.Contains(n.ClienteId))
-                .GroupBy(n => n.ClienteId)
+            var notas = (await db.ClienteNotas.Where(n => n.EmpresaId == empresaId && n.ClienteId != null && ids.Contains(n.ClienteId!.Value))
+                .GroupBy(n => n.ClienteId!.Value)
                 .Select(g => new
                 {
                     Id = g.Key, Total = g.Count(),

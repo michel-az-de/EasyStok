@@ -51,20 +51,29 @@ public sealed class TelemetriaGeocodingTests : IAsyncLifetime
         {
             new { lat = "-23.5615", lon = "-46.6560", addresstype = "house", address = new { house_number = NumeroCanario } },
         }));
+        _provedor.MapGet("/photon/api/", () => Results.Json(new { features = Array.Empty<object>() }));
         await _provedor.StartAsync();
         _base = _provedor.Urls.Single();
     }
 
     public async Task DisposeAsync() => await _provedor.DisposeAsync();
 
-    private sealed class LogCapturado : ILoggerProvider, ILogger
+    private sealed class LogCapturado : ILoggerProvider
     {
         public ConcurrentQueue<string> Linhas { get; } = new();
-        public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Linhas.Enqueue($"{formatter(state, exception)} {exception}");
+        public ConcurrentQueue<string> Categorias { get; } = new();
+        public ILogger CreateLogger(string categoryName)
+        {
+            Categorias.Enqueue(categoryName);
+            return new DaCategoria(this, categoryName);
+        }
+        private sealed class DaCategoria(LogCapturado destino, string categoria) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                destino.Linhas.Enqueue($"[{categoria}] {formatter(state, exception)} {exception}");
+        }
         public void Dispose() { }
     }
 
@@ -78,7 +87,7 @@ public sealed class TelemetriaGeocodingTests : IAsyncLifetime
         services.ConfigureAll<HttpClientFactoryOptions>(o =>
             o.HttpClientActions.Add(client => client.Timeout = TimeSpan.FromSeconds(30)));
 
-    /// <summary>Roda um CEP e uma geocodificação e devolve tudo o que foi para span e para log.</summary>
+    /// <summary>Roda CEP, geocodificação e as duas buscas de sugestão (#4043) e devolve tudo o que foi para span e para log.</summary>
     private async Task<(List<string> Spans, List<string> Logs)> ExercitarAsync(bool protegido)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -87,6 +96,7 @@ public sealed class TelemetriaGeocodingTests : IAsyncLifetime
             ["Storefront:Frete:ViaCepBaseUrl"] = _base + "/viacep/",
             [GeocodingServiceCollectionExtensions.FeatureFlagKey] = "true",
             ["Storefront:Frete:NominatimBaseUrl"] = _base + "/nominatim/",
+            [GeocodingServiceCollectionExtensions.PhotonBaseUrlKey] = _base + "/photon/",
         }).Build();
 
         var log = new LogCapturado();
@@ -115,13 +125,17 @@ public sealed class TelemetriaGeocodingTests : IAsyncLifetime
                 new GeocodeQuery(endereco.Logradouro, NumeroCanario, endereco.Bairro, endereco.Cidade, endereco.Uf, CepCanario));
             geo!.Confiavel.Should().BeTrue("o servidor local respondeu a geocodificação");
 
+            var sugestoes = escopo.ServiceProvider.GetRequiredService<ISugestaoEnderecoClient>();
+            await sugestoes.PorCepAsync(CepCanario);
+            await sugestoes.PorTextoAsync($"{RuaCanario} {NumeroCanario}", null);
+
             tracer.ForceFlush();
         }
 
         // A instrumentação é do processo: outros testes em paralelo também geram span de HttpClient.
         var porta = new Uri(_base).Port;
         spans = [.. spans.Where(a => Equals(a.GetTagItem("server.port"), porta))];
-        spans.Should().HaveCount(2, "uma chamada de CEP e uma de geocodificação");
+        spans.Should().HaveCount(4, "CEP, geocodificação, sugestão por CEP e sugestão por texto");
         var textoDosSpans = spans.Select(a =>
             a.DisplayName + " " + string.Join(" ", a.TagObjects.Select(t => $"{t.Key}={Uri.UnescapeDataString(t.Value?.ToString() ?? "")}"))).ToList();
         return (textoDosSpans, [.. log.Linhas.Select(Uri.UnescapeDataString)]);
@@ -137,6 +151,15 @@ public sealed class TelemetriaGeocodingTests : IAsyncLifetime
             spans.Should().NotContain(s => s.Contains(canario, StringComparison.OrdinalIgnoreCase), $"'{canario}' não pode ir para o span");
             logs.Should().NotContain(l => l.Contains(canario, StringComparison.OrdinalIgnoreCase), $"'{canario}' não pode ir para o log");
         }
+    }
+
+    // O .NET já mascara a query no log do HttpClientFactory: para o Photon o canário sozinho não bastaria.
+    [Fact]
+    public async Task Cliente_com_endereco_na_url_nao_tem_log_por_requisicao()
+    {
+        var (_, logs) = await ExercitarAsync(protegido: true);
+
+        logs.Should().NotContain(l => l.StartsWith("[System.Net.Http.HttpClient."));
     }
 
     [Fact]

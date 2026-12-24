@@ -49,8 +49,8 @@ async function abrirSeletor(pagina) {
   await pagina.locator('[class*=contextoLinha]').nth(2).click()
   await pagina.waitForTimeout(600)
   await pagina.locator('button[aria-haspopup=listbox]').first().click()
-  await pagina.waitForSelector('ul[data-rolagem] [role=option]', { timeout: 10_000 })
-  return pagina.locator('input[aria-label="Buscar resposta pronta"]')
+  await pagina.waitForSelector('[data-rolagem] ul [role=option]', { timeout: 10_000 })
+  return pagina.locator('input[aria-label="Buscar mensagem"]')
 }
 
 // --- b. selo de dinheiro dentro da caixa visível da .contextoLinha -------------------------------------------------
@@ -81,13 +81,15 @@ for (const [nome, tela] of TELAS) {
     const { contexto, pagina } = await abrir(tela, tema)
     const campo = await abrirSeletor(pagina)
     const lido = () => pagina.evaluate(() => {
-      const lista = document.querySelector('[role=option]').closest('[data-rolagem]')
+      const lista = document.querySelector('[data-rolagem] ul [role=option]').closest('[data-rolagem]')
       const r = lista.getBoundingClientRect()
       const ativa = lista.querySelector('[aria-selected=true]')
       const a = ativa?.getBoundingClientRect()
       return {
-        itens: lista.querySelectorAll('[role=option]').length, alturaLista: r.height, rolagem: lista.scrollHeight, visivel: lista.clientHeight, teto: Math.min(innerHeight * 0.32, 240),
-        previas: [...lista.querySelectorAll('[role=option]')].map((li) => {
+        itens: lista.querySelectorAll('ul [role=option]').length, rolagem: lista.scrollHeight, visivel: lista.clientHeight,
+        // #4070: as perguntas entraram antes das respostas salvas; o teto é o da janelinha inteira.
+        alturaDaJanela: lista.closest('[class*=seletor]').parentElement.getBoundingClientRect().height, teto: Math.min(innerHeight * 0.6, 460),
+        previas: [...lista.querySelectorAll('ul [role=option]')].map((li) => {
           const previa = li.querySelector('[class*=previa]'), e = getComputedStyle(previa)
           const linha = parseFloat(e.lineHeight) || parseFloat(e.fontSize) * 1.2
           return { altura: previa.getBoundingClientRect().height, linha, texto: previa.textContent.trim().length }
@@ -104,7 +106,7 @@ for (const [nome, tela] of TELAS) {
     })
     confere(`a ${nome} ${tema}: a lista rola dentro do teto de altura`, () => {
       assert.ok(antes.rolagem > antes.visivel, `a lista não rola (${antes.rolagem} <= ${antes.visivel})`)
-      assert.ok(antes.alturaLista <= antes.teto + 1, `a lista passa do teto: ${antes.alturaLista} > ${antes.teto}`)
+      assert.ok(antes.alturaDaJanela <= antes.teto + 1, `a janelinha passa do teto: ${antes.alturaDaJanela} > ${antes.teto}`)
     })
     for (let i = 0; i < antes.itens - 1; i++) await campo.press('ArrowDown')
     const fim = await lido()
@@ -149,7 +151,7 @@ const rgb = (css) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
 for (const tema of TEMAS) {
   const { contexto, pagina } = await abrir({ width: 1440, height: 900 }, tema)
   await abrirSeletor(pagina)
-  const alvos = [['busca do Balcão', '#balcao-busca'], ['busca de respostas', 'input[aria-label="Buscar resposta pronta"]']]
+  const alvos = [['busca do Balcão', '#balcao-busca'], ['busca de respostas', 'input[aria-label="Buscar mensagem"]']]
   for (const [rotulo, seletor] of alvos) {
     for (const estado of ['repouso', 'foco']) {
       const campoBusca = pagina.locator(seletor)

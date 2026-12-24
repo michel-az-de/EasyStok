@@ -203,7 +203,7 @@ function Cena() {
   }), [])
   const selecionada = estado.conversas.find((c) => c.id === estado.selecionadaId) ?? null
   const usuario = SESSAO.usuario
-  const visiveis = conversasDoBalcao(estado.conversas, estado.filtros, agora, estado.assumidas, true, [], null, usuario)
+  const visiveis = conversasDoBalcao(estado.conversas, estado.filtros, usuario)
   const ctx = {
     ...estado, selecionada, agora, aberta: true, rascunho: estado.rascunhos[estado.selecionadaId] ?? '', escritaDeFora: estado.escritasDeFora[estado.selecionadaId] ?? 0, horarioDaLoja: null, fonteApi: true, sessao: SESSAO, historico: [],
     visiveis, encerradasDoBalcao: conversasEncerradasDoBalcao(estado.conversas, estado.filtros, usuario),
@@ -446,7 +446,8 @@ try {
   await confere('F11. Instagram no modo API não oferece gravar áudio; WhatsApp oferece', async () => {
     const { ctx, p } = await abrir('inicial=insta')
     await esperarPainel(p)
-    assert.equal(await p.getByRole('button', { name: 'Gravar áudio' }).count(), 0)
+    // #4070: o microfone fica à vista, apagado onde o canal não recebe áudio.
+    assert.equal(await p.getByRole('button', { name: 'Gravar áudio' }).isDisabled(), true, 'o Instagram não grava')
     await p.evaluate(() => window.trocar('meu'))
     const gravar = p.getByRole('button', { name: 'Gravar áudio' })
     await gravar.waitFor()
@@ -455,7 +456,8 @@ try {
     const pixel = (css) => p.evaluate((css) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].join() }, css)
     const fundo = async (alvo) => pixel(await alvo.evaluate((e) => getComputedStyle(e).backgroundColor))
     const token = async (nome) => pixel(await p.evaluate((nome) => { const d = document.createElement('i'); d.style.background = `var(${nome})`; document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c }, nome))
-    assert.equal(await fundo(gravar), await token('--preenchimento'), 'o Gravar é secundário, não laranja cheio')
+    assert.equal(await gravar.isEnabled(), true, 'o WhatsApp grava')
+    assert.equal(await fundo(gravar), await pixel('transparent'), 'o Gravar é só ícone, sem o fundo de ação')
     // Desabilitado (conversa sem assumir) fica mais leve que o habilitado: sem fundo, com o tracejado do Botao. Em
     // produção (25/11) uma regra posterior de `.acoes .enviar:disabled` pintava `--preenchimento` por cima. O defeito
     // é de cascata: basta o estado `:disabled`.
@@ -465,8 +467,8 @@ try {
     await gravar.hover()
     await p.waitForTimeout(250)
     const noHover = await fundo(gravar)
-    assert.notEqual(noHover, await token('--preenchimento-forte'), 'o hover não se confunde com o desabilitado')
-    assert.notEqual(noHover, await token('--preenchimento'), 'o hover muda o fundo')
+    assert.notEqual(noHover, await pixel('transparent'), 'o hover muda o fundo')
+    assert.notEqual(noHover, await token('--acao'), 'o hover não vira a cor de ação')
     await p.mouse.move(0, 0)
     await campo(p).fill('oi')
     assert.equal(await fundo(p.getByRole('button', { name: /^Enviar(?! cardápio)/ }).first()), await token('--acao'), 'com texto, o Enviar segue laranja')
@@ -550,9 +552,9 @@ try {
     await campo(p).waitFor()
     // #3234 (C2): o campo deixou de repetir "Janela fechada"; o sinal da oferta é a frase que leva a Respostas.
     assert.ok((await campo(p).getAttribute('placeholder')).startsWith('Escolha uma mensagem padrão'), 'lead sem cadastro deve oferecer a mensagem padrão')
-    const respostas = p.getByRole('button', { name: /Respostas/ }).first()
-    assert.equal(await respostas.isEnabled(), true, 'o botão Respostas fica habilitado para o lead sem cadastro')
-    assert.equal(await respostas.getAttribute('aria-haspopup'), 'true', 'com a janela fechada, Respostas abre a lista de mensagens padrão')
+    const respostas = p.getByRole('button', { name: 'Mensagens', exact: true })
+    assert.equal(await respostas.isEnabled(), true, 'o botão Mensagens fica habilitado para o lead sem cadastro')
+    assert.equal(await respostas.getAttribute('aria-haspopup'), 'true', 'com a janela fechada, Mensagens abre a lista de mensagens padrão')
     await p.evaluate(() => window.trocar('janela'))
     await p.waitForFunction(() => document.querySelector('textarea[id]')?.placeholder?.startsWith('Escolha uma mensagem padrão'))
     await ctx.close()
@@ -584,7 +586,7 @@ try {
       assert.doesNotMatch(m.placeholder, /Janela fechada/, 'o campo repete o que a faixa diz')
       assert.equal(await p.getByRole('button', { name: /Escolher modelo/ }).count(), 0, 'a faixa ainda tem a segunda entrada para a mesma lista')
       assert.match(m.faixa, /^Janela fechada\. Só mensagem padrão do WhatsApp sai até ele responder\.$/, 'a faixa perdeu o porquê')
-      assert.match(m.placeholder, /Respostas/, 'o campo não diz onde está a mensagem padrão')
+      assert.match(m.placeholder, /em Mensagens/, 'o campo não diz onde está a mensagem padrão')
       assert.ok(m.altura <= m.linha * 1.5, `a faixa quebrou: ${m.altura} px para uma linha de ${m.linha} px`)
       await ctx.close()
     })
@@ -594,7 +596,7 @@ try {
       const { ctx, p } = await abrir('inicial=meu&cabecalhoCheio=1', { width, height: 900 })
       await campo(p).waitFor()
       const linha = p.locator('[data-cabecalho-conversa] h2 small')
-      assert.match(await linha.innerText(), /Atendimento 4821 · 1º contato \d{2}:\d{2} ·\s+WhatsApp · aberto até (amanhã )?\d+h(\d{2})?/)
+      assert.match(await linha.innerText(), /^Atendimento nº 4821 · direto no WhatsApp$/)
       const { altura, alturaLinha } = await linha.evaluate((el) => ({ altura: el.getBoundingClientRect().height, alturaLinha: parseFloat(getComputedStyle(el).lineHeight) }))
       assert.ok(altura <= alturaLinha * 1.5, `a linha do cabeçalho quebrou: ${altura} px para ${alturaLinha} px`)
       await ctx.close()
@@ -912,7 +914,7 @@ try {
     assert.equal(impediu, false)
     await ctx.close()
   })
-  await confere('E33. (#3234 C5) no desktop o modo é selo no cabeçalho, sem a faixa de 40 px; a transferência segue na faixa', async () => {
+  await confere('E33. (#3234 C5) no desktop o modo mora no cabeçalho, sem a faixa de 40 px; a transferência é linha no fio', async () => {
     const medir = (p) => p.evaluate(() => {
       const cabecalho = document.querySelector('[data-cabecalho-conversa]')
       const regiao = document.querySelector('[data-controle-conversa]')
@@ -935,9 +937,9 @@ try {
         await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor()
         const m = await medir(p)
         const cena = `livre em ${largura}: ${JSON.stringify(m)}`
-        assert.equal(m.noCabecalho, false, `o motivo de precisar de você subiu para o selo e sumiu da vista (${cena})`)
+        assert.equal(m.noCabecalho, true, `quem atende e o Assumir moram no cabeçalho (${cena})`)
         assert.match(m.texto, /Precisa de você/, cena)
-        assert.match(m.texto, /Cliente falou por último/, cena)
+        assert.match(await p.locator('[data-aviso-conversa]').innerText(), /Cliente falou por último/, `o motivo sumiu da vista (${cena})`)
         assert.ok(m.alturaCabecalho <= 72, `o cabeçalho cresceu (${cena})`)
         await ctx.close()
       }
@@ -948,7 +950,7 @@ try {
         await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor()
         const m = await medir(p)
         const cena = `livre respondida em ${largura}: ${JSON.stringify(m)}`
-        assert.equal(m.noCabecalho, false, `selo e Assumir subiram juntos para o cabeçalho (${cena})`)
+        assert.equal(m.noCabecalho, true, `quem atende e o Assumir moram no cabeçalho (${cena})`)
         assert.equal(m.assumirCabe, true, cena)
         await ctx.close()
       }
@@ -959,7 +961,7 @@ try {
         const cena = `${inicial} em ${largura}: ${JSON.stringify(m)}`
         // #3374 (C0): selo desligado (C8 mediu 79 px em 1280 e 1440, ver SELO_NO_CABECALHO). O modo segue na faixa de uma
         // linha e o cabeçalho fica em 64 px.
-        assert.equal(m.noCabecalho, false, `o selo subiu antes da C8 (${cena})`)
+        assert.equal(m.noCabecalho, true, `quem atende mora no cabeçalho (${cena})`)
         assert.match(m.texto, new RegExp(selo), cena)
         assert.ok(m.alturaCabecalho <= 64, `o cabeçalho cresceu (${cena})`)
         assert.equal(m.nomeNumaLinha, true, `o nome quebrou (${cena})`)
@@ -971,8 +973,11 @@ try {
     const { ctx, p } = await abrir('inicial=meu&passagem=1', { width: 1440, height: 900 })
     await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor()
     const passou = await medir(p)
-    assert.equal(passou.noCabecalho, false, `a transferência subiu para o cabeçalho: ${JSON.stringify(passou)}`)
-    assert.match(passou.texto, /alergia a camarão/)
+    assert.equal(passou.noCabecalho, true, JSON.stringify(passou))
+    // #4070: quem passou e por quê é uma linha no fio, à vista.
+    const linha = p.locator('[data-linha-passagem]')
+    assert.match(await linha.innerText(), /alergia a camarão/)
+    assert.equal(await linha.isVisible(), true)
     await ctx.close()
   })
 } finally {

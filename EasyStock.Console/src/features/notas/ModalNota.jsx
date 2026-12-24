@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
 import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { notasRecentes } from '../../dominio/notas'
+import { somarProposta } from '../../aplicacao/rascunhosDeNotas'
 import { CampoArea } from '../../componentes/Campo'
 import { limitarPainelMovel, proximaFrentePainel } from '../../hooks/estadoPainelMovel'
 import { janelaDosPaineis, observarAreaDosPaineis } from '../../hooks/areaDosPaineis'
@@ -62,14 +63,28 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
   }
 
   const [sugerindo, setSugerindo] = useState(false)
+  const [semSugestao, setSemSugestao] = useState(false)
+  // Fechar a nota descarta o pedido em voo, mesmo que ela reabra antes da resposta.
+  const pedidoDeSugestao = useRef(null)
+  useLayoutEffect(() => {
+    if (visivel) return
+    pedidoDeSugestao.current = null
+    setSemSugestao(false)
+  }, [visivel])
   async function sugerir() {
+    const pedido = {}
+    pedidoDeSugestao.current = pedido
+    setSemSugestao(false)
     setSugerindo(true)
     const sugestao = await aoSugerir()
     setSugerindo(false)
-    if (!sugestao || !montada.current) return
-    setTexto(sugestao)
-    guardarCampo({ value: sugestao, selectionStart: sugestao.length, selectionEnd: sugestao.length, scrollTop: 0 })
-    campo.current?.focus()
+    if (!montada.current || pedidoDeSugestao.current !== pedido || salvando.current) return
+    if (!sugestao) return setSemSugestao(true)
+    // O texto do campo agora, não o do clique: ela pode ter seguido digitando.
+    const somado = somarProposta(campo.current.value, sugestao)
+    setTexto(somado)
+    guardarCampo({ value: somado, selectionStart: somado.length, selectionEnd: somado.length, scrollTop: 0 })
+    campo.current.focus()
   }
 
   async function salvar() {
@@ -152,7 +167,7 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
         readOnly={emGravacao}
         aria-busy={emGravacao}
         aria-label={`Texto da nota de ${nomeCliente}`}
-        onChange={(e) => { setTexto(e.target.value); guardarCampo(e.target) }}
+        onChange={(e) => { setTexto(e.target.value); setSemSugestao(false); guardarCampo(e.target) }}
         onSelect={(e) => guardarCampo(e.target)}
         onScroll={(e) => guardarCampo(e.target)}
         onBlur={(e) => guardarCampo(e.target)}
@@ -160,6 +175,7 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
         placeholder="Ex.: prefere a massa mais al dente."
       />
       {falha && <p className={css.erro} role="alert">{falha}</p>}
+      {semSugestao && <p role="status">Sem sugestão agora.</p>}
       <div className={css.acoes}>
         {aoSugerir && <Botao variante="texto" icone="sparkles" disabled={sugerindo || emGravacao} onClick={sugerir}>{sugerindo ? 'Pensando…' : 'Sugerir'}</Botao>}
         <Botao variante="texto" icone="shopping-cart" onClick={() => { guardarCampo(); aoComanda?.() }}>Pedido</Botao>

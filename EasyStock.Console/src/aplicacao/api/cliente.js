@@ -213,7 +213,8 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
 
     // #1436: nota interna vai ao cadastro do cliente; a Ficha relê o dossiê. Lead não tem cadastro.
     salvarNota: (id, texto) => {
-      const clienteId = conversaDe(id)?.clienteId
+      if (!conversaDe(id)) return Promise.resolve(false)
+      const clienteId = conversaDe(id).clienteId
       // #4070: sem cadastro a nota fica na conversa; o servidor a leva para a ficha quando virar cliente.
       return (clienteId ? adicionarNotaCliente(clienteId, texto.trim()) : adicionarNotaConversa(id, texto.trim()))
         .then(async () => {

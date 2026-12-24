@@ -299,23 +299,25 @@ caso('T7  o prazo estourado vai no nome acessível do cartão (cor não é o ún
 
 // --- T11, T17, T18: ficha e cadastro ------------------------------------------------------------------
 
-caso('T11  o modal é "Ficha do cliente" e o painel lateral é "Cliente"', () => {
+caso('T11  o modal é "Ficha do cliente" e o painel lateral leva o nome da pessoa', () => {
   assert.match(ler('features/ficha-cliente/ModalCliente.jsx'), /titulo="Ficha do cliente"/)
-  assert.match(ler('features/ficha-cliente/PainelFicha.jsx'), /<h2>Cliente<\/h2>/)
+  assert.match(ler('features/ficha-cliente/PainelFicha.jsx'), /<h2><button type="button" onClick=\{abrirFicha\} aria-label=\{`Abrir ficha de \$\{titulo\}`\}>\{titulo\}<\/button><\/h2>/)
 })
 
 caso('T17  fechar com campo digitado pergunta antes de descartar', () => {
   const modal = ler('features/ficha-cliente/ModalCliente.jsx')
   assert.match(modal, /confirmarDescarte=\{/)
   assert.match(modal, /aoMudarSujo=/)
-  assert.match(modal, /dispatchEvent\(new Event\('cancel'/, 'o Fechar do rodapé passa pela mesma pergunta do Esc')
+  assert.match(modal, /disabled=\{ocupado\} onClick=\{pedirFechamento\}>Fechar</, 'o Fechar do rodapé passa pela mesma pergunta do Esc')
+  assert.match(ler('componentes/Modal.jsx'), /export const pedirFechamento = [^\n]*dispatchEvent\(new Event\('cancel'/)
   assert.match(ler('features/ficha-cliente/BlocoCliente.jsx'), /aoMudarSujo\?\.\(/)
 })
 
 caso('T18  "Salvar cadastro" é a ação principal do rodapé, à direita', () => {
   const modal = ler('features/ficha-cliente/ModalCliente.jsx')
   assert.match(modal, /ref=\{setRodapeDoCadastro\}/)
-  assert.ok(modal.indexOf('Baixar PDF') < modal.indexOf('setRodapeDoCadastro}'), 'o botão principal fecha a fileira')
+  const ficha = modal.slice(modal.indexOf('titulo="Ficha do cliente"'))
+  assert.ok(ficha.indexOf('Baixar PDF') > 0 && ficha.indexOf('Baixar PDF') < ficha.indexOf('setRodapeDoCadastro}'), 'o botão principal fecha a fileira')
   const bloco = ler('features/ficha-cliente/BlocoCliente.jsx')
   assert.match(bloco, /createPortal\(/)
   assert.match(bloco, /rodapeDoCadastro/)

@@ -104,7 +104,7 @@ function Composicao({ rota }) {
   } = useAtendimento()
   const {
     salvarNota, adicionarItem, ajustarQuantidade, fecharEncerramento,
-    definirRascunho, 
+    definirRascunho,
   } = useAcoes()
   const { janelas } = useCatalogo()
 

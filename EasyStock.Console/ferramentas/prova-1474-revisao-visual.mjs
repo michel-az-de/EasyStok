@@ -139,7 +139,9 @@ await confere('C2 enviar no modo API não manda texto com variável e avisa', as
 await confere('C3 deveCarregarDossie: cliente vinculado sem dossiê da API', () => {
   assert.equal(plano.deveCarregarDossie({ clienteId: 'cl', cliente: { tags: [] } }), true)
   assert.equal(plano.deveCarregarDossie({ clienteId: 'cl', cliente: { daApi: true } }), false)
-  assert.equal(plano.deveCarregarDossie({ clienteId: null, cliente: {} }), false)
+  // #4071: nota salva sem cadastro; sem cliente lê uma vez, até `notasLidas`.
+  assert.equal(plano.deveCarregarDossie({ clienteId: null, cliente: {} }), true)
+  assert.equal(plano.deveCarregarDossie({ clienteId: null, cliente: { notasLidas: true } }), false)
   assert.equal(plano.deveCarregarDossie(null), false)
 })
 await confere('C3 dossiê pedido duas vezes seguidas sai numa chamada só', async () => {

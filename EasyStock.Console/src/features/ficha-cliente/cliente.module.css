@@ -112,6 +112,7 @@
 }
 /* #2258 (T18): no rodapé do modal o "Salvar cadastro" é a ação principal e fecha a fileira, à direita. */
 .acaoSalvar { margin-left: auto; justify-self: end; }
+.ofertaDoCep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); font-size: var(--t-apoio); }
 .erroEmLinha { margin: var(--e-1) 0 0; color: var(--erro); font-size: var(--t-apoio); }
 .salvandoEmLinha { display: block; margin: var(--e-1) 0 0; color: var(--tinta-2); font-size: var(--t-apoio); }
 

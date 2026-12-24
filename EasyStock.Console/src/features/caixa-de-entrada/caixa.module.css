@@ -114,7 +114,7 @@
 
 /* Linha 3, miúda (#4068): uma frase só, que corta com reticências; o texto todo segue no nome acessível do cartão. */
 .contextoLinha {
-  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  min-width: 0; overflow-wrap: anywhere;
   color: var(--tinta-2); font-size: var(--t-micro); line-height: 1.35;
 }
 
@@ -127,7 +127,7 @@
 
 /* Topo do Balcão: busca e ordenar (linha A) e filtros (linha B). */
 .barra {
-  padding: 0 var(--e-3) var(--e-2); display: grid; gap: var(--e-2);
+  padding: var(--e-2) var(--e-3); display: grid; gap: var(--e-2);
   background: var(--papel); flex-shrink: 0;
 }
 .cabecalhoLista { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); min-height: var(--altura-regiao); }
@@ -227,13 +227,13 @@
    ser dispensada até chegar falha nova. */
 /* #2420: alerta separado dos estados de atendimento, numa caixa própria acima da lista. */
 .faixaNaoEntregues {
-  display: flex; align-items: center; gap: var(--e-2); width: calc(100% - 2 * var(--e-2));
+  display: flex; align-items: center; width: calc(100% - 2 * var(--e-2));
   margin: 0 var(--e-2); color: var(--tinta-2);
   font-size: var(--t-apoio); font-weight: 600;
 }
 .abrirNaoEntregues {
   display: flex; align-items: center; gap: var(--e-2); flex: 1; min-width: 0; min-height: var(--toque);
-  padding: 0 0 0 var(--e-3); border: 0; background: transparent; color: inherit;
+  padding: 0 0 0 var(--e-2); border: 0; background: transparent; color: inherit;
   font: inherit; text-align: left; cursor: pointer;
 }
 .abrirNaoEntregues:hover, .abrirNaoEntregues:focus-visible { text-decoration: underline; }

@@ -28,6 +28,7 @@ Regra única em `dominio/grupoDaFila.js`: vale a primeira linha que servir.
 | 11 | Loja falou por último há até 24 h, ou link ainda válido | Em atendimento |
 | 12 | O resto | Vencidos e encerrados |
 
+- Ordem dentro de "Aguardando atendimento": restrição alimentar sem resposta primeiro (#3436); depois, quem espera há mais tempo. Nos outros grupos, a última mensagem mais nova primeiro.
 - As 24 h contam da última palavra (`ultimaPalavraEm`, campo novo da lista; sem ele, `ultimaMensagemEm`): o mesmo relógio da rotina das 4h. Aviso automático não conta como palavra.
 - `naFilaPrecisaDeVoce` passa a ser "está no grupo Aguardando atendimento": um predicado só para lista, contadores, som, destaque, Início e Ctrl+Enter (que abre a próxima de "Aguardando atendimento"). As teclas J, K, setas, Home, End e A não mudam.
 - Títulos: "Aguardando atendimento · N", "Em atendimento · N", "Vencidos e encerrados · N" (recolhido; se houver cliente sem resposta dentro, "· N sem resposta" no título).
@@ -45,7 +46,7 @@ Regra única em `dominio/grupoDaFila.js`: vale a primeira linha que servir.
 - "Loja aberta" e a bolinha viram um interruptor (`role="switch"`) com o texto "Loja aberta"/"Loja fechada". Fechar continua pedindo confirmação.
 - À direita, só ícones sem borda nem fundo (36 px no mouse, 48 px no toque), com dica: Lembretes, Avisos, Gestão (panela), Entregas (bicicleta), Espaço de trabalho (monitor). "Buscar" sai deste topo (o atalho e o Início ficam).
 - Lembretes: com algo vencido o ícone muda de cor e pulsa, com o número.
-- Avisos: abrir o sino marca como visto. O número conta só o que chegou depois da última abertura (até "9+"); com novidade o sino fica cheio e pulsa; sem novidade, vazado e sem número.
+- Avisos: abrir o sino marca como visto. O número conta só o que chegou depois da última abertura (até "9+"); com novidade o sino fica cheio e pulsa; sem novidade, vazado e sem número. No primeiro acesso de cada aparelho, os avisos que já existiam contam como vistos.
   A bolinha verde-oliva (aviso desligado neste aparelho) sai do topo e fica dentro do painel.
 - "Disposição" vira "Espaço de trabalho" no botão, na janela e no "Restaurar".
 - "Ajuda" no trilho vira só a interrogação, com dica.

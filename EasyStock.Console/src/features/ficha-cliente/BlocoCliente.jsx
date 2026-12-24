@@ -21,7 +21,12 @@ import {
   listaEmPortugues, mascaraCep, moeda,
 } from '../../dominio/formato'
 import { telefoneNaTela } from '../../dominio/cadastros'
-import { valoresIniciaisDoCadastro } from '../../dominio/cadastroDoLead'
+import {
+  avisoDaBuscaDoCep, enderecoDoCep, enderecoParaSalvar, ofertaDoCep, preencherPeloCep, usarEnderecoDoCep, valoresIniciaisDoCadastro,
+} from '../../dominio/cadastroDoLead'
+import { ehCep } from '../../dominio/buscaDeEndereco'
+import { contextoCadastro } from '../../aplicacao/cadastros'
+import { useSugestoesDeEndereco } from '../../aplicacao/useSugestoesDeEndereco'
 import { hashDoCadastroDoCliente } from '../../dominio/fichaCliente'
 import { indiceDoPasso } from '../../dominio/esteira'
 import { numeroCurto, pedidoEncerrado } from '../../dominio/pedido'
@@ -119,6 +124,22 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const cadastroForcado = forcarCadastro && lead
   const precisaCadastro = Boolean(rascunhoRapido) || cadastroForcado || (!edicaoTelefone && !edicaoEndereco && lead && (!cliente.telefone || !cliente.endereco) && !cliente.enderecoCapturado
     && !informado)
+  const mostraEndereco = !cliente.endereco || Boolean(rascunhoRapido) || cadastroForcado
+  // #4071: o CEP completo consulta sozinho, só com servidor, empresa e o campo na tela.
+  const contextoDoCep = contextoCadastro()
+  const buscaDoCep = useSugestoesDeEndereco(
+    fonteApi && contextoDoCep.empresaId && precisaCadastro && mostraEndereco && ehCep(form.cep) ? form.cep : '', contextoDoCep,
+  )
+  const achadoDoCep = enderecoDoCep(buscaDoCep.itens[0])
+  useEffect(() => {
+    const novo = preencherPeloCep(form, achadoDoCep)
+    if (novo !== form) setForm(novo)
+    // Só quando chega um achado ou o CEP muda: apagar o campo depois não o preenche de novo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [achadoDoCep, form.cep, conversa.id])
+  const oferta = ofertaDoCep(form, achadoDoCep)
+  const avisoDoCep = avisoDaBuscaDoCep({ ...buscaDoCep, achado: achadoDoCep })
+  const preenchidoPeloCep = Boolean(form.peloCep) && form.enderecoSemCep === form.peloCep
   const domicilio = mesmoDomicilio(conversa, conversas)
   const financeiro = resumoFinanceiro(historico)
 
@@ -176,7 +197,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     if (cadastrando.current) return
     cadastrando.current = true
     const id = conversa.id
-    const endereco = [form.enderecoSemCep.trim(), form.cep ? mascaraCep(form.cep) : '']
+    const endereco = [enderecoParaSalvar(form), form.cep ? mascaraCep(form.cep) : '']
       .filter(Boolean).join(', ') || null
     setCadastro({ id, salvando: true, erro: null, dono: null })
     let erro = null
@@ -245,10 +266,10 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       value={form.enderecoSemCep}
       onChange={(e) => setForm((f) => ({ ...f, enderecoSemCep: e.target.value }))}
       placeholder="Rua, número, complemento e bairro"
-      dica={cliente.enderecoCapturado ? 'Lido da conversa' : undefined}
+      dica={preenchidoPeloCep ? 'Pelo CEP. Falta o número' : cliente.enderecoCapturado ? 'Lido da conversa' : undefined}
     />
   )
-  const campoCep = (
+  const campoCep = (<>
     <CampoMascarado
       tipo="cep" rotulo="CEP"
       valor={form.cep}
@@ -257,9 +278,18 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       placeholder="00000-000"
       erro={errosDoCadastro.cep}
       onBlur={() => marcarTocado('cep')}
-      dica={dicaDoCep(cepForaDaArea, { fonteApi })}
+      dica={dicaDoCep(cepForaDaArea, { fonteApi }) ?? avisoDoCep}
     />
-  )
+    {oferta && (
+      <div className={css.ofertaDoCep}>
+        <span>{oferta}</span>
+        <Botao variante="texto" onClick={() => setForm(usarEnderecoDoCep(form, oferta))}>Usar este endereço</Botao>
+      </div>
+    )}
+    <p className="sr" role="status">
+      {avisoDoCep ?? (oferta ? `Endereço do CEP: ${oferta}` : preenchidoPeloCep ? `Endereço preenchido pelo CEP: ${form.peloCep}. Falta o número` : '')}
+    </p>
+  </>)
   const formulario = (
       <div className={css.cadastroRapido} data-campo-ficha="cadastro">
         {fonteApi && <ConferirDestinoDaEdicao identidade={identidadeForm} conversa={conversa} aoConferir={identidade => guardarRapido({ form, identidade })} />}
@@ -281,7 +311,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
             onBlur={() => marcarTocado('telefone')}
           />
         )}
-        {(!cliente.endereco || rascunhoRapido || cadastroForcado) && (
+        {mostraEndereco && (
           <div data-campo-ficha="endereco" className={css.contents}>
             {cadastroForcado ? <>{campoCep}{campoRua}</> : <>{campoRua}{campoCep}</>}
           </div>

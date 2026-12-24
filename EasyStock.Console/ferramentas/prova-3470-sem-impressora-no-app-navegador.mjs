@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5760'
@@ -24,7 +25,7 @@ const criada = (minutos) => new Date(Date.now() - minutos * 60000).toISOString()
 const escritas = [], leiturasDaFila = [], erros = [], falhas = []
 const gravacoes = [], arquivosPedidos = []
 // POST que não registra impressão nem arquivo: as duas prévias só desenham o papel; o resto é de abrir a conversa.
-const SEM_PAPEL_NEM_ARQUIVO = /\/(previa|resumo-atendimento|marcar-lida|sugestao)$/
+const SEM_PAPEL_NEM_ARQUIVO = /\/(previa|resumo-atendimento|marcar-lida|sugestao|api\/atendimento\/ia\/resposta)$/
 let downloads = 0
 let filaVazia = false
 const CELULAR = { width: 360, height: 652 } // tela do celular medida no emulador do APK
@@ -134,14 +135,14 @@ const noCelular = (nome, passo) => conferir(nome, async () => {
 })
 const abrirConversa = async () => {
   await page.goto(origem + '/#/m/atendimento/balcao')
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   await page.getByText('Maria', { exact: true }).first().click()
 }
 
 let vite
 try {
   await page.goto(origem + '/#/m/atendimento/balcao')
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   await page.getByText('Maria', { exact: true }).first().waitFor()
   await page.waitForTimeout(1500) // a primeira leitura não enfileira: só quem muda para pago depois dela
   pedido.status = 'aguardando'

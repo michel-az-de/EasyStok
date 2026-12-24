@@ -166,8 +166,9 @@ try {
     await conferir(`${largura} foco: a busca do cardápio tem anel`, async () => {
       const busca = a.menu.getByRole('searchbox').or(a.menu.locator('input[type="search"], input[type="text"]')).first()
       await busca.focus()
-      const anel = await busca.evaluate((el) => { const c = getComputedStyle(el.closest('label') ?? el.parentElement); return { estilo: c.outlineStyle, largura: parseFloat(c.outlineWidth) } })
-      assert.ok(anel.estilo !== 'none' && anel.largura >= 2, `anel do campo de busca: ${JSON.stringify(anel)}`)
+      // #4067: o anel do campo é o contorno fino mais a borda na mesma tinta, colados: juntos, 2 px ou mais.
+      const anel = await busca.evaluate((el) => { const c = getComputedStyle(el.closest('label') ?? el.parentElement); return { estilo: c.outlineStyle, contorno: parseFloat(c.outlineWidth), borda: parseFloat(c.borderTopWidth), recuo: parseFloat(c.outlineOffset), mesmaCor: c.outlineColor === c.borderTopColor } })
+      assert.ok(anel.estilo !== 'none' && anel.contorno >= 1 && anel.contorno + anel.borda >= 2 && anel.recuo === 0 && anel.mesmaCor, `anel do campo de busca: ${JSON.stringify(anel)}`)
     })
     await a.contexto.close()
   }

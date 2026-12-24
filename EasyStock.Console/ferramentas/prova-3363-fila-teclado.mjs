@@ -72,7 +72,7 @@ async function contextoNovo() {
 }
 
 // 35 conversas assumidas pela própria atendente, como na medição: a rede simulada responde só o que o Balcão pede.
-async function abrirApi({ quantas = 35, naoLidas = 11, todas = true, abrir = 'Pessoa 05', naFilaDaEquipe = false, primeiraDeOutra = false, atrasoAssumirMs = 0 } = {}) {
+async function abrirApi({ quantas = 35, naoLidas = 11, todas = true, abrir = 'Pessoa 05', naFilaDaEquipe = false, primeiraDeOutra = false, atrasoAssumirMs = 0, respondida = null } = {}) {
   const contexto = await contextoNovo()
   await contexto.addInitScript(() => {
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja da fila' }, usuario: { id: 'dona', nome: 'Dona' } }))
@@ -80,6 +80,12 @@ async function abrirApi({ quantas = 35, naoLidas = 11, todas = true, abrir = 'Pe
   })
   const agora = Date.now()
   const conversas = Array.from({ length: quantas }, (_, i) => ({ id: `c${i}`, contatoNome: `Pessoa ${String(i).padStart(2, '0')}`, contatoIdExterno: `551199999${String(i).padStart(4, '0')}`, canal: 'WhatsApp', situacao: 'Assumida', ...(i === 0 && primeiraDeOutra ? { assumidaPorUsuarioId: 'colega', assumidaPorNome: 'Colega' } : { assumidaPorUsuarioId: naFilaDaEquipe ? null : 'dona' }), ultimaMensagemEm: new Date(agora - i * 60000).toISOString(), naoLidas: i < naoLidas ? 1 : 0 }))
+  // `respondida`: a loja falou por último nesta conversa; `falas` deixa o caso acrescentar a resposta do cliente.
+  const falas = new Map()
+  if (respondida) falas.set(respondida, [
+    { id: 'f1', direcao: 'Entrada', texto: 'Bom dia, tudo bem?', enviadaEm: new Date(agora - 600000).toISOString(), tipoConteudo: 'Texto' },
+    { id: 'f2', externoId: 'f2', direcao: 'Saida', autor: 'Atendente', status: 'Enviada', texto: 'Tudo, e você?', enviadaEm: new Date(agora - 300000).toISOString(), tipoConteudo: 'Texto' },
+  ])
   await contexto.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -88,6 +94,7 @@ async function abrirApi({ quantas = 35, naoLidas = 11, todas = true, abrir = 'Pe
     if (atrasoAssumirMs && path.endsWith('/assumir')) await new Promise((resolver) => setTimeout(resolver, atrasoAssumirMs))
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros'].map((id) => ({ id, liberado: true })), acoes: {} })
     if (path === '/api/atendimento/conversas') return ok(conversas)
+    if (path.endsWith('/mensagens') && metodo === 'GET' && falas.has(path.split('/').at(-2))) return ok(falas.get(path.split('/').at(-2)))
     if (path.endsWith('/mensagens') && metodo === 'GET') return ok([{ id: `${path}-m`, direcao: 'Entrada', texto: 'Bom dia, tudo bem?', enviadaEm: new Date(agora - 120000).toISOString(), tipoConteudo: 'Texto' }])
     if (path.endsWith('/pedido')) return ok(null)
     if (path.endsWith('/dossie')) return ok({ cliente: null, enderecos: [], totalPedidos: 0, notas: [], tags: [] })
@@ -102,7 +109,7 @@ async function abrirApi({ quantas = 35, naoLidas = 11, todas = true, abrir = 'Pe
   await pagina.getByText(abrir, { exact: true }).first().click()
   await pagina.getByLabel('Mensagem para o cliente').waitFor()
   await pagina.waitForTimeout(500)
-  return { contexto, pagina, campo: pagina.getByLabel('Mensagem para o cliente') }
+  return { contexto, pagina, conversas, falas, campo: pagina.getByLabel('Mensagem para o cliente') }
 }
 
 // Demonstração, aba "Precisa de você": abre a 3ª conversa (a mesma que a prova-3330 usa).
@@ -475,6 +482,20 @@ try {
       assert.ok((await pagina.locator(CARTOES).count()) >= 35, 'a fila não mostrou as 35 conversas')
     } finally { await contexto.close() }
   })
+  await confere('S4d (API): a aberta que estava em "Em atendimento" sobe para "Aguardando atendimento" quando o cliente responde, mesmo com o ponteiro na lista', async () => {
+    const { contexto, pagina, conversas, falas } = await abrirApi({ respondida: 'c5' })
+    try {
+      assert.match((await gruposDos(pagina)).c5, /^Em atendimento/, 'a respondida não começou em Em atendimento')
+      await pagina.locator(`${CARTOES}[data-conversa-id="c5"]`).hover()
+      const agora = new Date().toISOString()
+      falas.set('c5', [...falas.get('c5'), { id: 'f3', direcao: 'Entrada', texto: 'Quero pedir', enviadaEm: agora, tipoConteudo: 'Texto' }])
+      Object.assign(conversas[5], { ultimaMensagemEm: agora, naoLidas: 1 })
+      await pagina.waitForFunction((c) => [...document.querySelectorAll('[role=list] [role=listitem]')].some((item, i, todos) => item.querySelector(`${c}[data-conversa-id="c5"]`)
+        && todos.slice(0, i).findLast((x) => x.querySelector('h3, button[aria-expanded]'))?.textContent.startsWith('Aguardando atendimento')), CARTOES, { timeout: 20_000 })
+      assert.doesNotMatch(await rotuloDe(pagina, 'c5'), /saiu desta lista/)
+    } finally { await contexto.close() }
+  })
+
   await confere('S1e (API): depois de andar pelas setas, o Tab sai da lista (a parada é o cartão focado, não o aberto)', async () => {
     const { contexto, pagina } = await abrirApi()
     try {

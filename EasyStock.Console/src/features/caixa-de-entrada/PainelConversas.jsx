@@ -5,7 +5,7 @@ import { Icone } from '../../componentes/Icone'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { filaEmGrupos } from '../../dominio/conversa'
-import { GRUPOS, grupoDaFila, semRespostaVencida } from '../../dominio/grupoDaFila'
+import { GRUPOS, grupoDaFila, grupoNaTela, semRespostaVencida } from '../../dominio/grupoDaFila'
 import { cargaDaLista } from '../../dominio/cargaDaLista'
 import { useChamadaEstavel } from '../../hooks/useChamadaEstavel'
 import { useAoAbrirConversa } from '../../aplicacao/aberturaDeConversa'
@@ -157,7 +157,9 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
   const chaveDaLista = JSON.stringify([filtros.busca, filtros.canais, filtros.ordenacao, filtros.responsavel])
   const [ancora, setAncora] = useState(null)
   const indiceNaBase = selecionadaId == null ? -1 : listaBase.findIndex((c) => c.id === selecionadaId)
-  const ancoraValeu = ancora?.id === selecionadaId && ancora.chave === chaveDaLista && !(ancora.indice < 0 && indiceNaBase >= 0)
+  // #4068: a aberta que volta a esperar sobe na hora, e a âncora renasce no grupo novo.
+  const voltouAEsperar = secaoAtual.get(selecionadaId) === GRUPOS.AGUARDANDO && ancora?.secao !== GRUPOS.AGUARDANDO
+  const ancoraValeu = ancora?.id === selecionadaId && ancora.chave === chaveDaLista && !voltouAEsperar && !(ancora.indice < 0 && indiceNaBase >= 0)
   if (!ancoraValeu && (selecionadaId != null || ancora != null)) {
     setAncora(selecionadaId == null ? null : { id: selecionadaId, chave: chaveDaLista, indice: indiceNaBase, acima: indiceNaBase > 0 ? listaBase[indiceNaBase - 1].id : null, secao: secaoAtual.get(selecionadaId) ?? null })
   }
@@ -172,7 +174,8 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
   })()
   // A conversa aberta fica no grupo em que estava; os recolhidos não seguram quem passou a esperar.
   const presa = ancoraValeu && (ancora.secao === GRUPOS.AGUARDANDO || ancora.secao === GRUPOS.ATENDIMENTO) ? ancora.secao : null
-  const secaoDe = (c) => (c.id === selecionadaId && presa) || ordemCongelada?.get(c.id) || secaoAtual.get(c.id) || grupoDaFila(c, agora, contexto)
+  const secaoDe = (c) => grupoNaTela(secaoAtual.get(c.id) ?? grupoDaFila(c, agora, contexto),
+    { preso: c.id === selecionadaId ? presa : null, congelado: ordemCongelada?.get(c.id) })
   const secoes = SECOES.map((secao) => {
     const itens = lista.filter((c) => secaoDe(c) === secao.chave)
     const reais = itens.filter((c) => secaoAtual.get(c.id) === secao.chave)

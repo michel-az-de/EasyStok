@@ -126,10 +126,10 @@ confere('"Modelos aprovados" exige a fonte API', () => {
 })
 confere('botão e dica do campo dependem do mesmo sinal: sem o botão, a dica não o promete', () => {
   // #1839: com a janela fechada os modelos moram em Respostas (como no protótipo); o botão à parte fica
-  // só no fim de janela. A dica promete Respostas, e Respostas abre os modelos com o mesmo sinal.
+  // só no fim de janela. #4070: o botão se chama Mensagens; a dica o promete e ele abre os modelos com o mesmo sinal.
   assert.match(composer, /\{modelosFixos && podeEnviarModelo && podeEscrever && <Botao className=\{css\.abrirModelos\}/)
   // #3234 (C2): "Janela fechada" fica só na faixa; a dica do campo guarda a promessa de Respostas.
-  assert.match(composer, /podeEnviarModelo \? 'Escolha uma mensagem padrão em Respostas' : motivoDoCampoFechado\(motivo\)/)
+  assert.match(composer, /podeEnviarModelo \? 'Escolha uma mensagem padrão em Mensagens' : motivoDoCampoFechado\(motivo\)/)
   assert.match(composer, /disabled=\{!podeEscrever && !podeEnviarModelo\}/)
   assert.match(composer, /onClick=\{podeEscrever \? \(barra\.aberto \? barra\.fechar : barra\.abrir\) : \(modeloAberto \? aoFecharModelos : aoAbrirModelos\)\}/)
   assert.match(composer, /aria-expanded=\{podeEscrever \? barra\.aberto : modeloAberto\}/)

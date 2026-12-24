@@ -131,7 +131,7 @@ try {
   })
   await caso('não entregue: faixa só com falha recente; janela com X e ESC', async () => {
     const page = await abrir()
-    const faixa = page.getByRole('button', { name: /1 mensagem não chegou · Ver/ })
+    const faixa = page.getByRole('button', { name: /^1 mensagem não chegou Ver$/ })
     await faixa.click()
     const janela = page.getByRole('dialog', { name: 'Mensagens que não chegaram' })
     for (const nome of [/Reenviar/, 'Abrir conversa', 'Fechar']) assert.equal(await janela.getByRole('button', { name: nome }).count(), 1, String(nome))

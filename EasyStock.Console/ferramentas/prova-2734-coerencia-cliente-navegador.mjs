@@ -170,6 +170,7 @@ try {
   await editor.getByRole('tab', { name: /^Endereços/ }).click() // #3249: cada parte da ficha é uma aba
   await editor.getByRole('button', { name: 'Adicionar endereço', exact: true }).click()
   modal = pagina.getByRole('dialog', { name: 'Novo endereço', exact: true }); await modal.waitFor()
+  await modal.getByRole('button', { name: 'Preencher à mão', exact: true }).click() // #4043: a busca começa antes do formulário
   await modal.getByRole('textbox', { name: 'CEP', exact: true }).pressSequentially('01001000')
   assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '01001-000')
   await modal.getByRole('textbox', { name: 'Número', exact: true }).pressSequentially('11977')

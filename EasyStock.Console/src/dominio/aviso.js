@@ -36,8 +36,9 @@ export function avisosDoRetrato(antes, retrato) {
       avisos.push(criar(TIPOS_DE_AVISO.CONTATO_NOVO, id, 'Contato novo', `${nome} entrou em contato`, EVENTOS_DE_SOM.NOVO_ATENDIMENTO))
     }
     // Achado 6 (rodada 10): passou para você e mensagem nova no mesmo retrato avisam uma vez só,
-    // pelo mais importante (precisa de ação > chegou mensagem).
-    if (mudanca.passouAgora) {
+    // pelo mais importante (precisa de ação > chegou mensagem). #4068: quem só escreveu e voltou para a fila é mensagem
+    // nova, que cala na conversa à vista.
+    if (mudanca.passouAgora && (linha.motivo || !mudanca.mensagemNova)) {
       avisos.push(criar(TIPOS_DE_AVISO.PASSOU_PARA_VOCE, id, 'Precisa de você', linha.motivo || nome, EVENTOS_DE_SOM.PASSOU_PARA_VOCE, true))
     } else if (mudanca.mensagemNova) {
       avisos.push(criar(TIPOS_DE_AVISO.MENSAGEM_NOVA, id, 'Mensagem nova', `${nome} enviou mensagem`, EVENTOS_DE_SOM.NOVO_ATENDIMENTO))

@@ -137,12 +137,12 @@ confere('7. saída: useSaida (150 ms), .saindo no Popover e no MenuDaConta, iner
 // ---------- 8. cabeçalho da conversa (liga com o pacote A1) ----------
 
 if (LIGAR_ESCOPO_COMPLETO) {
-  confere('8. cabeçalho: sem FaixaVeioDe; Selo e small no mesmo h2; CaminhoDaPessoa emLinha dentro do small', () => {
+  confere('8. cabeçalho: sem FaixaVeioDe; marca Novo e small no mesmo h2; CaminhoDaPessoa emLinha dentro do small', () => {
     const painel = fonte('features/atendimento/PainelAtendimento.jsx')
     assert.doesNotMatch(painel, /FaixaVeioDe/)
     assert.throws(() => fonte('features/atendimento/FaixaVeioDe.jsx'), /ENOENT/, 'FaixaVeioDe.jsx foi apagado')
     const h2 = painel.match(/<h2[\s\S]*?<\/h2>/)?.[0] ?? ''
-    assert.match(h2, /<Selo/)
+    assert.match(h2, /\{clienteNovo && <span className=\{css\.seloNovo\}>\{novo\}<span className=\{css\.restoDoSelo\}> · \{restoDoNovo\}<\/span><\/span>\}/)
     assert.match(h2, /<small[\s\S]*<\/small>/)
     assert.match(h2.match(/<small[\s\S]*?<\/small>/)?.[0] ?? '', /<CaminhoDaPessoa[^>]*\bemLinha\b/)
   })

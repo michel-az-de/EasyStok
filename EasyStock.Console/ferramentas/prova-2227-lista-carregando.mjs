@@ -76,11 +76,10 @@ function balcao({ estado, conversas = [], fonteApi = true }) {
     h(ContextoCatalogo.Provider, { value: { cardapio: [], canais: CANAIS, janelas: [] } },
       h(ContextoAcoes.Provider, { value: acoes }, h(PainelConversas, {})))))
 }
-const cabecalho = (html) => html.match(/<h2>(.*?)<\/h2>/)?.[1] ?? ''
-// #2232 (L5, L11): a lista abre em "Precisa de você" e o total mora no chip "Todas", não no título.
-const VAZIO_DE_HOJE = /Nenhuma conversa aberta agora\.|Ninguém esperando você\./
-// #2185 (R04): o número do chip é a Pilula contagem, o contador único do app.
-const totalNoChip = (html) => html.match(/Todas <span class="contagem[^"]*"[^>]*>(\d+)<\/span>/)?.[1]
+const cabecalho = (html) => html.match(/<h2[^>]*>(.*?)<\/h2>/)?.[1] ?? ''
+// #4068: sem chips; o total mora no título de cada grupo e o vazio da fila é uma frase.
+const VAZIO_DE_HOJE = /Ninguém esperando agora\./
+const totaisDosGrupos = (html) => [...html.matchAll(/(Aguardando atendimento|Em atendimento) <strong>(\d+)<\/strong>/g)].map((m) => `${m[1]}: ${m[2]}`)
 
 // --- 1. Regra pura ---------------------------------------------------------------
 await confere('1. cargaDaLista: carregando, erro ou nada', async () => {
@@ -108,7 +107,7 @@ await confere('2. carregando: o cabeçalho não diz 0', () => {
   const html = balcao({ estado: 'carregando' })
   assert.match(cabecalho(html), /Conversas/)
   assert.doesNotMatch(cabecalho(html), /\d/)
-  assert.doesNotMatch(html, /(Todas|Precisa de você) <span[^>]*>0<\/span>/)
+  assert.deepEqual(totaisDosGrupos(html), [])
 })
 
 // --- 3. Erro ---------------------------------------------------------------------
@@ -123,13 +122,13 @@ await confere('3. erro sem lista: diz que não carregou, sem contagem', () => {
 await confere('4. lido e vazio: os vazios de hoje continuam', () => {
   const html = balcao({ estado: 'ok' })
   assert.match(html, VAZIO_DE_HOJE)
-  assert.equal(totalNoChip(html), '0')
+  assert.deepEqual(totaisDosGrupos(html), [])
   assert.doesNotMatch(html, /Carregando/)
 })
 await confere('4. erro com lista na tela: mostra a lista e a contagem', () => {
   const html = balcao({ estado: 'erro', conversas: [conversa] })
   assert.match(html, /Marina Souza/)
-  assert.equal(totalNoChip(html), '1')
+  assert.deepEqual(totaisDosGrupos(html), ['Aguardando atendimento: 1'])
   assert.doesNotMatch(html, /Não consegui carregar/)
 })
 await confere('4. demonstração: vazio de sempre, sem carregando', () => {

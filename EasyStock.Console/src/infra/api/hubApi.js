@@ -1,11 +1,35 @@
 import { caixaDiaDaApi } from './caixaApi'
 import { chamarApi } from './cliente'
+import { obterPedido, pedidoDaApi } from './comandaApi'
+import { listarMensagens } from './conversasApi'
 import { contextoCadastro } from './cadastrosApi'
 import { obterResumoDePedidos } from './pedidosCadastroApi'
 import { conversaDaApi } from './traducaoConversas'
+import { naFilaPrecisaDeVoce } from '../../dominio/grupoDaFila'
 
-// #4068: a conversa no formato da regra da fila, para o Início contar como o Balcão.
-const comConversa = (vistas) => [...vistas.values()].map((item) => ({ ...item, conversa: conversaDaApi(item, [], null) }))
+const DETALHES_POR_VEZ = 4
+
+// #4068: a conversa no formato da regra da fila, para o Início contar como o Balcão. A lista não traz pedido nem
+// mensagens: completa só quem ela não põe na espera mas tem fala sem resposta (alergia antiga) ou pedido em
+// andamento (valor pago diferente).
+async function comConversa(vistas, sinal) {
+  const itens = [...vistas.values()].map((item) => ({ ...item, conversa: conversaDaApi(item, [], null) }))
+  const emDuvida = itens.filter((item) => item.situacao !== 'Encerrada' && (item.pedidoEmAndamentoId || item.aguardaResposta)
+    && !naFilaPrecisaDeVoce(item.conversa, Date.now()))
+  for (let i = 0; i < emDuvida.length; i += DETALHES_POR_VEZ) {
+    await Promise.all(emDuvida.slice(i, i + DETALHES_POR_VEZ).map(async (item) => {
+      try {
+        const [mensagens, pedido] = await Promise.all([
+          item.aguardaResposta ? listarMensagens(item.id, { sinal }) : null,
+          item.pedidoEmAndamentoId ? obterPedido(item.id, sinal) : null,
+        ])
+        item.conversa = { ...conversaDaApi(item, mensagens, null), pedido: pedidoDaApi(pedido) }
+      } catch { /* fica com o que a lista diz */ }
+    }))
+    sinal?.throwIfAborted()
+  }
+  return itens
+}
 
 // Só resumos e contagens, sem mensagens nem alterações (da fila vêm nome e foto, para os rostos do cartão). Teto da inbox é explícito.
 export async function lerInboxDoHub(sinal) {
@@ -14,9 +38,9 @@ export async function lerInboxDoHub(sinal) {
     const itens = await chamarApi(`/api/atendimento/conversas?limite=100&pagina=${pagina}`, { sinal })
     if (!Array.isArray(itens) || itens.some((item) => !item?.id || !['Assumida', 'Encerrada'].includes(item.situacao) || typeof item.aguardaResposta !== 'boolean')) throw new Error('Não foi possível conferir as conversas.')
     for (const item of itens) vistas.set(item.id, item)
-    if (itens.length < 100) return { itens: comConversa(vistas), parcial: false }
+    if (itens.length < 100) return { itens: await comConversa(vistas, sinal), parcial: false }
   }
-  return { itens: comConversa(vistas), parcial: true }
+  return { itens: await comConversa(vistas, sinal), parcial: true }
 }
 
 export async function lerPedidosDoHub(sinal) {

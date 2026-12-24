@@ -14,7 +14,7 @@ import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { useADevolver } from '../../aplicacao/useADevolver'
 import { conversaEncerrada, estaBloqueada } from '../../dominio/conversa'
 import { acoesDaConversa } from '../../dominio/acoesDaConversa'
-import { faltaDaCobranca } from '../../dominio/cobranca'
+import { faltaDaCobranca, valorSugeridoParaBaixa } from '../../dominio/cobranca'
 import { faixaDoPedido } from '../../dominio/entrega'
 import { faixasDeDistancia, situacaoDoCep } from '../../dominio/areaEntrega'
 import { bannerDoEnderecoCapturado, leadSemCadastro } from '../../dominio/cadastroDoLead'
@@ -197,7 +197,6 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   const tituloPedido = 'Revisar pedido'
   const total = pedido?.totalApi ?? totalDoPedido(pedido, cardapio)
   const saldo = faltaPagar(pedido, cardapio)
-  // #3386 (revisão): com cobrança emitida, o resumo diz o mesmo nome da barra e do cartão (por meio); sem ela, o do pedido.
   // #1868: o saldo ganha linha própria no Resumo; o acesso Pagamento não repete o valor.
   const destacaSaldo = saldoEmDestaque({ editavel, pedidoCriado, saldo, cancelado: pedido?.estado === 'cancelado' })
   const resumoPagamento = resumoDoPagamento({ cancelado: pedido?.estado === 'cancelado', saldo, destaque: destacaSaldo, aDevolver })
@@ -210,7 +209,6 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
     })
     : null
   const prerequisito = pendencia?.motivo ?? null
-  // #2232 (F3): com o sinal da encomenda a receber, a linha de apoio diz o sinal e o destaque diz o saldo.
   // #2232 (F7): o que o ⋮ da barra oferecia, agora no menu do cabeçalho.
   const acoesDoMenu = acoesDoPedido({ pedido: editavel ? pedido : null, fonteApi, disponivel, capacidades })
   const escolherNoMenu = (chave) => {
@@ -250,8 +248,6 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
     conversaId: selecionada.id, pedidoId: pedido?.pedidoId ?? null,
     pagamentos: (pedido?.pagamentosApi ?? []).map((p) => p.pagamentoId),
   })
-  // #1761 (L10): sem pedido, "Adicionar itens" é o próximo passo e mora no bloco da comanda.
-  // #1806: lead sem cadastro cadastra primeiro, com o formulário já preenchido pela conversa.
   const nomeNoTopo = apresentacaoDoNome(nomeDaConversa(selecionada), { comanda: selecionada.numeroComanda })
   const titulo = /^visitante/i.test(nomeNoTopo.rotulo) ? 'Visitante' : nomeNoTopo.completo || nomeNoTopo.rotulo
   // #4071: quem nunca comprou não tem histórico nem pós-venda para ver.
@@ -262,7 +258,10 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   const frase = pedido && fraseDoPedido({
     pedido: { ...pedido, itens: pedido.itens.map((i) => ({ ...i, nome: itemPorSku(cardapio, i.sku)?.nome ?? i.nome })) },
     total, saldo, entrega: pedido.frete > 0, emMontagem: !pedidoCriado,
+    sinal: pedido.sinalNaReserva ? valorSugeridoParaBaixa(pedido) : 0,
   })
+  // #1761 (L10): sem pedido, "Adicionar itens" é o próximo passo e mora no bloco da comanda.
+  // #1806: lead sem cadastro cadastra primeiro, com o formulário já preenchido pela conversa.
   const cadastrarPrimeiro = primeiroPassoAntesDaVenda({ conversa: selecionada, pedido, fonteApi }) === 'cadastro'
   const acaoMontar = !clienteEscolhendo && (!pedido || (!pedidoCriado && !comandaTravada(pedido, { fonteApi })))
     // #3265 (R2): primário só com pedido em montagem; sem pedido (ou com o cadastro antes da venda) é secundário.
@@ -281,7 +280,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
           <LinhaDoTopo conversa={selecionada} conversas={conversas} />
         </div>
         <span className={css.ferramentasFicha}>
-          <MenuDaFicha itens={itensDoMenuDaFicha({ acoes: acoesDoMenu, comPedido: Boolean(pedido && editavel), podeConcluir: Boolean(aoEncerrarAtendimento), podeVincular: Boolean(fonteApi && editavel && leadSemCadastro(selecionada)) })} pdf={pdfDaFicha}
+          <MenuDaFicha itens={itensDoMenuDaFicha({ acoes: acoesDoMenu, comPedido: Boolean(pedido && editavel), podeConcluir: Boolean(aoEncerrarAtendimento), podeVincular: Boolean(fonteApi && editavel && capacidades?.corrigirVinculoClienteConversa && leadSemCadastro(selecionada)) })} pdf={pdfDaFicha}
             aoEscolher={escolherNoMenu} />
           {acoesCabecalho}
         </span>
@@ -325,7 +324,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
           {editavel && pedidoCriado && <AcessoDaFicha icone="credit-card" titulo="Pagamento" resumo={resumoPagamento} aoAbrir={() => setSecao('pagamento')} />}
           {!semCompra && <AcessoDaFicha icone="historico" titulo="Histórico do cliente"
             resumo={cliente.pedidos != null ? `${cliente.pedidos} ${cliente.pedidos === 1 ? 'compra' : 'compras'}` : 'Notas e conversas'} aoAbrir={abrirFicha} />}
-          {editavel && pedidoCriado && !leadSemCadastro(selecionada) && (fonteApi || posVenda || pedido.ocorrencia) && <AcessoDaFicha icone="undo-2" titulo="Pós-venda"
+          {editavel && pedidoCriado && (pedido.ocorrencia || posVenda || (fonteApi && !leadSemCadastro(selecionada))) && <AcessoDaFicha icone="undo-2" titulo="Pós-venda"
             resumo={pedido.ocorrencia ? 'Acompanhar problema relatado' : 'Ocorrências e devoluções'} aoAbrir={() => setSecao('pos-venda')} />}
         </nav>
         <div className={css.notasDaFicha}>
@@ -343,7 +342,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
 
       </div>
 
-      {vinculando && <ConferenciaVinculo key={selecionada.id} conversa={selecionada} aoFechar={() => setVinculando(false)} />}
+      {vinculando && <ConferenciaVinculo key={`vinculo:${selecionada.id}`} conversa={selecionada} aoFechar={() => setVinculando(false)} />}
 
       {secao === 'cliente' && <FichaDoClienteNoAtendimento key={`ficha:${selecionada.id}:${selecionada.clienteId ?? ''}`} conversa={selecionada} editarAoAbrir={editarFicha} cadastrarLead={cadastrarLead} aoFechar={() => { setSecao(null); setEditarFicha(false); setCadastrarLead(false) }}>
 
@@ -443,7 +442,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
         {!fonteApi && !pedido.ocorrencia && <p>Nenhum problema registrado neste pedido.</p>}
       </Modal>}
 
-      {fonteApi && pedido && editavel && <ConferenciaPessoaDaComanda key={selecionada.id} conversa={selecionada} aoAbrirCadastro={abrirFicha} />}
+      {fonteApi && pedido && editavel && <ConferenciaPessoaDaComanda key={`pessoa:${selecionada.id}`} conversa={selecionada} aoAbrirCadastro={abrirFicha} />}
       {pedido && editavel && (
         <BarraProximoPasso
           key={`${selecionada.id}:${avancoEm ?? 'sem-avanco'}`}

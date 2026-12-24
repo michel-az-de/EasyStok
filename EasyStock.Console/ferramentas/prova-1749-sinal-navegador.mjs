@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const pasta = resolve(process.env.EVIDENCIAS_UX ?? resolve(import.meta.dirname, '../../.build/1749/depois'))
@@ -91,8 +92,7 @@ try {
   // #2437: desde a #2232 o meio só se escolhe no seletor do "Gerar cobrança e enviar" (a escolha já gera),
   // então a prova confere o aviso nesse seletor, sem clicar em meio nenhum. Os outros meios ficam na prova-1749-aviso-sinal.
   await page.goto(origem + '/#/m/atendimento/balcao')
-  // #2437: a Caixa de entrada abre em "Precisa de você"; as conversas da prova já estão assumidas, então ela abre em "Todas".
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   await page.getByText('Maria', { exact: true }).first().waitFor()
   // #2135: a tela abre sem conversa escolhida; a atendente abre a Maria.
   await page.getByText('Maria', { exact: true }).first().click()
@@ -131,7 +131,8 @@ try {
   await page.waitForTimeout(500)
   assert.equal(await aviso.count(), 0, 'Pedido criado não mostra aviso de geração')
   await foto(page, '04-pedido-criado-sem-aviso-390')
-  assert.equal(chamadas.filter(c => c.metodo !== 'GET').every(c => /\/(marcar-lida|sugestao|pedido\/simulacao)$/.test(c.path)), true, 'Nenhum pedido foi gerado pela prova')
+  // Pedir a sugestão da Claude é um POST que só lê: só esse caminho fica de fora das escritas.
+  assert.equal(chamadas.filter(c => c.metodo !== 'GET' && c.path !== '/api/atendimento/ia/resposta').every(c => /\/(marcar-lida|sugestao|pedido\/simulacao)$/.test(c.path)), true, 'Nenhum pedido foi gerado pela prova')
   assert.deepEqual(erros, [])
   console.log('ok sinal no seletor da barra: 2 dias com aviso, amanhã e hoje sem; 1280/390; pedido criado sem aviso; zero envio de pedido')
 } finally {

@@ -66,19 +66,22 @@ await caso('T3: BarraModo vem antes da área que rola e não é sticky nem absol
 })
 
 // ---- H1: o resumo não afirma mais do que mede
-await caso('H1: "precisam de você" é só conversa; fila e prontos são "em andamento"', async () => {
+await caso('H1: "aguardando atendimento" é só conversa; fila e prontos são "em andamento"', async () => {
   const estado = await importar('dominio/estadoDoHall.js')
-  const conversa = { situacao: 'Assumida', aguardaResposta: true }
+  // #4068: a fila é lida de `item.conversa` (regra de `grupoDaFila`): o cliente falou agora e ninguém respondeu.
+  const agora = new Date().toISOString()
+  const conversa = { situacao: 'Assumida', conversa: { aguardaResposta: true, ultimaEntradaEm: agora, ultimaEm: agora, mensagens: [] } }
+  const encerrada = { situacao: 'Encerrada', conversa: { ...conversa.conversa, estado: 'Encerrado' } }
   const lido = (dados) => ({ estado: 'ok', dados, em: 1 })
   const fontes = {
-    atendimento: lido({ itens: [conversa, conversa, conversa, { situacao: 'Encerrada' }] }),
+    atendimento: lido({ itens: [conversa, conversa, conversa, encerrada] }),
     pedidos: lido({ itens: [{ status: 'aguardando' }, { status: 'preparando' }, { status: 'pronto' }, { status: 'entregue' }] }),
   }
-  assert.equal(estado.resumoDoDia(fontes).texto, 'Hoje · 3 precisam de você · 3 em andamento')
-  assert.equal(estado.resumoDoDia(fontes, ['atendimento']).texto, 'Hoje · 3 precisam de você')
+  assert.equal(estado.resumoDoDia(fontes).texto, 'Hoje · 3 aguardando atendimento · 3 em andamento')
+  assert.equal(estado.resumoDoDia(fontes, ['atendimento']).texto, 'Hoje · 3 aguardando atendimento')
   // #2677 (H2): sem o Atendimento contado, o resumo não afirma nada sobre as conversas.
   assert.equal(estado.resumoDoDia(fontes, ['cozinha', 'entregas']).texto, 'Hoje · 3 em andamento')
-  assert.equal(estado.resumoDoDia({ atendimento: lido({ itens: [] }), pedidos: lido({ itens: [] }) }).texto, 'Hoje · nada precisa de você')
+  assert.equal(estado.resumoDoDia({ atendimento: lido({ itens: [] }), pedidos: lido({ itens: [] }) }).texto, 'Hoje · ninguém aguardando atendimento')
 })
 
 // ---- T20: comanda aberta sem totalApi usa o total calculado

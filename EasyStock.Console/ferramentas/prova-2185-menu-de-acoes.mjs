@@ -119,7 +119,8 @@ async function abrir(cena = 'livre', { width = 1280, height = 720, toque = false
   const p = await ctx.newPage()
   p.on('pageerror', (e) => erros.push('pageerror: ' + e.message))
   await p.goto(`${ORIGEM}/?cena=${cena}`)
-  await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor()
+  // #4070: no celular quem atende fica só para o leitor de tela; sem botão, a região não ocupa área.
+  await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor({ state: toque ? 'attached' : 'visible' })
   return { ctx, p }
 }
 const GATILHO = 'Mais opções da conversa'
@@ -176,7 +177,8 @@ try {
 
   await confere('1. o motivo da passagem fica à vista, e não só no title', async () => {
     const { ctx, p } = await abrir('fila')
-    assert.equal(await p.getByText('Restrição alimentar: alergia a camarão', { exact: true }).isVisible(), true)
+    // #4070: o motivo é a linha da passagem dentro da conversa ("quem passou · motivo").
+    assert.equal(await p.getByText(/· Restrição alimentar: alergia a camarão/).isVisible(), true)
     await ctx.close()
   })
 
@@ -246,7 +248,7 @@ try {
     await janela.getByRole('button', { name: 'Cancelar', exact: true }).click()
     assert.deepEqual(await chamadas(p), [])
     await p.getByRole('button', { name: 'Assumir', exact: true }).click()
-    await p.getByRole('dialog').getByRole('button', { name: 'Assumir', exact: true }).click()
+    await p.getByRole('dialog').getByRole('button', { name: 'Assumir conversa', exact: true }).click()
     assert.deepEqual(await chamadas(p), ['assumir:outro'])
     await ctx.close()
   })

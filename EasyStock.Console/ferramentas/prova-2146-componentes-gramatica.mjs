@@ -24,6 +24,7 @@ import { createRequire } from 'node:module'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 const RAIZ = resolve(import.meta.dirname, '..')
 const fonte = (relativo) => {
@@ -121,7 +122,7 @@ if (!pastaDoPlaywright) {
     })
     const pagina = await contexto.newPage()
     await pagina.goto(`${ORIGEM}/#/m/atendimento`)
-    await pagina.getByRole('button', { name: /^Todas/ }).click()
+    await abrirFilaInteira(pagina)
     const cartao = pagina.locator('button[aria-current]').filter({ has: pagina.locator('time') }).filter({ hasText: 'José Moretti' })
     if (celular) await cartao.tap()
     else await cartao.click()

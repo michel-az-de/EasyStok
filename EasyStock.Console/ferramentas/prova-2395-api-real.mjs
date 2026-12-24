@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const fixture = JSON.parse(readFileSync(process.env.R4_FIXTURE ?? '../.build/r4-browser.json', 'utf8'))
@@ -51,8 +52,7 @@ async function link(pagina, href) {
   await alvo.click()
 }
 async function abrirConversa(nome) {
-  const todas = page.getByRole('button', { name: /^Todas\b/ })
-  await todas.waitFor(); await todas.click()
+  await abrirFilaInteira(page)
   await page.getByRole('button', { name: new RegExp(`^${nome}\\b`) }).first().click()
   await page.getByRole('button', { name: 'Conferir identidade', exact: true }).waitFor()
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 assert.equal(process.env.R4_CONFERENCIA_LIBERADA, '1', 'Executar somente depois de root concluir C02 nesta conversa.')
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const fixture = JSON.parse(readFileSync(process.env.R4_FIXTURE ?? '../.build/r4-browser.json', 'utf8'))
@@ -48,7 +49,7 @@ async function agir(caminho, metodo, gesto) {
   return texto ? JSON.parse(texto).data : null
 }
 async function selecionar() {
-  await page.getByRole('button', { name: /^Todas\b/ }).click()
+  await abrirFilaInteira(page)
   const inbox = await ler('/api/atendimento/conversas?limite=100&pagina=1')
   const numero = inbox.find(c => c.id === conversaId)?.numeroComanda
   assert.ok(numero, 'Conversa reservada identificada pelo ID da fixture')

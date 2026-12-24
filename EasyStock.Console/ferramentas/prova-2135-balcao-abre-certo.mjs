@@ -44,7 +44,7 @@ const acao = await import('../src/aplicacao/acoes.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const { motivoDePrecisar, precisaDeVoce, respostaAtrasada } = await import('../src/dominio/atencao.js')
 const { contarPrecisaDeVoce } = await import('../src/dominio/grupoDaFila.js')
-const { conversasDoBalcao } = await import('../src/dominio/conversa.js')
+const { conversasDoBalcao, filaEmGrupos } = await import('../src/dominio/conversa.js')
 
 let passou = 0
 const falhas = []
@@ -121,15 +121,15 @@ await confere('3. conversa encerrada ou bloqueada com passagem não conta: a lis
   }
 })
 
-await confere('3. o contador do chip é igual ao tamanho da lista "Precisa de você"', () => {
+await confere('3. o contador é igual ao grupo "Aguardando atendimento" (#4068)', () => {
   const conversas = [
     { ...daApi('c-6', 'oi?'), passagem: { motivo: 'restrição', assumida: false } },
     { ...daApi('c-7', 'olá?'), estado: 'Encerrado', passagem: { motivo: 'restrição', assumida: false } },
     daApi('c-8', 'Obrigada!'),
     daApi('c-9', 'Tem lasanha sem lactose?'),
   ]
-  const filtros = { busca: '', aba: 'precisa', canais: [], ordenacao: 'urgencia', responsavel: 'todas' }
-  const lista = conversasDoBalcao(conversas, filtros, AGORA, {}, true, [], null)
+  const filtros = { busca: '', canais: [], ordenacao: 'urgencia', responsavel: 'todas' }
+  const lista = filaEmGrupos(conversasDoBalcao(conversas, filtros), AGORA, filtros).aguardando
   assert.equal(contarPrecisaDeVoce(conversas, AGORA, {}, true, [], null), lista.length)
 })
 

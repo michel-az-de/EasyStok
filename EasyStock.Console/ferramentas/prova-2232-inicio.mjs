@@ -44,6 +44,12 @@ const { HallDeModulos } = await import('../src/features/hall/HallDeModulos.jsx')
 const { PulsoDoHall } = await import('../src/features/hall/PulsoDoHall.jsx')
 const { ResumoDoDia } = await tentar('../src/features/hall/ResumoDoDia.jsx')
 const estado = await tentar('../src/dominio/estadoDoHall.js')
+const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
+// #4068: o pulso entrega a conversa jÃ¡ traduzida (hubApi); a contagem segue a regra da fila.
+const lida = (item) => {
+  const resumo = { ultimaMensagemEm: new Date().toISOString(), ultimaMensagemEntradaEm: new Date().toISOString(), ...item }
+  return { ...resumo, conversa: conversaDaApi(resumo, [], null) }
+}
 globalThis.document ??= { documentElement: { dataset: { theme: 'light' } } }
 
 const jsxHall = fonte('features/hall/HallDeModulos.jsx')
@@ -171,7 +177,7 @@ confere('H8  cartão sem leitura não afirma "Tudo em dia"; o medido mostra o qu
   // #2258 (auditoria P1): "Tudo em dia" é afirmação sobre uma leitura; sem leitura o cartão fica sem linha.
   assert.equal(estado.estadoDoCartao('producao', {}), null)
   assert.equal(estado.estadoDoCartao('atendimento', {}), null, 'leitura que não chegou não vira "Tudo em dia"')
-  const lido = { atendimento: { estado: 'ok', dados: { itens: [{ situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: 'u' }] } } }
+  const lido = { atendimento: { estado: 'ok', dados: { itens: [{ situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: 'u' }].map(lida) } } }
   // #2258 (auditoria H2/H3): o mesmo nome do cartão de número, no plural certo.
   assert.deepEqual(estado.estadoDoCartao('atendimento', lido), { texto: '1 conversa precisa de você', atencao: true, numero: '1' })
   assert.doesNotMatch(html, /Tudo em dia/)
@@ -208,7 +214,7 @@ confere('H10  módulos na ordem de uso, grade completa e Configurações como li
 
 confere('M3  o Início mostra "Hoje · N aguardando atendimento" (#4069) com as leituras do hall (#2258, auditoria H1)', () => {
   const fontes = {
-    atendimento: { estado: 'ok', dados: { itens: [{ situacao: 'Assumida' }, { situacao: 'Assumida', assumidaPorUsuarioId: 'eu' }, { situacao: 'Encerrada' }] } },
+    atendimento: { estado: 'ok', dados: { itens: [{ situacao: 'Assumida' }, { situacao: 'Assumida', assumidaPorUsuarioId: 'eu' }, { situacao: 'Encerrada' }].map(lida) } },
     pedidos: { estado: 'ok', dados: { itens: [{ status: 'aguardando' }, { status: 'preparando' }, { status: 'pronto' }, { status: 'entregue' }] } },
   }
   // #2258 (auditoria H1): o resumo é a soma dos cartões (1 conversa + 2 na fila + 1 pronto).

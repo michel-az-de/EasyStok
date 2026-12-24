@@ -69,17 +69,23 @@ function linhaDaFila(c, agora, { janelas = [] } = {}) {
 
 export const grupoDaFila = (conversa, agora, contexto) => GRUPO_DA_LINHA[linhaDaFila(conversa, agora, contexto)]
 
+// Na tela, o cartão aberto (`preso`) e a lista congelada pelo ponteiro seguram o grupo de quem foi respondido;
+// quem espera atendimento nunca fica escondido em outro.
+export const grupoNaTela = (real, { preso = null, congelado = null } = {}) =>
+  (real === GRUPOS.AGUARDANDO ? real : preso || congelado || real)
+
 // O "N sem resposta" do título dos vencidos.
 export const semRespostaVencida = (conversa, agora, contexto) => linhaDaFila(conversa, agora, contexto) === 6
 
 const desde = (c) => new Date(ultimaSemResposta(c)?.em ?? ultimaPalavra(c)).getTime()
 const ultimaMensagem = (c) => new Date(c.ultimaEm ?? c.ultimaMensagemEm).getTime()
 
-// Aguardando: quem espera há mais tempo primeiro. Os outros grupos: última mensagem, a mais nova primeiro.
+// Aguardando: restrição alimentar sem resposta (#3436) e, depois, quem espera há mais tempo. Os outros grupos: última mensagem, a mais nova primeiro.
 export function agruparFila(conversas, agora, contexto) {
   const grupos = { aguardando: [], atendimento: [], vencidos: [], bloqueadas: [] }
   for (const c of conversas ?? []) grupos[grupoDaFila(c, agora, contexto)].push(c)
-  grupos.aguardando.sort((a, b) => desde(a) - desde(b))
+  const restritas = new Set(grupos.aguardando.filter((c) => restricaoSemResposta(c)))
+  grupos.aguardando.sort((a, b) => restritas.has(b) - restritas.has(a) || desde(a) - desde(b))
   for (const lista of [grupos.atendimento, grupos.vencidos, grupos.bloqueadas]) lista.sort((a, b) => ultimaMensagem(b) - ultimaMensagem(a))
   return grupos
 }

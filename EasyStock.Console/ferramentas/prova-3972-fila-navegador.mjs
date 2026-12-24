@@ -179,10 +179,10 @@ try {
       const um = await leitura(id)
       await page.waitForTimeout(640) // meio ciclo (--dur-respiro 1,28 s): o pisca em foco não pode mexer no anel
       const dois = await leitura(id)
-      assert.equal(um.largura, '3px', `${id}: anel de 3 px com o foco de teclado`)
+      assert.equal(um.largura, '2px', `${id}: anel de 2 px com o foco de teclado`)
       assert.notEqual(um.cor, 'rgba(0, 0, 0, 0)', `${id}: o anel não é transparente`)
       assert.equal(dois.cor, um.cor, `${id}: a cor do anel é a mesma meio ciclo depois`)
-      assert.equal(dois.largura, '3px', `${id}: o anel segue de 3 px meio ciclo depois`)
+      assert.equal(dois.largura, '2px', `${id}: o anel segue de 2 px meio ciclo depois`)
     }
     // Cartão aberto (aria-current) com foco: o anel também aparece.
     await cartao(page, 'c-ana-w').click()
@@ -190,7 +190,7 @@ try {
     await focarPorTeclado('c-ana-w')
     assert.equal(await cartao(page, 'c-ana-w').getAttribute('aria-current'), 'true', 'c-ana-w está aberto')
     const aberto = await leitura('c-ana-w')
-    assert.equal(aberto.largura, '3px', 'cartão aberto: anel de 3 px com o foco de teclado')
+    assert.equal(aberto.largura, '2px', 'cartão aberto: anel de 2 px com o foco de teclado')
     assert.notEqual(aberto.cor, 'rgba(0, 0, 0, 0)', 'cartão aberto: o anel não é transparente')
   })
 
@@ -207,26 +207,25 @@ try {
     assert.equal(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), 'none', 'depois da releitura segue parado')
   })
 
-  await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra a hora do 1º contato', async () => {
+  await caso('chat do site: o cabeçalho diz o número uma vez, com o que ele é, e a origem por extenso', async () => {
     const page = await abrir()
     await cartao(page, 'c-vis-3').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    // #4003: com caminho, a hora do 1º contato é a do primeiro canal, na linha de apoio; o rótulo "1º contato" fica para a conversa sem caminho.
-    await cabecalho.locator('h2 small [data-veio-de]').getByText(/chat do site \d{2}:\d{2}/).waitFor()
+    await cabecalho.locator('[data-linha-apoio]').waitFor()
     const texto = (await cabecalho.innerText()).replace(/\s+/g, ' ')
-    assert.doesNotMatch(texto, /Atendimento 59/, `o número já está no nome: ${texto}`)
-    assert.match(texto, /#59/, 'o número segue no nome do visitante')
+    assert.match(texto, /Atendimento nº 59 · direto no site/, `linha de apoio: ${texto}`)
+    assert.equal(texto.match(/59/g).length, 1, `o número aparece uma vez só: ${texto}`)
   })
 
-  await caso('a conversa: "Atendimento 57" com o caminho na linha de apoio e a origem na linha do topo da Ficha', async () => {
+  await caso('a conversa: "Atendimento nº 57" com o caminho na linha de apoio e a origem na linha do topo da Ficha', async () => {
     const page = await abrir()
     await cartao(page, 'c-ana-w').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.locator('h2').getByText('Novo · sem pedido').waitFor()
+    await cabecalho.locator('h2').getByText('Novo · sem pedido', { exact: true }).waitFor()
     const linha = cabecalho.locator('h2 small')
     await linha.locator('[data-veio-de]').waitFor()
     const texto = (await linha.innerText()).replace(/\s+/g, ' ')
-    assert.match(texto, /Atendimento 57 · (?:[^·]+ · )?Veio de\s*Instagram\s*,\s*depois\s*chat do site \d{2}:\d{2}\s*,\s*depois\s*WhatsApp \d{2}:\d{2}/, `linha de apoio: ${texto}`)
+    assert.match(texto, /Atendimento nº 57 · .*Veio de\s*Instagram\s*,\s*depois\s*chat do site \d{2}:\d{2}\s*,\s*depois\s*WhatsApp \d{2}:\d{2}/, `linha de apoio: ${texto}`)
     const bloco = page.locator('[data-de-onde-veio]')
     await bloco.waitFor()
     // #4071: no painel, só a origem, na linha do topo; o caminho inteiro fica no cabeçalho (acima).

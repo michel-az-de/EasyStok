@@ -48,6 +48,12 @@ const corpo = (seletor, texto) => {
 const { createElement: h } = await import('react')
 const { renderToStaticMarkup } = await import('react-dom/server')
 const estado = await tentar('dominio/estadoDoHall.js')
+const { conversaDaApi } = await tentar('infra/api/traducaoConversas.js')
+// #4068: o pulso entrega a conversa jÃ¡ traduzida (hubApi); a contagem segue a regra da fila.
+const lida = (item) => {
+  const resumo = { ultimaMensagemEm: new Date().toISOString(), ultimaMensagemEntradaEm: new Date().toISOString(), ...item }
+  return { ...resumo, conversa: conversaDaApi(resumo, [], null) }
+}
 const pulso = await tentar('dominio/pulsoDoHall.js')
 const { PulsoDoHall } = await tentar('features/hall/PulsoDoHall.jsx')
 globalThis.document ??= { documentElement: { dataset: { theme: 'light' } } }
@@ -70,17 +76,17 @@ caso('H1: "N lotes vencidos" leva a Produção > Perdas, onde os lotes vencidos 
 })
 
 caso('H2: sem o Atendimento no pulso, o resumo fala só do que mediu', () => {
-  const conversa = { situacao: 'Assumida', aguardaResposta: true }
+  const conversa = lida({ situacao: 'Assumida', aguardaResposta: true })
   const fontes = {
     atendimento: lido({ itens: [conversa, conversa] }),
     pedidos: lido({ itens: [{ status: 'aguardando' }, { status: 'preparando' }, { status: 'pronto' }] }),
   }
   assert.equal(estado.resumoDoDia(fontes, ['cozinha', 'entregas']).texto, 'Hoje · 3 em andamento')
   assert.equal(estado.resumoDoDia({ pedidos: lido({ itens: [] }) }, ['cozinha', 'entregas']).texto, 'Hoje · nada em andamento')
-  assert.doesNotMatch(estado.resumoDoDia(fontes, ['cozinha', 'financeiro']).texto, /precisa/)
+  assert.doesNotMatch(estado.resumoDoDia(fontes, ['cozinha', 'financeiro']).texto, /precisa|atendimento/)
   // Com o Atendimento contado, nada muda.
-  assert.equal(estado.resumoDoDia(fontes).texto, 'Hoje · 2 precisam de você · 3 em andamento')
-  assert.equal(estado.resumoDoDia({ atendimento: lido({ itens: [] }), pedidos: lido({ itens: [] }) }).texto, 'Hoje · nada precisa de você')
+  assert.equal(estado.resumoDoDia(fontes).texto, 'Hoje · 2 aguardando atendimento · 3 em andamento')
+  assert.equal(estado.resumoDoDia({ atendimento: lido({ itens: [] }), pedidos: lido({ itens: [] }) }).texto, 'Hoje · ninguém aguardando atendimento')
 })
 
 caso('H3: "Fechar caixa" só aparece para quem pode fechar o caixa', () => {

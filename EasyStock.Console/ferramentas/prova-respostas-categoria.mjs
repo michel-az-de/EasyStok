@@ -445,7 +445,9 @@ try {
         assert.ok(Math.abs((botao.y + botao.height / 2) - (caixa.y + caixa.height / 2)) < 8 && botao.x >= caixa.x + caixa.width - 1, `Editar fora da linha da opção: ${JSON.stringify({ caixa, botao })}`)
         const busca = p.getByRole('combobox', { name: 'Buscar mensagem' })
         assert.equal(await busca.getAttribute('aria-keyshortcuts'), 'F2')
-        await busca.press('ArrowDown') // Prazo -> Taxa de frete
+        // #4070: "Perguntar" vem antes das salvas; desce até a Taxa de frete.
+        const ativa = () => busca.evaluate((el) => document.getElementById(el.getAttribute('aria-activedescendant'))?.textContent ?? '')
+        for (let i = 0; i < 30 && !(await ativa()).includes('Taxa de frete'); i++) await busca.press('ArrowDown')
         await escutarF2NaJanela(p)
         await busca.press('F2')
         assert.equal(await painel(p).getByLabel('Título').inputValue(), 'Taxa de frete', 'F2 não abriu a edição do item ativo')

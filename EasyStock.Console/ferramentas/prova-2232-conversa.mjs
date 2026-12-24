@@ -111,13 +111,15 @@ await confere('A2  a faixa de transferência diz "A conversa passou para você �
   assert.match(faixa.longo, /A conversa passou para você.*Motivo: restrição alimentar/, 'a frase longa continua na dica')
   assert.equal(transferencia.faixaDaTransferencia(null), null)
 })
-await confere('A2  a barra da conversa renderiza a faixa, sem a pílula "Passou para você"', () => {
+await confere('A2  a passagem é uma linha no fio, na barra fica só quem atende, sem faixa', () => {
+  // #4070: a faixa saiu da barra; a passagem entra na conversa, no ponto em que aconteceu.
   const marcado = barra(conversaComVoce)
-  assert.match(tira(marcado), /A conversa passou para você · Restrição alimentar/)
-  assert.doesNotMatch(marcado, /Passou para você/)
-  // #2420: sem traço lateral; o cartão tem ícone, título em negrito e o motivo embaixo.
-  assert.doesNotMatch(regra('.faixaTransferencia'), /border-left:/, 'a faixa não tem traço lateral')
-  assert.match(marcado, /<strong>A conversa passou para você<\/strong>/)
+  assert.match(marcado, /<span class="[^"]*quemAtende[^"]*">Passou para você<\/span>/)
+  assert.doesNotMatch(marcado, /<strong>|data-linha-passagem|data-aviso-conversa|Restrição alimentar<\/p>/)
+  assert.equal(transferencia.faixaDaTransferencia(passagem).linha.texto, 'A assistente passou para você · Restrição alimentar')
+  assert.match(fonte('features/atendimento/Thread.jsx'), /l\.tipo === 'passagem'\) return <p [^>]*className=\{css\.linhaDaPassagem\} data-linha-passagem>\{l\.texto\}<\/p>/)
+  // #2420: sem traço lateral.
+  assert.doesNotMatch(regra('.linhaDaPassagem'), /border-left:/, 'a linha não tem traço lateral')
 })
 
 // --- A3 e A4 --------------------------------------------------------------------------------------
@@ -184,13 +186,12 @@ await confere('A6  balão com no máximo 75 %, cor própria de saída e ponta po
 })
 
 // --- A7 -------------------------------------------------------------------------------------------
-await confere('A7  já atende: com texto ou anexo o botão é "Enviar"; vazio, é o microfone', () => {
+await confere('A7  já atende: o botão de enviar é só ícone e o microfone fica ao lado', () => {
   const composer = fonte('features/atendimento/Composer.jsx')
-  assert.match(composer, /\{temTexto \|\| anexo \|\| !acoes\.audio \? \(/)
-  // #3282: sem responsável o botão diz que assume; o nome acessível contém o texto visível (WCAG 2.5.3).
-  assert.match(composer, /aria-label=\{enviaAssumindo \? 'Enviar e assumir a conversa' : 'Enviar mensagem'\}[\s\S]*?>\{enviaAssumindo \? 'Enviar e assumir' : 'Enviar'\}<\/Botao>/)
-  // #2185 (R15): o microfone tem ícone e palavra ("Gravar"), na largura do Enviar; o nome acessível segue.
-  assert.match(composer, /aria-label="Gravar áudio"[\s\S]*?icone="mic"[\s\S]*?>Gravar<\/Botao>/)
+  // #3282: sem responsável o nome acessível diz que assume. #4070: sem palavra à vista, o nome é o aria-label e a dica.
+  assert.match(composer, /aria-label=\{enviaAssumindo \? 'Enviar e assumir a conversa' : 'Enviar mensagem'\}[\s\S]*?icone="enviar"[\s\S]*?disabled=\{[^\n]*!\(temTexto \|\| anexo\)\}/)
+  assert.match(composer, /enviaAssumindo \? 'Enviar e assumir a conversa' : 'Enviar mensagem'\) : 'Escreva a mensagem para enviar'/)
+  assert.match(composer, /<BotaoIcone\s+rotulo="Gravar áudio"[\s\S]*?icone="mic"/)
 })
 
 // --- A8 -------------------------------------------------------------------------------------------

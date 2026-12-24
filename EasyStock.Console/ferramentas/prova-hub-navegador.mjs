@@ -45,11 +45,11 @@ async function preparar({ permitidos = catalogo, modo = 'normal', segura = false
     if (['/api/atendimento/conversas', '/api/kds/pedidos', '/api/caixa/dia'].includes(path) && controle.portao) await controle.portao
     if (path === '/api/atendimento/conversas') {
       if (controle.modo === 'erro' || controle.modo === 'revogado') return route.fulfill({ status: controle.modo === 'revogado' ? 403 : 503, json: { error: { message: 'Leitura indisponível na prova' } } })
-      if (controle.modo === 'parcial') return ok(Array.from({ length: 100 }, (_, i) => ({ id: `${url.searchParams.get('pagina')}-${i}`, situacao: 'Assumida', aguardaResposta: true })))
+      if (controle.modo === 'parcial') return ok(Array.from({ length: 100 }, (_, i) => ({ id: `${url.searchParams.get('pagina')}-${i}`, ultimaMensagemEm: new Date().toISOString(), ultimaMensagemEntradaEm: new Date().toISOString(), situacao: 'Assumida', aguardaResposta: true })))
       return ok(controle.modo === 'vazio' ? [] : [
-        { id: 'humano-1', situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: usuario },
-        { id: 'humano-2', situacao: 'Assumida', aguardaResposta: false },
-        { id: 'encerrada', situacao: 'Encerrada', aguardaResposta: true },
+        { id: 'humano-1', ultimaMensagemEm: new Date().toISOString(), ultimaMensagemEntradaEm: new Date().toISOString(), situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: usuario },
+        { id: 'humano-2', ultimaMensagemEm: new Date().toISOString(), ultimaMensagemEntradaEm: new Date().toISOString(), situacao: 'Assumida', aguardaResposta: false },
+        { id: 'encerrada', ultimaMensagemEm: new Date().toISOString(), ultimaMensagemEntradaEm: new Date().toISOString(), situacao: 'Encerrada', aguardaResposta: true },
       ])
     }
     if (path === '/api/kds/pedidos') return ok(controle.modo === 'parcial'

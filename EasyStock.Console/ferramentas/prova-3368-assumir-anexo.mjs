@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// Prova da #3368 no navegador (demonstração): entre a barra e o campo há um laranja só. Campo vazio: "Assumir conversa".
+// Prova da #3368 no navegador (demonstração): entre a barra e o campo há um laranja só. Campo vazio: nenhum (#4070).
 // Com texto ou com um anexo em espera (sem texto): "Enviar e assumir", e o Assumir vira secundário (#3300 F4).
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -29,9 +29,9 @@ const cores = () => p.evaluate(() => {
   const fundo = (el) => el ? pixel(getComputedStyle(el).backgroundColor) : null
   const sonda = document.createElement('i'); sonda.style.background = 'var(--acao)'; document.querySelector('[data-conteudo-console]').append(sonda)
   const acao = fundo(sonda); sonda.remove()
-  const assumir = [...document.querySelectorAll('button')].find((b) => /^Assumir conversa\s*A?$/.test(b.textContent.trim()))
+  const assumir = [...document.querySelectorAll('button')].find((b) => /^Assumir\s*A?$/.test(b.textContent.trim()))
   const enviar = document.querySelector('button[aria-label="Enviar e assumir a conversa"]')
-  return { assumirLaranja: fundo(assumir) === acao, enviarLaranja: fundo(enviar) === acao, enviarHabilitado: enviar ? !enviar.disabled : null }
+  return { temAssumir: Boolean(assumir), assumirLaranja: fundo(assumir) === acao, enviarLaranja: fundo(enviar) === acao, enviarHabilitado: enviar ? !enviar.disabled : null }
 })
 
 await p.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 90000 })
@@ -49,17 +49,20 @@ assert.ok(achou, 'a demonstração tem uma conversa com Assumir')
 const enviarPronto = () => p.waitForFunction(() => document.querySelector('button[aria-label="Enviar e assumir a conversa"]')?.disabled === false, null, { timeout: 5000 })
 const composer = p.locator('[class*="_composer_"]').filter({ has: p.locator('textarea') }).last()
 
-await caso('campo vazio: só o Assumir é laranja', async () => {
+// #4070: o Assumir do cabeçalho é discreto; o único botão principal da conversa é o Enviar, quando há o que mandar.
+await caso('campo vazio: nenhum botão principal aceso (Assumir discreto, Enviar desligado)', async () => {
   const c = await cores()
-  assert.equal(c.assumirLaranja, true, 'Assumir laranja')
-  assert.equal(c.enviarLaranja, false, 'Enviar e assumir sem laranja')
+  assert.equal(c.temAssumir, true, 'o Assumir está na tela')
+  assert.equal(c.assumirLaranja, false, 'Assumir sem a cor de ação')
+  assert.equal(c.enviarHabilitado, false, 'Enviar desligado')
+  assert.equal(c.enviarLaranja, false, 'Enviar e assumir sem a cor de ação')
 })
 
 await caso('com texto: só o Enviar e assumir é laranja', async () => {
   await composer.locator('textarea').fill('oi')
   await enviarPronto()
   const c = await cores()
-  assert.deepEqual([c.assumirLaranja, c.enviarLaranja], [false, true])
+  assert.deepEqual([c.temAssumir, c.assumirLaranja, c.enviarLaranja], [true, false, true])
   await composer.locator('textarea').fill('')
 })
 

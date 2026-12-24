@@ -15,7 +15,7 @@ const SEM_NOTAS = []
 // #2734: a nota diz quem escreveu e quando, como em Cadastros.
 const rotuloDaNota = (nota) => [nota.autor, nota.em].filter(Boolean).join(' · ') || 'Nota'
 // #4071: destacar fica no menu da nota, não à vista.
-const MenuDaNota = ({ aoDestacar, idTexto, ...resto }) => <span className={css.menuDaNota} {...resto}>
+const MenuDaNota = ({ aoDestacar, idTexto, ...resto }) => <span className={css.menuDaNota} tabIndex={-1} {...resto}>
   <MenuDeAcoes rotulo="Opções da nota" aria-describedby={idTexto} itens={[{ chave: 'destacar', rotulo: 'Destacar nota', icone: 'nota', aoEscolher: aoDestacar }]} />
 </span>
 
@@ -133,6 +133,8 @@ export function NotasDoCliente({ conversaId, clienteId, clienteNome, fonteApi = 
         : <h3 data-voltar-notas={conversaId} tabIndex={-1} className={css.tituloNotas}>
           Notas {lista.length > 0 && <span>{lista.length}{fonteApi && pagina.temMais ? '+' : ''}</span>}
         </h3>}
+      {aoCriarNota && <Botao variante="texto" icone="plus" className={css.adicionar} onClick={aoCriarNota} disabled={!podeCriarNota}
+        motivo="Cadastre o cliente para adicionar uma nota.">Adicionar nota</Botao>}
     </header>
     {fonteApi && pagina.erro && <output className={css.erro}>{pagina.erro}</output>}
     <div ref={caixa} className={css.lista} id={`notas-${conversaId}`} data-aberta={abertas || undefined}>
@@ -146,7 +148,5 @@ export function NotasDoCliente({ conversaId, clienteId, clienteNome, fonteApi = 
     {abertas && fonteApi && pagina.temMais && <button type="button" className={css.soltar} disabled={pagina.carregando}
       onClick={() => carregar(pagina.proximaPagina ?? 1)}>{pagina.carregando ? 'Carregando notas…' : pagina.erro ? 'Tentar de novo' : 'Carregar mais notas'}</button>}
     </div>
-    {aoCriarNota && <Botao variante="texto" icone="plus" className={css.adicionar} onClick={aoCriarNota} disabled={!podeCriarNota}
-      motivo="Cadastre o cliente para adicionar uma nota.">Adicionar nota</Botao>}
   </section>
 }

@@ -77,7 +77,8 @@ try {
   assert.ok(resultado.posicaoAposVoltar >= 400); assert.ok(resultado.posicaoAposReload >= 400)
   assert.equal(resultado.aviso, 1); assert.equal(resultado.comandas, 0)
   assert.equal(resultado.textoAposVoltarSemStorage, texto); assert.equal(resultado.textoAposRetryReload, texto)
-  assert.ok(chamadas.every(c => c.metodo === 'GET' || c.path.endsWith('/marcar-lida'))); assert.deepEqual(erros, [])
+  // Dois POST que só leem ficam de fora das escritas: a sugestão da Claude e a consulta de quem já tem o telefone.
+  assert.ok(chamadas.every(c => c.metodo === 'GET' || /\/(marcar-lida|candidatos-cliente)$/.test(c.path) || c.path === '/api/atendimento/ia/resposta'), JSON.stringify(chamadas.filter(c => c.metodo !== 'GET'))); assert.deepEqual(erros, [])
   console.log('Memória Atendimento: filtros/posição ida/reload; quota sótexto, aviso, preservação e retry/reload integral passaram.')
 } catch(e) { await page.screenshot({ path: resolve(pasta, 'falha.png'), fullPage: true }); throw e }
 finally { await contexto.close(); await browser.close() }

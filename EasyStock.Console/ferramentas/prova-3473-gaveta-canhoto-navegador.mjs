@@ -5,6 +5,7 @@
 //   node ferramentas/rodar-provas.mjs 3473
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5760'
@@ -102,7 +103,7 @@ const abrirEImprimir = async (documento) => {
 
 try {
   await page.goto(origem + '/#/m/atendimento/balcao')
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   await page.getByText('Maria', { exact: true }).first().waitFor()
   await page.waitForTimeout(1500) // a primeira leitura não enfileira: só quem muda para pago depois dela
   maria.status = 'aguardando'

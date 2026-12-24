@@ -126,21 +126,13 @@ export function combinaResponsavel(conversa, filtro, usuario) {
 
 const foraDoTopo = (conversa) => estaBloqueada(conversa) || conversa.estado === 'Encerrado'
 
-// Lista principal do Balcão: nunca traz bloqueado nem encerrado (grupo próprio
-// no fim de "Todas"), respeita canal e busca sempre.
-export function conversasDoBalcao(
-  conversas, filtros, agora, assumidas = {}, aberta = true, janelas = [], expediente = null, usuario = null,
-) {
-  const base = conversas.filter((c) =>
-    !foraDoTopo(c) && combinaCanal(c, filtros.canais) && combinaBusca(c, filtros.busca)
+// A fila do Balcão: nunca traz bloqueado nem encerrado (grupo próprio no fim), respeita canal, busca e responsável
+// sempre. O grupo de cada conversa é de `grupoDaFila` (#4068).
+export const conversasDoBalcao = (conversas, filtros, usuario = null) =>
+  conversas.filter((c) => !foraDoTopo(c) && combinaCanal(c, filtros.canais) && combinaBusca(c, filtros.busca)
     && combinaResponsavel(c, filtros.responsavel, usuario))
-  if (filtros.aba !== 'precisa') return base
-  return base.filter((c) => naFilaPrecisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente))
-}
 
-// Os dois grupos recolhidos do fim de "Todas" (seção 1): mesma busca e mesmo
-// canal da lista de cima, sem a aba, porque nenhum dos dois existe em
-// "Precisa de você".
+// Os dois grupos recolhidos do fim da fila: mesma busca e mesmo canal da lista de cima.
 export const conversasEncerradasDoBalcao = (conversas, filtros, usuario = null) =>
   conversas.filter((c) =>
     !estaBloqueada(c) && c.estado === 'Encerrado'
@@ -254,7 +246,7 @@ export function filaEmGrupos(conversas, agora, opcoes = {}) {
 export function proximaDaFila(conversas, atualId, filtros, agora, {
   assumidas = {}, aberta = true, janelas = [], expediente = null, usuario = null,
 } = {}) {
-  const abertas = conversasDoBalcao(conversas, { ...filtros, busca: '' }, agora, assumidas, aberta, janelas, expediente, usuario)
+  const abertas = conversasDoBalcao(conversas, { ...filtros, busca: '' }, usuario)
   const { aguardando } = filaEmGrupos(abertas, agora, { ordenacao: filtros.ordenacao, assumidas, janelas, aberta, expediente })
   return aguardando.find((c) => c.id !== atualId)?.id ?? null
 }

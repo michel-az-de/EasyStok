@@ -21,7 +21,8 @@ async function preparar(restrito = false) {
     const req = route.request(), url = new URL(req.url()), path = url.pathname
     if (!path.startsWith('/api/')) return route.continue()
     chamadas.push({ path, query: url.search, metodo: req.method(), restrito })
-    assert.ok(req.method() === 'GET' || path.endsWith('/marcar-lida'), `Escrita inesperada: ${path}`)
+    // Pedir a sugestão da Claude é um POST que só lê: só esse caminho fica de fora das escritas.
+    assert.ok(req.method() === 'GET' || path.endsWith('/marcar-lida') || path === '/api/atendimento/ia/resposta', `Escrita inesperada: ${path}`)
     const ok = data => route.fulfill({ json: { data } })
     if (path === '/api/auth/me/modulos') return ok({ modulos: (restrito ? ['cozinha'] : ['atendimento', 'cadastros', 'cardapio']).map(id => ({ id, liberado: true })), acoes: restrito ? {} : { verCadastrosProdutos: true, editarCadastrosProdutos: true, verPedidos: true } })
     if (path === '/api/clientes/buscar') {
@@ -107,7 +108,7 @@ try {
   await buscar('+55 (11) 99999-1234')
   await page.getByRole('option').filter({ hasText: 'Conversas' }).tap()
   await dialogo.waitFor({ state: 'detached' })
-  await page.getByText('Mensagem da conversa certa.', { exact: true }).waitFor()
+  await page.getByLabel('Mensagens da conversa').getByText('Mensagem da conversa certa.', { exact: true }).waitFor()
   assert.equal(await page.getByRole('tab', { name: 'Mensagens', exact: true }).getAttribute('aria-selected'), 'true')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false)
   await page.screenshot({ path: resolve(pasta, 'conversa-certa-390.png'), fullPage: true })

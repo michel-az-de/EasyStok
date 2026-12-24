@@ -116,9 +116,11 @@ export function Composer({
     requestAnimationFrame(() => { const campo = textareaDoCampo(); campo?.focus(); campo?.setSelectionRange(texto.length, texto.length) })
   }
   const sugestaoNaTela = useSugestaoDeResposta({
-    conversaId: conversa.id, mensagens: conversa.mensagens, pode: podeEscrever, temRascunho: Boolean(acima), ativo: fonteApi && visivel,
+    conversaId: conversa.id, mensagens: conversa.mensagens, pode: podeEscrever, temRascunho: Boolean(acima), ativo: fonteApi && visivel && !rascunho.trim(),
   })
   const usarSugestao = () => { escreverNoCampo(sugestaoNaTela.texto); sugestaoNaTela.dispensar() }
+  // O botão focado sai da tela junto com o cartão; sem levar o foco ao campo, as letras viram atalho.
+  const descartarSugestao = () => { textareaDoCampo()?.focus(); sugestaoNaTela.dispensar() }
   // #1424: modal de programar mensagem, guardada pelo id da conversa (trocar de conversa fecha).
   const [programarEm, setProgramarEm] = useState(null)
   const { ler } = useArquivoComoDataUrl()
@@ -358,7 +360,7 @@ export function Composer({
           {/* #3900: o que a conversa pede acima do campo (rascunho da assistente); recebe como ler e escrever no campo. */}
           <div className={css.caixa} data-antes-de-assumir={enviaAssumindo || undefined}>
             {podeEscrever && acima?.({ ler: lerTexto, escrever: aoMudarRascunho })}
-            {sugestaoNaTela && <CartaoSugestaoDaClaude sugestao={sugestaoNaTela} campoVazio={!temTexto} aoUsar={usarSugestao} />}
+            {sugestaoNaTela && <CartaoSugestaoDaClaude sugestao={sugestaoNaTela} aoUsar={usarSugestao} aoDescartar={descartarSugestao} />}
             <div ref={campoRef}>
               <CampoArea
                 rotulo="Mensagem para o cliente"
@@ -389,9 +391,9 @@ export function Composer({
                   }
                   if (barra.aoTeclar(e)) return
                   // #4070: com o campo vazio, Tab usa a sugestão e Esc a descarta. Com texto, Tab volta a ser navegação.
-                  if (sugestaoNaTela && !lerTexto() && !e.shiftKey) {
+                  if (sugestaoNaTela && !lerTexto().trim() && !e.shiftKey) {
                     if (e.key === 'Tab' && sugestaoNaTela.texto && !sugestaoNaTela.pensando) { e.preventDefault(); usarSugestao(); return }
-                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sugestaoNaTela.dispensar(); return }
+                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); descartarSugestao(); return }
                   }
                   // #3363 (S2): barra, menu e sugestão já fecharam o que estava aberto e saíram acima; sobrando o Esc, ele leva à lista.
                   if (e.key === 'Escape' && !e.shiftKey) { if (devolverFocoAoCartaoAberto()) e.preventDefault(); return }
@@ -469,7 +471,8 @@ export function Composer({
               <Tooltip texto={notaEmRascunho ? 'Retomar a nota desta conversa. Só a equipe vê.' : 'Anotar para a equipe sem sair da conversa'}>
                 <Botao
                   aria-label={notaEmRascunho ? 'Retomar nota interna' : 'Nota interna'} className={css.botaoNota}
-                  onPointerDown={(evento) => { if (barra.pelaBarra) evento.stopPropagation() }}
+                  // #4071: um gesto pede o descarte uma vez só; o clique fora somado ao fechar() descartava o formulário.
+                  onPointerDown={(evento) => evento.stopPropagation()}
                   onClick={abrirNotaInterna}
                 >
                   <Icone nome="nota" /><span className={css.rotuloBotao}>{notaEmRascunho ? 'Retomar nota' : 'Nota'}</span>

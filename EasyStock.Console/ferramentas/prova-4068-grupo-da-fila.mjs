@@ -10,7 +10,7 @@ registerHooks({
     return proximo(especificador, contexto)
   },
 })
-const { agruparFila, contarPrecisaDeVoce, grupoDaFila, semRespostaVencida } = await import('../src/dominio/grupoDaFila.js')
+const { agruparFila, contarPrecisaDeVoce, grupoDaFila, grupoNaTela, semRespostaVencida } = await import('../src/dominio/grupoDaFila.js')
 const { indicadoresDoHall } = await import('../src/dominio/pulsoDoHall.js')
 
 const AGORA = Date.parse('2026-12-23T18:00:00Z')
@@ -63,6 +63,8 @@ const grupos = agruparFila(lista, AGORA)
 assert.deepEqual(grupos.aguardando.map((c) => c.id), ['antigo', 'novo'])
 assert.deepEqual(grupos.atendimento.map((c) => c.id), ['b', 'a'])
 assert.equal(grupos.vencidos.length, 1)
+const alergica = conversa({ id: 'alergia', mensagens: [msg('in', 0.1, { texto: 'sou alérgica a camarão' })], ultimaEm: ha(0.1 * H) })
+assert.deepEqual(agruparFila([...lista, alergica], AGORA).aguardando.map((c) => c.id), ['alergia', 'antigo', 'novo'], 'restrição sem resposta passa à frente de quem espera há mais tempo')
 
 // Um número só: título da aba e trilho (contar), som (mesmo predicado) e Início (a mesma regra sobre a lista).
 const n = contarPrecisaDeVoce(lista, AGORA)
@@ -71,6 +73,13 @@ const agoraReal = (horas) => new Date(Date.now() - horas * H).toISOString()
 const doHub = [agoraReal(1), agoraReal(25)].map((em, i) => ({ id: `h${i}`, conversa: conversa({ ultimaEm: em, aguardaResposta: true, ultimaEntradaEm: em }) }))
 const inicio = indicadoresDoHall({ atendimento: { estado: 'ok', dados: { itens: doHub, parcial: false } } }, ['atendimento'])
 assert.equal(inicio[0].valor, contarPrecisaDeVoce(doHub.map((i) => i.conversa), Date.now()))
+
+// O cartão aberto e a lista congelada seguram o grupo de quem foi respondido, nunca o de quem acabou de escrever.
+assert.equal(grupoNaTela('atendimento', { preso: 'aguardando' }), 'aguardando', 'respondida e aberta: o cartão não anda')
+assert.equal(grupoNaTela('aguardando', { preso: 'atendimento' }), 'aguardando', 'aberta em Em atendimento e o cliente respondeu: sobe')
+assert.equal(grupoNaTela('aguardando', { congelado: 'vencidos' }), 'aguardando', 'ponteiro sobre a lista não esconde quem escreveu')
+assert.equal(grupoNaTela('atendimento', { congelado: 'aguardando' }), 'aguardando', 'ponteiro sobre a lista: o respondido espera')
+assert.equal(grupoNaTela('vencidos', { preso: null, congelado: undefined }), 'vencidos')
 
 console.log('ok #4068: 12 linhas da fila, relógio de 24 h e um número só')
 

@@ -57,11 +57,48 @@ export function valoresIniciaisDoCadastro(conversa) {
   const partes = partesDoEndereco(conversa.cliente?.enderecoCapturado || conversa.cliente?.endereco || '')
   return {
     // #4071: "visitante-59" é o código do canal, não um nome para gravar.
-    nome: conversa.contatoInformado?.nome || (ehVisitante(conversa.nome) ? '' : conversa.nome),
+    nome: conversa.contatoInformado?.nome || (ehVisitante(conversa.nome) || conversa.nome === conversa.contato ? '' : conversa.nome),
     telefone: telefoneDaConversa(conversa),
     enderecoSemCep: [partes.rua, partes.numero, partes.complemento, partes.bairro].filter(Boolean).join(', '),
     cep: partes.cep ? mascaraCep(partes.cep) : '',
   }
+}
+
+// #4071: o que o CEP escreve no campo "Endereço" (rua e bairro, o que vier).
+export const enderecoDoCep = (item) => [item?.logradouro, item?.bairro].filter(Boolean).join(', ')
+
+export const usarEnderecoDoCep = (form, achado) => ({ ...form, enderecoSemCep: achado, peloCep: achado, cepDoTexto: form.cep })
+
+// Só escreve em campo vazio ou no que o próprio CEP escreveu antes (`peloCep`); o digitado fica.
+// Trocado o CEP e sem achado, a rua do anterior sai: não pode ser gravada com o CEP novo.
+export function preencherPeloCep(form, achado) {
+  const doCep = Boolean(form.peloCep) && form.enderecoSemCep === form.peloCep
+  if (!achado) return doCep && form.cep !== form.cepDoTexto ? { ...form, enderecoSemCep: '', peloCep: '' } : form
+  return form.enderecoSemCep.trim() && !doCep ? form : usarEnderecoDoCep(form, achado)
+}
+
+// O número é escrito no fim de "Rua, Bairro", e `partesDoEndereco` leria a última parte como bairro:
+// o que sobra depois do texto do CEP vai para entre a rua e o bairro.
+export function enderecoParaSalvar({ enderecoSemCep, peloCep }) {
+  const texto = enderecoSemCep.trim()
+  const resto = peloCep && texto.startsWith(peloCep) ? texto.slice(peloCep.length) : ''
+  const sobra = /^[\s,-]/.test(resto) ? resto.replace(/^[\s,-]+/, '') : ''
+  if (!sobra) return texto
+  const [rua, ...bairro] = peloCep.split(', ')
+  return [rua, sobra, ...bairro].join(', ')
+}
+
+// Oferece o achado quando há texto digitado. Quem só completou o número não recebe a oferta de volta.
+export const ofertaDoCep = (form, achado) => {
+  const texto = form.enderecoSemCep.trim()
+  return achado && texto && texto !== achado && form.peloCep !== achado ? achado : ''
+}
+
+export function avisoDaBuscaDoCep({ termo, carregando, erro, achado }) {
+  if (!termo) return undefined
+  if (carregando) return 'Buscando o endereço'
+  if (erro) return 'Não consegui buscar o endereço agora. Escreva à mão'
+  return achado ? undefined : 'CEP não encontrado. Escreva o endereço'
 }
 
 // Aberta pelo botão, a Ficha já é o caminho de cadastrar: o banner do endereço capturado só fica quando

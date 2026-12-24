@@ -37,8 +37,8 @@ export async function listarInbox({ completa = false, ate = [] } = {}) {
 }
 
 // #2005 (console-09): a leitura traz as mais recentes; `antesDe` (instante) segue para trás, uma página por vez.
-export const listarMensagens = (id, { limite = MENSAGENS_POR_LEITURA, antesDe = null } = {}) =>
-  chamarApi(`${BASE}/${id}/mensagens?limite=${limite}${antesDe ? `&antesDe=${encodeURIComponent(antesDe)}` : ''}`)
+export const listarMensagens = (id, { limite = MENSAGENS_POR_LEITURA, antesDe = null, sinal } = {}) =>
+  chamarApi(`${BASE}/${id}/mensagens?limite=${limite}${antesDe ? `&antesDe=${encodeURIComponent(antesDe)}` : ''}`, { sinal })
 
 // Arquivo da mensagem (foto, áudio, documento) do storage privado, autenticado (#1287).
 export const baixarMidia = (conversaId, mensagemId) =>

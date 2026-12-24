@@ -86,9 +86,11 @@ confere('a volta traz a janela de origem e só fecha esta se o foco não saiu da
 
 confere('o texto do link vencido diz o que o EasyStok faz em cada tentativa', () => {
   // #1683: o job só reemite e cancela com o pedido esperando o pagamento; o status entra na pergunta.
-  assert.match(avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /envia um link novo ao cliente sozinho/)
-  assert.match(avisoDeLinkVencidoApi({}, 'aguardando_pagamento'), /envia um link novo ao cliente sozinho/)
-  assert.match(avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /continua guardado/)
+  assert.match(avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /envia mais um sozinho/)
+  assert.match(avisoDeLinkVencidoApi({}, 'aguardando_pagamento'), /envia mais um sozinho/)
+  // Na segunda vez o job não manda outro: o texto diz o que fazer à mão e não promete reenvio.
+  assert.match(avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /Use Enviar link novo ou cancele o pedido/)
+  assert.doesNotMatch(avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /sozinho/)
 })
 
 confere('no modo API o anel vencido mostra esse texto e não o botão "Reenviar cobrança"', () => {

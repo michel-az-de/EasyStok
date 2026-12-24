@@ -248,7 +248,7 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
           </div>
         </div>
         {/* #3013: no celular os módulos ficam logo abaixo da busca, com a linha de estado do cartão. */}
-        {!buscando && !organizar && <FaixaDeAtalhos modulos={modulos} estadoDe={(id) => estadoDoCartao(id, fontes)} />}
+        {!buscando && !organizar && <FaixaDeAtalhos modulos={modulos} estadoDe={(id) => { const linha = estadoDoCartao(id, fontes); return linha && linhaDoCartao(id, linha) }} />}
         {!buscando && fonteApi && <PulsoDoHall ids={idsDoPulso} foco={foco.nome} fontes={fontes} movimentos={preferencia.movimentos}
           podeFecharCaixa={acoes?.gerenciarCaixa === true} aoMover={moverPainel} />}
         {/* #1608: o que fazer agora vem antes da lista de módulos. Quem compõe é o App. */}

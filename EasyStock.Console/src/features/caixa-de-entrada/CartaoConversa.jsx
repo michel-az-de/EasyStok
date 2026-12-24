@@ -20,6 +20,8 @@ import { marcaDoPedido, motivoResumido, nomeDoCartao, rotuloDoCartao } from './a
 // #4068: a terceira linha só aparece quando diz algo que o grupo não diz.
 function avisosDoCartao(conversa, { motivo, agora, cardapio, fonteApi, origem }) {
   const avisos = []
+  // A baixa não chegou: o que o cliente diz não some atrás do link vencido.
+  if (motivo?.chave === 'diz-que-pagou') avisos.push(motivo.rotulo)
   if (motivo?.chave === 'cobranca' || linkVencidoDaConversa(conversa, agora)) {
     const valor = conversa.pedido?.cobranca?.valor ?? conversa.pedido?.totalApi
     avisos.push([motivo?.chave === 'cobranca' ? motivo.rotulo : 'Link vencido', valor ? moeda(valor) : null].filter(Boolean).join(' · '))

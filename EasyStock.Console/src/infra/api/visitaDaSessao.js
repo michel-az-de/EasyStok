@@ -26,7 +26,6 @@ function visitaDe(salva) {
   const f = salva?.filtros
   const filtros = f && typeof f === 'object' && !Array.isArray(f) ? {
     busca: typeof f.busca === 'string' ? f.busca : '',
-    aba: ['precisa', 'todas'].includes(f.aba) ? f.aba : 'precisa',
     canais: Array.isArray(f.canais) ? f.canais.filter(c => typeof c === 'string') : [],
     ordenacao: ['urgencia', 'recentes', 'entrega'].includes(f.ordenacao) ? f.ordenacao : 'urgencia',
     responsavel: ['todas', 'minhas', 'sem-dono'].includes(f.responsavel) ? f.responsavel : 'todas',

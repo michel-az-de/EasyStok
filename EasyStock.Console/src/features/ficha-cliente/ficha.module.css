@@ -157,7 +157,7 @@
 .linkCompartilhado[open] > summary svg { transform: rotate(180deg); }
 /* Espaço entre blocos, 20 px, e nenhuma linha: a linha ficou para a borda
    entre regiões. É a regra que tira a ficha da pilha de faixas cinza. */
-.conteudo { 
+.conteudo {
   overflow-y: auto; flex: 1; min-height: 0;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--e-5); align-content: start;
   padding: 0 0 var(--e-5);
@@ -186,10 +186,7 @@
   font-size: var(--t-valor); font-weight: 700; line-height: var(--lh-compacto); font-variant-numeric: tabular-nums;
 }
 .acessosFicha { padding: 0 var(--e-4); }
-/* #2420: Entrega, Notas, Histórico e Link do cliente são uma lista com divisória entre as linhas.
-   A margem negativa desfaz o vão da grade entre elas, para a linha ficar no meio do respiro. */
-/* #2427: a lista vazia sai da grade e não abre vão; a margem só vale depois de lista com itens,
-   senão a comanda cola nas Notas (contato novo, sem pedido nem cadastro). */
+/* #2427: a lista vazia sai da grade e não abre vão (contato novo, sem pedido nem cadastro). */
 .acessosFicha:empty { display: none; }
 .acessoFicha {
   display: flex; align-items: center; justify-content: space-between; gap: var(--e-3);

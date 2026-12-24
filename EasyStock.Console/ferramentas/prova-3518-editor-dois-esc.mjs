@@ -2,6 +2,7 @@
 // no prato que está na tela. Console real com HTTP controlado (sem chamada à loja).
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790'
 const empresa = '11111111-1111-4111-8111-111111111111', usuario = '22222222-2222-4222-8222-222222222222'
@@ -154,7 +155,7 @@ try {
 
   await caso('E programadas ocupada', async () => {
     const { contexto, page, escritas, prender, soltar } = await abrir('#/m/atendimento')
-    await page.getByRole('button', { name: /^Todas/ }).click({ timeout: 60000 })
+    await abrirFilaInteira(page, { timeout: 60000 })
     await page.getByRole('button', { name: /^Maria/ }).first().click()
     await page.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
     await page.getByRole('menuitem', { name: /^Programa/ }).click()
@@ -200,7 +201,7 @@ try {
 
   await caso('H balcão', async () => {
     const { contexto, page, editor, nome, carregado, escritas } = await abrir('#/m/atendimento/balcao')
-    await page.getByRole('button', { name: /^Todas/ }).click({ timeout: 30000 })
+    await abrirFilaInteira(page, { timeout: 30000 })
     await page.getByRole('button', { name: /^Maria/ }).first().click()
     await page.getByRole('button', { name: 'Adicionar itens', exact: true }).click()
     await page.locator('div, li, article').filter({ hasText: 'Nhoque ao pesto' })
@@ -219,7 +220,7 @@ try {
 
   await caso('I balcão troca', async () => {
     const { contexto, page, editor, carregado, escritas } = await abrir('#/m/atendimento/balcao')
-    await page.getByRole('button', { name: /^Todas/ }).click({ timeout: 30000 })
+    await abrirFilaInteira(page, { timeout: 30000 })
     await page.getByRole('button', { name: /^Maria/ }).first().click()
     await page.getByRole('button', { name: 'Adicionar itens', exact: true }).click()
     // Abre os detalhes dos dois pratos antes do editor, para os dois "Editar" existirem na tela.

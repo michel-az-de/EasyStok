@@ -112,7 +112,8 @@ async function abrir(cena = 'livre', { width = 1280, height = 720, toque = false
   p.setDefaultTimeout(5000)
   p.on('pageerror', (e) => erros.push('pageerror: ' + e.message))
   await p.goto(`${ORIGEM}/?cena=${cena}`)
-  await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor()
+  // No celular o estado fica só para o leitor de tela: a região monta sem tamanho quando não há Assumir.
+  await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor({ state: 'attached' })
   return { ctx, p }
 }
 

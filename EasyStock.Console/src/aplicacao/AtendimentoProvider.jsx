@@ -326,10 +326,7 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
       // mesma ordem, senão o botão de estado vazio abre uma conversa
       // diferente da que está no topo da lista (achado da auditoria QA5).
       visiveis: Object.values(filaEmGrupos(
-        conversasDoBalcao(
-          conversasDaFila, estado.filtros, agora, estado.assumidas, aberta, estado.catalogo.janelas,
-          horarioDaLoja, usuario,
-        ),
+        conversasDoBalcao(conversasDaFila, estado.filtros, usuario),
         agora,
         {
           ordenacao: estado.filtros.ordenacao,

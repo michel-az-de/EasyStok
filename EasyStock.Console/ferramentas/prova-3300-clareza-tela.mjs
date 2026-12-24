@@ -15,15 +15,16 @@ await caso('F2: a divisória fica numa linha só, com reticência', () => {
   assert.match(css, /\.divisoriaAtendimento > span \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/)
 })
 
-await caso('F4: com texto ou anexo (#3368), "Assumir conversa" cede o laranja a "Enviar e assumir"', () => {
-  assert.match(css, /:has\(\.composer \.enviar:not\(\.gravar\):not\(:disabled\)\) \.modoAssumir/)
+await caso('F4: o Assumir do cabeçalho é secundário e não disputa com o Enviar (#4070)', () => {
+  assert.match(fonte('features/atendimento/BarraModo.jsx'), /variante="secundario" className=\{css\.assumir\}/)
 })
 
 
-await caso('F6: o rótulo visível da nota tem classe que cede no celular e o aria-label segue completo', () => {
+await caso('F6: o rótulo visível da nota cede em coluna estreita e o aria-label segue completo', () => {
   assert.match(composer, /aria-label=\{notaEmRascunho \? 'Retomar nota interna' : 'Nota interna'\}/)
-  assert.match(composer, /className=\{css\.rotuloNota\}/)
-  assert.match(css, /\.rotuloNota \{ display: none; \}/)
+  assert.match(composer, /<span className=\{css\.rotuloBotao\}>\{notaEmRascunho \? 'Retomar nota' : 'Nota'\}<\/span>/)
+  // #4070: quem decide é a largura da coluna do campo, não a da janela.
+  assert.match(css, /@container composer \(max-width: 519px\) \{\s*\.rotuloBotao \{ display: none; \}/)
 })
 
 fim()

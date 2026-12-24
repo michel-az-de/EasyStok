@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 const saida = resolve(import.meta.dirname, '../../.build/3531/prints')
@@ -108,7 +109,7 @@ try {
       // Ficha e cardápio do Atendimento, com duas linhas do prato.
       await somarPrato()
       await page.goto(`${URL_CONSOLE}/#/m/atendimento/balcao`)
-      await page.getByRole('button', { name: /^Todas/ }).click()
+      await abrirFilaInteira(page)
       await page.getByRole('button', { name: /Ana Paula/ }).first().click()
       await page.getByRole('button', { name: /^Revisar pedido/ }).first().click()
       const itens = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Anotação para Bolo de pote' }) })
@@ -126,7 +127,8 @@ try {
       await itens.nth(1).getByText('bem gelado').waitFor()
       await page.screenshot({ path: join(saida, 'ficha.png') })
 
-      await page.getByRole('button', { name: 'Adicionar itens', exact: true }).first().click()
+      // A janela do pedido fica por cima do botão igual do painel: vale o de dentro dela.
+      await page.getByRole('complementary', { name: /^Pedido · / }).getByRole('button', { name: 'Adicionar itens', exact: true }).click()
       const cardapio = page.getByRole('complementary', { name: 'Cardápio de hoje' })
       await cardapio.getByText('6 no pedido').waitFor()
       // Sem linha lisa, o "−" do cartão age na última do prato.

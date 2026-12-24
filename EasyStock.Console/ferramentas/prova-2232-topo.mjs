@@ -129,7 +129,8 @@ confere('L11 a aba Conversas mostra só o que pede ação; sem pendência, sem n
   assert.equal(abas(0)[0].contador, undefined)
   assert.ok(!/contador:\s*visiveis\.length/.test(moldura), 'a aba ainda mostra o total de conversas visíveis')
   assert.match(moldura, /contarPrecisaDeVoce\(/)
-  assert.match(moldura, /from '\.\.\/dominio\/atencao'/)
+  // #4068: o número único vem da regra da fila.
+  assert.match(moldura, /from '\.\.\/dominio\/grupoDaFila'/)
   assert.ok(!/features\/caixa-de-entrada\/BarraBalcao/.test(moldura))
 })
 

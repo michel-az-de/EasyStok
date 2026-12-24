@@ -47,7 +47,8 @@ public partial class AtendimentoConversasControllerTests
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>()
         .SetupExecuteInTransactionSemRetry<MensagemAtendimentoResult>()
         .SetupExecuteInTransactionSemRetry<ConversaSituacaoResult>()
-        .SetupExecuteInTransactionSemRetry<ClienteDaConversaResult>();
+        .SetupExecuteInTransactionSemRetry<ClienteDaConversaResult>()
+        .SetupExecuteInTransactionSemRetry<EasyStock.Application.UseCases.ClienteCrm.ClienteNotaResult>();
     private readonly ICurrentUserAccessor _currentUser = Substitute.For<ICurrentUserAccessor>();
     private readonly IAtendenteRepository _atendentes = Substitute.For<IAtendenteRepository>();
     private readonly ILinkCardapioConversaRepository _links = Substitute.For<ILinkCardapioConversaRepository>();
@@ -275,6 +276,22 @@ public partial class AtendimentoConversasControllerTests
     }
 
     [Fact]
+    public async Task NotaNaConversaSemCliente201_TextoVazio400_OutraEmpresa404()
+    {
+        var conversa = ConversaComClienteAgora();
+        _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        var useCase = new EasyStock.Application.UseCases.ClienteCrm.AdicionarNotaConversaUseCase(
+            _repositorio, Substitute.For<IClienteCrmRepository>(), _unitOfWork, TimeProvider.System);
+
+        (await _controller.AdicionarNota(conversa.Id, new("sem cebola"), useCase))
+            .Should().BeOfType<CreatedResult>();
+        (await _controller.AdicionarNota(conversa.Id, new("  "), useCase))
+            .Should().BeOfType<BadRequestObjectResult>();
+        (await _controller.AdicionarNota(Guid.NewGuid(), new("sem cebola"), useCase))
+            .Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
     public async Task ReenviarMensagemInexistente404()
     {
         var conversa = ConversaComClienteAgora();
@@ -492,6 +509,9 @@ public partial class AtendimentoConversasControllerTests
         (await _controller.Transferir(conversa.Id, new TransferirConversaBody(Guid.NewGuid()), default)).Should().BeOfType<ForbidResult>();
         (await _controller.Encerrar(conversa.Id, default)).Should().BeOfType<ForbidResult>();
         (await _controller.LinkCardapio(conversa.Id, default)).Should().BeOfType<ForbidResult>();
+        (await _controller.AdicionarNota(conversa.Id, new("sem cebola"), new(
+                _repositorio, Substitute.For<IClienteCrmRepository>(), _unitOfWork, TimeProvider.System)))
+            .Should().BeOfType<ForbidResult>();
 
         conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
         await _canal.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);

@@ -13,6 +13,12 @@ registerHooks({ resolve(spec, contexto, proximo) {
 } })
 const { indicadoresDoHall, pendenciaDoModulo } = await import('../src/dominio/pulsoDoHall.js')
 const { normalizarPreferenciasHall, aplicarFocoDoHall, ordenarPaineisDoHall } = await import('../src/dominio/preferenciasHall.js')
+const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
+// #4068: o pulso entrega a conversa já traduzida (hubApi); a contagem segue a regra da fila.
+const lida = (item) => {
+  const resumo = { ultimaMensagemEm: new Date().toISOString(), ultimaMensagemEntradaEm: new Date().toISOString(), ...item }
+  return { ...resumo, conversa: conversaDaApi(resumo, [], null) }
+}
 const ids = ['atendimento', 'cozinha', 'entregas', 'financeiro']
 const antes = { ordem: ['entregas', 'atendimento'], favoritos: ['cozinha'] }
 assert.equal(normalizarPreferenciasHall(antes).ordem[0], 'entregas')
@@ -42,7 +48,7 @@ const fontes = {
     { situacao: 'Assumida', aguardaResposta: false },
     { situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: 'eu' },
     { situacao: 'Encerrada', aguardaResposta: true },
-  ], parcial: false } },
+  ].map(lida), parcial: false } },
   pedidos: { estado: 'ok', dados: { itens: ['aguardando', 'preparando', 'pronto', 'saiu_para_entrega', 'entregue'].map((status) => ({ status })), parcial: false } },
   // #2078: o Hall lê o dia já traduzido (`caixaDiaDaApi`); o número é a gaveta, como no Caixa do dia.
   financeiro: { estado: 'ok', dados: { saldoEsperado: 300.03, saldoInicial: 300.03, aberto: true } },

@@ -103,16 +103,21 @@ confere('a espera estourada é atenção (âmbar), não risco', () => {
   assert.equal(motivo.tom, 'aviso')
 })
 
-confere('no cartão e na barra, vermelho só para risco', () => {
+confere('no cartão o vermelho é da hora estourada; na conversa, só do risco', () => {
   const caixa = readFileSync(new URL('../src/features/caixa-de-entrada/caixa.module.css', import.meta.url), 'utf8')
-  assert.match(caixa, /\.sinalPrazo\s*\{[^}]*color:\s*var\(--alerta\)/, 'relógio do prazo em âmbar')
-  assert.match(caixa, /\.topo time\.horaAtrasada\s*\{[^}]*color:\s*var\(--alerta\)/, 'hora do prazo em âmbar')
+  // #4068 (spec, linhas 22 e 37): sem relógio nem borda; o prazo só pinta a hora de vermelho, e só em quem aguarda atendimento.
+  assert.doesNotMatch(caixa, /\.sinalPrazo|\.sinalAtencao/, 'o relógio do cartão saiu')
+  assert.match(caixa, /\.topo time\.horaAtrasada\s*\{[^}]*color:\s*var\(--erro\)/, 'hora do prazo em vermelho')
+  assert.doesNotMatch(caixa.match(/\.contextoLinha\s*\{[^}]*\}/)?.[0] ?? '--erro', /--erro/, 'a linha miúda é neutra')
+  const cartao = readFileSync(new URL('../src/features/caixa-de-entrada/CartaoConversa.jsx', import.meta.url), 'utf8')
+  assert.match(cartao, /const atrasada = secao === GRUPOS\.AGUARDANDO && respostaAtrasada\(/, 'só o primeiro grupo pinta')
+  assert.match(cartao, /atrasada \? css\.horaAtrasada : ''/)
   const atendimento = readFileSync(new URL('../src/features/atendimento/atendimento.module.css', import.meta.url), 'utf8')
-  // Revisão da PR #3448: a frase acompanha o tom; pergunta de ingrediente fica no âmbar de sempre (#3384).
-  assert.match(atendimento, /\.modoTextoAviso\s*\{[^}]*color:\s*var\(--alerta\)/, 'frase da restrição em âmbar por padrão')
-  assert.match(atendimento, /\.modoTextoRisco\s*\{[^}]*color:\s*var\(--erro\)/, 'frase do risco em vermelho')
+  // #4070 (spec, linha 57): a faixa virou linha miúda; vermelha só quando o motivo é restrição alimentar.
+  assert.doesNotMatch(atendimento.match(/\.avisoDaConversa\s*\{[^}]*\}/)?.[0] ?? '--erro', /--erro/, 'a linha comum é neutra')
+  assert.match(atendimento, /\.avisoDeRisco\s*\{[^}]*color:\s*var\(--erro\)/, 'frase do risco em vermelho')
   const barra = readFileSync(new URL('../src/features/atendimento/BarraModo.jsx', import.meta.url), 'utf8')
-  assert.match(barra, /resumo\.tom === 'perigo'[^\n]*modoTextoRisco/, 'a frase só fica vermelha no tom perigo')
+  assert.match(barra, /restricao \? `\$\{css\.avisoDaConversa\} \$\{css\.avisoDeRisco\}` : css\.avisoDaConversa/, 'só a restrição fica vermelha')
 })
 
 const elogio = () => conversa('elogio', 40, ['Ficou lindo! Posso postar no story?'], { slaMinutos: 5 })

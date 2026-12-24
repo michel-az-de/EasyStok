@@ -60,9 +60,9 @@ confere('canal, responsável, encerradas e bloqueadas conservam seus filtros', (
   const encerrada = { ...principal, id: 'encerrada', estado: 'Encerrado' }
   const bloqueada = { ...principal, id: 'bloqueada', bloqueio: { motivo: 'Conferir' } }
   const carregadas = [principal, outra, email, encerrada, bloqueada]
-  const filtros = { busca: '(11) 99999-8888', canais: ['WhatsApp'], responsavel: 'minhas', aba: 'todas' }
+  const filtros = { busca: '(11) 99999-8888', canais: ['WhatsApp'], responsavel: 'minhas' }
   const usuario = { id: 'operadora-a' }, antes = JSON.stringify(carregadas)
-  assert.deepEqual(conversasDoBalcao(carregadas, filtros, Date.now(), {}, true, [], null, usuario).map(c => c.id), [id])
+  assert.deepEqual(conversasDoBalcao(carregadas, filtros, usuario).map(c => c.id), [id])
   assert.deepEqual(conversasEncerradasDoBalcao(carregadas, filtros, usuario).map(c => c.id), ['encerrada'])
   assert.deepEqual(conversasBloqueadasDoBalcao(carregadas, filtros, usuario).map(c => c.id), ['bloqueada'])
   assert.equal(JSON.stringify(carregadas), antes)
@@ -71,9 +71,9 @@ confere('busca local só usa as conversas recebidas, sem ampliar tenant ou fazer
   const anterior = globalThis.fetch
   globalThis.fetch = () => { throw new Error('Busca local não pode consultar a API') }
   try {
-    const filtros = { busca: id, canais: [], responsavel: 'todas', aba: 'todas' }
-    assert.deepEqual(conversasDoBalcao([], filtros, Date.now()), [])
-    assert.deepEqual(conversasDoBalcao([ana], filtros, Date.now()).map(c => c.id), [id])
+    const filtros = { busca: id, canais: [], responsavel: 'todas' }
+    assert.deepEqual(conversasDoBalcao([], filtros), [])
+    assert.deepEqual(conversasDoBalcao([ana], filtros).map(c => c.id), [id])
   } finally { globalThis.fetch = anterior }
 })
 
@@ -139,8 +139,8 @@ confere('telefone no texto não ignora canal, responsável, estado e bloqueio', 
   const carregadas = [principal, outra, email, encerrada, bloqueada], antes = JSON.stringify(carregadas)
   const usuario = { id: 'operadora-a' }
   for (const busca of formasEmTexto) {
-    const filtros = { busca, canais: ['WhatsApp'], responsavel: 'minhas', aba: 'todas' }
-    assert.deepEqual(conversasDoBalcao(carregadas, filtros, Date.now(), {}, true, [], null, usuario).map(c => c.id), [principal.id])
+    const filtros = { busca, canais: ['WhatsApp'], responsavel: 'minhas' }
+    assert.deepEqual(conversasDoBalcao(carregadas, filtros, usuario).map(c => c.id), [principal.id])
     assert.deepEqual(conversasEncerradasDoBalcao(carregadas, filtros, usuario).map(c => c.id), [encerrada.id])
     assert.deepEqual(conversasBloqueadasDoBalcao(carregadas, filtros, usuario).map(c => c.id), [bloqueada.id])
   }

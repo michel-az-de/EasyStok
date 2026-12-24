@@ -4,6 +4,7 @@ import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
 import { Tooltip } from '../../componentes/Tooltip'
 import { useCatalogo } from '../../aplicacao/contextos'
+import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { ehRestricao, ordenarTags, ROTULO_RESTRICAO, rotuloDaTag } from '../../dominio/cliente'
 import { acoesDoCartao, botaoDaSituacao, leadSemCadastro, telefoneDaConversa } from '../../dominio/cadastroDoLead'
 import { obterCandidatosCliente } from '../../aplicacao/vinculoCliente'
@@ -20,6 +21,7 @@ import notasCss from './NotasDoCliente.module.css'
 // (endereço, histórico, conversas) segue em "Cliente e histórico".
 export function CartaoDoCliente({ conversa, fonteApi, aoAbrir, aoCadastrar, aoVincular, aoVerEntrega, aoConsultarFrete, aoVerAoLado, focoFrete, mostrarEntrega = true }) {
   const { cliente } = conversa
+  const modulos = useAcessoModulos().acoes ?? {}
   const [freteAberto, setFreteAberto] = useState(false)
   const [retorno, setRetorno] = useState(null) // 'copiado' | 'falhou'
   useEffect(() => {
@@ -32,7 +34,9 @@ export function CartaoDoCliente({ conversa, fonteApi, aoAbrir, aoCadastrar, aoVi
   const { rotulo } = apresentacaoDoNome(nomeDaConversa(conversa), { comanda: conversa.numeroComanda })
   const acoes = acoesDoCartao(conversa, { fonteApi })
   // #4071: a conversa não diz se o telefone já tem cadastro; a consulta de candidatos (só leitura) diz.
-  const telefone = fonteApi && leadSemCadastro(conversa) ? telefoneDaConversa(conversa) : ''
+  // Sem a permissão de corrigir o vínculo (a API só dá à gerência), a janela travaria: resta cadastrar.
+  const podeVincular = fonteApi && Boolean(modulos.corrigirVinculoClienteConversa)
+  const telefone = podeVincular && leadSemCadastro(conversa) ? telefoneDaConversa(conversa) : ''
   const [achado, setAchado] = useState(null)
   useEffect(() => {
     if (!telefone) return undefined

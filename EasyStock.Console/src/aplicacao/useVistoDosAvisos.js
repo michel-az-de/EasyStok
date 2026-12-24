@@ -5,7 +5,8 @@ import { chaveDoVisto, maisNovoEntre, novosDesde } from '../dominio/vistoDosAvis
 const ler = (chave) => { try { return chave ? window.localStorage.getItem(chave) : null } catch { return null } }
 const gravar = (chave, valor) => { try { if (chave) window.localStorage.setItem(chave, valor) } catch { /* segue em memória */ } }
 
-// #4069: os avisos criados depois da última abertura. Com o painel aberto, o que aparece já conta como visto.
+// #4069: os avisos criados depois da última abertura. Com o painel aberto, o que aparece já conta como visto; no primeiro
+// acesso do aparelho, os que já existiam também (senão o sino nasceria cheio de aviso velho).
 export function useVistoDosAvisos(sessao, { total, recentes }, aberto) {
   const chave = chaveDoVisto(sessao)
   const [vistoAte, setVistoAte] = useState(() => ler(chave))

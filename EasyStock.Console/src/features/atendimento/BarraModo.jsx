@@ -4,6 +4,7 @@ import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
 import { Tooltip } from '../../componentes/Tooltip'
+import { AGUARDANDO_EQUIPE } from '../../dominio/passagem'
 import { apresentacaoDoModo } from '../../dominio/resumoDoModo'
 import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import css from './atendimento.module.css'
@@ -20,7 +21,7 @@ import css from './atendimento.module.css'
 //
 // #3234 (C5): `noCabecalho` é o selo no cabeçalho (desktop, só a pílula e o Assumir). O Assumir em andamento
 // vem do painel (`assumirSemRepetir`), porque a barra remonta ao mudar de lugar.
-export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, assumirSemRepetir, parte = 'controle' }) {
+export function BarraModo({ conversa, vencida = false, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, assumirSemRepetir, parte = 'controle' }) {
   const [confirmando, setConfirmando] = useState(null)
   const proprio = useAssumirSemRepetir()
   const { assumindo, assumir: assumirUmaVez } = assumirSemRepetir ?? proprio
@@ -54,8 +55,10 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
     // Na fila humana há passagem e a restrição ainda assim aparece: vem de `motivo`, que o resumo não usa nesse modo.
     if (!restricao && (faixa || !mostrarLinha || !resumo.precisa)) return null
     const frase = restricao ? motivo.texto : linha
+    // #4026: sem informação além da frase à vista, a dica só abre com o texto cortado.
+    const dica = restricao ? motivo.detalhe : linha === resumo.linha && resumo.detalhe
     return (
-      <Tooltip texto={(restricao ? motivo.detalhe : linha === resumo.linha && resumo.detalhe) || frase}>
+      <Tooltip texto={dica || frase} soSeCortado={!dica}>
         <p className={restricao ? `${css.avisoDaConversa} ${css.avisoDeRisco}` : css.avisoDaConversa} data-aviso-conversa>
           {restricao && <Icone nome="alerta" tamanho={16} />} {frase}
         </p>
@@ -65,7 +68,7 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
 
   return (
     <section className={css.controle} data-controle-conversa aria-label="Quem responde esta conversa">
-      <Tooltip texto={resumo.detalhe}><span className={css.quemAtende}>{resumo.rotulo}</span></Tooltip>
+      <Tooltip texto={resumo.detalhe}><span className={css.quemAtende}>{vencida && resumo.rotulo === AGUARDANDO_EQUIPE ? 'Vencido' : resumo.rotulo}</span></Tooltip>
       {acoes.assumir && (
         <Botao
           ref={botaoAssumir} aria-keyshortcuts="A"

@@ -24,9 +24,9 @@ const { reducer } = await import('../src/aplicacao/reducer.js')
 const usuario = { id: 'a', nome: 'Ana' }, outro = { id: 'b', nome: 'Ana' }
 const conversa = (id, dono = null) => ({ id, nome: id, canal: 'WhatsApp', mensagens: [], cliente: { tags: [] }, ...situacaoConversaDaApi({ situacao: 'Assumida', assumidaPorUsuarioId: dono, assumidaPorNome: dono ? 'Ana' : null }, usuario) })
 const minha = conversa('minha', usuario.id), alheia = conversa('outra', outro.id), livre = conversa('livre')
-const filtros = { aba: 'todas', canais: [], busca: '', responsavel: 'todas' }
+const filtros = { canais: [], busca: '', responsavel: 'todas' }
 assert.deepEqual(conversasDoBalcao([minha, alheia, livre], filtros).map(c => c.id), ['minha', 'outra', 'livre'])
-assert.deepEqual(conversasDoBalcao([minha, alheia, livre], { ...filtros, responsavel: 'minhas' }, Date.now(), {}, true, [], null, usuario).map(c => c.id), ['minha'])
+assert.deepEqual(conversasDoBalcao([minha, alheia, livre], { ...filtros, responsavel: 'minhas' }, usuario).map(c => c.id), ['minha'])
 assert.equal(combinaResponsavel(alheia, 'minhas', outro), true, 'homônimos têm identidades distintas')
 assert.equal(combinaResponsavel(alheia, 'minhas', usuario), false)
 assert.equal(combinaResponsavel({ ...alheia, assumidaPorUsuarioId: null }, 'minhas', usuario), false, 'API não identifica a atendente pelo nome')
@@ -37,8 +37,8 @@ assert.equal(situacaoConversaDaApi({ situacao: 'Assumida', assumidaPorUsuarioId:
 const fechadas = [ { ...minha, estado: 'Encerrado' }, { ...alheia, estado: 'Encerrado' } ]
 assert.deepEqual(conversasEncerradasDoBalcao(fechadas, { ...filtros, responsavel: 'minhas' }, usuario).map(c => c.id), ['minha'])
 assert.deepEqual(conversasBloqueadasDoBalcao([{ ...minha, bloqueio: true }, { ...alheia, bloqueio: true }], { ...filtros, responsavel: 'minhas' }, usuario).map(c => c.id), ['minha'])
-assert.equal(conversasDoBalcao([minha], { ...filtros, responsavel: 'minhas', canais: ['E-mail'] }, Date.now(), {}, true, [], null, usuario).length, 0)
-assert.equal(conversasDoBalcao([minha], { ...filtros, responsavel: 'minhas', busca: 'outra' }, Date.now(), {}, true, [], null, usuario).length, 0)
+assert.equal(conversasDoBalcao([minha], { ...filtros, responsavel: 'minhas', canais: ['E-mail'] }, usuario).length, 0)
+assert.equal(conversasDoBalcao([minha], { ...filtros, responsavel: 'minhas', busca: 'outra' }, usuario).length, 0)
 console.log('ok Todas por padrão, Minhas por ID, Sem dono, nomes, homônimos, canais, busca e grupos')
 globalThis.sessionStorage = { getItem: () => JSON.stringify({ usuario, expiraEm: Date.now() + 60000 }) }
 const resposta = (data, status = 200) => new Response(JSON.stringify({ data }), { status, headers: { 'Content-Type': 'application/json' } })

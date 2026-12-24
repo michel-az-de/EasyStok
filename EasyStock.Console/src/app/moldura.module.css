@@ -159,7 +159,7 @@ visíveis e o resto no menu Mais. Aqui a assinatura sai, para os controles
 @media (max-width: 374px) {
   .topo { flex-wrap: wrap; }
   .controleLoja { margin-left: auto; }
-  .controles { flex-basis: 100%; justify-content: space-between; margin-left: 0; }
+  .controles { margin-left: auto; }
 }
 
 /* Achado 6, P3 (banca 10): "Respostas prontas" não pode virar só ícone no

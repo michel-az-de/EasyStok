@@ -1,11 +1,11 @@
 /* eslint-disable no-console */
-// Prova da #3206 (S81): mensagem padrão no botão Respostas do compositor e em Gestão > Respostas.
-//   1. janela fechada: Respostas lista as mensagens padrão (nome legível e prévia), sem modal;
+// Prova da #3206 (S81): mensagem padrão no botão Mensagens do compositor e em Gestão > Respostas.
+//   1. janela fechada: Mensagens lista as mensagens padrão (nome legível e prévia), sem modal;
 //   2. escolher uma mostra um campo por {{n}}, a prévia ao vivo e o Enviar, no próprio compositor; o envio usa o
 //      endpoint de modelo e o erro do servidor aparece como veio (recusa clara deixa corrigir e reenviar);
 //   3. envio sem confirmação trava o Enviar e os campos até o "Enviar outro" conferido (sem segunda tentativa);
 //   4. clique fora não fecha com campo preenchido nem durante o envio; Esc e "Voltar à lista" seguem valendo;
-//   5. foco: lista, primeiro campo, volta à lista e botão Respostas depois do envio;
+//   5. foco: lista, primeiro campo, volta à lista e botão Mensagens depois do envio;
 //   6. lista vazia: orienta, com caminho para Gestão > Respostas (gerência);
 //   7. lead sem cadastro também lista e envia (o servidor decide);
 //   8. Gestão > Respostas: lista e formulário com sugestão pronta; operador vê a lista sem criar nem editar.
@@ -174,7 +174,7 @@ try {
     // O caminho de hoje: janela fechada, clique em Respostas, modal de modelo com o erro de integração.
     for (const tela of Object.keys(TELAS)) {
       const pagina = await abrir(tela, 'catalogo=erro')
-      await pagina.getByRole('button', { name: 'Respostas', exact: true }).click()
+      await pagina.getByRole('button', { name: 'Mensagens', exact: true }).click()
       await pagina.getByRole('dialog').waitFor()
       await pagina.getByRole('alert').filter({ hasText: 'Conecte o WhatsApp oficial' }).waitFor()
       await foto(pagina, `antes-modal-${tela}`)
@@ -184,7 +184,7 @@ try {
   if (fase === 'depois') {
     const T = { timeout: 8000 }
     const painel = (p) => p.getByRole('group', { name: 'Mensagens padrão do WhatsApp' })
-    const abrirPainel = async (p) => { await p.getByRole('button', { name: 'Respostas', exact: true }).click(); await painel(p).waitFor(T) }
+    const abrirPainel = async (p) => { await p.getByRole('button', { name: 'Mensagens', exact: true }).click(); await painel(p).waitFor(T) }
     const TEXTO = 'Olá, Renan! Seu pedido #4821 está pronto para retirada na loja.'
     for (const tela of Object.keys(TELAS)) {
       // (a) janela fechada: lista com 3 mensagens locais, sem modal
@@ -358,7 +358,7 @@ try {
         await focado(p, enviar(p), 'Enviar quando não há campo')
         await enviar(p).click()
         await painel(p).waitFor({ state: 'hidden', ...T })
-        await focado(p, p.getByRole('button', { name: 'Respostas', exact: true }), 'botão Respostas depois do envio')
+        await focado(p, p.getByRole('button', { name: 'Mensagens', exact: true }), 'botão Mensagens depois do envio')
         await p.context().close()
       })
     }

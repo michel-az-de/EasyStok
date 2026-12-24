@@ -5,7 +5,7 @@ import { variacaoDoVendido } from './pedidosCadastro'
 import { naFilaPrecisaDeVoce } from './grupoDaFila.js'
 
 // Contagens da leitura atual. Não interpreta SLA sem o expediente da loja.
-// #4068: a mesma regra da fila, sobre o que a lista traz (o Início não carrega mensagens nem pedido).
+// #4068: a mesma regra da fila; `hubApi` completa com pedido e mensagens só quem a lista não decide.
 const precisaDeResposta = (c) => naFilaPrecisaDeVoce(c.conversa, Date.now())
 const aguardandoResposta = (dados) => dados.itens.filter(precisaDeResposta).length
 // #2055: `colunaDoStatusKds` põe o aprovado pela dona (`aprovado_baba`) em Na fila, como a Cozinha.

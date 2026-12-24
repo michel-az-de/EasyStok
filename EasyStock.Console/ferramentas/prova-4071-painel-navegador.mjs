@@ -24,9 +24,19 @@ const conversas = [
   conv('c-dono', { contatoNome: 'Paula Lima', contatoIdExterno: '5511990000002' }),
   conv('c-cli', { contatoNome: 'Carlos Teste', contatoIdExterno: '5511990000003', clienteId: CLIENTE, temPedido: true }),
 ]
+const item = (preco) => [{ cardapioItemId: 'massa', quantidade: 1, nome: 'Massa de teste', precoUnitario: preco }]
+const PEDIDOS = {
+  'c-comprou': { pedidoId: '44444444-4444-4444-8444-444444444401', status: 'entregue', total: 50, totalPago: 50, alocado: 50, frete: 0, itens: item(50), cobranca: null },
+  'c-sinal': { pedidoId: '44444444-4444-4444-8444-444444444402', status: 'aguardando_pagamento', total: 200, totalPago: 0, alocado: 0, frete: 0, itens: item(200), sinalNaReserva: true,
+    cobranca: { cobrancaId: 'cb', provedor: 'MercadoPago', valor: 50, linkPagamento: 'https://example.test/sinal', status: 'Pendente', criadaEm: em(2), expiraEm: em(-60), tentativa: 1 } },
+}
+const extras = [
+  conv('c-comprou', { pedidoEmAndamentoId: PEDIDOS['c-comprou'].pedidoId, canal: 'ChatSite', contatoIdExterno: 'visitante-60', temPedido: true }),
+  conv('c-sinal', { pedidoEmAndamentoId: PEDIDOS['c-sinal'].pedidoId, contatoNome: 'Sara Teste', contatoIdExterno: '5511990000004', clienteId: CLIENTE, temPedido: true }),
+]
 const browser = await chromium.launch({ headless: true })
 const erros = [], falhas = []
-async function abrir(id, largura) {
+async function abrir(id, largura, { corrigir = true } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona' } })), { empresa, usuario })
@@ -34,11 +44,11 @@ async function abrir(id, largura) {
     const path = new URL(route.request().url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
     const ok = (data) => route.fulfill({ json: { data } })
-    if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true, corrigirVinculoClienteConversa: true } })
-    if (path === '/api/atendimento/conversas') return ok(conversas)
+    if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true, corrigirVinculoClienteConversa: corrigir } })
+    if (path === '/api/atendimento/conversas') return ok([...conversas, ...(PEDIDOS[id] ? extras.filter((c) => c.id === id) : [])])
     if (path.endsWith('/mensagens')) return ok([{ id: 'm', direcao: 'Entrada', texto: 'Oi', enviadaEm: em(5), tipoConteudo: 'Texto', autor: 'Cliente', status: 'Entregue' }])
     if (path.endsWith('/candidatos-cliente')) return ok(path.includes('c-dono') ? [{ id: CLIENTE, nome: 'Fulano de Tal', telefone: '+5511990000002' }] : [])
-    if (path.endsWith('/pedido')) return ok(null)
+    if (path.endsWith('/pedido')) return ok(PEDIDOS[path.split('/').at(-2)] ?? null)
     if (path.endsWith('/dossie')) return ok(path.includes('c-cli')
       ? { cliente: { id: CLIENTE, nome: 'Carlos Teste', telefone: '+5511990000003' }, enderecos: [], totalPedidos: 2, notas: [], tags: [] }
       : { cliente: null, enderecos: [], totalPedidos: 0, tags: [], notas: path.includes('c-vis') ? [{ id: 'n1', clienteId: null, texto: 'Quer nhoque para 4.', autor: 'Dona', criadoEm: em(3) }] : [] })
@@ -90,10 +100,43 @@ for (const largura of [1596, 390]) for (const [id, nome, botao] of SITUACOES) aw
   await page.screenshot({ path: join(pasta, `${id}-${largura}.png`) })
   assert.deepEqual(ruins, { linhas: [], sobre: [], sobra: 0 })
 })
+await caso('visitante que comprou tem pós-venda', async () => {
+  const { painel } = await abrir('c-comprou', 1596)
+  await painel.getByRole('button', { name: /Pós-venda/ }).waitFor()
+})
+await caso('sinal da encomenda no resumo', async () => {
+  const { painel } = await abrir('c-sinal', 1596)
+  await painel.getByText('Falta R$ 200,00, nada pago. Sinal de R$ 50,00 para reservar.').waitFor()
+})
+await caso('sem permissão de vínculo cadastra', async () => {
+  const { page, painel } = await abrir('c-dono', 1596, { corrigir: false })
+  await painel.getByRole('button', { name: 'Cadastrar cliente', exact: false }).or(painel.getByRole('button', { name: 'Converter em cliente' })).waitFor()
+  await page.waitForTimeout(800)
+  assert.equal(await painel.getByRole('button', { name: /Vincular a/ }).count(), 0)
+  await painel.getByRole('button', { name: /Mais ações|Opções da ficha|Ações/ }).first().click()
+  assert.equal(await page.getByRole('menuitem', { name: 'Vincular a um cadastro' }).count(), 0)
+})
+await caso('recolher a nota pelo teclado devolve o foco', async () => {
+  const { page, painel } = await abrir('c-vis', 1596)
+  await painel.getByRole('button', { name: 'Opções da nota' }).click()
+  await page.getByRole('menuitem', { name: 'Destacar nota' }).click()
+  const recolher = page.locator('[data-painel-movel]').getByRole('button', { name: /^Recolher Nota/ })
+  await recolher.focus()
+  await page.keyboard.press('Enter')
+  await painel.getByRole('button', { name: 'Opções da nota' }).waitFor()
+  await page.waitForFunction(() => !document.querySelector('[data-painel-movel^="nota:"]'))
+  await page.waitForTimeout(300)
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-foco-reserva') && Boolean(document.activeElement.querySelector('button'))), true,
+    await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)))
+})
 await caso('frase do pedido', async () => {
   const { fraseDoPedido } = await import('../src/dominio/fraseDoPedido.js')
   const pedido = { itens: [{ qtd: 1, nome: 'Molho Pomodoro' }] }
   assert.equal(fraseDoPedido({ pedido, total: 23, saldo: 23, entrega: true }).replace(/\u00a0/g, ' '), '1 Molho Pomodoro e entrega. Falta R$ 23,00, nada pago.')
+  const frase = (dados) => fraseDoPedido({ pedido, ...dados }).replace(/\u00a0/g, ' ')
+  assert.equal(frase({ total: 0, saldo: 0 }), '1 Molho Pomodoro.')
+  assert.equal(fraseDoPedido({ pedido: { itens: [] }, emMontagem: true }), 'Sem itens. Ainda em montagem.')
+  assert.equal(frase({ total: 23, saldo: 23, emMontagem: true }), '1 Molho Pomodoro. Ainda em montagem.')
 })
 await caso('link vencido do site e da equipe', async () => {
   const { page } = await abrir('c-cli', 1596)

@@ -211,8 +211,13 @@ await confere('dossiê de lead traz o contato informado; dossiê de cliente não
 
 await confere('abrir a conversa lê a Ficha: lead do chat do site sem contato, ou cliente ainda não lido', () => {
   assert.equal(modulo.precisaLerFicha(lead()), true)
-  assert.equal(modulo.precisaLerFicha(lead({ contatoInformado: INFORMADO })), false)
-  assert.equal(modulo.precisaLerFicha(lead({ canal: 'WhatsApp' })), false)
+  // #4070: as notas do lead vêm no dossiê; depois de lidas, só o chat sem contato relê (#1430).
+  const lidas = { ...lead().cliente, notasLidas: true }
+  assert.equal(modulo.precisaLerFicha(lead({ contatoInformado: INFORMADO })), true)
+  assert.equal(modulo.precisaLerFicha(lead({ contatoInformado: INFORMADO, cliente: lidas })), false)
+  assert.equal(modulo.precisaLerFicha(lead({ cliente: lidas })), true)
+  assert.equal(modulo.precisaLerFicha(lead({ canal: 'WhatsApp' })), true)
+  assert.equal(modulo.precisaLerFicha(lead({ canal: 'WhatsApp', cliente: lidas })), false)
   assert.equal(modulo.precisaLerFicha(lead({ clienteId: CLIENTE })), true)
   assert.equal(modulo.precisaLerFicha(lead({ clienteId: CLIENTE, cliente: { daApi: true } })), false)
   assert.equal(modulo.precisaLerFicha(undefined), false)

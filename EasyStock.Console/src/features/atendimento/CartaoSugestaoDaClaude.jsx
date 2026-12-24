@@ -4,8 +4,8 @@ import { Icone } from '../../componentes/Icone'
 import css from './sugestaoDaClaude.module.css'
 
 // #4070: a sugestão colada no topo do campo. "Usar" só escreve no campo; quem envia é a atendente.
-export function CartaoSugestaoDaClaude({ sugestao, campoVazio, aoUsar }) {
-  const { texto, pensando, outra, dispensar } = sugestao
+export function CartaoSugestaoDaClaude({ sugestao, aoUsar, aoDescartar }) {
+  const { texto, pensando, outra } = sugestao
   if (!texto) {
     return <p className={`${css.cartao} ${css.pensando}`} role="status" data-sugestao><Icone nome="sparkles" className={css.marca} /> Pensando numa resposta</p>
   }
@@ -17,11 +17,11 @@ export function CartaoSugestaoDaClaude({ sugestao, campoVazio, aoUsar }) {
         <p className={css.texto}>{texto}</p>
       </div>
       <div className={css.acoes}>
-        <Botao variante="primario" className={css.usar} disabled={pensando} onClick={aoUsar} aria-keyshortcuts={campoVazio ? 'Tab' : undefined}>
-          Usar{campoVazio && <kbd className={css.tecla} aria-hidden="true">Tab</kbd>}
+        <Botao variante="primario" className={css.usar} disabled={pensando} onClick={aoUsar} aria-keyshortcuts="Tab">
+          Usar<kbd className={css.tecla} aria-hidden="true">Tab</kbd>
         </Botao>
         <Botao variante="texto" disabled={pensando} onClick={outra}>Outra</Botao>
-        <BotaoIcone rotulo="Descartar sugestão" dica="Descartar" atalho={campoVazio ? 'Esc' : undefined} icone="x" onClick={dispensar} />
+        <BotaoIcone rotulo="Descartar sugestão" dica="Descartar" atalho="Esc" icone="x" onClick={aoDescartar} />
       </div>
     </section>
   )

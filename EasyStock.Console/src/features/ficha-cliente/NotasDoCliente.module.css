@@ -34,6 +34,7 @@
 .avisoMesa button { min-height: var(--toque); padding: 0 var(--e-2); border: 0; border-radius: var(--r-1); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 
 .menuDaNota { grid-area: 1 / 2; }
-.adicionar { justify-self: start; padding-inline: 0; }
+.menuDaNota:focus:not(:focus-visible) { outline: none; }
+.adicionar { padding-inline: 0; }
 .coluna .tituloNotas, .coluna .abrirNotas { color: var(--tinta-2); font-size: var(--t-micro); font-weight: 600; }
 .coluna .nota { padding: var(--e-3); border-radius: var(--r-2); margin-bottom: var(--e-2); }

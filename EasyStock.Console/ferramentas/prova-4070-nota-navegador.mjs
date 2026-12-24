@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 // #4070: nota sem post-it, cabeçalho em duas linhas e fim da faixa amarela.
 const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790'
@@ -18,7 +19,7 @@ const nota = (id, texto) => ({ id, texto, autor: 'Dona de teste', criadoEm: new 
 
 const browser = await chromium.launch({ headless: true })
 const erros = []
-async function abrir(largura) {
+async function abrir(largura, ia = (route) => route.fulfill({ status: 503, json: {} })) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: 800 }, locale: 'pt-BR', reducedMotion: 'reduce' })
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
@@ -30,7 +31,7 @@ async function abrir(largura) {
     const post = route.request().method() === 'POST'
     if (post && path.endsWith('/conversas/c-zap/notas')) { mock.conversa.push(nota('n1', route.request().postDataJSON().texto)); return ok(mock.conversa.at(-1)) }
     if (post && path === '/api/clientes/cli-1/notas') { mock.cliente.push(nota('n2', route.request().postDataJSON().texto)); return ok(mock.cliente.at(-1)) }
-    if (path === '/api/atendimento/ia/resposta') return route.fulfill({ status: 503, json: {} })
+    if (path === '/api/atendimento/ia/resposta') return ia(route)
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
     if (path === '/api/atendimento/conversas') return ok(conversas)
     if (post && path.endsWith('/assumir')) { mock.assumidas += 1; return ok({}) }
@@ -49,8 +50,7 @@ async function abrir(largura) {
   page.on('pageerror', (e) => erros.push(e.message))
   await page.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 60000 })
   await page.locator('button[data-conversa-id]').first().waitFor({ timeout: 30000 })
-  // c-cli já é minha: só aparece em "Todas".
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   return { page, mock }
 }
 const abrirConversa = (page, id) => page.locator(`button[data-conversa-id="${id}"]`).click()
@@ -96,6 +96,55 @@ try {
   await page.waitForTimeout(500)
   assert.equal(mock.assumidas, 2, 'assume por A')
   await page.context().close()
+
+  // "Sugerir" soma ao que está no campo quando a resposta chega, descarta se a nota fechou e avisa sem resultado.
+  const pedidos = []
+  const nova = await abrir(1596, (route) => (route.request().postDataJSON().para === 'nota' ? pedidos.push(route) : route.fulfill({ status: 204 })))
+  const soltar = async (texto) => {
+    await nova.page.getByRole('button', { name: 'Pensando…' }).waitFor()
+    while (!pedidos.length) await nova.page.waitForTimeout(50)
+    await pedidos.shift().fulfill(texto ? { json: { data: { texto } } } : { status: 204 })
+  }
+  await abrirConversa(nova.page, 'c-zap')
+  const abrirNota = () => nova.page.getByRole('button', { name: /nota interna/i }).first().click()
+  const camada = nova.page.getByRole('dialog', { name: /Nota interna de/ })
+  const campo = camada.getByRole('textbox')
+  const sugerir = camada.getByRole('button', { name: 'Sugerir' })
+  const semSugestao = camada.getByRole('status').filter({ hasText: 'Sem sugestão agora.' })
+  await abrirNota()
+  await sugerir.click()
+  await soltar('Sugerida')
+  await sugerir.waitFor()
+  assert.equal(await campo.inputValue(), 'Sugerida', 'campo vazio recebe só a sugestão')
+  await campo.fill('alérgica a camarão')
+  await sugerir.click()
+  await campo.press('End')
+  await campo.pressSequentially(' e leite')
+  await soltar('Pede massa al dente.')
+  await sugerir.waitFor()
+  const somada = 'alérgica a camarão e leite\n\nPede massa al dente.'
+  assert.equal(await campo.inputValue(), somada, 'soma ao texto de agora')
+  await sugerir.click()
+  await nova.page.getByRole('button', { name: 'Pensando…' }).waitFor()
+  await campo.press('Escape')
+  await camada.waitFor({ state: 'hidden' })
+  await abrirNota()
+  await soltar('Chegou depois de fechar')
+  await sugerir.waitFor()
+  assert.equal(await campo.inputValue(), somada, 'fechou na espera: descarta')
+  await sugerir.click()
+  await soltar(null)
+  await semSugestao.waitFor()
+  await campo.press('End')
+  await campo.pressSequentially('!')
+  await semSugestao.waitFor({ state: 'detached' })
+  await sugerir.click()
+  await soltar(null)
+  await semSugestao.waitFor()
+  await sugerir.click()
+  await semSugestao.waitFor({ state: 'detached' })
+  await soltar('Outra')
+  await nova.page.context().close()
 
   const cel = await abrir(390)
   await abrirConversa(cel.page, 'c-zap')

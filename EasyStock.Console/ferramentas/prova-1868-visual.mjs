@@ -155,9 +155,12 @@ confere('4  canal sem mídia: sem Anexar, Fotos e microfone; a barra fica enxuta
     { anexar: true, fotos: true, audio: true, enxuta: false })
   assert.equal(conversa.acoesDoComposer({ podeAnexar: true, podeFoto: false, podeAudio: false }).enxuta, false)
 })
-confere('4  sem áudio o lugar do microfone fica com o Enviar, desligado até haver texto', () => {
+confere('4  sem áudio o microfone fica à vista, apagado e com o porquê; o Enviar é fixo e desligado até haver texto', () => {
   const jsx = fonte('features/atendimento/Composer.jsx')
-  assert.match(jsx, /\{temTexto \|\| anexo \|\| !acoes\.audio \? \(/)
+  // #4070: o microfone não troca mais de lugar com o Enviar.
+  assert.match(jsx, /rotulo="Gravar áudio" dica=\{semAudio \?\? 'Gravar áudio'\}/)
+  assert.match(jsx, /disabled=\{!podeEscrever \|\| Boolean\(semAudio\)\}/)
+  assert.doesNotMatch(jsx, /temTexto \|\| anexo \|\| !acoes\.audio/)
   assert.match(jsx, /disabled=\{!podeEscrever \|\| assumindo \|\| excedeLimite \|\| Boolean\(variavelSobrando\) \|\| !\(temTexto \|\| anexo\)\}/)
 })
 confere('4  o pedido do site no fio se lê como documento; aviso curto segue miúdo', () => {
@@ -172,12 +175,13 @@ confere('4  o pedido do site no fio se lê como documento; aviso curto segue mi�
 
 // --- 5. Informação obrigatória -----------------------------------------------------------------
 
-confere('5  o motivo da restrição do canal continua escrito embaixo do campo', () => {
-  // #1870: canal só de texto mostra "Só texto neste canal"; a frase inteira segue no title e no leitor de tela.
+confere('5  o motivo da restrição do canal continua junto do controle que ele desliga', () => {
+  // #4070: a linha embaixo do campo saiu; o motivo vai no item de anexo apagado e na dica do microfone apagado.
   const composer = fonte('features/atendimento/Composer.jsx')
-  // #3392: o motivo longo fica embaixo do campo; o curto ("Só texto neste canal") mora na barra, com a frase no title e no leitor.
-  assert.match(composer, /\{restricao && \(podeAnexar \|\| podeAudio\) && <p id=\{idRestricao\} className=\{css\.restricao\}>\{restricao\}<\/p>\}/)
-  assert.match(composer, /<Tooltip texto=\{restricao\}><p id=\{idRestricao\} className=\{css\.restricaoNaBarra\}>.*<span className="sr">\{restricao\}<\/span><\/p><\/Tooltip>/)
+  assert.match(composer, /const restricao = restricoesDoCanal\(canal\)/)
+  assert.match(composer, /motivo: !podeAnexar \? restricao : null/)
+  assert.match(composer, /const semAudio = podeAudio \? null : [^\n]*'O chat do site ainda não recebe áudio' : motivoDeAudio\(canal, \{ fonteApi \}\)/)
+  assert.match(composer, /dica=\{semAudio \?\? 'Gravar áudio'\}/)
 })
 confere('5  a janela continua no acesso "Pedido e entrega" do Resumo e o aviso da janela de 24 h no composer', () => {
   const painel = fonte('features/ficha-cliente/PainelFicha.jsx')

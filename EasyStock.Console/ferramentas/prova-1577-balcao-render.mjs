@@ -511,7 +511,7 @@ function Provedor({ banca, children }) {
       selecionada: estado.conversas.find((c) => c.id === estado.selecionadaId) ?? null,
       filtros: estado.filtros,
       visiveis: ordenarBalcao(
-        conversasDoBalcao(estado.conversas, estado.filtros, agora, estado.assumidas, true, estado.catalogo.janelas, null, null),
+        conversasDoBalcao(estado.conversas, estado.filtros),
         agora, { ...opcoes, ordenacao: estado.filtros.ordenacao, aba: estado.filtros.aba },
       ),
       encerradasDoBalcao: [],

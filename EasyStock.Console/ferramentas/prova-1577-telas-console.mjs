@@ -724,7 +724,7 @@ await confere('4. topo e rodapé da moldura sem desfoque de fundo', () => {
   const folha = folhaDe('app/moldura.module.css')
   assert.doesNotMatch(regraDe(folha, '.topo'), /backdrop-filter/)
   assert.doesNotMatch(regraDe(folha, '.rodape'), /backdrop-filter/)
-  assert.match(regraDe(folha, '.topo'), /background:\s*var\(--vidro\)/, 'a cor do vidro fica')
+  assert.match(regraDe(folha, '.topo'), /background:\s*var\(--fundo\)/, 'o topo segue opaco, na cor do fundo (#4069)')
 })
 
 // --- 5. Menores ----------------------------------------------------------------------------------

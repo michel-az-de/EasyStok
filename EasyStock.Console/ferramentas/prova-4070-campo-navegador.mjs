@@ -122,6 +122,23 @@ try {
   assert.equal(mock.enviadas, 0)
   await page.context().close()
 
+  // Com texto no campo não há pedido nem cartão; o X devolve o foco ao campo, sem a letra virar atalho.
+  const outra = await abrir(1596)
+  await abrirConversa(outra.page, 'c-zap')
+  await campo(outra.page).fill('já escrevi')
+  await outra.page.waitForTimeout(1300)
+  assert.equal(outra.mock.sugestoes.length, 0, 'com o campo escrito não pede')
+  assert.equal(await cartao(outra.page).count(), 0)
+  await campo(outra.page).fill('')
+  await cartao(outra.page).getByText(SUGERIDA).waitFor()
+  await campo(outra.page).fill('oi')
+  await cartao(outra.page).waitFor({ state: 'detached' })
+  await campo(outra.page).fill('')
+  await cartao(outra.page).getByRole('button', { name: 'Descartar sugestão' }).click()
+  await cartao(outra.page).waitFor({ state: 'detached' })
+  assert.ok(await campo(outra.page).evaluate((el) => el === document.activeElement), 'descartar leva o foco ao campo')
+  await outra.page.context().close()
+
   const cel = await abrir(390)
   await abrirConversa(cel.page, 'c-zap')
   await cartao(cel.page).getByText(SUGERIDA).waitFor()

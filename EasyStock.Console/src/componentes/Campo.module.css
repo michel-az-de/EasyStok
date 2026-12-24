@@ -28,7 +28,7 @@ select.controle {
   background-size: var(--e-1) var(--e-1);
   background-repeat: no-repeat;
 }
-.controle:hover:not(:disabled) { background-color: var(--preenchimento-forte); }
+.controle:hover:not(:disabled, :focus) { background-color: var(--preenchimento-forte); }
 .controle:focus { outline: none; background-color: var(--papel); border-color: var(--tinta-3); }
 .controle:focus-visible { outline: var(--b-1) solid var(--tinta-3); outline-offset: 0; }
 /* #2621: o desabilitado segue o do Botao (#2258): sem preenchimento e com a linha tracejada, em vez de

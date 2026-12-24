@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790'
 const fase = process.env.FASE_3536 === 'antes' ? 'antes' : 'depois'
@@ -90,7 +91,7 @@ async function abrir(largura, altura) {
   page.on('pageerror', (e) => erros.push(e.message))
   await page.clock.setFixedTime(AGORA)
   await page.goto(`${origem}/#/m/atendimento/balcao`)
-  await page.getByRole('button', { name: /^Todas/ }).click({ timeout: 45000 })
+  await abrirFilaInteira(page, { timeout: 45000 })
   await page.getByRole('button', { name: /^Maria/ }).first().click()
   await page.getByRole('button', { name: 'Adicionar itens', exact: true }).first().click()
   const painel = page.getByRole('complementary', { name: 'Cardápio de hoje' })

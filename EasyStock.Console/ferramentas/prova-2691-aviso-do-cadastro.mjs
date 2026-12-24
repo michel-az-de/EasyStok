@@ -14,6 +14,7 @@ const CONVERSAS_API = `
 export const cadastrarClienteDaConversa = async () => ({ clienteId: 'cli-1', vinculoRevisao: 1, novo: true, nome: 'Bruna' })
 export const obterDossie = async () => ({})
 export const adicionarNotaCliente = async () => ({})
+export const adicionarNotaConversa = async () => ({})
 export const bloquearClienteApi = async () => ({})
 export const desbloquearClienteApi = async () => ({})
 `

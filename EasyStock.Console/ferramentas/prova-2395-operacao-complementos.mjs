@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 assert.equal(process.env.R4_EXECUTAR_COMPLEMENTOS, '1', 'Fixture final deve estar liberada pelo coordenador.')
 const origem = process.env.CONSOLE_TEST_URL
@@ -70,7 +71,7 @@ async function login(perfil, id) {
 }
 async function selecionar(id) {
   conversaId = id
-  await page.getByRole('button', { name: /^Todas\b/ }).click()
+  await abrirFilaInteira(page)
   const inbox = await ler('/api/atendimento/conversas?limite=100&pagina=1')
   const numero = inbox.find(c => c.id === id)?.numeroComanda
   assert.ok(numero)
@@ -297,7 +298,7 @@ try {
     await page.getByRole('button', { name: /^Precisa de você/ }).click()
     await page.getByRole('button', { name: new RegExp(`Comanda ${numeroComanda},`) }).waitFor()
     await page.getByText(rx(motivo)).first().waitFor(); await foto('E02-origem-cozinha-fila')
-    await page.getByRole('button', { name: /^Todas\b/ }).click()
+    await abrirFilaInteira(page)
     prova.ocorrenciaAtraso = ocorrencia; salvar()
     await assumir()
     const antes = await ler(`/api/pedidos/${id}/janelas?dataInicio=${fixture.dataEntrega}&dataFim=${fixture.dataEntrega}`)

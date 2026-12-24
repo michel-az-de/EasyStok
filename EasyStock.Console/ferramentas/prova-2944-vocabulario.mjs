@@ -62,7 +62,12 @@ const { apresentacaoDoNome } = await import('../src/dominio/nomeDoContato.js')
 assert.equal(apresentacaoDoNome('Comanda 21').titulo, 'Visitante do site · Pedido 21')
 assert.equal(apresentacaoDoNome('Comanda 21').capsula.texto, '#21')
 assert.match(fonte('features/ficha-cliente/CartaoDoCliente.jsx'), /Pedido de \$\{/)
-assert.match(fonte('features/ficha-cliente/CartaoDoCliente.jsx'), /clienteSemNome|semNomeDeVerdade|SEM_NOME/)
+// #4071: o painel não repete o nome; o selo de quem não tem nome de verdade fica no cartão da lista.
+const { nomeDaConversa } = await import('../src/dominio/nomeDoContato.js')
+for (const nome of ['', 'Cliente WhatsApp']) {
+  assert.equal(apresentacaoDoNome(nomeDaConversa({ nome, contato: '+55 11 99999-8888' })).capsula?.texto, 'Sem nome', `selo para "${nome}"`)
+}
+assert.match(fonte('features/caixa-de-entrada/apresentacaoDoCartao.js'), /capsula: apresentacao\.capsula/)
 
 // Item 5: "Comanda" vira "Pedido" no texto exibido (telas inteiras); a lógica segue com a chave.
 const telas = ['features/cardapio/PainelCardapio.jsx', 'features/cardapio/EscolhaDoCardapio.jsx', 'features/ficha-cliente/ComandaDoCliente.jsx', 'features/ficha-cliente/BlocoPedido.jsx', 'features/ficha-cliente/ConferenciaPessoaDaComanda.jsx', 'features/atendimento/ModalEnviarCardapio.jsx', 'features/ficha-cliente/Cabecalho.jsx']
