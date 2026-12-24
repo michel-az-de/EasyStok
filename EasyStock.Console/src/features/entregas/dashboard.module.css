@@ -241,7 +241,6 @@
 .numeroParada { font-family: var(--f-dado); color: var(--tinta-3); width: 1.5em; }
 .nomeParada { flex: 1; }
 .botoesOrdem { display: flex; }
-.botaoOrdem { padding: var(--e-1); min-width: var(--toque); min-height: var(--toque); }
 .baixo { transform: rotate(180deg); }
 
 .acoesViagem { display: flex; gap: var(--e-2); flex-wrap: wrap; }

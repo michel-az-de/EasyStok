@@ -151,6 +151,8 @@ const texto = (no) => (no == null ? '' : typeof no !== 'object' ? String(no) : A
 const limpo = (no) => texto(no).replace(/\s+/g, ' ').trim()
 const doTipo = (no, tipo) => andar(no, (n) => n.type === tipo)
 const comRotulo = (no, rotulo) => andar(no, (n) => n.props?.['aria-label'] === rotulo)
+// #4060: o "−" é BotaoIcone; o nome vem em `rotulo`, que vira o aria-label e a dica do sistema.
+const botaoIcone = (no, rotulo) => andar(no, (n) => n.type === 'BotaoIcone' && n.props.rotulo === rotulo)
 const daClasse = (no, classe) => andar(no, (n) => String(n.props?.className ?? '').split(' ').includes(classe))
 
 // === Domínio ============================================================================
@@ -280,9 +282,10 @@ await confere('Produção do dia: o "−" e o contador do cartão têm tooltip e
   comRotulo(t.arvore, 'Somar 1 porção de Talharim 500 g')[0].props.onClick()
   comRotulo(t.renderizar(), 'Somar 1 porção de Talharim 500 g')[0].props.onClick()
   const cartao = cartoesDaTela(t.renderizar())[0]
-  const menos = comRotulo(cartao, 'Tirar 1 porção de Talharim 500 g')[0]
+  const menos = botaoIcone(cartao, 'Tirar 1 porção de Talharim 500 g')[0]
   assert.ok(menos, 'o "−" existe')
-  assert.equal(menos.props.title, 'Tirar 1 porção de Talharim 500 g')
+  assert.equal(menos.props.dica, undefined, 'a dica é o próprio nome')
+  assert.equal(menos.props.title, undefined, 'sem a dica nativa por cima da do sistema')
   const contador = daClasse(cartao, 'contagem')[0]
   // #2364: o contador virou botão que abre a quantidade; a contagem segue como descrição do cartão.
   assert.equal(contador.props.title, '2 porções de Talharim 500 g no lote. Toque para digitar a quantidade.')

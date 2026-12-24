@@ -1,4 +1,5 @@
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { CampoTexto } from '../../componentes/Campo'
 import { Pilula } from '../../componentes/Pilula'
 import { Vazio } from '../../componentes/Vazio'
@@ -22,9 +23,9 @@ export function AgendaEncomendasApi() {
     <div className={`${css.conteudo} ${css.agenda}`}>
       {!semLoja && <section className={css.periodoAgenda} aria-label="Período da agenda">
         <div className={css.controlesAgenda}>
-          <Botao variante="texto" className={css.passoSemana} icone="chevron-right" aria-label="Semana anterior" title="Semana anterior" disabled={inicio <= hoje} onClick={voltar} />
+          <BotaoIcone rotulo="Semana anterior" icone="chevron-right" className={css.passoSemana} disabled={inicio <= hoje} onClick={voltar} />
           <CampoTexto rotulo="Primeiro dia" rotuloOculto tipo="date" value={inicio} min={hoje} onChange={(e) => { if (e.target.value) mudarInicio(e.target.value) }} />
-          <Botao variante="texto" className={css.passoSemana} icone="chevron-right" aria-label="Próximos 7 dias" title="Próximos 7 dias" onClick={avancar} />
+          <BotaoIcone rotulo="Próximos 7 dias" icone="chevron-right" className={css.passoSemana} onClick={avancar} />
         </div>
         <p className={css.intervaloAgenda}>De <time dateTime={inicio}>{diaDoMes(inicio)}</time> a <time dateTime={fim}>{diaDoMes(fim)}/{fim.slice(0, 4)}</time></p>
         <Botao variante="texto" onClick={atualizar}>Atualizar agenda</Botao>
