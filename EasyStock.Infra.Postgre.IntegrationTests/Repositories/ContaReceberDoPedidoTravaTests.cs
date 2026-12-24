@@ -151,14 +151,49 @@ public sealed class ContaReceberDoPedidoTravaTests(PostgreSqlDatabaseFixture fix
         using var _ = db.UseRowLevelSecurityBypass();
         var uc = PixNoContexto(db, primeiroFalha ? a.PedidoId : Guid.Empty);
 
-        (await uc.ExecuteAsync(new ReconciliarPixParcelaReceberCommand(a.Txid, ValorPagoEfi: 100m))).Reconciliado.Should().Be(!primeiroFalha);
+        // A quitação que falha não recusa o Pix: a baixa fica e nada do que A rastreou sai no commit de B.
+        (await uc.ExecuteAsync(new ReconciliarPixParcelaReceberCommand(a.Txid, ValorPagoEfi: 100m))).Reconciliado.Should().BeTrue();
         (await uc.ExecuteAsync(new ReconciliarPixParcelaReceberCommand(b.Txid, ValorPagoEfi: 100m))).Reconciliado.Should().BeTrue();
 
         (await QuitacaoLidaAsync(a)).Should().Be(primeiroFalha ? (0, 0, 0) : (1, 1, 1));
         (await QuitacaoLidaAsync(b)).Should().Be((1, 1, 1));
+        foreach (var s in new[] { a, b }) // cada txid grava na sua empresa
+        {
+            (await LerAsync(s)).TotalRecebido.Should().Be(100m);
+            (await EntradasAsync(s)).Should().Equal(100m);
+        }
     }
 
-    private sealed class PublicadorQueRecusa(IPublicadorEventoIntegracao real, Guid pedidoRecusado) : IPublicadorEventoIntegracao
+    // Revisão da PR 4088: a consulta que falha aborta a transação no Postgres; sem savepoint o COMMIT vira ROLLBACK calado.
+    [SkippableTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Falha_na_quitacao_nao_desfaz_a_baixa_nem_o_caixa(bool pix, bool noSaveChanges)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var s = await SemearAsync(totalDoPedido: 100m);
+        Func<EasyStockDbContext, Task> falha = noSaveChanges
+            ? db => // chave repetida: só estoura no SaveChanges da quitação
+            {
+                db.Empresas.Add(new Empresa { Id = s.EmpresaId, Nome = "repetida", Documento = "0",
+                    CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+                return Task.CompletedTask;
+            }
+            : db => db.Database.ExecuteSqlRawAsync("SELECT 1/0");
+
+        if (pix) (await PixDoWebhookAsync(s, s.PedidoId, falha)).Reconciliado.Should().BeTrue();
+        else await ReceberAsync(s, 100m, s.PedidoId, falha);
+
+        var conta = await LerAsync(s);
+        (conta.Status, conta.TotalRecebido).Should().Be((StatusContaFinanceira.Paga, 100m));
+        (await EntradasAsync(s)).Should().Equal(100m);
+        (await QuitacaoLidaAsync(s)).Should().Be((0, 0, 0));
+    }
+
+    private sealed class PublicadorQueRecusa(IPublicadorEventoIntegracao real, Guid pedidoRecusado, Func<Task>? falha = null)
+        : IPublicadorEventoIntegracao
     {
         public async Task PublicarAsync<T>(Guid empresaId, string tipoEvento, string aggregateType, Guid aggregateId, T payload,
             int payloadSchemaVersion = 1, string? correlationId = null, Guid? causationEventId = null,
@@ -166,7 +201,9 @@ public sealed class ContaReceberDoPedidoTravaTests(PostgreSqlDatabaseFixture fix
         {
             await real.PublicarAsync(empresaId, tipoEvento, aggregateType, aggregateId, payload, payloadSchemaVersion,
                 correlationId, causationEventId, ct);
-            if (aggregateId == pedidoRecusado) throw new RegraDeDominioVioladaException("recusa de teste");
+            if (aggregateId != pedidoRecusado) return;
+            if (falha is null) throw new RegraDeDominioVioladaException("recusa de teste");
+            await falha();
         }
     }
 
@@ -181,22 +218,25 @@ public sealed class ContaReceberDoPedidoTravaTests(PostgreSqlDatabaseFixture fix
             await db.Set<ImpressaoPendente>().IgnoreQueryFilters().CountAsync(i => i.PedidoId == s.PedidoId));
     }
 
-    private async Task ReceberAsync(Semente s, decimal valor)
+    private async Task ReceberAsync(Semente s, decimal valor, Guid recusar = default,
+        Func<EasyStockDbContext, Task>? falha = null)
     {
         await using var db = fixture.CreateDbContext();
         db.SetMobileTenantContext(s.EmpresaId);
         var uc = new RegistrarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), new CaixaRepository(db), db,
-            NullLogger<RegistrarPagamentoParcelaReceberUseCase>.Instance, new PedidoRepository(db), Quitacao(db));
+            NullLogger<RegistrarPagamentoParcelaReceberUseCase>.Instance, new PedidoRepository(db), Quitacao(db, recusar, falha));
         await uc.ExecuteAsync(new RegistrarPagamentoParcelaReceberCommand(s.EmpresaId, s.ParcelaId, valor, "pix"));
     }
 
-    private static Lazy<QuitacaoPedido> Quitacao(EasyStockDbContext db, Guid recusar = default) => new(() =>
+    private static Lazy<QuitacaoPedido> Quitacao(EasyStockDbContext db, Guid recusar = default,
+        Func<EasyStockDbContext, Task>? falha = null) => new(() =>
     {
         var pedidos = new PedidoRepository(db);
         return new QuitacaoPedido(pedidos, new CobrancaPedidoRepository(db), new ConversaRepository(db),
             new ImpressaoPendenteRepository(db),
             new PublicadorQueRecusa(
-                new PublicadorEventoIntegracao(new OutboxEventoIntegracaoRepository(db), NullLogger<PublicadorEventoIntegracao>.Instance), recusar),
+                new PublicadorEventoIntegracao(new OutboxEventoIntegracaoRepository(db), NullLogger<PublicadorEventoIntegracao>.Instance), recusar,
+                falha is null ? null : () => falha(db)),
             Substitute.For<IOperacaoEventPublisher>(),
             new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()),
             new SaldoFinanceiroPedido(pedidos, new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db),
@@ -245,11 +285,12 @@ public sealed class ContaReceberDoPedidoTravaTests(PostgreSqlDatabaseFixture fix
         db.Add(baixa);
     }
 
-    private async Task<ReconciliarPixResult> PixDoWebhookAsync(Semente s)
+    private async Task<ReconciliarPixResult> PixDoWebhookAsync(Semente s, Guid recusar = default,
+        Func<EasyStockDbContext, Task>? falha = null)
     {
         await using var db = ContextoDoWebhook();
         using var _ = db.UseRowLevelSecurityBypass();
-        return await PixNoContexto(db).ExecuteAsync(new ReconciliarPixParcelaReceberCommand(s.Txid, ValorPagoEfi: 100m));
+        return await PixNoContexto(db, recusar, falha).ExecuteAsync(new ReconciliarPixParcelaReceberCommand(s.Txid, ValorPagoEfi: 100m));
     }
 
     private EasyStockDbContext ContextoDoWebhook() => new(new DbContextOptionsBuilder<EasyStockDbContext>()
@@ -257,9 +298,10 @@ public sealed class ContaReceberDoPedidoTravaTests(PostgreSqlDatabaseFixture fix
         .AddInterceptors(new SetTenantOnConnectionInterceptor())
         .Options, Substitute.For<ICurrentUserAccessor>());
 
-    private static ReconciliarPixParcelaReceberUseCase PixNoContexto(EasyStockDbContext db, Guid recusar = default) =>
+    private static ReconciliarPixParcelaReceberUseCase PixNoContexto(EasyStockDbContext db, Guid recusar = default,
+        Func<EasyStockDbContext, Task>? falha = null) =>
         new(new ContaReceberRepository(db), new CaixaRepository(db), Substitute.For<IEfiPixService>(), db,
-            NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance, new PedidoRepository(db), Quitacao(db, recusar),
+            NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance, new PedidoRepository(db), Quitacao(db, recusar, falha),
             new TenantContextAccessor(db));
 
     private async Task<Semente> SemearAsync(decimal baixaAnterior = 0m, decimal totalDoPedido = 0m)

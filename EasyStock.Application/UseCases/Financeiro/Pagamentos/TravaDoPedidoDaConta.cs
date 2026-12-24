@@ -31,9 +31,10 @@ internal static class TravaDoPedidoDaConta
     }
 
     /// <summary>
-    /// Revisão da PR 4088: a quitação é efeito da baixa, nunca condição dela. Falhou, a baixa já commitada fica (o
-    /// SaveChanges dentro da transação volta ao próprio savepoint), o que a quitação rastreou é descartado e o erro vai
-    /// ao log para a equipe quitar o pedido à mão. Sem isto o Pix voltava atrás e a Efí reenviava sem fim.
+    /// Revisão da PR 4088: a quitação é efeito da baixa, nunca condição dela. Falhou, a baixa já gravada fica: a
+    /// transação volta ao ponto de salvamento (uma consulta com erro a aborta e o COMMIT viraria ROLLBACK calado), o
+    /// que a quitação rastreou é descartado e o erro vai ao log para a equipe quitar o pedido à mão. Sem isto o Pix
+    /// voltava atrás e a Efí reenviava sem fim.
     /// </summary>
     public static async Task<EfeitosQuitacao?> QuitarSemDesfazerABaixaAsync(this Lazy<QuitacaoPedido>? quitacao,
         IPedidoRepository? pedidos, ContaReceber conta, PagamentoParcela baixa, IUnitOfWork uow, ILogger logger,
@@ -41,9 +42,12 @@ internal static class TravaDoPedidoDaConta
     {
         try
         {
-            var quitado = await quitacao.QuitarPedidoDaContaAsync(pedidos, conta, baixa, ct);
-            if (quitado is not null) await uow.CommitAsync();
-            return quitado;
+            return await uow.ExecutarComPontoDeSalvamentoAsync("quitacao_pela_conta", async () =>
+            {
+                var quitado = await quitacao.QuitarPedidoDaContaAsync(pedidos, conta, baixa, ct);
+                if (quitado is not null) await uow.CommitAsync();
+                return quitado;
+            }, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {

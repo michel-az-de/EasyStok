@@ -438,7 +438,8 @@ public class CanhotoPedidoClienteTests
             pedidos.ExisteEventoAsync(EmpresaId, Pedido.Id, Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns(x => Eventos.Any(e => e.Tipo == x.ArgAt<string>(2)));
             pedidos.AddEventoAsync(Arg.Do<PedidoEvento>(Eventos.Add)).Returns(Task.CompletedTask);
-            pedidos.GetEventosAsync(Pedido.Id, Arg.Any<int>()).Returns(_ => Eventos.ToList());
+            pedidos.ExisteEventoComOrigemAsync(EmpresaId, Pedido.Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(x => Eventos.Any(e => e.Tipo == x.ArgAt<string>(2) && e.Origem == x.ArgAt<string>(3)));
             var clientes = Substitute.For<IClienteRepository>();
             clientes.GetByIdAsync(EmpresaId, Cliente.Id).Returns(Cliente);
             var conversas = Conversas;

@@ -76,4 +76,11 @@ public interface IUnitOfWork
     Task<T> ExecuteInTransactionSemRetryAsync<T>(
         Func<CancellationToken, Task<T>> action,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Roda <paramref name="acao"/> sob um ponto de salvamento da transação aberta: na falha volta a ele e relança, e a
+    /// transação segue utilizável mesmo que uma consulta a tenha abortado no Postgres. O rastreador não é desfeito:
+    /// quem engole o erro chama <see cref="DescartarAlteracoesPendentes"/>. Sem transação aberta, só roda.
+    /// </summary>
+    Task<T> ExecutarComPontoDeSalvamentoAsync<T>(string nome, Func<Task<T>> acao, CancellationToken ct = default);
 }
