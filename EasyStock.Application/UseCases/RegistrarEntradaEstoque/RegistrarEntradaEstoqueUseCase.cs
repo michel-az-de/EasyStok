@@ -61,7 +61,11 @@ namespace EasyStock.Application.UseCases.RegistrarEntradaEstoque
             logger.LogInformation("Registrando entrada de estoque. ProdutoId: {ProdutoId}, Quantidade: {Quantidade}", command.ProdutoId, command.Quantidade);
 
             UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
-            command = command with { DataEntrada = DataUtc.ParaUtc(command.DataEntrada) };
+            command = command with
+            {
+                DataEntrada = DataUtc.ParaUtc(command.DataEntrada),
+                Validade = command.Validade is { } validade ? DataUtc.ParaDataCivilUtc(validade) : null
+            };
             if (command.Quantidade <= 0) throw new QuantidadeInvalidaException(command.Quantidade);
 
             var produto = await produtoRepository.GetByIdAsync(command.ProdutoId)

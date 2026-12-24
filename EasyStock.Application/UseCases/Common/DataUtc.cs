@@ -28,6 +28,18 @@ public static class DataUtc
     };
 
     /// <summary>
+    /// DATA CIVIL (ex.: validade), guardada como meia-noite UTC do dia (#4058). Sem offset (Kind Unspecified) vale o
+    /// dia escrito; meia-noite UTC já é essa forma (é o que o Web manda) e fica como está; qualquer outro instante
+    /// vale o dia de Brasília dele.
+    /// </summary>
+    public static DateTime ParaDataCivilUtc(DateTime d)
+    {
+        if (d.Kind == DateTimeKind.Unspecified) return HorarioBrasil.CivilComoInstanteUtc(DateOnly.FromDateTime(d));
+        var utc = ParaUtc(d);
+        return utc.TimeOfDay == TimeSpan.Zero ? utc : HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.DataOperacional(utc));
+    }
+
+    /// <summary>
     /// Instante de um agendamento digitado pela atendente (#3763, entregas-7): sem offset (Kind Unspecified) é a hora
     /// de parede de Brasília, como nos filtros de período; Utc e Local só normalizam.
     /// </summary>
