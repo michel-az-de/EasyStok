@@ -2,7 +2,7 @@
 // #3386 (crítica r9): provas renderizadas do Atendimento em 1024, 1280 e 1440 px, claro e escuro.
 // A: no tablet o cartão de duas fileiras mede até 100 px e a fila mostra 4 conversas inteiras a 1024 x 768.
 // C: "Enviar e assumir" desabilitado sem contorno (#3392), cursor not-allowed.
-// D: o chip "Precisa de você" aparece inteiro em toda largura.
+// D: o título do grupo "Aguardando atendimento" aparece inteiro em toda largura.
 // E: a ordem do Tab no campo de mensagem segue a ordem visual, sem tabindex positivo.
 // F (revisão do PR): o alerta de restrição tem sempre uma parte essencial curta e inteira, e o title nunca é vazio (390, 1024, 1280).
 // G: a 1280 x 800 o cartão de alerta (tom negativo, foto, dica do CDC) nunca fica recolhido sem dizer o estado em texto.
@@ -51,11 +51,10 @@ try {
       while (rolagem && !/(auto|scroll)/.test(getComputedStyle(rolagem).overflowY)) rolagem = rolagem.parentElement
       const rr = rolagem.getBoundingClientRect()
       const inteiras = cs.filter((c) => { const r = c.getBoundingClientRect(); return r.top >= rr.top - 1 && r.bottom <= rr.bottom + 1 }).length
-      const duas = cs.filter((c) => { const l = c.querySelector('[class*=contextoLinha]'); return l && new Set([...l.children].map((e) => Math.round(e.getBoundingClientRect().top))).size >= 2 })
-        .map((c) => Math.round(c.getBoundingClientRect().height))
-      return { inteiras, duas }
+      const alturas = cs.map((c) => Math.round(c.getBoundingClientRect().height))
+      return { inteiras, alturas }
     })
-    cobrar(m.duas.length > 0 && Math.max(...m.duas) <= 100, `1024 px ${tema}: cartão de 2 fileiras com no máximo 100 px (${m.duas.join(',')})`)
+    cobrar(m.alturas.length > 0 && Math.max(...m.alturas) <= 100, `1024 px ${tema}: cartão com no máximo 100 px (${m.alturas.join(',')})`)
     cobrar(m.inteiras >= 4, `1024 px ${tema}: ao menos 4 conversas inteiras na fila (${m.inteiras})`)
     await p.close()
   }
@@ -86,7 +85,7 @@ try {
     const p = await abrir(w, tema)
     await abrirConversa(p, 'Marcelo')
     const m = await p.evaluate(() => {
-      const b = [...document.querySelectorAll('main button')].find((e) => /^Precisa de você/.test(e.textContent.trim()))
+      const b = [...document.querySelectorAll('main [class*=cabecaDoGrupo]')].find((e) => /^Aguardando atendimento \d+$/.test(e.textContent.trim()))
       if (!b) return null
       const r = b.getBoundingClientRect()
       let c = b.parentElement
@@ -94,7 +93,7 @@ try {
       const rc = c.getBoundingClientRect()
       return { dir: Math.round(r.right), limite: Math.round(rc.right), esq: Math.round(r.left), limiteEsq: Math.round(rc.left), texto: b.textContent.trim() }
     })
-    cobrar(Boolean(m) && m.dir <= m.limite + 1 && m.esq >= m.limiteEsq - 1, `${w} px ${tema} com a conversa aberta: chip "Precisa de você" inteiro (${JSON.stringify(m)})`)
+    cobrar(Boolean(m) && m.dir <= m.limite + 1 && m.esq >= m.limiteEsq - 1, `${w} px ${tema} com a conversa aberta: título "Aguardando atendimento" inteiro (${JSON.stringify(m)})`)
     await p.close()
   }
 
@@ -139,9 +138,15 @@ try {
         await cartao.click()
         await p.waitForTimeout(350)
         achado = await p.evaluate(() => {
-          const t = [...document.querySelectorAll('[class*=modoTextoAviso]')].find((e) => e.getBoundingClientRect().width > 0)
-          const e = t?.querySelector('[class*=modoEssencial]')
-          return e ? { cortado: e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > t.getBoundingClientRect().right + 1, texto: e.textContent.trim(), dica: (t.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim() } : null
+          // #4070: o aviso é uma linha própria entre o cabeçalho e a conversa; inteira, sem corte.
+          const t = [...document.querySelectorAll('[data-aviso-conversa]')].find((e) => e.getBoundingClientRect().width > 0 && e.querySelector('svg'))
+          if (!t) return null
+          const r = t.getBoundingClientRect()
+          return {
+            cortado: t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1 || r.right > window.innerWidth + 1 || r.top < 0,
+            texto: t.textContent.trim(),
+            dica: (t.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim(),
+          }
         })
       }
       cobrar(Boolean(achado) && !achado.cortado && achado.dica.length > 0, `${w} px: essencial da restrição sem corte e com a dica do sistema (${JSON.stringify(achado)})`)
@@ -150,12 +155,12 @@ try {
   }
 
   if (roda('H')) {
-    const { medidaDaLinha, pilulasDaLinha } = await servidor.ssrLoadModule('/src/features/caixa-de-entrada/apresentacaoDoCartao.js')
+    const { medidaDaLinha } = await servidor.ssrLoadModule('/src/features/caixa-de-entrada/apresentacaoDoCartao.js')
     const f = typeof medidaDaLinha === 'function'
     cobrar(f && medidaDaLinha(null) === 0 && medidaDaLinha({}) === 0 && medidaDaLinha({ getBoundingClientRect: () => ({ height: 22 }) }) === 22,
       'reserva da linha de contexto: zero sem linha ou sem DOM real, a altura medida quando há')
-    const vazios = pilulasDaLinha(null, false, [{ chave: 'a' }, { chave: 'b' }, { texto: 'Pago' }, { texto: ' pago ' }])
-    cobrar(vazios.length === 3, `chips repetidos: só descarta o que tem texto (restaram ${vazios.length} de 4, esperado 3)`)
+    const cartao = (await import('node:fs')).readFileSync(new URL('../src/features/caixa-de-entrada/CartaoConversa.jsx', import.meta.url), 'utf8')
+    cobrar(/const avisos = \[\.\.\.new Set\(\[/.test(cartao), 'avisos repetidos na linha 3 aparecem uma vez só')
   }
 } finally {
   await navegador.close()

@@ -49,19 +49,22 @@ async function abrirSeletor(pagina) {
   await pagina.locator('[class*=contextoLinha]').nth(2).click()
   await pagina.waitForTimeout(600)
   await pagina.locator('button[aria-haspopup=listbox]').first().click()
-  await pagina.waitForSelector('ul[data-rolagem] [role=option]', { timeout: 10_000 })
-  return pagina.locator('input[aria-label="Buscar resposta pronta"]')
+  await pagina.waitForSelector('[data-rolagem] ul [role=option]', { timeout: 10_000 })
+  return pagina.locator('input[aria-label="Buscar mensagem"]')
 }
 
 // --- b. selo de dinheiro dentro da caixa visível da .contextoLinha -------------------------------------------------
 for (const [nome, tela] of TELAS) {
   const { contexto, pagina } = await abrir(tela, 'light')
+  // #4068: o cartão novo escreve os avisos numa linha de texto só; mede o trecho do dinheiro dentro dela.
   const medidas = await pagina.evaluate(() => [...document.querySelectorAll('[class*=contextoLinha]')].flatMap((linha) => {
-    const caixa = linha.getBoundingClientRect()
-    return [...linha.children].filter((pilula) => /R\$/.test(pilula.textContent)).map((pilula) => {
-      const r = pilula.getBoundingClientRect()
-      return { texto: pilula.textContent.trim(), dentro: r.top >= caixa.top - 0.5 && r.bottom <= caixa.bottom + 0.5 && r.left >= caixa.left - 0.5 && r.right <= caixa.right + 0.5 }
-    })
+    const achado = linha.textContent.match(/R\$\s*[\d.,]+/)
+    if (!achado) return []
+    const trecho = document.createRange()
+    trecho.setStart(linha.firstChild, achado.index)
+    trecho.setEnd(linha.firstChild, achado.index + achado[0].length)
+    const r = trecho.getBoundingClientRect(), caixa = linha.getBoundingClientRect()
+    return [{ texto: linha.textContent, dentro: r.width > 0 && r.top >= caixa.top - 1 && r.bottom <= caixa.bottom + 1 && r.left >= caixa.left - 0.5 && r.right <= caixa.right + 0.5 }]
   }))
   await foto(pagina, `selo-${nome}`)
   confere(`b ${nome}: há cartões com selo de dinheiro e todos cabem na fileira visível`, () => {
@@ -78,13 +81,15 @@ for (const [nome, tela] of TELAS) {
     const { contexto, pagina } = await abrir(tela, tema)
     const campo = await abrirSeletor(pagina)
     const lido = () => pagina.evaluate(() => {
-      const lista = document.querySelector('[role=option]').closest('[data-rolagem]')
+      const lista = document.querySelector('[data-rolagem] ul [role=option]').closest('[data-rolagem]')
       const r = lista.getBoundingClientRect()
       const ativa = lista.querySelector('[aria-selected=true]')
       const a = ativa?.getBoundingClientRect()
       return {
-        itens: lista.querySelectorAll('[role=option]').length, alturaLista: r.height, rolagem: lista.scrollHeight, visivel: lista.clientHeight, teto: Math.min(innerHeight * 0.32, 240),
-        previas: [...lista.querySelectorAll('[role=option]')].map((li) => {
+        itens: lista.querySelectorAll('ul [role=option]').length, rolagem: lista.scrollHeight, visivel: lista.clientHeight,
+        // #4070: as perguntas entraram antes das respostas salvas; o teto é o da janelinha inteira.
+        alturaDaJanela: lista.closest('[class*=seletor]').parentElement.getBoundingClientRect().height, teto: Math.min(innerHeight * 0.6, 460),
+        previas: [...lista.querySelectorAll('ul [role=option]')].map((li) => {
           const previa = li.querySelector('[class*=previa]'), e = getComputedStyle(previa)
           const linha = parseFloat(e.lineHeight) || parseFloat(e.fontSize) * 1.2
           return { altura: previa.getBoundingClientRect().height, linha, texto: previa.textContent.trim().length }
@@ -101,7 +106,7 @@ for (const [nome, tela] of TELAS) {
     })
     confere(`a ${nome} ${tema}: a lista rola dentro do teto de altura`, () => {
       assert.ok(antes.rolagem > antes.visivel, `a lista não rola (${antes.rolagem} <= ${antes.visivel})`)
-      assert.ok(antes.alturaLista <= antes.teto + 1, `a lista passa do teto: ${antes.alturaLista} > ${antes.teto}`)
+      assert.ok(antes.alturaDaJanela <= antes.teto + 1, `a janelinha passa do teto: ${antes.alturaDaJanela} > ${antes.teto}`)
     })
     for (let i = 0; i < antes.itens - 1; i++) await campo.press('ArrowDown')
     const fim = await lido()
@@ -117,14 +122,21 @@ for (const [nome, tela] of TELAS) {
 for (const [nome, tela] of TELAS) {
   const { contexto, pagina } = await abrir(tela, 'light')
   const cartoes = await pagina.evaluate(() => [...document.querySelectorAll('[class*=contextoLinha]')].map((linha) => {
-    const caixa = linha.getBoundingClientRect()
-    const pilulas = [...linha.children].map((p) => ({ texto: p.textContent.trim(), r: p.getBoundingClientRect() }))
-    const etiquetaVisivel = (re) => pilulas.some((p) => re.test(p.texto) && p.r.bottom <= caixa.bottom + 0.5 && p.r.right <= caixa.right + 0.5)
-    const icone = Boolean(linha.closest('button')?.querySelector('[class*=sinalAtencao]'))
-    return { titulo: linha.title, dinheiro: pilulas.some((p) => /R\$/.test(p.texto)), etiquetaVisivel: etiquetaVisivel(/Diz que pagou|Cobrança venceu|Reclamação|atrasado/i), icone }
+    const botao = linha.closest('button')
+    const motivo = botao?.getAttribute('aria-label') ?? ''
+    const achado = linha.textContent.match(/Diz que pagou|Cobrança venceu|Link vencido|Reclamação|atrasado/i)
+    let etiquetaVisivel = false
+    if (achado) {
+      const trecho = document.createRange()
+      trecho.setStart(linha.firstChild, achado.index)
+      trecho.setEnd(linha.firstChild, achado.index + achado[0].length)
+      const r = trecho.getBoundingClientRect(), caixa = linha.getBoundingClientRect()
+      etiquetaVisivel = r.width > 0 && r.right <= caixa.right + 0.5 && r.bottom <= caixa.bottom + 1
+    }
+    return { titulo: motivo, dinheiro: /R\$/.test(linha.textContent), etiquetaVisivel, icone: Boolean(botao?.querySelector('[class*=sinalAtencao]')) }
   }))
   confere(`d ${nome}: todo cartão com motivo e selo de dinheiro mostra a etiqueta na fileira ou o ícone no topo`, () => {
-    const comMotivo = cartoes.filter((c) => c.dinheiro && /Diz que pagou|Cobrança venceu|Reclamação|atrasado/i.test(c.titulo))
+    const comMotivo = cartoes.filter((c) => c.dinheiro && /Diz que pagou|Cobrança venceu|Link vencido|Reclamação|atrasado/i.test(c.titulo))
     assert.ok(comMotivo.length >= 1, 'a demonstração não tem cartão com motivo e selo de dinheiro')
     const sumidos = comMotivo.filter((c) => !c.etiquetaVisivel && !c.icone).map((c) => c.titulo)
     assert.deepEqual(sumidos, [], `motivo sem sinal visível: ${sumidos.join(' | ')}`)
@@ -139,7 +151,7 @@ const rgb = (css) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
 for (const tema of TEMAS) {
   const { contexto, pagina } = await abrir({ width: 1440, height: 900 }, tema)
   await abrirSeletor(pagina)
-  const alvos = [['busca do Balcão', '#balcao-busca'], ['busca de respostas', 'input[aria-label="Buscar resposta pronta"]']]
+  const alvos = [['busca do Balcão', '#balcao-busca'], ['busca de respostas', 'input[aria-label="Buscar mensagem"]']]
   for (const [rotulo, seletor] of alvos) {
     for (const estado of ['repouso', 'foco']) {
       const campoBusca = pagina.locator(seletor)

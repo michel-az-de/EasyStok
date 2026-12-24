@@ -22,9 +22,16 @@ registerHooks({
 })
 
 const { pendenciaDoModulo, rostosDoAtendimento, resumoDoAtalho, ROTULO_PRECISA_DE_VOCE } = await import('../src/dominio/pulsoDoHall.js')
+const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const { consultaDoResumo } = await import('../src/dominio/pedidosCadastro.js')
 
-const conversa = (id, campos) => ({ id, situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: 'u1', clienteId: `c-${id}`, contatoNome: `Pessoa ${id}`, contatoIdExterno: '+5511900000000', fotoUrl: null, ...campos })
+const resumo = (id, campos) => ({ id, situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: 'u1', clienteId: `c-${id}`, contatoNome: `Pessoa ${id}`, contatoIdExterno: '+5511900000000', fotoUrl: null, ...campos })
+// #4068: a inbox chega como o hubApi entrega: o resumo da API mais a conversa no formato da regra da fila.
+const conversa = (id, campos) => {
+  const item = { ...resumo(id, campos), ultimaMensagemEm: new Date(Date.now() - 60000).toISOString() }
+  if (item.aguardaResposta) item.ultimaMensagemEntradaEm = item.ultimaMensagemEm
+  return { ...item, conversa: conversaDaApi(item, [], null) }
+}
 const inbox = (itens, extra = {}) => ({ atendimento: { estado: 'ok', dados: { itens, parcial: false, ...extra } } })
 
 {
@@ -186,12 +193,12 @@ try {
     assert.match(await pedidos.innerText(), /R\$\s?336,00 vendidos · \+100% sobre ontem até esta hora$/m, 'o resumo rápido sem o valor de ontem')
     // Atendimento: o número maior, os rostos (foto quando há, inicial quando não) e os leads sem cadastro.
     assert.equal(await atendimento.locator('strong').innerText(), '6')
-    assert.match(await atendimento.innerText(), /6 conversas precisam de você/)
+    assert.match(await atendimento.innerText(), /6 aguardando atendimento/)
     const rostos = atendimento.locator('[data-rostos]')
     await rostos.locator('img[alt="Foto de Ana Souza"]').waitFor()
-    assert.match(await rostos.innerText(), /Precisa de você/)
+    assert.doesNotMatch(await atendimento.innerText(), /Precisa de você|precisam de você/, 'um nome só para a fila (#4069)')
     assert.match(await rostos.innerText(), /\+2/)
-    assert.match(await rostos.innerText(), /2 leads sem cadastro/)
+    assert.doesNotMatch(await atendimento.innerText(), /leads? sem cadastro/, 'o cartão mostra só quem espera')
     assert.equal(await rostos.locator('img').count(), 1, 'só a conversa com foto mostra foto')
     assert.equal(await rostos.locator('[class*="inicial"]').count(), 3, 'os outros 3 rostos mostram a inicial (ou o ícone, sem nome)')
     assert.doesNotMatch(await atendimento.innerText(), /\+55|900000/, 'telefone nunca aparece no Início')

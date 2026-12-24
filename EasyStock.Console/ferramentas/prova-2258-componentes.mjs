@@ -1,6 +1,6 @@
 // Prova da #2258: padrões de sistema da auditoria de UX/UI (Casa da Baba, 05/11) nos componentes.
 //
-// Cobre as regras que valem para todas as telas: "Descartar o que foi digitado?" ao fechar um
+// Cobre as regras que valem para todas as telas: "Sair sem salvar?" ao fechar um
 // formulário com dados (F4, T17), botão desabilitado com cara de desabilitado e com o motivo
 // escrito (P6, T14), erro sob o campo ligado por aria-describedby e com contorno visível (T12),
 // texto à esquerda e dinheiro à direita (T15). O desenho em si é conferido no navegador.
@@ -28,13 +28,13 @@ const caso = (nome, fn) => {
 caso('F4/T17: o Modal pergunta antes de descartar o que foi digitado', () => {
   const modal = ler('componentes/Modal.jsx')
   assert.match(modal, /confirmarDescarte = false/)
-  assert.match(modal, /Descartar o que foi digitado\?/)
-  assert.match(modal, /Continuar editando/)
-  assert.match(modal, /variante="perigo"[\s\S]{0,120}>Descartar<\/Botao>/)
+  assert.match(modal, /Sair sem salvar\?/)
+  assert.match(modal, />Continuar<\/Botao>/)
+  assert.match(modal, /variante="perigo"[\s\S]{0,120}>Sair<\/Botao>/)
   // Esc (evento cancel/close do <dialog>) e o × passam pela mesma pergunta.
-  assert.match(modal, /if \(descarteRef\.current\) \{? ?abrirPergunta\(\)/)
-  // banca a11y: "Continuar editando" e Esc devolvem o foco ao campo que estava em edição.
-  assert.match(modal, /onClick=\{voltarAEdicao\}>Continuar editando/)
+  assert.match(modal, /if \(descarteRef\.current && !perguntandoRef\.current\) \{ abrirPergunta\(\)/)
+  // banca a11y: "Continuar" devolve o foco ao campo que estava em edição.
+  assert.match(modal, /onClick=\{voltarAEdicao\}>Continuar</)
   assert.match(modal, /campo\?\.focus\(/)
 })
 

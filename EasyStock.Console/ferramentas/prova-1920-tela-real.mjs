@@ -94,9 +94,17 @@ confere('3  com dinheiro já recebido, ou sem a informação (demonstração), s
 })
 // #2167 passou a ler o pedido com `?.` (Ficha sem pedido) e pôs "Cobrança pendente" antes; o terceiro
 // argumento segue só com a API trazendo os pagamentos (#2699).
-confere('3  a Ficha passa o que entrou só quando a API trouxe os pagamentos', () => {
-  assert.match(fonte('features/ficha-cliente/PainelFicha.jsx'),
-    /rotuloDoResumo\(pedido\?\.estado, saldo, Array\.isArray\(pedido\?\.pagamentosApi\) \? totalPago\(pedido\) : null\)/)
+// Spec (painel): o resumo do pedido virou uma frase; o dinheiro dela vem do saldo, nunca do nome do estado.
+const { fraseDoPedido } = await import('../src/dominio/fraseDoPedido.js')
+confere('3  a Ficha diz o que falta pelo saldo: pedido aprovado sem dinheiro nunca sai como pago', () => {
+  const painel = fonte('features/ficha-cliente/PainelFicha.jsx')
+  assert.match(painel, /const saldo = faltaPagar\(pedido, cardapio\)/)
+  assert.match(painel, /total, saldo, entrega: pedido\.frete > 0/)
+  const frase = (saldo) => fraseDoPedido({ pedido: { estado: 'pago', itens: [] }, total: 100, saldo })
+  assert.match(frase(100), /nada pago/)
+  assert.match(frase(40), /Falta .*40.* de .*100/)
+  assert.doesNotMatch(frase(100) + frase(40), /Tudo pago/)
+  assert.match(frase(0), /Tudo pago/)
 })
 
 // --- 4. Frase repetida -----------------------------------------------------------------------------

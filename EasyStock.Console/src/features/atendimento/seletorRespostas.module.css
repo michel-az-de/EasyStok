@@ -2,13 +2,25 @@
    cartão nem botão por item. Mesmo vidro do Popover; o destaque é o fundo suave. */
 /* O painel tem teto de min(340px, 50dvh) com padding --e-2: o seletor se limita a ele por dentro, a lista (ou os campos
    do formulário) encolhe e rola, e o rodapé (ou a barra Salvar/Cancelar) fica sempre inteiro à vista (#3208). */
-.seletor { display: flex; flex-direction: column; gap: var(--e-1); max-height: calc(min(340px, 50dvh) - 2 * var(--e-2)); }
+.seletor { display: flex; flex-direction: column; gap: var(--e-1); max-height: calc(min(460px, 60dvh) - 2 * var(--e-2)); }
+/* #4070: o teto do Popover é 340px; sem subir junto, o rodapé e o Salvar do formulário saíam cortados. */
+div:has(> .seletor) { max-height: min(460px, 60dvh); }
+/* #4070: título da janelinha, os dois grupos e as perguntas como etiquetas que quebram linha. */
+.cabeca { margin: 0; padding: var(--e-1) var(--e-1) 0; font-weight: 700; }
+.secao { margin: 0; padding: var(--e-2) var(--e-1) var(--e-1); font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-3); }
+.perguntas { display: flex; flex-wrap: wrap; gap: var(--e-1); padding: 0 var(--e-1); }
+.pergunta {
+  display: flex; align-items: center; min-height: 36px; padding: 0 var(--e-3); border-radius: var(--r-2);
+  background: var(--preenchimento); font-size: var(--t-apoio); cursor: pointer;
+}
+@media (pointer: coarse) { .pergunta { min-height: var(--toque); } }
 
 .busca {
   width: 100%; min-height: var(--toque); padding: 0 var(--e-3);
   border: var(--b-1) solid var(--linha-media); border-radius: var(--r-1);
   background: var(--papel); color: var(--tinta); font: inherit; font-size: var(--t-apoio);
 }
+.busca:focus-visible { border-color: transparent; outline-offset: 0; }
 
 /* #3009: linhas implícitas em max-content; sem isso, com 6+ respostas a grade as espreme em --toque e a prévia some. */
 .lista { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: max-content; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -57,7 +69,7 @@
 .linha .itemModelo > span { max-width: 100%; }
 .rotuloPrevia { margin: 0; font-size: var(--t-micro); color: var(--tinta-2); }
 .linha .itemModelo:disabled { cursor: not-allowed; opacity: .6; }
-.linha .itemModelo:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; border-radius: var(--r-1); }
+.linha .itemModelo:focus-visible { outline: var(--anel-foco); outline-offset: 2px; border-radius: var(--r-1); }
 .modeloCampos { display: grid; gap: var(--e-2); border: 0; margin: 0; padding: var(--e-1) var(--e-2); min-width: 0; max-height: min(34dvh, 280px); overflow-y: auto; }
 @media (max-width: 759px) { .modeloCampos { max-height: min(48dvh, 360px); } }
 .previaCaixa { display: grid; gap: var(--e-1); padding: var(--e-2) var(--e-3); border: var(--b-1) solid var(--linha-media); border-radius: var(--r-1); background: var(--preenchimento); font-size: var(--t-apoio); overflow-wrap: anywhere; }

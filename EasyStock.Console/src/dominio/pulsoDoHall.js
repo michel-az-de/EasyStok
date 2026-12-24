@@ -2,9 +2,11 @@ import { gavetaDoDia } from './caixa'
 import { colunaDoStatusKds } from './kds'
 import { moeda } from './formato'
 import { variacaoDoVendido } from './pedidosCadastro'
+import { naFilaPrecisaDeVoce } from './grupoDaFila.js'
 
 // Contagens da leitura atual. Não interpreta SLA sem o expediente da loja.
-const precisaDeResposta = (c) => c.situacao === 'Assumida' && (c.aguardaResposta || !c.assumidaPorUsuarioId)
+// #4068: a mesma regra da fila; `hubApi` completa com pedido e mensagens só quem a lista não decide.
+const precisaDeResposta = (c) => naFilaPrecisaDeVoce(c.conversa, Date.now())
 const aguardandoResposta = (dados) => dados.itens.filter(precisaDeResposta).length
 // #2055: `colunaDoStatusKds` põe o aprovado pela dona (`aprovado_baba`) em Na fila, como a Cozinha.
 const naFila = (dados) => dados.itens.filter((p) => ['aguardando', 'preparando'].includes(colunaDoStatusKds(p.status))).length
@@ -126,7 +128,7 @@ export function indicadoresDoHall(fontes, ids) {
     if (id === 'atendimento') {
       rotulo = ROTULO_PRECISA_DE_VOCE
       if (dados) valor = aguardandoResposta(dados)
-      detalhe = 'Assumidas com resposta pendente ou sem responsável.'
+      detalhe = 'Conversas em Aguardando atendimento.'
     } else if (id === 'cozinha') {
       rotulo = 'Em preparo ou na fila'
       if (dados) valor = naFila(dados)

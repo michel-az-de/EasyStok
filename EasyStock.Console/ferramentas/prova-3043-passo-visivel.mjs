@@ -3,9 +3,11 @@
 // O texto da faixa é o botão (sem terceiro controle na linha); o painel fica fora de `.aparelho`.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+// #4069: a notificação bloqueada saiu do rodapé para o painel do sino; o caminho pelo cadeado continua escrito lá.
+assert.match(readFileSync(resolve(import.meta.dirname, '../src/features/notificacoes/SinoDaSessao.jsx'), 'utf8'), /bloqueado: '[^']*cadeado[^']*'/)
 const pasta = resolve(import.meta.dirname, '../.build/3043/faixa')
 mkdirSync(pasta, { recursive: true })
 writeFileSync(resolve(pasta, 'index.html'), '<html lang="pt-BR"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="./cena.jsx"></script></html>')
@@ -46,7 +48,7 @@ try {
     const idPainel = await comoLigar.getAttribute('aria-controls')
     assert.ok(idPainel, 'aria-controls aponta o painel')
     const painel = pagina.locator(`[id="${idPainel}"]`)
-    assert.match(await painel.innerText(), /cadeado/, 'o passo a passo fica visível')
+    assert.match(await painel.innerText(), /Clique ou toque em qualquer parte da tela para ligar/, 'o passo a passo fica visível')
     assert.ok(await painel.isVisible())
     assert.equal(await faixa.evaluate((f, id) => f.contains(document.getElementById(id)), idPainel), false, 'o painel fica fora da faixa')
     assert.equal((await faixa.boundingBox()).height, fechada, 'a altura da faixa não muda com o painel aberto')

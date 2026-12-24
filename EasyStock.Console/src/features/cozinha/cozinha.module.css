@@ -137,7 +137,7 @@ escritos e desliga as animações, inclusive a volta do overlay. */
   background: none; border: 0; border-radius: var(--r-1); color: var(--tinta-3); cursor: grab;
 }
 .alca:hover { color: var(--tinta); background: var(--elevado); }
-.alca:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 0; color: var(--marca); }
+.alca:focus-visible { outline: var(--anel-foco); outline-offset: 0; color: var(--marca); }
 .cabecaCartao .numeroCartao { flex: 1; min-width: 0; }
 
 /* O buraco que fica na coluna de origem: mesma altura, sem conteúdo à vista,

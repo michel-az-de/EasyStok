@@ -1,7 +1,7 @@
 /* eslint-disable no-console */
 // #3972: o cliente novo, que nunca comprou, sobe na fila do Atendimento e diz de onde veio.
 //   1. Urgência: abaixo só da restrição alimentar, acima do SLA estourado, sem esperar o SLA; quem já comprou ou já foi respondido não sobe.
-//   2. Selo: "Novo · sem pedido" para quem espera; "Sem pedido" no lugar de "Lead"; "Contato" segue para quem não tem cadastro.
+//   2. Selo: "Novo" para quem espera (#4067); "Sem pedido" no lugar de "Lead"; "Contato" segue para quem não tem cadastro.
 //   3. Chip de origem: fonte por nome, "(anúncio campanha)", e o texto sem origem por canal.
 //   4. Faixa "Veio de": caminho entre chat do site e WhatsApp da mesma pessoa, em ordem de hora, sem unir as conversas.
 //   5. A tradução da API leva origem e hora do 1º contato.
@@ -24,11 +24,12 @@ registerHooks({
   },
 })
 
-const { conversasDoBalcao, contarPorCanal, ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
-const { contarPrecisaDeVoce } = await import('../src/dominio/atencao.js')
+const { agruparFila } = await import('../src/dominio/grupoDaFila.js')
+const { conversasDoBalcao, contarPorCanal, ordenarBalcao, proximaDaFila, filaEmGrupos } = await import('../src/dominio/conversa.js')
+const { contarPrecisaDeVoce } = await import('../src/dominio/grupoDaFila.js')
 const { filasDoAgora } = await import('../src/dominio/agora.js')
-const { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, grupoDosNovos, seloDoNovo, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
-const { marcaDoPedido, pilulasDaLinha } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
+const { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, seloDoNovo, SELO_CLIENTE_NOVO, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
+const { marcaDoPedido } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
 const { contextoDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const { casosAtendimento } = await import('../src/aplicacao/casos/atendimento.js')
@@ -80,21 +81,23 @@ confere('Urgência: restrição alimentar, cliente novo, SLA estourado, resto', 
   assert.deepEqual(ordem([novaRespondida, atrasada]).at(0), 'atrasada')
 })
 
-confere('aba "Precisa de você": o novo entra desde o primeiro minuto, no topo; contador e próxima da fila concordam; cliente com pedido de 1 min fica fora', () => {
+confere('grupo "Aguardando atendimento": o novo entra desde o primeiro minuto, no topo; contador e próxima da fila concordam; cliente com pedido de 1 min fica fora', () => {
   const clienteRecente = conversa('cliente-recente', 1, 'oi', { relacionamento: 'cliente' })
-  const filtros = { aba: 'precisa', canais: [], busca: '', responsavel: 'todas', ordenacao: 'urgencia' }
+  const filtros = { canais: [], busca: '', responsavel: 'todas', ordenacao: 'urgencia' }
+  const aguardando = (conversas) => filaEmGrupos(conversasDoBalcao(conversas, filtros), AGORA, filtros).aguardando
   const lista = [clienteRecente, atrasada, novaRecente, alergica]
-  const daAba = conversasDoBalcao(lista, filtros, AGORA)
-  assert.deepEqual(ids(daAba).sort(), ['alergica', 'atrasada', 'nova-recente'], 'cliente com pedido de 1 min segue fora')
-  assert.deepEqual(ids(ordenarBalcao(daAba, AGORA, { ordenacao: 'urgencia', aba: 'precisa' })), ['alergica', 'nova-recente', 'atrasada'])
-  assert.deepEqual(ids(ordenarBalcao(daAba, AGORA, { ordenacao: 'recentes', aba: 'precisa' })), ['alergica', 'nova-recente', 'atrasada'], 'em qualquer ordem, o novo vem logo abaixo da restrição')
+  const daAba = aguardando(lista)
+  assert.deepEqual(ids(daAba).sort(), ['alergica', 'atrasada', 'cliente-recente', 'nova-recente'], '#4068: quem falou por último há até 24 h entra na hora')
+  assert.deepEqual(ids(ordenarBalcao(daAba, AGORA, { ordenacao: 'urgencia', aba: 'precisa' })), ['alergica', 'nova-recente', 'atrasada', 'cliente-recente'])
+  assert.deepEqual(ids(ordenarBalcao(daAba, AGORA, { ordenacao: 'recentes', aba: 'precisa' })), ['alergica', 'nova-recente', 'atrasada', 'cliente-recente'], 'em qualquer ordem, o novo vem logo abaixo da restrição')
   assert.equal(contarPrecisaDeVoce(lista, AGORA), daAba.length, 'o contador bate com a lista')
-  assert.equal(proximaDaFila(lista, 'alergica', filtros, AGORA), 'nova-recente', 'Ctrl+Enter escolhe o novo')
+  assert.equal(proximaDaFila(lista, 'alergica', filtros, AGORA), 'atrasada', '#4068: Ctrl+Enter abre quem espera há mais tempo')
   assert.equal(contarPorCanal(lista, [{ nome: 'WhatsApp' }], AGORA)[0].precisam, daAba.length, 'o contador por canal bate com a lista')
-  assert.equal(conversasDoBalcao([clienteRecente], filtros, AGORA).length, 0)
-  assert.equal(conversasDoBalcao([{ ...novaRecente, estado: 'Encerrado' }], filtros, AGORA).length, 0)
-  assert.equal(conversasDoBalcao([novaRespondida], filtros, AGORA).length, 0, 'já respondida não entra')
-  assert.equal(conversasDoBalcao([{ ...novaRecente, bloqueio: { motivo: 'x' } }], filtros, AGORA).length, 0, 'bloqueada esperando não entra')
+  assert.equal(aguardando([clienteRecente]).length, 1, '#4068')
+  assert.equal(conversasDoBalcao([{ ...novaRecente, estado: 'Encerrado' }], filtros).length, 0)
+  assert.equal(aguardando([novaRespondida]).length, 0, 'já respondida não entra')
+  assert.equal(conversasDoBalcao([novaRespondida], filtros).length, 1, '#4068: respondida segue na fila, em outro grupo')
+  assert.equal(conversasDoBalcao([{ ...novaRecente, bloqueio: { motivo: 'x' } }], filtros).length, 0, 'bloqueada esperando não entra')
 })
 
 confere('Urgência: entre os novos, quem ninguém abriu vem antes de quem já foi visto, mesmo sendo mais recente', () => {
@@ -117,14 +120,15 @@ confere('aba "Precisa de você" em "Recentes" e "Entrega": não vistos, depois v
     ['alergica', 'nova-nao-vista', 'nova-vista', 'nova-vista-recente', 'atrasada'])
 })
 
-confere('painel Agora: o novo de 1 min entra em "Responder" com o rótulo do selo; cliente com pedido de 1 min fica fora; a contagem bate com o selo do menu', () => {
+confere('painel Agora: o novo de 1 min entra em "Responder" com o rótulo do selo; cliente com pedido de 1 min entra também (#4068); a contagem bate com o selo do menu', () => {
   const clienteRecente = conversa('cliente-recente', 1, 'oi', { relacionamento: 'cliente' })
   const lista = [clienteRecente, novaRecente, atrasada]
   const { responder } = filasDoAgora(lista, AGORA)
-  assert.deepEqual(responder.map((i) => i.id), ['nova-recente', 'atrasada'])
-  assert.equal(responder[0].rotulo, 'Novo · sem pedido')
+  assert.deepEqual(responder.map((i) => i.id), ['nova-recente', 'atrasada', 'cliente-recente'])
+  assert.equal(responder[2].rotulo, 'Esperando você')
+  assert.equal(responder[0].rotulo, 'Novo')
   assert.equal(responder.length, contarPrecisaDeVoce(lista, AGORA), 'o Agora conta o mesmo que o selo do menu')
-  assert.ok(!filasDoAgora([clienteRecente], AGORA).responder.length, 'cliente com pedido de 1 min fica fora')
+  assert.equal(filasDoAgora([clienteRecente], AGORA).responder.length, 1, 'cliente com pedido de 1 min entra')
 })
 
 confere('as outras ordens seguem como eram (aqui só "Todas"; a aba tem o caso acima)', () => {
@@ -154,10 +158,10 @@ confere('chip de origem: a fonte pelo nome, e "(anúncio campanha)" só quando �
   assert.equal(veioDeAnuncio(null), false)
 })
 
-confere('sem origem: "Origem não informada" no chat do site e "WhatsApp direto" no WhatsApp', () => {
-  assert.equal(origemDoContato({ canal: 'Chat do site', origem: null }).texto, 'Origem não informada')
-  assert.equal(origemDoContato({ canal: 'WhatsApp' }).texto, 'WhatsApp direto')
-  assert.equal(origemDoContato({ canal: 'WhatsApp', origem: { plataforma: 'outra', via: 'site' } }).texto, 'WhatsApp direto', 'origem sem fonte nem anúncio não diz nada')
+confere('sem origem: "Direto no site" no chat do site e "Direto no WhatsApp" no WhatsApp', () => {
+  assert.equal(origemDoContato({ canal: 'Chat do site', origem: null }).texto, 'Direto no site')
+  assert.equal(origemDoContato({ canal: 'WhatsApp' }).texto, 'Direto no WhatsApp')
+  assert.equal(origemDoContato({ canal: 'WhatsApp', origem: { plataforma: 'outra', via: 'site' } }).texto, 'Direto no WhatsApp', 'origem sem fonte nem anúncio não diz nada')
   assert.equal(origemDoContato({ canal: 'E-mail' }), null)
   assert.equal(origemDoContato({ canal: 'Chat do site' }).informada, false)
 })
@@ -170,10 +174,8 @@ confere('o chip entra no contexto do cartão, sem confundir com a origem da pass
   const novo = contextoDaLinha({ clienteNovo: true, origemContato: { texto: 'Instagram', icone: 'instagram' } })
   assert.deepEqual(novo.map((i) => i.texto), ['Novo · Instagram'], 'estado e origem são uma pílula só')
   assert.equal(novo[0].icone, 'user-plus')
-  const estado = { texto: 'Esperando você', tom: 'aviso' }
-  assert.deepEqual(pilulasDaLinha(estado, true, novo).map((i) => i.texto), ['Novo · Instagram', 'Esperando você'], 'estado e origem juntos, depois o estado da conversa')
   const comum = contextoDaLinha({ origemContato: { texto: 'Instagram', icone: 'instagram' } })
-  assert.deepEqual(pilulasDaLinha(estado, true, comum).map((i) => i.texto), ['Esperando você', 'Instagram'], 'fora do cliente novo o estado segue na frente')
+  assert.equal(comum[0].texto, 'Instagram')
 })
 
 // #4019: o tom do aviso do nome vem do domínio; só o âmbar (que a Pilula não tem) vira "aviso".
@@ -184,15 +186,11 @@ confere('o aviso do nome mantém o tom do domínio: "Completar nome" é aviso, "
   assert.equal(tom({ texto: 'Sem tom' }), 'aviso', 'sem tom, o padrão é aviso')
 })
 
-confere('cartão com pedido, entrega, janela e origem: a origem vem depois de tudo; no cliente novo, logo depois do selo', () => {
-  const origemContato = { texto: 'Instagram', icone: 'instagram' }
-  const pedido = { texto: 'Em preparo', icone: 'cooking-pot', tom: 'neutro' }
-  const antigo = contextoDaLinha({ origemContato, pedido, entregaAte: '19:00' })
-  assert.deepEqual(pilulasDaLinha(null, false, antigo).map((i) => i.texto), ['Em preparo', 'entrega até 19:00', 'Instagram'])
-  const fechada = contextoDaLinha({ origemContato, pedido, janelaFechada: true })
-  assert.deepEqual(pilulasDaLinha(null, false, fechada).map((i) => i.texto), ['Só modelo', 'Em preparo', 'Instagram'])
-  const novo = contextoDaLinha({ clienteNovo: true, origemContato, pedido })
-  assert.deepEqual(pilulasDaLinha(null, false, novo).map((i) => i.texto), ['Novo · Instagram', 'Em preparo'])
+confere('cartão: a origem vem depois do aviso de dinheiro e só no cliente novo (#4068)', () => {
+  const cartao = readFileSync(new URL('../src/features/caixa-de-entrada/CartaoConversa.jsx', import.meta.url), 'utf8')
+  assert.ok(cartao.indexOf('avisos.push(marca.texto)') >= 0)
+  assert.ok(cartao.indexOf('avisos.push(origem)') > cartao.indexOf('avisos.push(marca.texto)'))
+  assert.match(cartao, /const origem = estadoNovo \? origemDoContato\(conversa\) : null/)
 })
 
 confere('faixa "Veio de": o caminho entre chat do site e WhatsApp da mesma pessoa, em ordem de hora', () => {
@@ -205,9 +203,9 @@ confere('faixa "Veio de": o caminho entre chat do site e WhatsApp da mesma pesso
   assert.deepEqual(caminhoDaPessoa(site, [zap, site]).passos.map((p) => p.texto), ['chat do site 12:20', 'WhatsApp 12:21'], 'o mesmo caminho de qualquer das duas conversas')
   // Sem cadastro não há como saber que são a mesma pessoa: um passo só.
   const solta = caminhoDaPessoa({ ...zap, clienteId: null }, [site, zap])
-  assert.deepEqual(solta.passos.map((p) => p.texto), ['WhatsApp direto 12:21'])
-  assert.equal(solta.origem, null, '"WhatsApp direto" já diz tudo')
-  assert.equal(caminhoDaPessoa({ ...site, clienteId: null, origem: null }, [site]).origem.texto, 'Origem não informada')
+  assert.deepEqual(solta.passos.map((p) => p.texto), ['Direto no WhatsApp 12:21'])
+  assert.equal(solta.origem, null, '"Direto no WhatsApp" já diz tudo')
+  assert.equal(caminhoDaPessoa({ ...site, clienteId: null, origem: null }, [site]).origem.texto, 'Direto no site')
   assert.deepEqual(caminhoDaPessoa(zap, [zap, site]).passos.map((p) => p.chave), ['s', 'w'], 'a chave de cada passo é a conversa')
 })
 
@@ -217,7 +215,7 @@ confere('caminho: só a mesma data da conversa aberta ou conversas ainda abertas
     origem: { plataforma: 'google', via: 'site', fonte: 'google', meio: 'cpc', campanha: 'x', temIdClique: true } }
   const semana = caminhoDaPessoa(zap, [zap, antigaEncerrada])
   assert.deepEqual(semana.passos.map((p) => p.chave), ['w'], 'quem volta semanas depois não herda a visita antiga')
-  assert.equal(semana.origem, null, 'a origem antiga não vaza para a conversa de hoje ("WhatsApp direto" já diz tudo)')
+  assert.equal(semana.origem, null, 'a origem antiga não vaza para a conversa de hoje ("Direto no WhatsApp" já diz tudo)')
   const abertaOntem = { ...antigaEncerrada, id: 'b', iniciadaEm: '2026-12-21T15:00:00Z', estado: 'Aberto' }
   const ontem = caminhoDaPessoa(zap, [zap, abertaOntem])
   assert.deepEqual(ontem.passos.map((p) => p.texto), ['chat do site 21/12 12:00', 'WhatsApp 12:21'], 'aberta de outro dia entra, com a data')
@@ -232,8 +230,8 @@ confere('caminho: só a mesma data da conversa aberta ou conversas ainda abertas
 confere('faixa e bloco só aparecem com o que contar (origem, ou mais de um canal)', () => {
   const zap = { id: 'w', clienteId: 'c1', canal: 'WhatsApp', iniciadaEm: '2026-12-22T15:21:00Z', mensagens: [] }
   assert.equal(caminhoParaMostrar({ ...zap, canal: 'E-mail' }, []), null, 'um canal sem regra de origem: nada a contar')
-  assert.equal(caminhoParaMostrar(zap, [zap]), null, '"WhatsApp direto" sozinho não vira faixa')
-  assert.ok(caminhoParaMostrar({ ...zap, canal: 'Chat do site' }, []), '"Origem não informada" é uma origem')
+  assert.equal(caminhoParaMostrar(zap, [zap]), null, '"Direto no WhatsApp" sozinho não vira faixa')
+  assert.ok(caminhoParaMostrar({ ...zap, canal: 'Chat do site' }, []), '"Direto no site" é uma origem')
 })
 
 // Textos com "Lead" que a atendente lê: strings e texto de JSX, fora de comentário. Divide por /\r?\n/: em checkout com CRLF o "\r" do fim da linha
@@ -293,12 +291,19 @@ confere('cliente novo esperando: não visto pisca, visto fica verde, respondido 
 confere('selo do novo: "Novo" ou "Visto" junto da origem, em âmbar ou verde, com ícone diferente', () => {
   const instagram = { texto: 'Instagram', icone: 'instagram' }
   assert.deepEqual(seloDoNovo(ESTADO_DO_NOVO.NAO_VISTO, instagram), { texto: 'Novo · Instagram', icone: 'user-plus', tom: 'marca' })
-  assert.deepEqual(seloDoNovo(ESTADO_DO_NOVO.VISTO, { texto: 'WhatsApp direto', icone: 'whatsapp' }), { texto: 'Visto · WhatsApp direto', icone: 'circle-check', tom: 'ok' })
+  assert.deepEqual(seloDoNovo(ESTADO_DO_NOVO.VISTO, { texto: 'Direto no WhatsApp', icone: 'whatsapp' }), { texto: 'Visto · Direto no WhatsApp', icone: 'circle-check', tom: 'ok' })
   assert.equal(seloDoNovo(ESTADO_DO_NOVO.NAO_VISTO, null, { semPedido: true }).texto, 'Novo · sem pedido')
   assert.equal(seloDoNovo(ESTADO_DO_NOVO.VISTO).texto, 'Visto')
 })
 
-confere('na fila a origem só vira pílula quando informa algo; "Origem não informada", "Site direto" e "WhatsApp direto" ficam de fora', () => {
+confere('#4067: o selo é só "Novo"; se há pedido, quem diz é o painel', () => {
+  assert.equal(SELO_CLIENTE_NOVO.texto, 'Novo')
+  for (const conversa of [novaRecente, { ...novaRecente, pedidoStatus: 'aguardando_pagamento' }]) {
+    assert.equal(filasDoAgora([conversa], AGORA).responder[0].rotulo, 'Novo')
+  }
+})
+
+confere('na fila a origem só vira pílula quando informa algo; "Direto no site", "Site direto" e "Direto no WhatsApp" ficam de fora', () => {
   const rel = (c) => origemDoContato(c)?.relevante
   assert.equal(rel({ canal: 'Chat do site' }), false)
   assert.equal(rel({ canal: 'WhatsApp' }), false)
@@ -308,12 +313,11 @@ confere('na fila a origem só vira pílula quando informa algo; "Origem não inf
   assert.equal(rel({ canal: 'WhatsApp', origem: { plataforma: 'meta', via: 'anuncio_whatsapp', tituloAnuncio: 'Fondue', temIdClique: true } }), true)
 })
 
-confere('título "Novos sem pedido · N": só quando os novos estão juntos na lista', () => {
-  const novo = (c) => clienteNovoEsperando(c, AGORA)
-  assert.deepEqual(grupoDosNovos([alergica, novaRecente, novaSemCadastro, atrasada], novo), { primeiroId: 'nova-recente', total: 2 })
-  assert.equal(grupoDosNovos([novaRecente, cliente, novaSemCadastro], novo), null, 'espalhados: um título no primeiro enganaria')
-  assert.equal(grupoDosNovos([cliente, atrasada], novo), null)
-  assert.equal(grupoDosNovos([], novo), null)
+confere('#4068: os novos esperando ficam no grupo "Aguardando": restrição sem resposta primeiro, depois por tempo de espera', () => {
+  assert.deepEqual(ids(agruparFila([alergica, novaRecente, novaSemCadastro, atrasada], AGORA).aguardando), ['alergica', 'atrasada', 'nova-sem-cadastro', 'nova-recente'])
+  assert.deepEqual(agruparFila([], AGORA).aguardando, [])
+  // A tela usa filaEmGrupos: na ordem padrão o novo não fura a fila, só pisca até ser visto.
+  assert.deepEqual(ids(filaEmGrupos([novaRecente, atrasada], AGORA).aguardando), ['atrasada', 'nova-recente'])
 })
 
 confere('abrir a conversa é vê-la: o cartão de quem abriu fica "Visto" na hora; as outras conversas não mudam', () => {

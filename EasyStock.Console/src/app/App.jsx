@@ -21,6 +21,7 @@ import { telasDaDemonstracao } from './demonstracao'
 import { identidadeDaSessao } from '../infra/api/sessao'
 import { gravarVisita, lerVisita } from '../infra/api/visitaDaSessao'
 import { useSessaoApi } from '../aplicacao/useSessaoApi'
+import { useSugestaoDeNota } from '../aplicacao/useSugestaoDeResposta'
 import { useRascunhosDeNotas } from '../aplicacao/useRascunhosDeNotas'
 import { useNotificacoesDaSessao } from '../aplicacao/useNotificacoesDaSessao'
 import { useAvisosNoAparelho } from '../aplicacao/useAvisosNoAparelho'
@@ -39,7 +40,7 @@ import { ehRotaDoLink } from '../dominio/usuarios'
 import { useTokenDoLink } from './useTokenDoLink'
 import { googleDoConvite } from '../aplicacao/convite'
 import { AvisoDaAcaoApi, FaixaApi, LimparAvisoAoNavegar } from './FaixaApi'
-import { contarPrecisaDeVoce } from '../dominio/atencao'
+import { contarPrecisaDeVoce } from '../dominio/grupoDaFila'
 import { useTituloDaAba } from '../aplicacao/useTituloDaAba'
 import { TITULO_BASE, tituloDaAba } from '../dominio/tituloDaAba'
 import { chaveDoToque, pedidoAcabouDeNascer } from '../dominio/pedido'
@@ -103,7 +104,7 @@ function Composicao({ rota }) {
   } = useAtendimento()
   const {
     salvarNota, adicionarItem, ajustarQuantidade, fecharEncerramento,
-    definirRascunho, selecionar,
+    definirRascunho,
   } = useAcoes()
   const { janelas } = useCatalogo()
 
@@ -128,6 +129,7 @@ function Composicao({ rota }) {
   const tamanho = useTamanhoTela()
   const celular = tamanho === CELULAR
   const notaSelecionada = notas.find((nota) => nota.id === selecionada?.id)
+  const sugestaoDeNota = useSugestaoDeNota()
   const editorNotaVisivel = celular && modal === 'nota' && notaAtiva === notaSelecionada?.chave
   // Outra conversa abre no atendimento; o rascunho privado continua pertencendo à anterior.
   const conversaDaNota = useRef(selecionada?.id)
@@ -147,14 +149,12 @@ function Composicao({ rota }) {
     devolverFocoAoCampo.current = false
     if (focaOCampoAoAbrir({ celular, ponteiroFino: temPonteiroFino() })) focarCampoDeMensagem()
   }, [modal, celular])
-  const precisaCadastrarParaNota = (id) => FONTE_API && !conversas.find((conversa) => conversa.id === id)?.clienteId
   const pausarNota = (chave, aba = 'atendimento', destino = 'comanda') => {
     if (memoriaNotas.ler().ativa !== chave) return
     const dona = notas.find((nota) => nota.chave === chave)
     memoriaNotas.pausar()
     setModal((atual) => atual === 'nota' ? null : atual)
-    if (destino === 'cadastro' && dona?.id !== selecionada?.id) selecionar(dona.id)
-    if (celular || destino === 'cadastro') solicitarPainel(aba, destino, dona?.id)
+    if (celular) solicitarPainel(aba, destino, dona?.id)
   }
   const editoresNotas = notas.map((nota) => (
     <ModalNota
@@ -164,13 +164,12 @@ function Composicao({ rota }) {
       nomeCliente={nota.nome}
       rascunho={nota}
       outraConversa={selecionada?.id !== nota.id}
-      precisaCadastrar={precisaCadastrarParaNota(nota.id)}
-      aoCadastrar={() => pausarNota(nota.chave, 'ficha', 'cadastro')}
+      notas={conversas.find((conversa) => conversa.id === nota.id)?.cliente?.notas ?? []}
+      aoSugerir={FONTE_API && sugestaoDeNota.disponivel ? () => sugestaoDeNota.pedir(nota.id) : null}
       aoGuardar={(campo) => memoriaNotas.guardar(nota.chave, campo)}
       aoFechar={() => pausarNota(nota.chave)}
       aoComanda={() => pausarNota(nota.chave, 'ficha')}
       aoSalvar={async (texto) => {
-        if (precisaCadastrarParaNota(nota.id)) return false
         if (!memoriaNotas.iniciarGravacao(nota.chave)) return false
         try {
           const resultado = await salvarNota(nota.id, texto)
@@ -671,7 +670,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
   const acesso = { permite: permitirModulo, acoes: dados.acoes ?? {}, aoSair: sair, sessaoPersistente: sessao.persistente,
     busca: <Botao variante="texto" icone="search" aria-label="Buscar na Casa" aria-haspopup="dialog" onClick={() => abrirBusca(true)}>Buscar</Botao>,
     conta: { nome: sessao.usuario?.nome ?? null, casa: sessao.empresa?.nome ?? null },
-    notificacoes: <SinoDaSessao avisos={avisos} aparelho={avisosNoAparelho} /> }
+    notificacoes: <SinoDaSessao avisos={avisos} aparelho={avisosNoAparelho} sessao={sessao} /> }
   let tela
   if (!permiteRota(dados, rota)) tela = (
     <main className={css.estadoAcesso} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label="Tela sem acesso para o seu perfil">

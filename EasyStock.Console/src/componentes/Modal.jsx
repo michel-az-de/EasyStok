@@ -32,9 +32,13 @@ import css from './Modal.module.css'
 //
 // #2258 (auditoria F4, T17): `confirmarDescarte` é o "Descartar alterações?" do sistema inteiro. Com
 //   dado digitado, Esc, clique no fundo e o X não fecham calados nem descartam calados: o modal pergunta
-//   ali mesmo, e o foco vai para "Continuar editando". Esc na pergunta volta para a edição.
+//   ali mesmo, no rodapé (#4071), e o foco vai para "Continuar". O segundo Esc sai.
 //   `segurarFechamento` segue para o caso em que nem descartar pode (envio em andamento).
 export const LARGURAS_DO_MODAL = Object.freeze({ sm: 'var(--modal-sm)', md: 'var(--modal-md)', lg: 'var(--modal-lg)', xl: 'var(--modal-xl)' })
+
+// #4071: o "Fechar"/"Cancelar" de um rodapé passa pelo mesmo caminho do Esc, do X e do clique fora.
+export const pedirFechamento = (evento) => evento.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
+const CAMPO = 'input, textarea, select, [contenteditable="true"]'
 
 // #3556: `voltarFecha` (a `ligarVoltarDaJanela`, passada por quem usa: componente não importa de aplicacao) dá à janela uma entrada no histórico, e o Voltar do navegador faz o que o Esc faz. Com outra
 //   janela por cima, fecha só a de cima. A janela que fica liga de novo no mesmo popstate (a ligação anterior se gastou).
@@ -65,7 +69,8 @@ export function Modal({
   const campoAntesDaPergunta = useRef(null)
   const abrirPergunta = () => {
     const ativo = typeof document === 'undefined' ? null : document.activeElement
-    campoAntesDaPergunta.current = ativo?.matches?.('input, textarea, select, [contenteditable="true"]') ? ativo : null
+    // #4071: quem fecha pelo X ou pelo rodapé já tirou o foco do campo; vale o último que o teve.
+    if (ativo?.matches?.(CAMPO)) campoAntesDaPergunta.current = ativo
     setPerguntando(true)
   }
   const voltarAEdicao = () => {
@@ -105,7 +110,11 @@ export function Modal({
     focarNaAbertura()
     // Onde o foco estava dentro desta janela, para voltar para lá se ela precisar reabrir.
     let ultimoFoco = null
-    const aoFocar = ({ target }) => { if (target.closest('dialog') === dialogo) { ultimoFoco = target; ultimoFocoDoModal.set(dialogo, target) } }
+    const aoFocar = ({ target }) => {
+      if (target.closest('dialog') !== dialogo) return
+      ultimoFoco = target; ultimoFocoDoModal.set(dialogo, target)
+      if (target.matches(CAMPO)) campoAntesDaPergunta.current = target
+    }
     const reabrir = () => {
       const antes = ultimoFoco
       dialogo.showModal()
@@ -117,13 +126,15 @@ export function Modal({
 
     const fecharSeLivre = () => {
       if (segurarRef.current || !aoFecharRef.current) return
-      if (perguntandoRef.current) { voltarAEdicao(); return }
-      if (descarteRef.current) { abrirPergunta(); return }
+      if (descarteRef.current && !perguntandoRef.current) { abrirPergunta(); return }
       aoFecharRef.current()
     }
-    const aoCancelar = (evento) => { evento.preventDefault(); if (janelasPorCima().length === 0) fecharSeLivre() }
+    // Sem ativação o Chromium não deixa cancelar e fecha em seguida: quem decide é o `close`, para um gesto
+    // só nunca valer por dois.
+    const aoCancelar = (evento) => { evento.preventDefault(); if (evento.cancelable !== false && janelasPorCima().length === 0) fecharSeLivre() }
     // Clique no ::backdrop chega no próprio <dialog>, nunca no conteúdo.
-    const aoClicar = (evento) => { if (evento.target === dialogo) fecharSeLivre() }
+    // O duplo clique é um gesto só: o segundo não responde a pergunta que o primeiro abriu.
+    const aoClicar = (evento) => { if (evento.target === dialogo && !(evento.detail > 1)) fecharSeLivre() }
     // #2078 (revisão R2): o Chromium só deixa cancelar o `cancel` com ativação do usuário desde o
     // último; o 2º Esc seguido fecha o dialog sozinho e o React seguia achando que estava aberto (folha
     // sumida, valor perdido).
@@ -138,7 +149,10 @@ export function Modal({
       const porCima = janelasPorCima()
       if (porCima.length > 0) porCima.forEach((janela) => janela.dispatchEvent(new Event('janela:subir')))
       else if (!segura) aoFecharRef.current()
-      else if (descarteRef.current && !segurarRef.current) abrirPergunta()
+      else if (descarteRef.current && !segurarRef.current) {
+        if (perguntandoRef.current) aoFecharRef.current?.()
+        else abrirPergunta()
+      }
     }
     dialogo.addEventListener('focusin', aoFocar)
     dialogo.addEventListener('janela:subir', aoSubir)
@@ -190,27 +204,31 @@ export function Modal({
       aria-modal="true"
     >
       {/* Distingue fechar a janela de sair da sessão e do botão do rodapé. */}
-      <BotaoIcone rotulo="Fechar janela" dica="Fechar (Esc)" icone="x" tom="secundario" className={css.fecharCanto} data-fechar-canto disabled={!aoFechar}
-        onClick={() => { if (confirmarDescarte && !segurarFechamento) abrirPergunta(); else aoFechar?.() }} />
+      <BotaoIcone rotulo="Fechar janela" dica="Fechar (Esc)" icone="x" className={css.fecharCanto} data-fechar-canto disabled={!aoFechar}
+        onClick={() => { if (confirmarDescarte && !segurarFechamento && !perguntaValida) abrirPergunta(); else aoFechar?.() }} />
       {/* Integração: título e rodapé fora da rolagem. Folha comprida (resumo
           do Encerrar, canhoto) rolava o título para fora e escondia o botão de
           ação lá embaixo; agora só o miolo rola. */}
       <h2 id={`${id}-titulo`} className={css.titulo} tabIndex={-1} data-titulo-do-dialogo>{titulo}</h2>
       <div className={css.conteudo}>
-        {perguntaValida && (
-          <div className={css.descarte} role="alert">
-            <p>Descartar o que foi digitado?</p>
-            <div className={css.descarteAcoes}>
-              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- o foco vai para a opção que não perde nada */}
-              <Botao variante="secundario" autoFocus onClick={voltarAEdicao}>Continuar editando</Botao>
-              <Botao variante="perigo" onClick={() => { setPerguntando(false); aoFechar?.() }}>Descartar</Botao>
-            </div>
-          </div>
-        )}
         {descricao && <p id={`${id}-descricao`} className={css.sub}>{descricao}</p>}
         {children}
       </div>
-      {rodape && <div className={css.rodape}>{rodape}</div>}
+      {/* #4071: a pergunta ocupa o lugar dos botões. Eles seguem montados (escondidos) e seguram a altura:
+          nada no miolo se mexe. */}
+      {(rodape || perguntaValida) && (
+        <div className={css.pe}>
+          {rodape && <div className={`${css.rodape} ${perguntaValida ? css.encoberto : ''}`}>{rodape}</div>}
+          {perguntaValida && (
+            <div className={css.pergunta} role="alert">
+              <p>Sair sem salvar?</p>
+              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- o foco vai para a opção que não perde nada */}
+              <Botao variante="secundario" autoFocus onClick={voltarAEdicao}>Continuar</Botao>
+              <Botao variante="perigo" onClick={() => { setPerguntando(false); aoFechar?.() }}>Sair</Botao>
+            </div>
+          )}
+        </div>
+      )}
     </dialog>
   )
 }

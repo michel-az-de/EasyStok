@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const raiz = resolve(import.meta.dirname, '..')
@@ -71,14 +72,14 @@ async function preparar(deOutra) {
   page.on('pageerror', (e) => erros.push(e.message))
   page.on('dialog', async (d) => { nativos.push(d.message()); await d.dismiss() })
   await page.goto(`${origem}/#/m/atendimento/balcao`, { waitUntil: 'networkidle', timeout: 120_000 })
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   await page.getByText('Bia Souza').first().click()
   return { contexto, page, chamadas, nativos }
 }
 
 const dialogo = (page) => page.getByRole('dialog', { name: 'Conversa de outra atendente' })
 const casos = {
-  assumir: { deOutra: false, abrir: (p) => p.getByRole('button', { name: 'Assumir conversa' }), disparar: (b) => b.click(), caminho: '/assumir' },
+  assumir: { deOutra: false, abrir: (p) => p.getByRole('button', { name: 'Assumir', exact: true }), disparar: (b) => b.click(), caminho: '/assumir' },
   responder: { deOutra: true, abrir: (p) => p.getByRole('textbox', { name: 'Mensagem para o cliente' }), disparar: async (c) => { await c.fill('Posso ajudar?'); await c.press('Enter') }, caminho: '/mensagens' },
 }
 

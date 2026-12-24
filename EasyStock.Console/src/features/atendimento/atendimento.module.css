@@ -23,6 +23,7 @@
    onde quebra: a dica não abre em toque, então ele não pode sumir atrás do prazo. Quebrar a linha toda dobrava o cabeçalho. */
 @media (max-width: 759px) {
   .cabecalho h2 small { white-space: normal; overflow: visible; }
+  .palavraDoAtendimento { display: none; }
   /* #4026: a coluna de 190 px cortava o atraso da espera atrás das reticências. Quem encolhe e leva a reticência é a identificação; o atraso e o prazo ficam inteiros. */
   .apoioPrincipal { display: flex; overflow: hidden; white-space: pre; }
   .identificacaoDoCabecalho { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -144,7 +145,7 @@
   border: var(--b-1) solid var(--linha-media); font-weight: 600; text-decoration: none;
 }
 .linkCardapio:hover { background: var(--preenchimento); }
-.linkCardapio:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.linkCardapio:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 
 /* Divisória entre atendimentos (decisão 46, "Encerrar" v2): encerrado nunca
    reabre o mesmo atendimento, o fio precisa mostrar onde um terminou e o
@@ -217,9 +218,8 @@
   display: flex; flex-direction: column; gap: var(--e-2);
 }
 .caixa {
-  background: var(--papel); border: 0;
-  border-radius: var(--r-2); box-shadow: none; padding: var(--e-2);
-  display: flex; flex-direction: column; gap: 0;
+  background: var(--papel); border: var(--b-1) solid var(--linha-media);
+  border-radius: var(--r-3); display: flex; flex-direction: column;
 }
 /* O campo some dentro da caixa: sem borda, sem fundo, sem alça de redimensionar.
    Cresce com o texto (field-sizing) até um terço da tela e então rola. */
@@ -232,20 +232,12 @@
   field-sizing: content;
 }
 .caixa:has(textarea:disabled) { background: var(--preenchimento); box-shadow: none; }
-.caixa:focus-within {
-  box-shadow: none;
-}
+
 /* #3317 (F19): o anel do campo é o da marca, como o dos outros controles. O --halo (20% de alfa) dava 1,3:1 no
    claro e 1,7:1 no escuro; o mínimo é 3:1 (WCAG 1.4.11). */
-.caixa:has(:focus-visible) { outline: 3px solid var(--marca); outline-offset: 2px; }
-/* #3386 (r5 P2-8a): antes de assumir, o laranja é da ação principal (Assumir); o foco do campo usa o neutro. */
-.caixa[data-antes-de-assumir]:has(:focus-visible) { outline-color: var(--tinta-2); }
-.acoes {
-  display: flex; gap: var(--e-2); align-items: center; flex-wrap: wrap;
-  padding: var(--e-2) 0 0 0; border-top: 0; margin: 0;
-  justify-content: flex-start;
-}
-.acoes .enviar { margin-left: auto; }
+.caixa:has(textarea:focus-visible) { outline: var(--b-1) solid var(--tinta-3); outline-offset: 0; }
+.caixa > div:not(.acoes):not([data-sugestao]) { min-width: 0; padding: var(--e-1) var(--e-1) 0; }
+.acoes { display: flex; align-items: center; gap: var(--e-1); padding: 0 var(--e-2) var(--e-2); }
 .abrirModelos { align-self: flex-start; }
 /* #1761 (L8): conversa encerrada em uma linha neutra, no lugar do campo. */
 .linhaEncerrada {
@@ -355,12 +347,6 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 }
 /* #3392 (r10, H8): em tela baixa (notebook e tablet deitado) o respiro do composer cede às mensagens, nunca o campo. */
 @media (max-height: 820px) { .composer { padding-block: 0 var(--e-1); } }
-/* #3392 (r10, H8): na barra, entre as ações e o Enviar; encolhe com reticências antes de empurrar qualquer botão. */
-.acoes > .restricaoNaBarra {
-  order: 2; margin: 0 0 0 auto; align-self: center; min-width: 0; padding-inline: var(--e-2); flex-shrink: 100;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-apoio); color: var(--tinta-3);
-}
-.acoes > .restricaoNaBarra + .enviar { margin-left: 0; }
 
 /* #2134: o que acabou de acontecer com o "responder é assumir", junto do campo. */
 .avisoAssumiu, .erroAssumir {
@@ -376,79 +362,38 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 .canal_camera { color: var(--c-instagram); }
 .canal_globo { color: var(--c-site); }
 
-/* Rodada 6c: barra do composer com ícone em cada ação, botões fantasma que
-   ganham fundo no hover, e o enviar redondo com seta, como no Mensagens. */
-.acoes > button:not(.enviar) {
+/* #4070: a linha de botões, sem borda e sem fundo, na mesma altura. Ordem no DOM: Emoji, +, Mensagens, Nota, (vão),
+   microfone, Enviar. Só o Enviar tem cor. */
+.acoes button:not(.enviar) {
   background: transparent; border-color: transparent; box-shadow: none;
-  color: var(--tinta-2); padding: 0 var(--e-3); min-height: var(--toque); gap: var(--e-2);
+  color: var(--tinta-2); min-height: var(--toque); gap: var(--e-2);
 }
-.acoes > button:not(.enviar):hover:not(:disabled) { background: var(--preenchimento); color: var(--tinta); border-color: transparent; }
-/* #1868: desabilitado sem opacidade, como no Botao.module.css (opacidade derrubava o contraste). */
-.acoes > button:not(.enviar):disabled { background: transparent; color: var(--tinta-3); opacity: 1; }
-.acoes > button svg { width: 20px; height: 20px; }
-.acoes .enviar {
+.acoes button:not(.enviar):hover:not(:disabled) { background: var(--preenchimento); color: var(--tinta); }
+.acoes button:not(.enviar):disabled { background: transparent; border-color: transparent; color: var(--tinta-3); opacity: 1; }
+.acoes button:disabled:not(.enviar) svg { opacity: 0.55; }
+.acoes > button.botaoRespostas, .acoes > button.botaoNota {
+  padding-inline: var(--e-2); min-width: var(--toque); font-size: var(--t-apoio); font-weight: 600; white-space: nowrap;
+}
+.acoes > .gravar { margin-left: auto; }
+.acoes > .enviar {
   width: var(--toque); min-width: var(--toque); height: var(--toque); min-height: var(--toque); padding: 0;
   border-radius: var(--r-2);
+  transition: background-color var(--dur-curta) var(--ease-padrao), color var(--dur-curta) var(--ease-padrao);
 }
-.acoes .enviar:disabled { background: var(--preenchimento-forte); color: var(--tinta-3); }
-/* #3355: o Gravar é secundário; o hover dele não pode ter a cor do Enviar desabilitado (--preenchimento-forte). */
-.acoes .gravar:hover:not(:disabled) { background: var(--atd-preenchimento-hover); }
-.acoes .gravar:active:not(:disabled) { background: var(--atd-preenchimento-ativo); }
-/* Desabilitado (canal sem áudio) mais leve que o habilitado: fundo transparente; o tracejado do Botao segue. */
-.acoes .enviar.gravar:disabled { background: transparent; } /* mais específico que .acoes .enviar:disabled, que vem depois */
-.acoes .enviar { transition: background-color var(--dur-curta) var(--ease-padrao), color var(--dur-curta) var(--ease-padrao); }
-@media (max-width: 759px) {
-  .acoes .enviar { width: var(--toque); margin-left: auto; }
-}
+.acoes > .enviar:disabled { background: var(--preenchimento); border-color: transparent; color: var(--tinta-3); opacity: 1; }
 
 /* Subtítulo da conversa numa linha só, com reticência (regra de `.cabecalho h2 small`, acima), em vez de quebrar em
    pedaços ao lado do Encerrar. O texto inteiro fica no Tooltip. */
-/* #3234 (C2): o prazo longe do fim cabe só no desktop largo; abaixo disso a linha quebrava (#1761 L4). */
-@media (max-width: 1279px) {
-  .prazoFolgado { display: none; }
-}
 .cabecalho .identidade { min-width: 0; }
 
-/* Rodada 6d (banca estética, itens 2 e 16): composer em UMA linha, como no
-   Mensagens. Ícones de ação à esquerda, o campo numa pílula que cresce com o
-   texto, o enviar redondo à direita. A div .acoes some do layout (contents):
-   todo botão novo que entrar nela cai no grupo da esquerda sozinho, e quem
-   levar a classe .enviar ocupa o lugar do enviar (o microfone, por exemplo). */
-.caixa {
-  display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: var(--e-1);
-  padding: var(--e-1) var(--e-2); border-radius: var(--r-2);
-}
-/* Campo vazio e ações ocupam cerca de 120px com o respiro externo; anexos e erros podem crescer. */
-.caixa:has(textarea) { min-height: 72px; }
-.acoes { display: flex; flex-wrap: nowrap; gap: var(--e-1); padding: 0; order: 1; }
-.acoes > button:not(.enviar) { order: 1; width: var(--toque); min-width: var(--toque); min-height: var(--toque); padding: 0; border-radius: var(--r-2); }
-.caixa > :not(.acoes) { order: 0; flex: 1; min-width: 0; }
-.acoes > .enviar { order: 3; margin-left: auto; width: auto; min-width: var(--toque); padding-inline: var(--e-3); }
 .caixa textarea,
 .caixa textarea:hover,
 .caixa textarea:focus,
 .caixa textarea:disabled { min-height: var(--toque); padding: var(--e-2); line-height: var(--lh-corpo); }
-/* Enviar: a única mancha de cor da barra quando há texto; sem texto, tinta
-   clara da marca, visível no claro e no escuro. */
-.acoes .enviar:disabled { background: var(--preenchimento); color: var(--tinta-3); opacity: 1; }
-@media (max-width: 759px) {
-  .acoes .enviar { width: auto; min-width: var(--toque); margin-left: auto; }
-}
-
-/* Rodada 10, pedido do dono (25/09 23h42, "não vi pra enviar uma lista de
-   mensagens do sistema"): só o botão Respostas ganha rótulo visível junto do
-   ícone (especificidade de classe vence a regra redonda de cima, sem mexer
-   nos vizinhos ícone-só). Mesma pílula arredondada dos outros controles do
-   app (Automáticas do trilho, ControleLoja), não uma forma nova. */
-.acoes > button.botaoRespostas {
-  width: auto; min-width: auto; padding: 0 var(--e-3) 0 var(--e-3); gap: var(--e-1);
-  /* #1868: mesma altura e raio dos vizinhos com rótulo (Anexar, Fotos, Programar, Nota). */
-  min-height: var(--toque); border-radius: var(--r-2);
-  font-size: var(--t-apoio); font-weight: 600;
-}
-.acoes > button.botaoNota {
-  width: auto; min-width: var(--toque); padding-inline: var(--e-2); gap: var(--e-1);
-  font-size: var(--t-apoio); white-space: nowrap;
+/* #4070: em coluna estreita "Mensagens" e "Nota" ficam só com o ícone (o nome segue no leitor de tela e na dica). */
+@container composer (max-width: 519px) {
+  .rotuloBotao { display: none; }
+  .acoes { gap: 0; padding-inline: var(--e-1); }
 }
 
 /* Glifo real do canal (banca, item 24). */
@@ -466,19 +411,6 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 /* #3678: no desktop o avatar do cabeçalho mede 36 px (o grande, de 48, fazia o cabeçalho passar de 48). */
 @media (min-width: 760px) { .identidade > span:first-child { width: 36px; height: 36px; } }
 
-/* Integração: no celular (e em qualquer coluna estreita, rodada 9) o campo
-   ocupa a linha de cima inteira e os ícones descem para a de baixo; em
-   390 px de janela ou 420 px de coluna os ícones espremiam o campo e o
-   texto de apoio quebrava em seis linhas. Container query em vez de
-   @media: o celular sempre teve `.composer` estreito, mas o notebook de
-   1280 px com Balcão e Ficha abertos também tem, e a janela ali é larga. */
-/* Rodada 12 (issue #16): o teto subiu de 480 para 760 px porque os botões
-   ganharam nome visível; numa linha só, os nomes espremiam o campo. */
-@container composer (max-width: 760px) {
-  .caixa { flex-wrap: wrap; row-gap: var(--e-1); }
-  .caixa > :not(.acoes) { order: 0; flex-basis: 100%; }
-  .acoes > .enviar { margin-left: auto; }
-}
 
 /* Integração: no celular o Encerrar fica só com o ícone (o nome continua
    "Encerrar" para leitor de tela e para as provas), para o nome do cliente
@@ -526,28 +458,20 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
   white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tinta-2);
 }
 
-/* Nota interna é um evento compacto. Só a expansão mostra o papel manuscrito. */
-.postIt {
-  align-self: center; max-width: 100%;
-  margin: var(--e-4) 0; padding: 0;
-  background: transparent; color: var(--tinta);
-  border-radius: var(--r-2);
-  box-shadow: none;
-  font-size: var(--t-apoio); line-height: var(--lh-corpo);
-}
-.eventoNota { max-width: 100%; background: var(--alerta-pastel); }
+/* #4070: nota no fio em cinza neutro, sem amarelo nem letra de mão. */
+.postIt { align-self: center; max-width: 100%; margin: var(--e-4) 0; font-size: var(--t-apoio); line-height: var(--lh-corpo); }
+.eventoNota { max-width: 100%; background: var(--preenchimento); color: var(--tinta); border-radius: var(--r-2); }
 .eventoNota > summary {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); min-height: var(--toque);
   padding: var(--e-1) var(--e-3); list-style: none; cursor: pointer;
 }
 .eventoNota > summary::-webkit-details-marker { display: none; }
-.eventoNota > summary:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.eventoNota > summary:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .eventoNota[open] { width: min(340px, 100%); }
-.postIt p { margin: 0; padding: var(--e-2) var(--e-4) var(--e-4); white-space: pre-line; overflow-wrap: anywhere; font-family: var(--f-manuscrita); font-size: var(--t-valor); line-height: 1.4; }
+.postIt p { margin: 0; padding: var(--e-2) var(--e-4) var(--e-4); white-space: pre-line; overflow-wrap: anywhere; }
 .postItQuem { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--e-1); font-size: var(--t-micro); font-weight: 600; color: var(--tinta-2); }
 .postItQuem > svg { flex: none; }
 .verNota { font-size: var(--t-micro); font-weight: 700; color: var(--marca-forte); }
-@media (prefers-reduced-motion: reduce) { .postIt { transform: none; } }
 
 /* #1868: com coluna larga (1920, ou 1440 com nome curto) o topo da conversa fica numa linha só:
    nome à esquerda, ações à direita. Eram duas linhas sempre, com 48 px vazios ao lado do nome. */
@@ -566,24 +490,6 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 }
 .sistema.sistemaPedido svg { display: inline-block; vertical-align: -3px; margin-right: var(--e-1); }
 
-/* #1868: sem Anexar e Fotos (canal que não aceita mídia), Respostas, Programar e Nota cabem ao
-   lado do campo; a barra só quebra em coluna muito estreita. */
-@container composer (max-width: 760px) {
-  .caixaEnxuta { flex-wrap: nowrap; }
-  .caixaEnxuta > :not(.acoes) { order: 0; flex-basis: auto; }
-  .caixaEnxuta > .acoes > .enviar { margin-left: 0; }
-}
-@container composer (max-width: 359px) {
-  .caixa { column-gap: var(--e-1); }
-  .acoes { gap: var(--e-1); }
-  .acoes > button.botaoRespostas {
-    width: 96px; min-width: 96px; padding-inline: var(--e-1); gap: var(--e-1);
-    font-size: var(--t-micro);
-  }
-  .caixaEnxuta { flex-wrap: wrap; }
-  .caixaEnxuta > :not(.acoes) { order: 0; flex-basis: 100%; }
-  .caixaEnxuta > .acoes > .enviar { margin-left: auto; }
-}
 
 @media (max-width: 759px) {
   .modoLinha { gap: var(--e-2); }
@@ -700,12 +606,6 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 .apagada p { display: flex; align-items: center; gap: var(--e-1); font-style: italic; color: var(--tinta-2); }
 /* Gruda no pé do painel (a rolagem é do corpo): era o rodapé fixo da modal. */
 
-/* #3282: "Enviar e assumir" no celular: sem o ícone e em duas linhas, para não quebrar em três nem empurrar "Nota". */
-@media (max-width: 759px) {
-  .acoes > .enviar.enviarAssume { min-width: 84px; padding-inline: var(--e-2); font-size: var(--t-micro); line-height: 1.15; text-wrap: balance; }
-  .acoes > .enviar.enviarAssume svg { display: none; }
-}
-
 /* Crítica r1 (P0): em coluna estreita "Nota" vazava sobre o envio, que
 quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas e Nota ficam só no ícone (o nome
    segue no aria-label e na dica) e a fileira desce de linha antes de sobrepor. */
@@ -724,14 +624,14 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
    Botao (sem preenchimento, contorno tracejado, tinta-3, cursor not-allowed); o motivo segue no Tooltip. */
 /* #3392 (r10, H8): com contorno, o Enviar desabilitado era o único botão da barra com borda e lia como destaque. Agora tem o
    desenho dos outros desabilitados da barra (.acoes > button:disabled): sem fundo, sem contorno, tinta-3, cursor not-allowed. */
-.acoes > .enviar:disabled, .acoes > .enviar.enviarAssume:disabled { background: transparent; border-color: transparent; color: var(--tinta-3); cursor: not-allowed; }
+.acoes > .enviar:disabled { background: transparent; border-color: transparent; color: var(--tinta-3); cursor: not-allowed; }
 /* Crítica r2 (P2): o Enviar desabilitado também tem contorno contínuo de 1px (o tracejado do Botao lia como quebrado); segue sem
    preenchimento e em tinta-3, o que ainda o separa do ativo. */
 
 /* #3900: rascunho da assistente acima do campo. Fundo neutro e contorno inteiro, como os outros cartões da conversa. */
 .rascunhoAssistente {
-  margin: 0 0 var(--e-2); padding: var(--e-2) var(--e-3); display: grid; gap: var(--e-2);
-  background: var(--papel); border: var(--b-1) solid var(--linha); border-radius: var(--r-2); color: var(--tinta);
+  margin: 0; padding: var(--e-3); display: grid; gap: var(--e-2);
+  border-bottom: var(--b-1) solid var(--linha); color: var(--tinta);
   animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) backwards;
 }
 .rascunhoCabecalho { margin: 0; display: flex; align-items: baseline; gap: var(--e-2); font-size: var(--t-apoio); }
@@ -741,3 +641,21 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
   margin: 0; max-height: 9rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tinta);
 }
 .rascunhoAcoes { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+
+/* #4070: cabeçalho em duas linhas, sem faixa. */
+.seloNovo { color: var(--destaque); font-size: var(--t-apoio); font-weight: 600; white-space: nowrap; }
+.controle { display: flex; align-items: center; gap: var(--e-2); }
+.quemAtende { font-size: var(--t-micro); color: var(--tinta-2); white-space: nowrap; }
+.assumir { flex: none; }
+.avisoDaConversa { margin: var(--e-2) var(--e-4) 0; padding: var(--e-1) var(--e-3); text-align: center; font-size: var(--t-apoio); color: var(--tinta-2); border-radius: var(--r-2); }
+.avisoDeRisco { background: var(--erro-pastel); color: var(--erro); font-weight: 600; }
+.linhaDaPassagem { align-self: center; margin: var(--e-3) 0; font-size: var(--t-apoio); color: var(--tinta-2); text-align: center; }
+@media (max-width: 759px) { .quemAtende { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* #4070: tela estreita ou toque; o nome sai inteiro e a tecla some. */
+@media (max-width: 759px) {
+  .cabecalho h2 .nomeCliente { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .cabecalho .identidade > span:first-child { display: none; }
+  .assumir kbd { display: none; }
+}
+@media (hover: none) { .assumir kbd { display: none; } }
+@media (max-width: 759px) { .cabecalho h2 .nomeCliente * { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; } .cabecalho h2 .nomeCliente > * > [class*="capsula"] { display: none; } }

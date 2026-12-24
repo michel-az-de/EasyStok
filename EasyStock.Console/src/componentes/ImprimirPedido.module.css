@@ -17,7 +17,7 @@
 .rodapeImpressao { width: 100%; display: grid; gap: var(--e-2); }
 .rodapeImpressao p { margin: 0; }
 .acoesRodape { display: flex; justify-content: flex-end; gap: var(--e-2); flex-wrap: wrap; }
-.rodapeImpressao p:focus { outline: 2px solid var(--tinta); outline-offset: 3px; }
+.rodapeImpressao p:focus { outline: var(--anel-foco); outline-offset: 3px; }
 .erroHistorico { display: grid; justify-items: start; gap: var(--e-2); }
 .historico { margin-top: var(--e-4); border-top: 1px solid var(--linha); padding-top: var(--e-3); }
 .historico summary { cursor: pointer; font-weight: 700; color: var(--tinta); padding-block: var(--e-1); }

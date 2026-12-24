@@ -9,7 +9,7 @@ import { avisoJaEstaNaTela } from '../dominio/aviso'
 import { FUNCIONAMENTO_PADRAO, estaAberta } from '../dominio/funcionamento'
 import { historicoComPedidoVivo } from '../dominio/cliente'
 import {
-  conversasBloqueadasDoBalcao, conversasDoBalcao, conversasDoCliente, conversasEncerradasDoBalcao, ordenarBalcao, proximaDaFila,
+  conversasBloqueadasDoBalcao, conversasDoBalcao, conversasDoCliente, conversasEncerradasDoBalcao, filaEmGrupos, proximaDaFila,
 } from '../dominio/conversa'
 import { conversasParaEncerrarPorJanela } from '../dominio/janela'
 import { EVENTOS_DE_SOM } from '../dominio/atencao'
@@ -325,11 +325,8 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
       // primeira conversa" da ficha e do atendimento) precisa enxergar a
       // mesma ordem, senão o botão de estado vazio abre uma conversa
       // diferente da que está no topo da lista (achado da auditoria QA5).
-      visiveis: ordenarBalcao(
-        conversasDoBalcao(
-          conversasDaFila, estado.filtros, agora, estado.assumidas, aberta, estado.catalogo.janelas,
-          horarioDaLoja, usuario,
-        ),
+      visiveis: Object.values(filaEmGrupos(
+        conversasDoBalcao(conversasDaFila, estado.filtros, usuario),
         agora,
         {
           ordenacao: estado.filtros.ordenacao,
@@ -337,9 +334,8 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
           janelas: estado.catalogo.janelas,
           aberta,
           expediente: horarioDaLoja,
-          aba: estado.filtros.aba,
         },
-      ),
+      )).flat(),
       // #3363 (S3): o topo de "Precisa de você" que não é `atualId`, pela mesma regra de `visiveis` (mesmo usuário, mesma
       // ordem), lido só quando a atendente aperta Ctrl+Enter e por isso fora do cálculo de cada render.
       proximaDaFila: (atualId) => proximaDaFila(conversasDaFila, atualId, estado.filtros, agora, {

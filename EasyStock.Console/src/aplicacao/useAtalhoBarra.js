@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useCatalogo } from './contextos'
 import { faixaDoPedido, faixaParaCliente } from '../dominio/entrega'
-import { moverDestaque, resolverVariaveis, respostasDoSeletor, termoDaBarra } from '../dominio/respostas'
+import { moverDestaque, normalizarBusca, resolverVariaveis, respostasDoSeletor, termoDaBarra } from '../dominio/respostas'
+import { perguntasQueFaltam } from '../dominio/perguntasSugeridas'
 
 // Seletor rápido de respostas do compositor (#1441, homologação de 07/10, comparando
 // com o Lumina: "uma resposta rápida e já bem direta do que tem que ser feito").
@@ -34,10 +35,15 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
   const destaque = escolha.termo === termo ? escolha.indice : 0
   const setDestaque = (proximo) => setEscolha({ termo, indice: typeof proximo === 'function' ? proximo(destaque) : proximo })
 
-  const itens = useMemo(
+  const salvas = useMemo(
     () => (aberto ? respostasDoSeletor({ respostasProntas, termo }) : []),
     [aberto, termo, respostasProntas],
   )
+  // #4070: pelo botão, "Perguntar" vem antes das salvas. O atalho "/" continua só das salvas.
+  const procurado = normalizarBusca(termo)
+  const perguntas = !aberto || pelaBarra ? []
+    : perguntasQueFaltam(conversa).filter((p) => normalizarBusca(`${p.titulo} ${p.texto}`).includes(procurado)).map((p) => ({ ...p, pergunta: true }))
+  const itens = [...perguntas, ...salvas]
   const temRespostas = useMemo(() => (respostasProntas ?? []).some((r) => !r.arquivada), [respostasProntas])
 
   function fechar() {

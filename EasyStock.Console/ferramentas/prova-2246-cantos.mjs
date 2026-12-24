@@ -55,8 +55,9 @@ confere('painel móvel flutuante usa o raio de painel', () => {
   assert.match(regra(fonte('componentes/PainelMovel.module.css'), '.painel'), /border-radius:\s*var\(--r-3\)/)
 })
 
-confere('ponto de aviso do aparelho é redondo', () => {
-  assert.match(regra(fonte('features/notificacoes/notificacoes.module.css'), '.pontoAparelho'), /border-radius:\s*var\(--r-pilula\)/)
+// #4069: a bolinha do aparelho saiu do topo (mora no painel do sino); o ponto que resta sobre o sino é o de erro.
+confere('ponto de aviso sobre o sino é redondo', () => {
+  assert.match(regra(fonte('features/notificacoes/notificacoes.module.css'), '.pontoErro'), /border-radius:\s*var\(--r-pilula\)/)
 })
 
 

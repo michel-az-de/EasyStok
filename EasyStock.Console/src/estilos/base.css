@@ -85,7 +85,7 @@ a {
 
 /* Foco: anel de 3 px com folga de 2. */
 :focus-visible {
-  outline: var(--b-3) solid var(--marca);
+  outline: var(--anel-foco);
   outline-offset: 2px;
 }
 /* #1868: o foco programático do início da tela (focarInicioDaTela) leva o leitor de tela ao

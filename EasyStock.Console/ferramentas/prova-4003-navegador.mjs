@@ -23,7 +23,9 @@ const conversas = [
   resumo('c-sem', { canal: 'WhatsApp', contatoNome: 'Cliente Tres', contatoIdExterno: '5511990000001', clienteId: '33333333-3333-4333-8333-333333333301', temPedido: true, ha: 15, texto: 'Chegou tudo certo, valeu', numeroComanda: 54 }),
   resumo('c-ana-w', { ...aberta, canal: 'WhatsApp', contatoNome: 'Ana', contatoIdExterno: '5511990000003', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, espera: 6, inicio: 7, texto: 'Prefiro continuar por aqui, pode ser?', numeroComanda: 57 }),
   resumo('c-ana-s', { ...aberta, canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, espera: 8, inicio: 8, texto: 'Oi, vi o anúncio e queria ver o cardápio', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
-  resumo('c-atraso', { canal: 'WhatsApp', contatoNome: 'Cliente Atraso', contatoIdExterno: '5511990000011', clienteId: '33333333-3333-4333-8333-333333333311', temPedido: false, espera: 200, inicio: 200, texto: 'Ainda sem resposta?', numeroComanda: 59, origem: ORIGEM_INSTAGRAM }),
+  resumo('c-atraso', { canal: 'WhatsApp', contatoNome: 'Cliente Atraso', contatoIdExterno: '5511990000011', clienteId: '33333333-3333-4333-8333-333333333311', temPedido: false, espera: 1380, inicio: 1380, texto: 'Ainda sem resposta?', numeroComanda: 59, origem: ORIGEM_INSTAGRAM }),
+  // #4070: o caminho só aparece com mais de um canal; a mesma pessoa tem uma conversa antiga no chat do site.
+  resumo('c-atraso-s', { canal: 'ChatSite', contatoNome: 'Cliente Atraso', contatoIdExterno: 'visitante-2', clienteId: '33333333-3333-4333-8333-333333333311', temPedido: false, ha: 3000, inicio: 3000, texto: 'Obrigada' }),
   // #4026 (T3): WhatsApp com motivo gravado e sem hora: a API não dá a hora da passagem, então a faixa já diz tudo o que a dica diria.
   resumo('c-passou', { canal: 'WhatsApp', contatoNome: 'Cliente Passou', contatoIdExterno: '5511990000012', clienteId: '33333333-3333-4333-8333-333333333312', temPedido: false, espera: 4, inicio: 4, texto: 'Oi, tudo bem?', situacao: 'Assumida', assumidaPorUsuarioId: null, assumidaPorNome: null, motivoEscalada: 'Cliente pediu a dona' }),
   resumo('c-longo', { ...aberta, canal: 'WhatsApp', contatoNome: NOME_LONGO, contatoIdExterno: '5511990000009', clienteId: '33333333-3333-4333-8333-333333333309', temPedido: false, espera: 3, inicio: 3, texto: 'Oi, quero fazer um pedido', numeroComanda: 58 }),
@@ -75,7 +77,6 @@ async function caso(nome, rodar) {
   for (const contexto of browser.contexts()) await contexto.close()
 }
 async function abrirConversa(page, id) {
-  await page.getByRole('button', { name: /^Todas/ }).click().catch(() => {})
   await page.locator(`button[data-conversa-id="${id}"]`).click()
   await page.locator('[data-cabecalho-conversa] h2').waitFor()
   await page.waitForTimeout(300)
@@ -98,7 +99,7 @@ try {
     await caso(`B ${largura}: cliente novo de nome longo: nome e selo na mesma linha, selo sem esticar, sem sobra`, async () => {
       const page = await abrir(largura)
       await abrirConversa(page, 'c-longo')
-      await page.locator('[data-cabecalho-conversa] h2').getByText('Novo · sem pedido').waitFor()
+      await page.locator('[data-cabecalho-conversa] h2').getByText('Novo', { exact: true }).waitFor()
       assert.match(await page.locator('[data-cabecalho-conversa] h2').innerText(), new RegExp(NOME_LONGO))
       const d = await page.locator('[data-cabecalho-conversa] h2').evaluate((h2) => {
         const nome = h2.firstElementChild
@@ -128,43 +129,56 @@ try {
     })
   }
 
+  await caso('C 390: o selo fica só com "Novo" e deixa o nome inteiro na linha', async () => {
+    const page = await abrir(390)
+    await abrirConversa(page, 'c-longo')
+    const h2 = page.locator('[data-cabecalho-conversa] h2')
+    assert.match(await h2.innerText(), /Novo/)
+    assert.doesNotMatch(await h2.innerText(), /sem pedido/)
+    // Um nome de uma palavra não pode quebrar no meio.
+    const linhas = await h2.evaluate((el) => {
+      const nome = el.firstElementChild
+      const alvo = [...nome.querySelectorAll('*'), nome].find((n) => n.childElementCount === 0 && n.textContent.trim())
+      alvo.textContent = 'Visitante'
+      return Math.round(nome.getBoundingClientRect().height / parseFloat(getComputedStyle(alvo).lineHeight))
+    })
+    assert.equal(linhas, 1)
+  })
+
   for (const largura of [1280, 1440]) {
-    await caso(`D ${largura}: ficha: nenhuma seta e o ultimo item visual da linha`, async () => {
+    await caso(`D ${largura}: ficha: a origem do topo cabe numa linha, sem seta pendurada`, async () => {
       const page = await abrir(largura)
       await abrirConversa(page, 'c-ana-w')
-      const bloco = page.locator('[data-de-onde-veio]')
-      await bloco.waitFor()
-      const r = await bloco.evaluate((el) => {
-        const setas = [...el.querySelectorAll('svg')].filter((s) => s.nextElementSibling)
-        const itens = [...el.querySelectorAll('p svg, p span, p strong')].map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0)
-        const penduradas = setas.filter((s) => {
-          const b = s.getBoundingClientRect()
-          const linha = itens.filter((o) => Math.abs((o.top + o.height / 2) - (b.top + b.height / 2)) < b.height / 2)
-          return linha.some((o) => o.right > b.right + 1) ? false : true
-        })
-        return { setas: setas.length, penduradas: penduradas.length }
-      })
-      assert.ok(r.setas >= 2, `ficha com ${r.setas} seta(s)`)
-      assert.equal(r.penduradas, 0, `${r.penduradas} seta(s) como ultimo item da linha`)
+      const linha = page.locator('[data-linha-do-topo]')
+      await linha.locator('[data-de-onde-veio]').waitFor()
+      const r = await linha.evaluate((el) => ({
+        altura: el.getBoundingClientRect().height,
+        linha: parseFloat(getComputedStyle(el).lineHeight),
+        setas: el.querySelectorAll('[data-de-onde-veio] svg + svg').length,
+      }))
+      assert.ok(r.altura <= r.linha * 1.5, `linha do topo com ${r.altura}px para linha de ${r.linha}px`)
+      assert.equal(r.setas, 0)
     })
   }
 
   for (const largura of [1280, 1440]) {
     for (const n of [1, 12]) {
-      await caso(`I ${largura}: ${n} lembrete(s) novo(s): o contador nao cruza o rotulo "Lembretes"`, async () => {
-        const page = await abrir(largura, { lembretes: n })
-        const sino = page.locator('button[class*="sino"][class*="comRotulo"]').first()
+      // #4069: o rótulo "Lembretes" saiu do topo (só ícone); o nome fica no aria-label e o número, no canto do botão.
+      await caso(`I ${largura}: ${n} lembrete(s) vencido(s): o contador fica no canto do sino de lembretes, sem cobrir ícone`, async () => {
+        const page = await abrir(largura, { lembretes: n, movimento: false })
+        const sino = page.getByRole('button', { name: `Lembretes, ${n} ${n === 1 ? 'vencido' : 'vencidos'}`, exact: true }).first()
         await sino.locator('[data-contador-sino]').waitFor()
         const r = await sino.evaluate((el) => {
-          const rotulo = [...el.querySelectorAll('span')].find((s) => s.textContent === 'Lembretes')
-          const faixa = document.createRange(); faixa.selectNodeContents(rotulo.firstChild)
-          const t = faixa.getBoundingClientRect(), c = el.querySelector('[data-contador-sino]').getBoundingClientRect()
-          const cEsq = c.left - 2, cDir = c.right + 2, cTopo = c.top - 2, cBase = c.bottom + 2
-          const cruzaV = cTopo < t.bottom && cBase > t.top
-          return { contador: el.querySelector('[data-contador-sino]').textContent, cDir, tEsq: t.left, cEsq, tDir: t.right, folga: cruzaV ? Math.max(t.left - cDir, cEsq - t.right) : Infinity }
+          const b = el.getBoundingClientRect(), c = el.querySelector('[data-contador-sino]').getBoundingClientRect(), i = el.querySelector('svg').getBoundingClientRect()
+          return { contador: el.querySelector('[data-contador-sino]').textContent, texto: el.innerText.trim(), sobraDir: c.right - b.right, sobraTopo: b.top - c.top, janela: window.innerWidth - c.right, topo: c.top,
+            cobertos: [...document.querySelectorAll('button svg')].filter((o) => !el.contains(o)).map((o) => o.getBoundingClientRect()).filter((o) => o.width && o.left < c.right && o.right > c.left && o.top < c.bottom && o.bottom > c.top).length, baseContador: c.bottom, meioIcone: i.top + i.height / 2 }
         })
         assert.equal(r.contador, n > 9 ? '9+' : String(n))
-        assert.ok(r.folga >= 2, `contador a ${r.folga}px do rotulo: ${JSON.stringify(r)}`)
+        assert.equal(r.texto, r.contador, `o botão só mostra o número: ${JSON.stringify(r)}`)
+        // pendurado no canto por no máximo --e-2 à direita e --e-1 no topo
+        assert.ok(r.sobraDir <= 8.5 && r.sobraTopo <= 4.5 && r.janela >= 0 && r.topo >= 0, `contador solto do botao: ${JSON.stringify(r)}`)
+        assert.equal(r.cobertos, 0, `contador sobre o icone vizinho: ${JSON.stringify(r)}`)
+        assert.ok(r.baseContador <= r.meioIcone + 4, `contador cobre o icone: ${JSON.stringify(r)}`)
       })
     }
   }
@@ -178,7 +192,7 @@ try {
       return { texto: small.innerText, linha, jan, cab: caixa(cab), apoio: { ...caixa(apoio), texto: apoio.innerText }, veio: veio && { ...caixa(veio), sobra: veio.scrollWidth - veio.clientWidth, texto: veio.innerText },
         estouro: [...cab.querySelectorAll('*')].filter((el) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().right > jan + 1).map((el) => el.tagName + '.' + el.className) }
     })
-    assert.match(r.apoio.texto, /Atendimento 59/, `apoio sem a identificacao: ${JSON.stringify(r)}`)
+    assert.match(r.apoio.texto, /nº 59/, `apoio sem a identificacao: ${JSON.stringify(r)}`)
     assert.ok(r.apoio.altura <= r.linha * 1.5, `apoio em mais de uma linha (dobra o cabecalho): ${JSON.stringify(r)}`)
     assert.doesNotMatch(r.apoio.texto.trim(), /·$/, `separador pendurado no fim do apoio: "${r.apoio.texto}"`)
     assert.ok(r.veio, '[data-veio-de] ausente')
@@ -203,7 +217,7 @@ try {
     const l = await page.evaluate(() => {
       const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
       const [, espera, prazo] = [...apoio.children]
-      espera.lastChild.textContent = 'há 12 h 40 min de espera'; prazo.style.display = 'block' // o prazo folgado some abaixo de 1280: força-o à vista
+      espera.lastChild.textContent = ' · Cliente espera há 12 h 40 min'; prazo.style.display = 'block' // o prazo folgado some abaixo de 1280: força-o à vista
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
       const folga = (el) => { const n = el.firstChild, f = document.createRange(); f.setStart(n, 0); f.setEnd(n, 1); return { primeiro: n.textContent[0], largura: f.getBoundingClientRect().width } }
       const e = getComputedStyle(prazo)
@@ -214,20 +228,15 @@ try {
     assert.ok(l.prazo.right <= l.apoio.right + 1, `o prazo passa da coluna: ${JSON.stringify(l)}`)
     for (const f of [l.folgaEspera, l.prazo.folga]) assert.ok(f.primeiro === ' ' && f.largura > 1, `o espaço antes do "·" colapsou: ${JSON.stringify(f)}`)
   })
-  await caso('T3 1440: faixa "passou para você" sem hora: a dica só abre com o texto cortado (#4026)', async () => {
+  // #4070: a faixa virou uma linha dentro da conversa: o motivo fica inteiro à vista, sem dica e sem reticências.
+  await caso('T3 1440: linha "passou para você": o motivo fica inteiro à vista, mesmo na coluna estreita (#4026)', async () => {
     const page = await abrir(1440)
     await abrirConversa(page, 'c-passou')
-    const faixa = page.locator('[class*="faixaTransferencia"]').first()
-    await faixa.waitFor()
-    const abertas = () => page.locator('[role="tooltip"]:popover-open').allInnerTexts()
-    await faixa.hover()
-    await page.waitForTimeout(900)
-    assert.deepEqual(await abertas(), [], 'a dica abriu com a faixa inteira à vista')
-    await page.mouse.move(2, 2)
-    await faixa.evaluate((el) => { el.style.maxWidth = '120px' })
-    await faixa.hover()
-    await page.waitForFunction(() => document.querySelector('[role="tooltip"]:popover-open'), null, { timeout: 3000 })
-    assert.match((await abertas())[0], /Motivo: cliente pediu a dona/)
+    const linha = page.locator('[data-linha-passagem]')
+    await linha.waitFor()
+    assert.match(await linha.innerText(), /passou para você · Cliente pediu a dona/i)
+    await linha.evaluate((el) => { el.style.maxWidth = '120px' })
+    assert.equal(await linha.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1), false, 'o motivo foi cortado')
   })
   await caso('K: dica de texto cortado: fechada fica fora do DOM, abre so com a linha cortada e some ao sair', async () => {
     const page = await abrir(1440)

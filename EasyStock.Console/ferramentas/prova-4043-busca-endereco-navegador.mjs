@@ -239,7 +239,7 @@ async function rodarVariante(variante) {
     assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), 'zzz rua inexistente', 'busca sem CEP vai para Rua ou avenida')
     await print('formulario-completo')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
     // 6. Serviço fora: 500 da nossa API e 200 com meta.indisponivel. Mesma mensagem; erro não fica guardado
@@ -257,7 +257,7 @@ async function rodarVariante(variante) {
       else await modal.getByRole('status').getByRole('button', { name: 'Tentar de novo', exact: true }).click()
       await modal.getByRole('option', { name: /Avenida Paulista/ }).first().waitFor()
       await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-      await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+      await modal.getByRole('button', { name: 'Sair', exact: true }).click()
       await modal.waitFor({ state: 'detached' })
     }
 
@@ -285,7 +285,7 @@ async function rodarVariante(variante) {
     assert.equal(await modal.getByRole('textbox', { name: 'Número', exact: true }).inputValue(), '', 'número da sugestão zerado')
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '', 'CEP da sugestão zerado')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
     // 6b. Preencher à mão volta ao que estava; Trocar mantém Complemento e Ponto de referência (item 1).
@@ -306,7 +306,7 @@ async function rodarVariante(variante) {
     assert.equal(await modal.getByRole('textbox', { name: 'Complemento', exact: true }).inputValue(), 'Sala 9', 'trocar mantém o complemento')
     assert.equal(await modal.getByRole('textbox', { name: 'Ponto de referência', exact: true }).inputValue(), 'Portão azul', 'trocar mantém o ponto')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
     // 6c. Conferência em curso: Enter não grava e o botão espera; estourado o teto, libera com o aviso (itens 2 e 3).
@@ -322,7 +322,7 @@ async function rodarVariante(variante) {
     await modal.getByText('Não confirmei o CEP desta rua. Confira.').waitFor({ timeout: 8000 })
     assert.equal(await botaoGravar(modal).isDisabled(), false, 'estourado o teto, libera')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
     segurarCep = false; soltarCep?.(); soltarCep = null
 
@@ -337,7 +337,7 @@ async function rodarVariante(variante) {
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '02000-000', 'CEP digitado não é trocado')
     assert.equal(await modal.getByText('CEP desta rua. Confira pelo número.').count(), 0)
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
     // 6e. CEP sem logradouro: a opção mostra o CEP e a cidade, e abre o formulário com o foco na rua (item 5).
@@ -350,7 +350,7 @@ async function rodarVariante(variante) {
     assert.equal(await modal.getByRole('textbox', { name: 'Cidade', exact: true }).inputValue(), 'Cidade Única')
     assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).evaluate(el => el === document.activeElement), true, 'foco na rua')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
     // 6g. Preencher à mão depois de CEP único não herda cidade, UF nem CEP da sugestão (item 2).
@@ -366,7 +366,7 @@ async function rodarVariante(variante) {
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '', 'CEP da sugestão não entra')
     assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), 'Rua Augusta')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
     // 6f. Resposta atrasada de um termo antigo não aparece depois da resposta do termo novo (item 9).
     retencao = 'paulista'
@@ -382,7 +382,7 @@ async function rodarVariante(variante) {
     assert.equal(await modal.getByRole('option', { name: /Avenida Paulista/ }).count(), 0, 'resposta antiga não aparece')
     assert.equal(await modal.getByRole('option', { name: /Rua Augusta/ }).first().isVisible(), true, 'termo novo segue na lista')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
     // 7. Limpar com X: texto some, foco volta ao campo, lista some.
@@ -400,7 +400,7 @@ async function rodarVariante(variante) {
     await modal.getByText('Sem mapa para este endereço.').waitFor()
     assert.equal(await modal.locator('img[src*="tile.openstreetmap.org"]').count(), 0, 'sem azulejo quebrado')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
     // 9. Editar campos preserva os dados; Voltar à busca mantém o texto.
@@ -417,10 +417,10 @@ async function rodarVariante(variante) {
     // 10. Descarte com texto na busca pede confirmação.
     await campoBusca(modal).fill('algo digitado')
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).waitFor()
-    await modal.getByRole('button', { name: 'Continuar editando', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).waitFor()
+    await modal.getByRole('button', { name: 'Continuar', exact: true }).click()
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
-    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
     assert.deepEqual(erros, [], 'nenhum erro de página')

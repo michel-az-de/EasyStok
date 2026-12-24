@@ -78,7 +78,7 @@ async function abrirBanco(p, nome) {
 }
 async function descartar(dialogo) {
   await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click()
-  const descartar = dialogo.getByRole('button', { name: 'Descartar', exact: true })
+  const descartar = dialogo.getByRole('button', { name: 'Sair', exact: true })
   if (await descartar.isVisible()) await descartar.click()
   await dialogo.waitFor({ state: 'hidden' })
 }

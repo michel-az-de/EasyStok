@@ -121,7 +121,7 @@ try {
     // Painel de mensagens padrão (botão Respostas do compositor)
     let { pagina: p, tentativas } = await abrir('painel', tipo)
     await p.getByLabel('Mensagem para o cliente', { exact: true }).waitFor(T)
-    await p.getByRole('button', { name: 'Respostas', exact: true }).click()
+    await p.getByRole('button', { name: 'Mensagens', exact: true }).click()
     await p.getByRole('list', { name: 'Mensagens padrão' }).getByRole('button').first().click()
     const enviar = p.getByRole('button', { name: 'Enviar', exact: true })
     await enviar.click()

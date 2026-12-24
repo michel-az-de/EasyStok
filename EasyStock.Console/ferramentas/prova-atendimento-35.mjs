@@ -217,8 +217,8 @@ for (const c of condicoes) {
     fixas.push([await p.locator('button[aria-keyshortcuts="A"] kbd', { hasText: /^A$/ }).first().isVisible(), `${nome}: dica "A" invisível no Assumir`])
     await p.evaluate(() => document.activeElement?.blur())
     await p.keyboard.press('a')
-    await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-    fixas.push([(await p.getByRole('button', { name: /^Assumir conversa/ }).count()) === 0, `${nome}: a tecla A não assumiu a conversa`])
+    await p.getByRole('button', { name: /^Assumir$/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    fixas.push([(await p.getByRole('button', { name: /^Assumir$/ }).count()) === 0, `${nome}: a tecla A não assumiu a conversa`])
     const assumida = await contar()
     await p.locator('main[aria-label="Atendimento"] textarea').first().fill('oi')
     const comTexto = await contar()
@@ -245,15 +245,16 @@ for (const [tema, w, h] of [['light', 1440, 900], ['light', 1920, 1080], ['dark'
   await p.locator('main[aria-label="Atendimento"]').getByText('Sandra Yamashita').first().click()
   await p.locator('section[aria-label="Conversa com Sandra Yamashita"]').waitFor({ timeout: 30000 })
   await p.waitForTimeout(400)
-  const achou = (await p.getByRole('button', { name: 'Reenviar cobrança' }).count()) > 0 && (await p.getByRole('button', { name: /^Assumir conversa/ }).count()) > 0
+  const achou = (await p.getByRole('button', { name: 'Reenviar cobrança' }).count()) > 0 && (await p.getByRole('button', { name: /^Assumir$/ }).count()) > 0
   fixas.push([achou, `${rotulo}: nenhuma conversa da demonstração tem pedido aguardando pagamento e ainda não assumida`])
   if (achou) {
     await p.waitForTimeout(400)
     const comPedido = (await p.evaluate(medir, { escala: ESCALA, inteira: true })).laranjas
-    fixas.push([comPedido.n === 1 && comPedido.itens.some((t) => t.includes('Assumir')), `${rotulo} pedido a pagar, não assumida: ${comPedido.n} laranjas (esperado 1, o Assumir): ${comPedido.itens.join(' | ')}`])
+    // #4067: o Assumir do cabeçalho é discreto, então a conversa ainda não assumida não tem laranja nenhum.
+    fixas.push([comPedido.n === 0, `${rotulo} pedido a pagar, não assumida: ${comPedido.n} laranjas (esperado 0, o Assumir é discreto): ${comPedido.itens.join(' | ')}`])
     await p.evaluate(() => document.activeElement?.blur())
     await p.keyboard.press('a')
-    await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    await p.getByRole('button', { name: /^Assumir$/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
     await p.waitForTimeout(300)
     const assumida = (await p.evaluate(medir, { escala: ESCALA, inteira: true })).laranjas
     fixas.push([assumida.n <= 1, `${rotulo} pedido a pagar, assumida: ${assumida.n} laranjas (esperado no máximo 1): ${assumida.itens.join(' | ')}`])
@@ -271,16 +272,20 @@ for (const w of [1280, 1440]) {
   await p.mouse.move(0, 0)
   await p.waitForTimeout(500)
   const aviso = await p.evaluate(() => {
-    // #3386 (r8): o aviso de restrição mostra "Sem lactose" inteiro; a frase de apoio ou cabe inteira ou fica fora da caixa (nunca pela metade).
-    const cortadoNaFrase = (el) => {
-      const partes = [...el.querySelectorAll('span')]
-      if (!partes.length) return el.scrollHeight > el.clientHeight + 1
-      const r = el.getBoundingClientRect()
-      return partes.some((q) => { const b = q.getBoundingClientRect(); const dentro = b.top >= r.top - 1 && b.bottom <= r.bottom + 1 && b.right <= r.right + 1; return b.width > 0 && !dentro && b.top < r.bottom - 1 }) || partes[0].scrollWidth > partes[0].clientWidth + 1
+    // #4070: o aviso é uma linha própria entre o cabeçalho e a conversa; inteira, à vista sem clique e antes das mensagens.
+    const e = [...document.querySelectorAll('[data-aviso-conversa]')].find((x) => x.checkVisibility())
+    if (!e) return null
+    const r = e.getBoundingClientRect()
+    const fio = document.querySelector('section[aria-label^="Conversa com"]').getBoundingClientRect()
+    const noPonto = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return {
+      texto: e.textContent.trim(),
+      dica: (e.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim(),
+      cortado: e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1,
+      aVista: r.height > 0 && r.top >= 0 && r.bottom <= fio.top + 1 && e.contains(noPonto),
     }
-    const e = [...document.querySelectorAll('[class*=modoTexto]')].find((x) => x.checkVisibility())
-    return e ? { texto: e.textContent.trim(), dica: (e.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim(), cortado: cortadoNaFrase(e) } : null
   })
+  fixas.push([aviso !== null && aviso.aVista, `restrição ${w}: o aviso não está à vista acima da conversa: ${JSON.stringify(aviso)}`])
   fixas.push([aviso !== null && /lactose/i.test(aviso.texto), `restrição ${w}: o aviso não diz o item a evitar: ${JSON.stringify(aviso)}`])
   fixas.push([aviso !== null && !aviso.cortado, `restrição ${w}: o aviso do cabeçalho está cortado (scrollHeight > clientHeight): ${JSON.stringify(aviso)}`])
   fixas.push([aviso !== null && /ingredientes antes de responder/.test(aviso.dica), `restrição ${w}: o motivo inteiro saiu da dica: ${aviso?.dica}`])
@@ -295,12 +300,12 @@ for (const w of [1280, 1440]) {
   await p.locator('section[aria-label="Conversa com Bianca Toledo"]').waitFor({ timeout: 30000 })
   await p.evaluate(() => document.activeElement?.blur())
   await p.keyboard.press('a')
-  await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  await p.getByRole('button', { name: /^Assumir$/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
   await cobrarLayout(p, 'claro-1440 Bianca assumida')
   await p.screenshot({ path: resolve(pasta, 'claro-1440-assumida.png') })
   await p.close()
 }
-writeFileSync(resolve(pasta, 'medidas.json'), `${JSON.stringify({ geradoEm: new Date().toISOString(), alvo: { laranjas: 1, espacamentos: ESCALA, fundosMax: 3 + ESTADOS_PERMITIDOS, fonteMin: 13 }, medidas }, null, 2)}\n`)
+writeFileSync(resolve(pasta, 'medidas.json'), `${JSON.stringify({ geradoEm: new Date().toISOString(), alvo: { laranjas: 0, espacamentos: ESCALA, fundosMax: 3 + ESTADOS_PERMITIDOS, fonteMin: 13 }, medidas }, null, 2)}\n`)
 await navegador.close()
 await servidor.close()
 
@@ -309,7 +314,8 @@ const cobranca = []
 for (const m of medidas) {
   console.log(`${m.condicao.padEnd(32)} ${String(m.laranjas.n).padStart(5)} ${`${m.espacamentos.n}(${m.espacamentos.foraDaEscala.length})`.padStart(10)} ${String(m.fundos.n).padStart(8)} ${String(m.fonteMin).padStart(7)} ${String(m.aninhados.n).padStart(6)} ${String(m.contraste.n).padStart(7)} ${String(m.alvos.n).padStart(6)} ${String(m.bordaEsq.n).padStart(5)}`)
   const falha = (ok, texto) => { if (!ok) cobranca.push(`${m.condicao}: ${texto}`) }
-  falha(m.laranjas.n === 1, `laranjas ${m.laranjas.n} != 1`)
+  // #4067: Marcelo abre sem assumir e o Assumir é discreto: nenhum laranja parado.
+  falha(m.laranjas.n === 0, `laranjas ${m.laranjas.n} != 0`)
   if (m.laranjasPorEstado) for (const [estado, v] of Object.entries(m.laranjasPorEstado)) falha(v.n <= 1, `laranjas ${v.n} > 1 em "${estado}": ${v.itens.join(' | ')}`)
   falha(m.espacamentos.foraDaEscala.length === 0, `espaçamentos fora da escala: ${m.espacamentos.foraDaEscala.join(', ')} | ${Object.entries(m.espacamentos.origem).map(([v, o]) => `${v}: ${o.join('; ')}`).join(' | ')}`)
   falha(m.fundos.n <= 3 + ESTADOS_PERMITIDOS, `fundos ${m.fundos.n} > ${3 + ESTADOS_PERMITIDOS}`)

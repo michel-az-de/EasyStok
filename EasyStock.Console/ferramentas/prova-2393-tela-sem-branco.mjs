@@ -99,8 +99,8 @@ assert.match(ler('src/aplicacao/AtendimentoProvider.jsx'), /observarAudio\(/, 'o
 // 4. Avisos visíveis
 const { avisosDoDispositivo } = await import('../src/dominio/avisoDoDispositivo.js')
 assert.deepEqual(avisosDoDispositivo({ audioBloqueado: false, permissaoNotificacao: 'granted' }), [])
-assert.deepEqual(avisosDoDispositivo({ audioBloqueado: true, permissaoNotificacao: 'denied' }).map((a) => a.id), ['som', 'notificacao'])
-assert.match(avisosDoDispositivo({ permissaoNotificacao: 'denied' })[0].texto, /cadeado/, 'diz como reativar')
+assert.deepEqual(avisosDoDispositivo({ audioBloqueado: true, permissaoNotificacao: 'denied' }).map((a) => a.id), ['som']) // #4069: a notificação negada saiu do rodapé
+assert.match(ler('src/features/notificacoes/SinoDaSessao.jsx'), /bloqueado: '[^']*cadeado[^']*'/, 'o painel do sino diz como reativar')
 assert.match(app, /<AvisosDoDispositivo[^>]*><TelaDaRota/, 'App.jsx reserva espaço para avisos sem sobrepor a tela')
 
 // 5. Build sem SHA

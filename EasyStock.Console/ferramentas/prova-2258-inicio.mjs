@@ -70,28 +70,31 @@ const caso = (nome, fn) => {
 }
 
 // Fixtures: 3 conversas esperando, 2 pedidos na fila, 1 pronto para sair.
-const conversa = { situacao: 'Assumida', aguardaResposta: true }
+// #4068: a fila é lida de `item.conversa` (regra de `grupoDaFila`): o cliente falou agora e ninguém respondeu.
+const agora = new Date().toISOString()
+const conversa = { situacao: 'Assumida', conversa: { aguardaResposta: true, ultimaEntradaEm: agora, ultimaEm: agora, mensagens: [] } }
+const encerrada = { situacao: 'Encerrada', conversa: { ...conversa.conversa, estado: 'Encerrado' } }
 const lido = (dados) => ({ estado: 'ok', dados, em: 1 })
 const fontes = {
-  atendimento: lido({ itens: [conversa, conversa, conversa, { situacao: 'Encerrada' }] }),
+  atendimento: lido({ itens: [conversa, conversa, conversa, encerrada] }),
   pedidos: lido({ itens: [{ status: 'aguardando' }, { status: 'preparando' }, { status: 'pronto' }, { status: 'entregue' }] }),
 }
 const umaConversa = { atendimento: lido({ itens: [conversa] }) }
 
 // #2258 (banca H1): só conversa pede ação; fila e prontos entram como "em andamento".
-caso('H1: o resumo do dia é a soma dos cartões que pedem a dona, com o nome "precisam de você"', () => {
-  assert.equal(estado.resumoDoDia(fontes).texto, 'Hoje · 3 precisam de você · 3 em andamento')
+caso('H1: o resumo do dia é a soma dos cartões que pedem a dona, com o nome "aguardando atendimento"', () => {
+  assert.equal(estado.resumoDoDia(fontes).texto, 'Hoje · 3 aguardando atendimento · 3 em andamento')
   const soma = pulso.indicadoresDoHall(fontes, ['atendimento', 'cozinha', 'entregas']).reduce((total, item) => total + item.valor, 0)
   assert.equal(estado.resumoDoDia(fontes).total, soma)
-  assert.equal(estado.resumoDoDia(umaConversa, ['atendimento']).texto, 'Hoje · 1 precisa de você')
+  assert.equal(estado.resumoDoDia(umaConversa, ['atendimento']).texto, 'Hoje · 1 aguardando atendimento')
 })
 
 caso('H1: cartão que não está na tela não entra na soma; sem cartão ou sem leitura não há resumo', () => {
-  assert.equal(estado.resumoDoDia(fontes, ['atendimento', 'cozinha']).texto, 'Hoje · 3 precisam de você · 2 em andamento')
+  assert.equal(estado.resumoDoDia(fontes, ['atendimento', 'cozinha']).texto, 'Hoje · 3 aguardando atendimento · 2 em andamento')
   assert.equal(estado.resumoDoDia(fontes, ['financeiro']).texto, null)
   assert.equal(estado.resumoDoDia({}).texto, null, 'sem leitura não há resumo')
   assert.equal(estado.resumoDoDia({ ...fontes, pedidos: { estado: 'erro', dados: fontes.pedidos.dados } }).texto, null, 'leitura que falhou tira o resumo')
-  assert.equal(estado.resumoDoDia({ atendimento: lido({ itens: [] }), pedidos: lido({ itens: [] }) }).texto, 'Hoje · nada precisa de você')
+  assert.equal(estado.resumoDoDia({ atendimento: lido({ itens: [] }), pedidos: lido({ itens: [] }) }).texto, 'Hoje · ninguém aguardando atendimento')
 })
 
 caso('H1: a tela passa ao resumo os ids dos cartões visíveis', () => {
@@ -112,7 +115,8 @@ caso('H2/H3: o plural vale no cartão e na linha de baixo ("1 precisa", "3 preci
 
 caso('H2/H3: os cartões de número usam o rótulo do domínio e o ícone do mapa único dos módulos', () => {
   const html = renderToStaticMarkup(h(PulsoDoHall, { ids: ['atendimento', 'cozinha', 'entregas', 'financeiro'], foco: 'Cliente primeiro', fontes, aoMover: () => {} }))
-  assert.match(html, /Precisa de você/)
+  assert.match(html, /Aguardando atendimento/)
+  assert.doesNotMatch(html, /Precisa de você/)
   assert.doesNotMatch(html, /Atendimento pendente/)
   assert.match(html, /Pronto para sair/)
   for (const id of ['atendimento', 'cozinha', 'entregas', 'financeiro']) {
@@ -153,7 +157,7 @@ caso('H10: o topo fica fixo ao rolar, com fundo opaco acima do conteúdo', () =>
   assert.match(topo, /position:\s*sticky/)
   assert.match(topo, /top:\s*0/)
   assert.match(topo, /z-index:\s*\d+/)
-  assert.match(topo, /background:\s*var\(--papel\)/)
+  assert.match(topo, /background:\s*var\(--fundo\)/)
 })
 
 caso('A10: busca sem resultado tem um aviso e um botão só (#3012: com resultado, só o X do campo)', () => {

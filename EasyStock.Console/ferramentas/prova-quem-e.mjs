@@ -196,9 +196,10 @@ try {
       if (cena === 'leadwa') {
         assert.equal((await p.locator('[data-quem-e-telefone]').textContent()).trim(), '(11) 98765-4321')
         assert.equal(await p.locator('[data-quem-e-midias]').count(), 0)
-        const cad = p.getByRole('button', { name: 'Cadastrar cliente', exact: true })
+        // Com nome e telefone conhecidos o botão único da situação é "Converter em cliente".
+        const cad = p.getByRole('button', { name: 'Converter em cliente', exact: true })
         assert.equal(await cad.count(), 1)
-        assert.ok(await livre(cad), 'Cadastrar cliente cortado ou coberto')
+        assert.ok(await livre(cad), 'Converter em cliente cortado ou coberto')
       }
       if (cena === 'lid' || cena === 'leadsite') {
         assert.equal(await bloco.count(), 0, 'sem número, o bloco não aparece')

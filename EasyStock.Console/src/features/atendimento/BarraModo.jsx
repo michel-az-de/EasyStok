@@ -3,9 +3,9 @@ import { atalhoLivre } from '../../aplicacao/atalhoDeTecla'
 import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
-import { Pilula } from '../../componentes/Pilula'
 import { Tooltip } from '../../componentes/Tooltip'
-import { apresentacaoDoModo, partesDoAvisoDeRestricao } from '../../dominio/resumoDoModo'
+import { AGUARDANDO_EQUIPE } from '../../dominio/passagem'
+import { apresentacaoDoModo } from '../../dominio/resumoDoModo'
 import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import css from './atendimento.module.css'
 
@@ -21,7 +21,7 @@ import css from './atendimento.module.css'
 //
 // #3234 (C5): `noCabecalho` é o selo no cabeçalho (desktop, só a pílula e o Assumir). O Assumir em andamento
 // vem do painel (`assumirSemRepetir`), porque a barra remonta ao mudar de lugar.
-export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, assumirSemRepetir, noCabecalho = false }) {
+export function BarraModo({ conversa, vencida = false, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, assumirSemRepetir, parte = 'controle' }) {
   const [confirmando, setConfirmando] = useState(null)
   const proprio = useAssumirSemRepetir()
   const { assumindo, assumir: assumirUmaVez } = assumirSemRepetir ?? proprio
@@ -29,7 +29,7 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
   // #3374 (C10): `A` assume pelo mesmo botão (o clique cobre o "Assumir?" de conversa de colega). Só com o foco fora de campo,
   // menu e janela, sem modificador: no campo de mensagem o A continua sendo letra. A dica vai no botão.
   const botaoAssumir = useRef(null)
-  const podeAssumir = Boolean(acoes.assumir)
+  const podeAssumir = parte === 'controle' && Boolean(acoes.assumir)
   useEffect(() => {
     if (!podeAssumir) return undefined
     const ouvir = (e) => {
@@ -48,45 +48,37 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
     return assumirUmaVez(conversa.id, aoAssumir)
   }
 
+  // #4070: a faixa saiu. No cabeçalho ficam quem está atendendo e o Assumir; embaixo, só o que precisa de atenção
+  // (a restrição alimentar é segurança) sem passagem, que agora é uma linha dentro da conversa.
+  const restricao = motivo?.chave === 'restricao'
+  if (parte === 'aviso') {
+    // Na fila humana há passagem e a restrição ainda assim aparece: vem de `motivo`, que o resumo não usa nesse modo.
+    if (!restricao && (faixa || !mostrarLinha || !resumo.precisa)) return null
+    const frase = restricao ? motivo.texto : linha
+    // #4026: sem informação além da frase à vista, a dica só abre com o texto cortado.
+    const dica = restricao ? motivo.detalhe : linha === resumo.linha && resumo.detalhe
+    return (
+      <Tooltip texto={dica || frase} soSeCortado={!dica}>
+        <p className={restricao ? `${css.avisoDaConversa} ${css.avisoDeRisco}` : css.avisoDaConversa} data-aviso-conversa>
+          {restricao && <Icone nome="alerta" tamanho={16} />} {frase}
+        </p>
+      </Tooltip>
+    )
+  }
+
   return (
-    <section className={`${css.modo} ${noCabecalho ? css.modoNoCabecalho : ''}`} data-controle-conversa aria-label="Quem responde esta conversa">
-      <div className={css.modoLinha}>
-        {/* #2420: título em negrito e motivo embaixo; o " · " fica para o leitor de tela ler a frase inteira. */}
-        {faixa ? (
-          // #4003: como o motivo à vista, a dica só abre com o texto cortado.
-          // #4026: a frase da passagem pode trazer a hora, que a faixa não mostra; com hora, a dica abre sempre.
-          <Tooltip texto={faixa.longo} soSeCortado={!faixa.hora}>
-            <p className={css.faixaTransferencia}>
-              <Icone nome="hand" className={css.faixaIcone} />
-              <span className={css.faixaTexto}>
-                <strong>{faixa.titulo}</strong><span className="sr"> · </span><span className={css.faixaMotivo}>{faixa.motivo}</span>
-              </span>
-            </p>
-          </Tooltip>
-        ) : (
-          <Tooltip texto={resumo.detalhe}><span className={css.modoEstado}><Pilula tom={resumo.tom} fina ponto>{resumo.rotulo}</Pilula></span></Tooltip>
-        )}
-        {/* #3384 (r4 P1-3): a restrição alimentar é o que não pode escapar; a frase ganha o tom de aviso, não só a pílula. */}
-        {!faixa && (
-          <Tooltip texto={(linha === resumo.linha && resumo.detalhe) || linha}>
-            <p className={!mostrarLinha ? 'sr' : resumo.motivo === 'restricao' ? `${css.modoTexto} ${css.modoTextoAviso}${resumo.tom === 'perigo' ? ` ${css.modoTextoRisco}` : ''}` : css.modoTexto}>
-              {mostrarLinha && resumo.motivo === 'restricao'
-                ? <><span className={css.modoEssencial}><Icone nome="alerta" className={css.modoTextoIcone} />{partesDoAvisoDeRestricao(linha).essencial}</span>{partesDoAvisoDeRestricao(linha).resto && <span className={css.modoResto}>{partesDoAvisoDeRestricao(linha).resto}</span>}</>
-                : linha}
-            </p>
-          </Tooltip>
-        )}
-        {acoes.assumir && (
-          <Botao
-            ref={botaoAssumir} aria-keyshortcuts="A"
-            variante="primario" className={css.modoAssumir} disabled={assumindo.has(conversa.id)}
-            aria-haspopup={acoes.confirmarAoAssumir ? 'dialog' : undefined}
-            onClick={acoes.confirmarAoAssumir ? () => setConfirmando({ conversaId: conversa.id }) : assumir}
-          >
-            Assumir conversa <kbd className={css.teclaNoBotao} aria-hidden="true">A</kbd>
-          </Botao>
-        )}
-      </div>
+    <section className={css.controle} data-controle-conversa aria-label="Quem responde esta conversa">
+      <Tooltip texto={resumo.detalhe}><span className={css.quemAtende}>{vencida && resumo.rotulo === AGUARDANDO_EQUIPE ? 'Vencido' : resumo.rotulo}</span></Tooltip>
+      {acoes.assumir && (
+        <Botao
+          ref={botaoAssumir} aria-keyshortcuts="A"
+          variante="secundario" className={css.assumir} disabled={assumindo.has(conversa.id)}
+          aria-haspopup={acoes.confirmarAoAssumir ? 'dialog' : undefined}
+          onClick={acoes.confirmarAoAssumir ? () => setConfirmando({ conversaId: conversa.id }) : assumir}
+        >
+          Assumir <kbd className={css.teclaNoBotao} aria-hidden="true">A</kbd>
+        </Botao>
+      )}
 
       {confirmando?.conversaId === conversa.id && acoes.confirmarAoAssumir && (
         <Modal

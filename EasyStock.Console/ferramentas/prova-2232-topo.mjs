@@ -68,13 +68,13 @@ confere('L1  fechar a loja pede confirmação; abrir não; dentro do horário a 
   assert.match(moldura, /Cancelar/)
   assert.match(moldura, /fechamentoPedeConfirmacao\(/)
 })
-confere('L1  o controle diz "Loja aberta" / "Loja fechada" por escrito, com ponto de estado (no celular, o item do menu Mais, #3282)', () => {
+confere('L1  o controle diz "Loja aberta" / "Loja fechada" por escrito, num interruptor (#4069) (no celular, o item do menu Mais, #3282)', () => {
   const controle = moldura.slice(moldura.indexOf('function ControleLoja'), moldura.indexOf('const MODULO_ATENDIMENTO'))
   assert.match(controle, /Loja/)
   assert.match(controle, /aberta/)
   assert.match(controle, /fechada/)
   assert.ok(!/'Aberta'|'Fechada'/.test(controle), 'a palavra solta "Aberta"/"Fechada" sem a loja continua')
-  assert.match(controle, /css\.lojaPonto/, 'falta o ponto de estado')
+  assert.match(controle, /type="checkbox" role="switch"/, 'o estado da loja é um interruptor')
   assert.ok(!/lojaTextoCurto|lojaTextoLongo/.test(molduraCss + moldura), 'o texto curto sem contexto do celular continua')
 })
 
@@ -129,7 +129,8 @@ confere('L11 a aba Conversas mostra só o que pede ação; sem pendência, sem n
   assert.equal(abas(0)[0].contador, undefined)
   assert.ok(!/contador:\s*visiveis\.length/.test(moldura), 'a aba ainda mostra o total de conversas visíveis')
   assert.match(moldura, /contarPrecisaDeVoce\(/)
-  assert.match(moldura, /from '\.\.\/dominio\/atencao'/)
+  // #4068: o número único vem da regra da fila.
+  assert.match(moldura, /from '\.\.\/dominio\/grupoDaFila'/)
   assert.ok(!/features\/caixa-de-entrada\/BarraBalcao/.test(moldura))
 })
 

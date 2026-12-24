@@ -1,10 +1,11 @@
 /* eslint-disable no-console */
 // #3386 (crítica r8): provas renderizadas do Atendimento em 1024, 1280 e 1440 px, claro e escuro.
-// A: a fila mostra até duas fileiras de chips inteiros, com o estado que pede ação primeiro (Diz que pagou, Pix vencido).
+// A: a terceira linha do cartão sai inteira, sem repetir, com o estado que pede ação (Diz que pagou, Pix vencido) antes do valor.
 // D: o alerta de restrição nunca termina em reticências: ou cabe inteiro ou mostra só "Sem lactose".
 // Uso: node ferramentas/prova-3386-r8.mjs [A|D ...]  (sem argumento roda A)
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 process.env.VITE_FONTE_DADOS = 'demonstracao'
 const { createServer } = await import('vite')
@@ -37,43 +38,40 @@ async function abrirConversa(p, nome) {
   await p.waitForTimeout(700)
 }
 
+// #4068: os chips viraram uma terceira linha de texto, com as partes separadas por " · ".
 const medirLinhas = (p) => p.evaluate(() => [...document.querySelectorAll('button[data-conversa-id]')].map((b) => {
   const linha = b.querySelector('[class*=contextoLinha]')
-  if (!linha) return null
+  const nome = b.querySelector('strong')?.textContent.trim()
+  if (!linha) return { nome, texto: '', partes: [], cortado: false, fileiras: 0 }
   const lr = linha.getBoundingClientRect()
   const br = b.getBoundingClientRect()
-  const chips = [...linha.children].map((c) => {
-    const r = c.getBoundingClientRect()
-    const visivel = r.width > 0 && r.top >= lr.top - 1 && r.bottom <= lr.bottom + 1
-    const parcial = r.width > 0 && !visivel && r.top < lr.bottom - 1 && r.bottom > lr.top + 1
-    const t = c.querySelector('[class*=texto]') ?? c
-    const cortado = (visivel || parcial) && (parcial || r.right > lr.right + 1 || r.right > br.right + 1 || r.bottom > br.bottom + 1 || c.scrollWidth > c.clientWidth + 1 || t.scrollWidth > t.clientWidth + 1)
-    return { texto: c.textContent.trim(), visivel, cortado, topo: Math.round(r.top) }
-  })
-  const fileiras = new Set(chips.filter((c) => c.visivel).map((c) => c.topo)).size
-  return { nome: b.querySelector('strong')?.textContent.trim(), chips, fileiras }
-}).filter(Boolean))
+  const cortado = lr.width === 0 || lr.right > br.right + 1 || lr.bottom > br.bottom + 1
+    || linha.scrollWidth > linha.clientWidth + 1 || linha.scrollHeight > linha.clientHeight + 1
+  const texto = linha.textContent.trim()
+  return { nome, texto, partes: texto.split(' · '), cortado, fileiras: Math.round(lr.height / parseFloat(getComputedStyle(linha).lineHeight)) }
+}))
 
 try {
   if (roda('A')) {
     for (const tema of TEMAS) for (const w of LARGURAS) {
       const p = await abrir(w, tema)
+      await abrirFilaInteira(p)
+      await p.waitForTimeout(300)
       const linhas = await medirLinhas(p)
-      const cortados = linhas.flatMap((l) => l.chips.filter((c) => c.cortado).map((c) => `${l.nome}: ${c.texto}`))
-      cobrar(linhas.length > 5 && cortados.length === 0, `${w} px ${tema}: nenhum chip da fila cortado${cortados.length ? ` (${cortados.join('; ')})` : ''}`)
+      const cortados = linhas.filter((l) => l.cortado).map((l) => `${l.nome}: ${l.texto}`)
+      cobrar(linhas.length > 5 && cortados.length === 0, `${w} px ${tema}: nenhum aviso da fila cortado${cortados.length ? ` (${cortados.join('; ')})` : ''}`)
       const mais2 = linhas.filter((l) => l.fileiras > 2).map((l) => l.nome)
       cobrar(mais2.length === 0, `${w} px ${tema}: no máximo duas fileiras visíveis${mais2.length ? ` (${mais2.join(', ')})` : ''}`)
-      for (const [nome, chip] of [['Sandra', 'Pix vencido'], ['Eduarda', 'Diz que pagou'], ['Aline', 'Diz que pagou']]) {
+      for (const [nome, aviso] of [['Sandra', /(Pix|Link) vencido/], ['Eduarda', /Diz que pagou/], ['Aline', /Diz que pagou/]]) {
         const l = linhas.find((x) => x.nome?.startsWith(nome))
-        const c = l?.chips.find((x) => x.texto.includes(chip))
-        cobrar(Boolean(c?.visivel && !c.cortado), `${w} px ${tema}: ${nome} mostra "${chip}" inteiro (${c ? JSON.stringify(c) : 'chip não existe'})`)
+        cobrar(Boolean(l && aviso.test(l.texto) && !l.cortado), `${w} px ${tema}: ${nome} mostra ${aviso} inteiro (${JSON.stringify(l ?? null)})`)
       }
       const s = linhas.find((x) => x.nome?.startsWith('Sandra'))
-      const iEstado = s?.chips.findIndex((c) => c.texto.includes('Pix vencido')) ?? -1
-      const iDinheiro = s?.chips.findIndex((c) => /R\$/.test(c.texto)) ?? -1
+      const iEstado = s?.partes.findIndex((c) => /(Pix|Link) vencido/.test(c)) ?? -1
+      const iDinheiro = s?.partes.findIndex((c) => /R\$/.test(c)) ?? -1
       cobrar(iEstado >= 0 && (iDinheiro < 0 || iEstado < iDinheiro), `${w} px ${tema}: Sandra, estado antes do dinheiro (${iEstado} antes de ${iDinheiro})`)
-      const dup = linhas.filter((l) => new Set(l.chips.map((c) => c.texto)).size !== l.chips.length).map((l) => l.nome)
-      cobrar(dup.length === 0, `${w} px ${tema}: nenhum chip repetido na linha${dup.length ? ` (${dup.join(', ')})` : ''}`)
+      const dup = linhas.filter((l) => new Set(l.partes).size !== l.partes.length).map((l) => l.nome)
+      cobrar(dup.length === 0, `${w} px ${tema}: nenhum aviso repetido na linha${dup.length ? ` (${dup.join(', ')})` : ''}`)
       await p.close()
     }
   }
@@ -81,19 +79,12 @@ try {
     for (const tema of TEMAS) for (const w of LARGURAS) {
       const p = await abrir(w, tema)
       await abrirConversa(p, 'Marcelo')
-      const medir = () => p.evaluate(() => {
-        const t = [...document.querySelectorAll('[class*=modoTextoAviso]')].find((e) => e.getBoundingClientRect().width > 0)
-        if (!t) return null
-        const r = t.getBoundingClientRect()
-        const folhas = [...t.querySelectorAll('span')]
-        const dentro = (e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.top >= r.top - 1 && q.bottom <= r.bottom + 1 && q.right <= r.right + 1 }
-        const vis = folhas.filter(dentro).map((e) => e.textContent.trim())
-        const parcial = folhas.filter((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && !dentro(e) && q.top < r.bottom - 1 }).map((e) => e.textContent.trim())
-        const reticencia = !folhas.length && t.scrollWidth > t.clientWidth + 1
-        return { vis, parcial, reticencia, titulo: t.title, icone: Boolean(t.querySelector('svg')), texto: t.textContent.trim() }
-      })
-      const sem = await medir()
-      cobrar(Boolean(sem && !sem.reticencia && sem.parcial.length === 0 && /Sem lactose/.test(sem.texto)), `${w} px ${tema}: alerta sem corte (${JSON.stringify(sem)})`)
+      // #4070: a restrição é o aviso em cima da conversa, que quebra linha em vez de virar reticências.
+      const sem = await p.evaluate(() => [...document.querySelectorAll('[data-aviso-conversa]')]
+        .filter((e) => e.getBoundingClientRect().width > 0)
+        .map((e) => ({ texto: e.textContent.trim(), icone: Boolean(e.querySelector('svg')),
+          cortado: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 })))
+      cobrar(sem.length === 1 && !sem[0].cortado && sem[0].icone && /Sem lactose/.test(sem[0].texto), `${w} px ${tema}: alerta sem corte (${JSON.stringify(sem)})`)
       await p.close()
     }
   }

@@ -7,10 +7,9 @@ import { Popover } from '../../componentes/Popover'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAtalhosLigados } from '../../aplicacao/atalhoDeTecla'
-import { naFilaPrecisaDeVoce } from '../../dominio/atencao'
 import { congelado } from '../../dominio/congelados'
 import {
-  combinaBusca, combinaCanal, combinaResponsavel, contarAbertasDoBalcao, contarPorCanal, mostraChipDoCanal,
+  combinaResponsavel, contarPorCanal, mostraChipDoCanal,
 } from '../../dominio/conversa'
 import css from './caixa.module.css'
 
@@ -60,23 +59,14 @@ function ChipCanal({ canal, rotulo, abertas, precisam, ligado, aoTrocar }) {
 // Linha A (busca e ordenar) e linha B (filtros) da seção 1. #1442
 // (homologação de 07/10): o Balcão abre em "Todas"; "Precisa de você" virou
 // filtro com contador e os três cartões de canal viraram chips na mesma linha.
-// #2227: `semContagem` enquanto a lista não chegou da API; 0 ali seria "não há conversa".
-export function BarraBalcao({ filtros, aoMudar, acoesCabecalho, semContagem = false }) {
+// #4068: busca e filtro num campo só; o título fica para o leitor de tela e os grupos dizem os números.
+export function BarraBalcao({ filtros, aoMudar, acoesCabecalho }) {
   const [ordenarAberto, setOrdenarAberto] = useState(false)
   const [atalhosLigados] = useAtalhosLigados()
   const botaoFiltros = useRef(null)
   const { canais, janelas } = useCatalogo()
   const { conversas, agora, assumidas, aberta, horarioDaLoja, sessao } = useAtendimento()
   const doResponsavel = conversas.filter((c) => combinaResponsavel(c, filtros.responsavel, sessao?.usuario))
-
-  // As duas contagens das abas já respeitam o canal ligado na linha C e a
-  // busca da linha A (seção 1): trocar canal ou digitar não pode deixar o
-  // número da aba discordando da lista embaixo.
-  const doUniverso = doResponsavel.filter((c) => combinaCanal(c, filtros.canais) && combinaBusca(c, filtros.busca))
-  // #2185 (F18): o mesmo número no título, no chip "Todas" e na aba do celular: as abertas da lista.
-  const quantasAbertas = contarAbertasDoBalcao(conversas, filtros, sessao?.usuario)
-  const quantasPrecisam = doUniverso
-    .filter((c) => naFilaPrecisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, horarioDaLoja)).length
 
   // Tempo real: derivado de `conversas` a cada render, sem contador guardado
   // que possa divergir.
@@ -98,9 +88,17 @@ export function BarraBalcao({ filtros, aoMudar, acoesCabecalho, semContagem = fa
   const filtrando = filtros.canais.length > 0 || (filtros.responsavel ?? 'todas') !== 'todas' || filtros.ordenacao !== 'urgencia'
   return (
     <div className={css.barra}>
-      <header className={css.cabecalhoLista}>
-        {/* #2232 (L1): o total já está no chip "Todas"; o título não repete número. */}
-        <h2>Conversas</h2>
+      <h2 className="sr">Conversas</h2>
+      <div className={css.linhaA}>
+        <span className={css.campoBusca}>
+          <Icone nome="search" tamanho={20} />
+          <label className="sr" htmlFor="balcao-busca">Buscar comanda, nome, telefone, mensagem ou tag</label>
+          <input id="balcao-busca" type="search" className={css.entradaBusca} placeholder="Buscar conversa" value={filtros.busca} aria-keyshortcuts={atalhosLigados ? '/' : undefined}
+            onChange={e => aoMudar('busca', e.target.value)} />
+          {filtros.busca && <BotaoIcone rotulo="Limpar busca" icone="x" className={css.limparBusca} onClick={(evento) => {
+            evento.currentTarget.parentElement.querySelector('input')?.focus()
+            aoMudar('busca', '')
+          }} />}
         <span className={css.comOrdenar}>
           <Botao ref={botaoFiltros} variante="texto" className={css.botaoOrdenar} aria-haspopup="dialog" aria-expanded={ordenarAberto}
             aria-label={filtrando ? 'Filtrar conversas, filtros ativos' : 'Filtrar conversas'} title="Filtrar e ordenar conversas"
@@ -129,33 +127,9 @@ export function BarraBalcao({ filtros, aoMudar, acoesCabecalho, semContagem = fa
             </div>
           </Popover>}
         </span>
-        {acoesCabecalho}
-      </header>
-      <div className={css.linhaA}>
-        <span className={css.campoBusca}>
-          <Icone nome="search" tamanho={20} />
-          <label className="sr" htmlFor="balcao-busca">Buscar comanda, nome, telefone, mensagem ou tag</label>
-          <input id="balcao-busca" type="search" className={css.entradaBusca} placeholder="Buscar conversa" value={filtros.busca} aria-keyshortcuts={atalhosLigados ? '/' : undefined}
-            onChange={e => {
-              if (e.target.value.trim() && filtros.aba === 'precisa') aoMudar('aba', 'todas')
-              aoMudar('busca', e.target.value)
-            }} />
-          {filtros.busca && <BotaoIcone rotulo="Limpar busca" icone="x" className={css.limparBusca} onClick={(evento) => {
-            evento.currentTarget.parentElement.querySelector('input')?.focus()
-            aoMudar('busca', '')
-          }} />}
         </span>
+        {acoesCabecalho}
       </div>
-      <fieldset className={css.filtros}>
-        <legend className="sr">Filtros das conversas</legend>
-        <button type="button" aria-pressed={filtros.aba !== 'precisa'} className={`${css.chipFiltro} ${filtros.aba !== 'precisa' ? css.chipLigado : ''}`} onClick={() => aoMudar('aba', 'todas')}>
-          Todas {!semContagem && <Pilula contagem={quantasAbertas} tom="neutro" aria-hidden="true" />}
-        </button>
-        <button type="button" aria-pressed={filtros.aba === 'precisa'} className={`${css.chipFiltro} ${filtros.aba === 'precisa' ? css.chipLigado : ''}`}
-          onClick={() => aoMudar('aba', filtros.aba === 'precisa' ? 'todas' : 'precisa')}>
-          Precisa de você {!semContagem && quantasPrecisam > 0 && <Pilula contagem={quantasPrecisam} tom="marca" aria-hidden="true" />}
-        </button>
-      </fieldset>
     </div>
   )
 }

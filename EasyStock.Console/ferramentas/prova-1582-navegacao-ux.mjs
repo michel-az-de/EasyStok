@@ -87,7 +87,7 @@ confere('o topo do Balcão tem link para os módulos (tablet de 1024 a 1179 px, 
   const cabecalho = moldura.slice(moldura.indexOf('function Cabecalho('), moldura.indexOf('function DisposicaoConversas('))
   assert.match(cabecalho, /<a className=\{css\.marca\} href=\{HASH_HALL\} aria-label=\{`Ir para o \$\{NOME_INICIO\}`\}/) // #2258 (auditoria T9): Início no lugar de Módulos
   // #3419: o h1 é o nome do lugar (Atendimento), à vista no desktop e só para leitor de tela no tablet e no celular.
-  assert.match(cabecalho, /<h1 className=\{noTrilho \? css\.nomeDoLugar : 'sr'\}>\{MODULO_ATENDIMENTO\.nome\}<\/h1>/)
+  assert.match(cabecalho, /<h1 className=\{tituloAVista \? css\.nomeDoLugar : 'sr'\}>Omnichannel<\/h1>/) // #4069
 })
 
 // ---------------------------------------------------------------- Ajuda e Sair no celular

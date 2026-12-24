@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 assert.equal(process.env.R4_EXECUTAR_TEXTOS, '1', 'A execução exige liberação da fixture e R4_EXECUTAR_TEXTOS=1')
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -43,8 +44,7 @@ async function ler(rota) {
   }, rota)
 }
 async function selecionar() {
-  const todas = page.getByRole('button', { name: /^Todas\b/ })
-  await todas.waitFor(); await todas.click()
+  await abrirFilaInteira(page)
   await page.getByPlaceholder('Buscar conversa', { exact: true }).fill(`comanda ${conversa.numeroComanda}`)
   await page.getByRole('button', { name: new RegExp(`Comanda ${conversa.numeroComanda},`) }).click()
   await mensagens().waitFor()
@@ -85,7 +85,7 @@ try {
   const autenticando = page.waitForResponse(r => new URL(r.url()).pathname === '/api/auth/login' && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   assert.equal((await autenticando).status(), 200)
-  await page.getByRole('button', { name: /^Todas\b/ }).waitFor()
+  await abrirFilaInteira(page)
   conversa = (await ler('/api/atendimento/conversas?limite=200')).find(c => c.id === conversaId)
   assert.ok(conversa?.clienteId && !conversa.vinculoEmRevisao)
   await selecionar()

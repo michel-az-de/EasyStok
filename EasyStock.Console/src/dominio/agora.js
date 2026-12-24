@@ -3,7 +3,8 @@
 // decide o que precisa dela é `motivoDePrecisar` (o mesmo do Balcão) e quem
 // decide atraso e passo é `dominio/cozinha.js` (o mesmo da fila da Cozinha).
 // Com extensão nos imports: a prova carrega este arquivo direto pelo Node.
-import { motivoDePrecisar, naFilaPrecisaDeVoce } from './atencao.js'
+import { motivoDePrecisar, semPedido } from './atencao.js'
+import { naFilaPrecisaDeVoce } from './grupoDaFila.js'
 import { SELO_CLIENTE_NOVO } from './clienteNovo.js'
 import { cargaDaLista } from './cargaDaLista.js'
 import { conversaEncerrada, estaBloqueada, ordenarBalcao } from './conversa.js'
@@ -61,7 +62,9 @@ export function filasDoAgora(conversas, agora, {
     const motivo = motivos.get(c.id)
     return motivo
       ? { id: c.id, nome: c.nome, rotulo: motivo.rotulo, texto: motivo.texto, tom: motivo.tom }
-      : { id: c.id, nome: c.nome, rotulo: SELO_CLIENTE_NOVO.texto, texto: 'Cliente novo esperando resposta', tom: 'aviso' }
+      : semPedido(c)
+        ? { id: c.id, nome: c.nome, rotulo: SELO_CLIENTE_NOVO.texto, texto: 'Cliente novo esperando resposta', tom: 'aviso' }
+        : { id: c.id, nome: c.nome, rotulo: 'Esperando você', texto: 'Cliente falou por último', tom: 'aviso' }
   })
   const pedidos = pedidosNaCozinha(vivas).map((c) => itemDoPedido(c, janelas, agora))
   return {

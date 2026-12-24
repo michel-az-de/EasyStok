@@ -41,6 +41,12 @@ const { moduloCongelado } = await import('../src/dominio/congelados.js')
 const { normalizarPreferenciasHall, ordenarPaineisDoHall, moverPainelDoHall, aplicarFocoDoHall } = await import('../src/dominio/preferenciasHall.js')
 const { gravarPreferenciasHall, lerPreferenciasHall } = await import('../src/aplicacao/preferenciasHall.js')
 const { pendenciaDoModulo, indicadoresDoHall } = await import('../src/dominio/pulsoDoHall.js')
+const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
+// #4068: o pulso entrega a conversa já traduzida (hubApi); a contagem segue a regra da fila.
+const lida = (item) => {
+  const resumo = { ultimaMensagemEm: new Date().toISOString(), ultimaMensagemEntradaEm: new Date().toISOString(), ...item }
+  return { ...resumo, conversa: conversaDaApi(resumo, [], null) }
+}
 
 let passou = 0
 const provar = (nome, fn) => { fn(); passou += 1; console.log('ok  ' + nome) }
@@ -96,7 +102,7 @@ const conversas = { estado: 'ok', dados: { itens: [
   { situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: 'u' },
   { situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: null },
   { situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: 'u' },
-] } }
+].map(lida) } }
 const pedidos = { estado: 'ok', dados: { itens: [{ status: 'aguardando' }, { status: 'preparando' }, { status: 'pronto' }, { status: 'entregue' }] } }
 const cardapio = { estado: 'ok', dados: { itens: [
   { hoje: true, arquivado: false, pendencias: ['SemFoto'] }, { hoje: true, arquivado: false, pendencias: [] },

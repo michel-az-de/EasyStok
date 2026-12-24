@@ -73,7 +73,7 @@ function numeroDaComanda(nome, comanda) {
   return /^comanda\s+(\d+)$/i.exec(nome)?.[1] ?? null
 }
 
-const ehVisitante = (nome) => nome === '' || /^visitante(\s+do\s+site)?$/i.test(nome) || /^comanda\s+\d+$/i.test(nome)
+export const ehVisitante = (nome) => nome === '' || /^visitante(\s+do\s+site)?$/i.test(nome) || /^comanda\s+\d+$/i.test(nome)
 
 function formaCurta(palavras, ehEmpresa) {
   // Revisão da #3381: empresa fica com o nome inteiro sem a forma legal ("Supermercado Alimentos" era nome inventado).

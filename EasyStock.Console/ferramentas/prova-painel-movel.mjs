@@ -84,6 +84,7 @@ registerHooks({
     if (spec.endsWith('/Botao')) return { url: codigo('export function Botao(props){return {type:"button",props}}'), shortCircuit: true }
     if (spec.endsWith('/Tooltip')) return { url: codigo('export function Tooltip(props){return props.children}'), shortCircuit: true }
     if (spec.endsWith('/BotaoIcone')) return { url: codigo('export function BotaoIcone(props){return {type:"button",props}}'), shortCircuit: true }
+    if (spec.endsWith('/MenuDeAcoes')) return { url: codigo('export function MenuDeAcoes(){return null}'), shortCircuit: true }
     if (spec.endsWith('.css')) return { url: codigo('export default new Proxy({},{get:(_,p)=>String(p)})'), shortCircuit: true }
     if (spec.startsWith('.') && ctx.parentURL?.startsWith('file:') && !/\.[a-z]+$/i.test(spec)) {
       for (const ext of ['.js', '.jsx']) if (existsSync(new URL(spec + ext, ctx.parentURL))) return proximo(spec + ext, ctx)
@@ -312,9 +313,10 @@ const lista = areaNotas.props.children.find(Array.isArray)
 assert.equal(lista.length, 120)
 for (const item of lista) {
   const nota = montar(item.type, item.props)
-  let soltar
-  visitar(nota.tree, n => { if (n.type === 'button') soltar = n })
-  soltar.props.onClick({ currentTarget: { closest: () => ({ getBoundingClientRect: () => ({ left: 500, top: 300 }) }) } })
+  let menu, artigo
+  visitar(nota.tree, n => { if (n.props?.aoDestacar) menu = n; if (n.type === 'article') artigo = n })
+  artigo.props.ref.current = { getBoundingClientRect: () => ({ left: 500, top: 300 }) }
+  menu.props.aoDestacar()
   nota.render()
   let janela
   visitar(nota.tree, n => { if (n.type === PainelMovel) janela = n })
@@ -324,8 +326,9 @@ for (const item of lista) {
     const geometria = { x: 471, y: 157, largura: 347, altura: 224 }
     janela.props.controle.guardar(geometria)
     janela.props.controle.recolher(); nota.render()
-    visitar(nota.tree, n => { if (n.type === 'button') soltar = n })
-    soltar.props.onClick({ currentTarget: { closest: () => ({ getBoundingClientRect: () => ({ left: 900, top: 500 }) }) } })
+    visitar(nota.tree, n => { if (n.props?.aoDestacar) menu = n; if (n.type === 'article') artigo = n })
+    artigo.props.ref.current = { getBoundingClientRect: () => ({ left: 900, top: 500 }) }
+    menu.props.aoDestacar()
     nota.render()
     visitar(nota.tree, n => { if (n.type === PainelMovel) janela = n })
     for (const [chave, valor] of Object.entries(geometria)) assert.equal(janela.props.controle[chave], valor, 'reabrir nota conserva posição e tamanho')
@@ -434,20 +437,25 @@ function conferirFonteDaNota(conversaId, solta, destacar = false, mesaHost = mes
   assert.equal(lista.props['data-aberta'], undefined, 'a nota está na prévia, sem abrir a lista')
   const elemento = lista.props.children.find(Array.isArray).find(n => n.props.nota.id === notaId)
   const fonteHost = montar(elemento.type, elemento.props)
-  let botao, texto
+  let botao, texto, artigo
   visitar(fonteHost.tree, n => {
-    if (n.type === 'button') botao = n
+    // #4071: recolher segue botão; destacar é item do menu da nota (`aoDestacar`).
+    if (n.type === 'button' || n.props?.aoDestacar || n.props?.rotulo === 'Recolher nota à ficha') botao = n
+    if (n.type === 'article') artigo = n
     if (n.type === 'p') texto = n.props.children
   })
   assert.equal(mesaHost.tree.props.value.estaSolta(clienteId, notaId), solta, 'referência solta pertence apenas à conversa selecionada')
   if (solta) {
-    assert.equal(botao.props['aria-label'], 'Recolher nota à ficha')
+    assert.equal(botao.props.rotulo, 'Recolher nota à ficha')
     assert.equal(texto, undefined, 'texto completo fica no post-it desta ficha')
   } else {
-    assert.equal(botao.props.children, 'Destacar nota')
+    assert.equal(botao.type(botao.props).props.children.props.itens[0].rotulo, 'Destacar nota')
     assert.equal(texto, notaCompartilhada.texto, 'outra conversa do mesmo cliente mantém a nota legível na lista')
   }
-  if (destacar) botao.props.onClick({ currentTarget: { getBoundingClientRect: () => ({ left: 500, top: 300 }) } })
+  if (destacar) {
+    artigo.props.ref.current = { getBoundingClientRect: () => ({ left: 500, top: 300 }) }
+    botao.props.aoDestacar()
+  }
   fonteHost.unmount(); listaHost.unmount()
 }
 conferirFonteDaNota('conversa-a', true)

@@ -34,7 +34,7 @@
 //                  nunca do sistema: aceitar a diferença ou cobrar o que faltou.
 
 import { itensDetalhados, totalDoPedido } from './pedido.js'
-import { lerMoeda, moeda } from './formato.js'
+import { lerMoeda, moeda, diaMes, horaCurta } from './formato.js'
 import { meioEhIfood } from './pagamento.js'
 
 const MS_POR_MINUTO = 60000
@@ -461,16 +461,18 @@ const ULTIMA_TENTATIVA_DE_COBRANCA = 2
 // #1924: depois do segundo link vencido o job não manda outro; quem manda é a atendente, pela Ficha
 // (`Enviar link novo`: troca a forma para o link do Mercado Pago, que gera e envia na conversa).
 export const esperaLinkNovoApi = (cobranca, statusApi) =>
-  statusApi === 'aguardando_pagamento' && (cobranca?.tentativa ?? 1) >= ULTIMA_TENTATIVA_DE_COBRANCA
+  !cobranca?.doSite && statusApi === 'aguardando_pagamento' && (cobranca?.tentativa ?? 1) >= ULTIMA_TENTATIVA_DE_COBRANCA
 export const ROTULO_MANDAR_LINK_NOVO = 'Enviar link novo'
 export const LINK_VENCIDO_PEDIDO_SEGUE = 'O link venceu. O pedido continua valendo e o cliente não recebe outro link. '
   + 'Se o cliente pagou de outro jeito, clique em Marcar pago.'
 export const avisoDeLinkVencidoApi = (cobranca, statusApi) => {
   if (statusApi === 'cancelado') return 'Pedido cancelado. O link venceu.'
   if (statusApi !== 'aguardando_pagamento') return LINK_VENCIDO_PEDIDO_SEGUE
-  return (cobranca?.tentativa ?? 1) < ULTIMA_TENTATIVA_DE_COBRANCA
-    ? 'O EasyStok envia um link novo ao cliente sozinho. Se esse também vencer, o pedido continua guardado e espera você: gere outra cobrança ou cancele.'
-    : `Segundo link vencido: o pedido continua guardado e o cliente foi avisado. Use ${ROTULO_MANDAR_LINK_NOVO} ou cancele o pedido.`
+  const venceu = cobranca?.expiraEm ? `O link venceu em ${diaMes(cobranca.expiraEm)} às ${horaCurta(cobranca.expiraEm).replace(':', 'h')}.` : 'O link venceu.'
+  const primeira = (cobranca?.tentativa ?? 1) < ULTIMA_TENTATIVA_DE_COBRANCA
+  // #4071: no pedido do site ninguém reenvia à mão; o sistema tenta mais uma vez e cancela.
+  if (cobranca?.doSite) return `${venceu} ${primeira ? 'O sistema envia mais um sozinho; se vencer de novo, cancela o pedido.' : 'O sistema cancela o pedido.'}`
+  return `${venceu} ${primeira ? 'O sistema envia mais um sozinho.' : `Use ${ROTULO_MANDAR_LINK_NOVO} ou cancele o pedido.`}`
 }
 
 // --- "Alterar forma" no modo API (#1683) --------------------------------------

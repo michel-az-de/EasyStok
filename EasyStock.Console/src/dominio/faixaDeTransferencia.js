@@ -11,7 +11,12 @@ export function faixaDaTransferencia(passagem) {
   let titulo = TITULO
   if (passagem.origem === 'chat-site') titulo = 'O chat do site passou para você'
   else if (passagem.origem === 'reabertura') titulo = 'A conversa voltou para você'
+  const quem = passagem.origem === 'chat-site' ? 'Passou do chat do site para você'
+    : passagem.origem === 'reabertura' ? 'A conversa voltou para você'
+      : passagem.origem === 'fila' ? 'A conversa passou para você' : 'A assistente passou para você'
   return {
+    // #4070: a linha pequena no fio, no ponto em que aconteceu.
+    linha: { texto: passagem.motivo ? `${quem} · ${passagem.motivo}` : quem, em: passagem.em ?? null },
     titulo,
     motivo: origem.motivo,
     texto: `${titulo} · ${origem.motivo}`,

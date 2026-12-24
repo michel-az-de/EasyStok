@@ -23,7 +23,7 @@
 @media (hover: hover) { .aba:hover:not(.ativa):not(:disabled) { background: var(--preenchimento); } }
 .aba:disabled:not(.ativa) { color: var(--tinta-3); cursor: not-allowed; }
 .ativa { color: var(--marca-forte); background: var(--marca-claro); }
-.aba:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: -3px; }
+.aba:focus-visible { outline: var(--anel-foco); outline-offset: -2px; }
 
 /* Correção da integração: o contador vem DEPOIS do rótulo no DOM, para o nome
    da aba continuar começando pelo rótulo ("Atendimentos 0"); na aba com ícone

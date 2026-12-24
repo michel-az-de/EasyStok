@@ -17,6 +17,11 @@ const browser = await chromium.launch({ headless: true })
 const erros = []
 async function preparar({ largura = 1440, altura = 900, hash = HASH, conversasFalham = false } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: altura }, isMobile: largura < 700, hasTouch: largura < 700, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
+  // O navegador sem tela às vezes libera o áudio sozinho e a faixa do som sai no meio da medição: aqui ele fica preso.
+  await contexto.addInitScript(() => {
+    class AudioPreso extends EventTarget { state = 'suspended'; currentTime = 0; resume() { return Promise.resolve() } }
+    window.AudioContext = window.webkitAudioContext = AudioPreso
+  })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja dos cadastros' }, usuario: { id: 'dona', nome: 'Dona de teste' } })))
   const acoes = Object.fromEntries(['verPedidos', 'editarAtendimento', 'verCadastrosProdutos', 'verCadastrosFornecedores', 'verCadastrosFinanceiros'].map((n) => [n, true]))
   await contexto.route('**/api/**', async (route) => {
@@ -58,13 +63,17 @@ const faixasDoPe = (page) => page.evaluate(() => {
 for (const largura of [1440, 390]) {
   await item(`A1 API de pé, ${largura}: só o aviso do aparelho, na fila, até 52 px, dispensável`, async () => {
     const { contexto, page } = await preparar({ largura, altura: altura(largura) })
-    await page.getByText('Som e avisos bloqueados').first().waitFor()
+    // #4069: a notificação negada saiu do pé e mora no painel do sino; no pé fica só o som.
+    await page.getByText('Som bloqueado pelo navegador.').first().waitFor()
+    assert.equal(await page.getByText('Avisos bloqueados').count(), 0, 'o aviso de notificação não volta ao pé')
     const faixas = await faixasDoPe(page)
     assert.equal(faixas.length, 1, `uma faixa (veio ${JSON.stringify(faixas)})`)
     assert.notEqual(faixas[0].pos, 'fixed')
     assert.ok(faixas[0].altura <= 52, `altura ${faixas[0].altura}`)
     await page.getByRole('button', { name: 'Dispensar avisos do aparelho' }).click()
     assert.equal((await faixasDoPe(page)).length, 0, 'dispensado, a área útil volta inteira')
+    await page.getByRole('button', { name: /^Avisos/ }).first().click()
+    await page.getByRole('region', { name: 'Avisos neste aparelho' }).waitFor()
     await contexto.close()
   })
   await item(`A2 conversas fora do ar, ${largura}: a falha entra na fila, sem sobrepor o conteúdo`, async () => {

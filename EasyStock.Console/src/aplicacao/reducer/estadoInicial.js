@@ -25,7 +25,7 @@ export function estadoInicial({
     // mesmo tempo e uma ordem só. `MUDAR_FILTRO` é genérico (chave/valor), a
     // forma nova só muda o que mora em cada chave. #2232 (banca UX, L5): abre em "Precisa de você",
     // o que pede ação; "Todas" fica a um toque. Revê o #1442, que abria em "Todas".
-    filtros: { busca: '', aba: 'precisa', canais: [], ordenacao: 'urgencia', responsavel: 'todas' },
+    filtros: { busca: '', canais: [], ordenacao: 'urgencia', responsavel: 'todas' },
     rascunhos: {},
     // #1577: quantas vezes cada rascunho foi escrito de fora do campo (ver rascunhoLocal.js).
     escritasDeFora: {},

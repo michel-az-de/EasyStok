@@ -76,10 +76,10 @@ try {
   // #2135: a tela abre sem conversa escolhida; a atendente abre a do Renan Okamoto, que está no automático.
   // #2437: a demonstração da Casa da Baba não traz mais o José Moretti, e o botão virou "Assumir conversa" (#2232).
   await page.locator('button[aria-current]', { hasText: 'Renan Okamoto' }).click()
-  await page.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+  await page.getByRole('button', { name: 'Assumir', exact: true }).click()
   const campo = page.getByRole('textbox', { name: 'Mensagem para o cliente', exact: true })
   await campo.fill('/')
-  const lista = page.getByRole('listbox', { name: 'Respostas prontas' })
+  const lista = page.getByRole('listbox', { name: 'Mensagens prontas' })
   await lista.waitFor({ state: 'attached' }) // #3208: o listbox é um elemento vazio (aria-owns), sem caixa visível
   assert.equal(await lista.getAttribute('id'), await campo.getAttribute('aria-controls'))
   assert.equal(await campo.evaluate(el => el.tagName), 'TEXTAREA')
@@ -100,9 +100,9 @@ try {
   registrar('App: oito respostas pelo atalho, opção ativa visível e Escape conserva foco', { quantidade, scrollInicial: percurso[0].scrollTop, scrollFinal: percurso.at(-1).scrollTop })
 
   await campo.fill('Rascunho antes.')
-  const respostas = page.getByRole('button', { name: 'Respostas', exact: true })
+  const respostas = page.getByRole('button', { name: 'Mensagens', exact: true })
   await respostas.click()
-  const busca = page.getByRole('combobox', { name: 'Buscar resposta pronta' })
+  const busca = page.getByRole('combobox', { name: 'Buscar mensagem' })
   await busca.waitFor()
   assert.equal(await esperarFoco(busca), true)
   await busca.press('ArrowDown')
@@ -113,13 +113,16 @@ try {
   assert.equal(await campo.inputValue(), 'Rascunho antes.')
   await respostas.click()
   // #3208: com categorias a lista sai em grupos; o primeiro item não é mais o primeiro da demonstração, é o primeiro da tela.
-  const primeiro = (await page.locator('[role="option"]').first().locator('[class*=previa]').textContent()).trim()
+  // As perguntas sugeridas vêm antes das salvas e mostram só o assunto: desce pelo teclado até a primeira salva.
+  const ativa = async () => page.locator(`[id="${await busca.getAttribute('aria-activedescendant')}"]`)
+  for (let i = 0; i < 20 && !await (await ativa()).locator('[class*=atalho]').count(); i++) await busca.press('ArrowDown')
+  const primeiro = (await (await ativa()).locator('[class*=previa]').textContent()).trim()
   assert.ok(primeiro.length > 0)
   await busca.press('Enter')
   await lista.waitFor({ state: 'detached' })
   assert.equal(await campo.inputValue(), `Rascunho antes. ${primeiro}`)
   assert.equal(await esperarFoco(campo), true)
-  registrar('App: botão Respostas abre busca acessível; Escape volta ao botão e Enter insere sem enviar')
+  registrar('App: botão Mensagens abre busca acessível; Escape volta ao botão e Enter insere sem enviar')
 
   await campo.fill('Mensagem de composição 1653')
   await campo.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true, keyCode: 229, bubbles: true, cancelable: true })
@@ -171,8 +174,9 @@ try {
   // #2734: sem nota escondida, o cabeçalho "Notas" é só título, sem aria-expanded; a altura de toque segue medida.
   // #2792: esse título é h3 (antes, botão com aria-disabled).
   const blocos = await page.locator('button[aria-expanded], [data-voltar-notas]').evaluateAll(ns => ns.filter(n => n.getClientRects().length)
-    .map(n => ({ nome: n.textContent, altura: n.getBoundingClientRect().height, alterna: n.hasAttribute('aria-expanded'), inerte: n.tagName === 'H3' })))
-  assert.ok(blocos.length >= 3, JSON.stringify(blocos))
+    .map(n => ({ nome: n.textContent || n.getAttribute('aria-label') || '', altura: n.getBoundingClientRect().height, alterna: n.hasAttribute('aria-expanded'), inerte: n.tagName === 'H3' })))
+  // #4071: "Ações" virou só o ícone; o nome acessível continua obrigatório.
+  assert.ok(blocos.length >= 2 && blocos.every(bloco => bloco.nome.trim()), JSON.stringify(blocos))
   assert.ok(blocos.some(bloco => bloco.nome.startsWith('Notas')), JSON.stringify(blocos))
   assert.ok(blocos.every(bloco => bloco.alterna !== bloco.inerte), JSON.stringify(blocos))
   assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)

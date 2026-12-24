@@ -119,13 +119,12 @@ provar('polling atrasada não desfaz o relacionamento confirmado; a leitura da m
 })
 
 const cartao = (conversa) => renderToStaticMarkup(h(ContextoCatalogo.Provider, { value: { restricoes: [] } },
-  h(CartaoDoCliente, { conversa, fonteApi: false, aoAbrir() {}, mostrarEntrega: false })))
+  h(CartaoDoCliente, { conversa, fonteApi: false, aoAbrir() {}, aoCadastrar() {}, mostrarEntrega: false })))
 
 provar('cartão do cliente: texto do lead, do contato sem cadastro e nada para o cliente', () => {
-  assert.match(cartao(lead), /Cadastrado, ainda sem pedido/)
-  assert.doesNotMatch(cartao(lead), /Contato sem cadastro/)
-  assert.match(cartao(semCadastro), /Contato sem cadastro/)
-  assert.doesNotMatch(cartao(semCadastro), /Cadastrado, ainda sem pedido/)
+  // #4071: as frases saíram; quem não tem cadastro ganha o botão da situação, o lead cadastrado não.
+  assert.doesNotMatch(cartao(lead), /data-botao-da-situacao|Contato sem cadastro/)
+  assert.match(cartao(semCadastro), /data-botao-da-situacao/)
   assert.doesNotMatch(cartao(cliente), /Cadastrado, ainda sem pedido|Contato sem cadastro/)
   assert.doesNotMatch(cartao(soCancelado), /Cadastrado, ainda sem pedido|Contato sem cadastro/)
 })

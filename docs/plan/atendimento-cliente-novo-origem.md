@@ -4,6 +4,7 @@
 - Origem: pedido do Felipe em 22/12/2026 sobre um caso real do dia, diagnóstico em produção, pesquisa de mercado e banca Opus sem contexto (aprovado com ajustes)
 - Tier: baixo para esta PR (só documento). Depois de mergeada, dá às fatias S1 a S3 o tier baixo da ADR-0055; a S4 já é `fix`
 - Estado: aprovada pelo Felipe em 22/12/2026 14h00 (croqui, corte desta rodada, destaque e recriação da ponte)
+- Substituída em parte em 23/12/2026 por `atendimento-omnichannel.md`: grupo "Novos sem pedido", cartão verde de "Visto", faixa amarela e selo "Novo · sem pedido" (vira "Novo")
 - Repositórios: EasyStok (S1, S2, S4) e casa-da-baba (S3, PR própria)
 - Croqui aprovado: `docs/dev/anexos-atendimento-lead-2026-12-22/croqui-atendimento.png`, com o fonte `.html` ao lado. O exemplo é inventado: pessoas, pedido e conversa
 

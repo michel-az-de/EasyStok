@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Modal } from '../../../componentes/Modal'
+import { Modal, pedirFechamento } from '../../../componentes/Modal'
 import { Botao } from '../../../componentes/Botao'
 import { CampoTexto, CampoSelecao, CampoArea } from '../../../componentes/Campo'
 import { CampoReais } from '../../../componentes/CampoReais'
@@ -24,7 +24,7 @@ const opcoesDaForma = [{ valor: '', rotulo: 'Escolha a forma' }, ...METODOS_CAIX
 function FormularioFinanceiro({ titulo, aoFechar, operacao, aoEnviar, children, salvar = 'Salvar', fechar = 'Cancelar', valido = true, motivo = null, digitado = false, varianteSalvar = 'primario' }) {
   const id = useId()
   // #2258: com algo digitado, Esc, fundo e X perguntam antes de descartar; durante o envio nada fecha.
-  return <Modal titulo={titulo} aoFechar={operacao.ocupado ? undefined : aoFechar} segurarFechamento={operacao.ocupado} confirmarDescarte={digitado && !operacao.ocupado} largura="min(720px, calc(100vw - 24px))" rodape={<>{/* #3389: o erro da API fica no rodapé, junto do Salvar, sempre à vista; no fim do formulário ele caía fora da vista. */}{operacao.erro && <div className={css.erroRodape}><ErroFinanceiro erro={operacao.erro} /></div>}<Botao disabled={operacao.ocupado} onClick={aoFechar}>{fechar}</Botao><Botao tipo="submit" form={id} variante={varianteSalvar} motivo={!valido && !operacao.ocupado ? motivo : undefined} disabled={!valido || operacao.ocupado}>{operacao.ocupado ? 'Salvando…' : salvar}</Botao></>}>
+  return <Modal titulo={titulo} aoFechar={operacao.ocupado ? undefined : aoFechar} segurarFechamento={operacao.ocupado} confirmarDescarte={digitado && !operacao.ocupado} largura="min(720px, calc(100vw - 24px))" rodape={<>{/* #3389: o erro da API fica no rodapé, junto do Salvar, sempre à vista; no fim do formulário ele caía fora da vista. */}{operacao.erro && <div className={css.erroRodape}><ErroFinanceiro erro={operacao.erro} /></div>}<Botao disabled={operacao.ocupado} onClick={pedirFechamento}>{fechar}</Botao><Botao tipo="submit" form={id} variante={varianteSalvar} motivo={!valido && !operacao.ocupado ? motivo : undefined} disabled={!valido || operacao.ocupado}>{operacao.ocupado ? 'Salvando…' : salvar}</Botao></>}>
     <form id={id} className={css.formulario} onSubmit={(evento) => { evento.preventDefault(); if (valido && !operacao.ocupado) aoEnviar() }}>
       <fieldset disabled={operacao.ocupado} className={css.campos}>{children}</fieldset>
     </form>

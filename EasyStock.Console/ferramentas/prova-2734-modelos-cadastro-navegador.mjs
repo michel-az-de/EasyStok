@@ -69,7 +69,7 @@ try {
   await nome.fill('n'.repeat(150))
   assert.equal(await dialogo.getByRole('button', { name: 'Salvar modelo', exact: true }).isDisabled(), false)
   await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await pagina.getByRole('button', { name: 'Descartar', exact: true }).click()
+  await pagina.getByRole('button', { name: 'Sair', exact: true }).click()
   await dialogo.waitFor({ state: 'detached' })
 
   // T16: o editor de etiqueta lista os campos que o desenho usa, sem repetir.

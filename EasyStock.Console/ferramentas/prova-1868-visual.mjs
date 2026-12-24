@@ -83,15 +83,15 @@ confere('1  a terceira linha só existe com etiqueta ou contexto', () => {
 confere('1  sem a etiqueta, o estado vai para o leitor de tela e a atenção ganha marcador no avatar', () => {
   const jsx = fonte('features/caixa-de-entrada/CartaoConversa.jsx')
   // #2232 (X1): o estado sem etiqueta vai no nome acessível composto do cartão.
-  assert.match(jsx, /estado: estado\.texto/)
+  assert.match(jsx, /estado: estadoDaLinha\(conversa, \{ pausado, motivo \}\)\.texto/)
   // #2258 (auditoria T4): o title do nome sai do NomeDoContato (prop `titulo`).
-  assert.match(jsx, /titulo=\{nome\.titulo\}/)
+  assert.match(jsx, /titulo=\{nome\.principal\}/)
   const cssDaLista = fonte('features/caixa-de-entrada/caixa.module.css')
-  // #2420: sem traço lateral e sem "!" no avatar; atenção e atraso são ícones ao lado da hora.
+  // #2420: sem traço lateral e sem "!" no avatar; #4068: atraso é a hora em erro e o motivo é escrito na linha 3.
   assert.doesNotMatch(cssDaLista, /\.cartao[^{}]*::before/)
   assert.doesNotMatch(cssDaLista, /avatarCartao::after/)
-  assert.match(cssDaLista, /\.sinalAtencao\s*\{[^}]*color:\s*var\(--alerta\)/)
-  assert.match(fonte('features/caixa-de-entrada/classesDoCartao.js'), /motivo && motivo\.tom !== 'perigo' \? css\.precisa/) // #2135: todo motivo tem trilho, não só o `aviso`
+  assert.match(cssDaLista, /\.topo time\.horaAtrasada\s*\{[^}]*color:\s*var\(--erro\)/)
+  assert.match(fonte('features/caixa-de-entrada/CartaoConversa.jsx'), /avisos\.push\(motivoResumido\(motivo\.chave\)\?\.texto \?\? motivo\.rotulo\)/) // #2135: todo motivo aparece no cartão, de qualquer tom
 })
 
 // --- 2. Resumo ---------------------------------------------------------------------------------
@@ -110,7 +110,9 @@ confere('2  com o saldo em destaque, o acesso Pagamento não repete o valor; sem
   assert.equal(ficha.resumoDoPagamento({ cancelado: true, saldo: 10 }), 'Confira recebimentos e devoluções')
 })
 confere('2  o saldo aparece no Resumo com o peso do valor (24 px, negrito, tinta cheia)', () => {
-  assert.match(fonte('features/ficha-cliente/PainelFicha.jsx'), /\{destacaSaldo && <p className=\{css\.saldoFicha\}>Falta \{moeda\(saldo\)\}<\/p>\}/)
+  // #4071: o saldo é dito uma vez, na frase do pedido ("Falta R$ ..." e de quê).
+  assert.match(fonte('features/ficha-cliente/PainelFicha.jsx'), /\{!editavel \? 'O histórico está guardado\.' : frase \|\| 'Nenhum pedido ainda\.'\}/)
+  assert.match(fonte('dominio/fraseDoPedido.js'), /Falta \$\{moeda\(saldo\)\}/)
   const regra = fonte('features/ficha-cliente/ficha.module.css').match(/\.resumoAtual \.saldoFicha \{[^}]+\}/)?.[0] ?? ''
   assert.match(regra, /font-size: var\(--t-valor\)/)
   assert.match(regra, /font-weight: 700/)
@@ -153,9 +155,12 @@ confere('4  canal sem mídia: sem Anexar, Fotos e microfone; a barra fica enxuta
     { anexar: true, fotos: true, audio: true, enxuta: false })
   assert.equal(conversa.acoesDoComposer({ podeAnexar: true, podeFoto: false, podeAudio: false }).enxuta, false)
 })
-confere('4  sem áudio o lugar do microfone fica com o Enviar, desligado até haver texto', () => {
+confere('4  sem áudio o microfone fica à vista, apagado e com o porquê; o Enviar é fixo e desligado até haver texto', () => {
   const jsx = fonte('features/atendimento/Composer.jsx')
-  assert.match(jsx, /\{temTexto \|\| anexo \|\| !acoes\.audio \? \(/)
+  // #4070: o microfone não troca mais de lugar com o Enviar.
+  assert.match(jsx, /rotulo="Gravar áudio" dica=\{semAudio \?\? 'Gravar áudio'\}/)
+  assert.match(jsx, /disabled=\{!podeEscrever \|\| Boolean\(semAudio\)\}/)
+  assert.doesNotMatch(jsx, /temTexto \|\| anexo \|\| !acoes\.audio/)
   assert.match(jsx, /disabled=\{!podeEscrever \|\| assumindo \|\| excedeLimite \|\| Boolean\(variavelSobrando\) \|\| !\(temTexto \|\| anexo\)\}/)
 })
 confere('4  o pedido do site no fio se lê como documento; aviso curto segue miúdo', () => {
@@ -170,16 +175,17 @@ confere('4  o pedido do site no fio se lê como documento; aviso curto segue mi�
 
 // --- 5. Informação obrigatória -----------------------------------------------------------------
 
-confere('5  o motivo da restrição do canal continua escrito embaixo do campo', () => {
-  // #1870: canal só de texto mostra "Só texto neste canal"; a frase inteira segue no title e no leitor de tela.
+confere('5  o motivo da restrição do canal continua junto do controle que ele desliga', () => {
+  // #4070: a linha embaixo do campo saiu; o motivo vai no item de anexo apagado e na dica do microfone apagado.
   const composer = fonte('features/atendimento/Composer.jsx')
-  // #3392: o motivo longo fica embaixo do campo; o curto ("Só texto neste canal") mora na barra, com a frase no title e no leitor.
-  assert.match(composer, /\{restricao && \(podeAnexar \|\| podeAudio\) && <p id=\{idRestricao\} className=\{css\.restricao\}>\{restricao\}<\/p>\}/)
-  assert.match(composer, /<Tooltip texto=\{restricao\}><p id=\{idRestricao\} className=\{css\.restricaoNaBarra\}>.*<span className="sr">\{restricao\}<\/span><\/p><\/Tooltip>/)
+  assert.match(composer, /const restricao = restricoesDoCanal\(canal\)/)
+  assert.match(composer, /motivo: !podeAnexar \? restricao : null/)
+  assert.match(composer, /const semAudio = podeAudio \? null : [^\n]*'O chat do site ainda não recebe áudio' : motivoDeAudio\(canal, \{ fonteApi \}\)/)
+  assert.match(composer, /dica=\{semAudio \?\? 'Gravar áudio'\}/)
 })
 confere('5  a janela continua no acesso "Pedido e entrega" do Resumo e o aviso da janela de 24 h no composer', () => {
   const painel = fonte('features/ficha-cliente/PainelFicha.jsx')
-  assert.match(painel, /resumo=\{editavel \? faixa \|\| 'Itens, horário e acompanhamento'/)
+  assert.match(painel, /resumo=\{editavel \? faixa \|\| 'Itens e horário'/)
   assert.match(fonte('features/atendimento/Composer.jsx'), /fixo acima do campo só perto do fim da janela de 24 h/)
 })
 // #2156 tirou também do tablet o título repetido de Conversas: nenhuma coluna da Moldura tem cabeçalho

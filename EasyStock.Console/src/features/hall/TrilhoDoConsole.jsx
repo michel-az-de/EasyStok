@@ -1,9 +1,9 @@
 // Trilho lateral do desktop (#3004): o mesmo no Início, no Atendimento e nos módulos. A lista e a ordem vêm
 // de `dominio/trilhoDoConsole.js`; aqui só o desenho. #3419: só lugares, e todo item é link que navega (o atual
 // também, marcado como a página atual). A conta (Tema, Ajuda e Sair) fecha o trilho, fora da rolagem, para ficar sempre à vista.
-import { Icone } from '../../componentes/Icone'
 import { Marca } from '../../componentes/Marca'
 import { MenuDaConta } from '../../componentes/MenuDaConta'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { rotuloDoSair } from '../../componentes/contaDoMenu'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { NOME_INICIO } from '../../dominio/modulos'
@@ -42,9 +42,7 @@ export function TrilhoDoConsole({
       <div className={css.conta}>
         {/* #3386 (r6, H10): a Ajuda à vista no trilho, com o mesmo destino da Ajuda do tablet (aoAbrirAjuda). */}
         {aoAbrirAjuda && (
-          <button type="button" className={`${css.item} ${css.ajuda}`} aria-haspopup="dialog" onClick={aoAbrirAjuda}>
-            <Icone nome="ajuda" tamanho={24} /><span>Ajuda</span>
-          </button>
+          <BotaoIcone rotulo="Ajuda" icone="ajuda" tamanhoIcone={24} className={css.ajuda} aria-haspopup="dialog" onClick={aoAbrirAjuda} />
         )}
         <MenuDaConta nome={atendente ?? conta?.nome} detalhe={conta?.casa} aoSair={aoSair} aoAbrirAjuda={aoAbrirAjuda}
           rotuloSair={rotuloDoSair(sessaoPersistente)}

@@ -12,7 +12,7 @@
 .selo[data-origem='ficha'] { border-color: var(--marca); }
 .selo[data-origem='provavel'] { border-style: dashed; }
 .selo:hover { background: var(--elevado); }
-.selo:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.selo:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .selo[aria-disabled='true'] { background: var(--elevado); cursor: default; }
 .notas { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 18px; color: var(--tinta-3); }
 .anuncio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

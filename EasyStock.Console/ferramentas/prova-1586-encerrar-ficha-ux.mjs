@@ -272,8 +272,10 @@ await confere('E  bloquear sem cadastro: motivo escrito só no modo API e só pa
 })
 await confere('F  link vencido: o texto diz o que o job do EasyStok faz em cada tentativa', () => {
   // #1683: o job só reemite e cancela com o pedido esperando o pagamento; o status entra na pergunta.
-  assert.match(cobrancaDom.avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /envia um link novo ao cliente sozinho/)
-  assert.match(cobrancaDom.avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /continua guardado e o cliente foi avisado/)
+  assert.match(cobrancaDom.avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /envia mais um sozinho/)
+  // Na segunda vez o job não manda outro: o texto diz o que fazer à mão e não promete reenvio.
+  assert.match(cobrancaDom.avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /Use Enviar link novo ou cancele o pedido/)
+  assert.doesNotMatch(cobrancaDom.avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /sozinho/)
   // A regra é do backend: se a tentativa máxima mudar lá, este texto precisa mudar junto.
   const dominio = readFileSync(new URL('../../EasyStock.Domain/Entities/Pagamentos/CobrancaPedido.cs', src), 'utf8')
   assert.match(dominio, /public const int TentativaMaxima = 2;/)
@@ -597,8 +599,10 @@ await confere('C  "Salvar cadastro" espera a resposta, trava o segundo toque e m
   const fonte = readFileSync(new URL('features/ficha-cliente/BlocoCliente.jsx', src), 'utf8')
   assert.match(fonte, /async function aoSalvarCadastro\((?:opcoes = \{\})?\) \{\s+if \(cadastrando\.current\) return\s+cadastrando\.current = true/)
   assert.match(fonte, /const resultado = await salvarCadastroRapido\(/)
-  // #2258 (auditoria T14): o botão só para durante o envio; telefone ou CEP inválido vira erro no campo.
-  assert.match(fonte, /disabled=\{cadastro\.salvando\} onClick=\{aoPedirSalvar\}/)
+  // #2258 (auditoria T14): o botão só para durante o envio e, sem endereço escrito, na busca do CEP (#4071); telefone ou CEP inválido vira erro no campo.
+  assert.match(fonte, /const esperaParaSalvar = cadastro\.salvando \|\| \(buscaDoCep\.carregando && !escritoAMao\)\s/)
+  assert.match(fonte, /const escritoAMao = enderecoEscritoAMao\(form\)\s/)
+  assert.match(fonte, /disabled=\{esperaParaSalvar\} onClick=\{aoPedirSalvar\}/)
   assert.match(fonte, /\{salvandoCadastro \? 'Salvando…' : 'Salvar cadastro'\}/)
   // #3207: o aviso ganhou ref para rolar até ele quando a recusa cai fora da tela (390 px).
   assert.match(fonte, /\{erroCadastro && <p ref=\{erroRef\} className=\{css\.erroEmLinha\} role="alert">\{erroCadastro\}<\/p>\}/)
@@ -776,10 +780,10 @@ await confere('#2079-D11 impresso: data e hora do encerramento são as da loja, 
   assert.match(folha, /const dataHumana = \(iso\) => new Date\(iso\)\.toLocaleDateString\('pt-BR', \{ day: '2-digit', month: 'short', timeZone: FUSO \}\)/)
 })
 
-await confere('nota: só voa após persistir, segundo toque não duplica e fecha ao terminar a animação', async () => {
+await confere('nota: só fecha após persistir, segundo toque não duplica (#4070: sem animação de voo)', async () => {
   const globais = ['matchMedia', 'getComputedStyle', 'document', 'requestAnimationFrame', 'innerWidth']
   const anteriores = new Map(globais.map((chave) => [chave, globalThis[chave]]))
-  const gravacao = pendente(), movimento = pendente()
+  const gravacao = pendente()
   let chamadas = 0, animacoes = 0, fechou = 0
   try {
     globalThis.matchMedia = () => ({ matches: false })
@@ -792,17 +796,15 @@ await confere('nota: só voa após persistir, segundo toque não duplica e fecha
     tela.renderizar()
     doTipo(tela, 'dialog')[0].props.ref.current = {
       getBoundingClientRect: () => ({ left: 300, top: 500, width: 300, height: 200 }),
-      animate: () => { animacoes++; return { finished: movimento.promise, cancel: nada } },
+      animate: () => { animacoes++ },
     }
-    const emVoo = botao(tela, 'Fixar nota').props.onClick()
-    await botao(tela, 'Fixar nota').props.onClick()
+    const salvar = botao(tela, 'Adicionar').props.onClick
+    const salvando1 = salvar()
+    await salvar()
     assert.deepEqual([chamadas, animacoes, fechou], [1, 0, 0])
     gravacao.resolver(true)
-    await new Promise((resolver) => setTimeout(resolver, 0))
-    assert.deepEqual([chamadas, animacoes, fechou], [1, 1, 0])
-    movimento.resolver()
-    await emVoo
-    assert.equal(fechou, 1)
+    await salvando1
+    assert.deepEqual([chamadas, animacoes, fechou], [1, 0, 1])
     tela.encerrar()
   } finally { for (const [chave, valor] of anteriores) { if (valor === undefined) delete globalThis[chave]; else globalThis[chave] = valor } }
 })
@@ -813,12 +815,12 @@ await confere('nota: recusa ou erro conserva o rascunho, sem animar nem anunciar
     doTipo(tela, 'CampoArea')[0].props.onChange({ target: { value: 'Texto que não pode sumir' } })
     tela.renderizar()
     doTipo(tela, 'dialog')[0].props.ref.current = { animate: () => { animacoes++ } }
-    await botao(tela, 'Fixar nota').props.onClick()
+    await botao(tela, 'Adicionar').props.onClick()
     tela.renderizar()
     assert.equal(doTipo(tela, 'CampoArea')[0].props.value, 'Texto que não pode sumir')
     assert.equal(alertas(tela).length, 1)
     assert.deepEqual([animacoes, fechou], [0, 0])
-    assert.equal(botao(tela, 'Fixar nota').props.disabled, false)
+    assert.equal(botao(tela, 'Adicionar').props.disabled, false)
     tela.encerrar()
   }
 })
@@ -833,7 +835,7 @@ await confere('nota: reduced motion e mudança de conversa fecham no sucesso sem
       doTipo(tela, 'CampoArea')[0].props.onChange({ target: { value: 'Nota persistida' } })
       tela.renderizar()
       doTipo(tela, 'dialog')[0].props.ref.current = { animate: () => { animacoes++ } }
-      const emVoo = botao(tela, 'Fixar nota').props.onClick()
+      const emVoo = botao(tela, 'Adicionar').props.onClick()
       if (caso === 'outra-conversa') tela.renderizar({ ...tela.props, outraConversa: true })
       if (caso === 'oculta') tela.renderizar({ ...tela.props, visivel: false })
       gravacao.resolver(true)
@@ -869,12 +871,12 @@ async function comFocoDaNota(provar) {
   }
 }
 
-await confere('nota: Recolher e Escape retornam ao abridor capturado antes do autofocus; cleanup não foca', async () => {
+await confere('nota: Fechar e Escape retornam ao abridor capturado antes do autofocus; cleanup não foca', async () => {
   await comFocoDaNota(async ({ abrir, abridor, documento }) => {
-    for (const gesto of ['recolher', 'escape']) {
+    for (const gesto of ['fechar', 'escape']) {
       let fechou = 0
       const tela = abrir({ aoFechar: () => { fechou++ } })
-      if (gesto === 'recolher') botao(tela, 'Recolher').props.onClick()
+      if (gesto === 'fechar') botao(tela, 'Fechar a nota').props.onClick()
       else doTipo(tela, 'dialog')[0].props.onKeyDown({ key: 'Escape', defaultPrevented: false, stopPropagation: nada })
       assert.equal(fechou, 1); assert.equal(documento.activeElement, abridor); assert.equal(abridor.focos, 1)
       tela.encerrar(); assert.equal(abridor.focos, 1, 'desmontar não repete o foco')
@@ -890,7 +892,7 @@ await confere('nota: confirmação devolve foco, mas respeita ação externa e p
       const gravacao = pendente()
       let fechou = 0
       const tela = abrir({ aoSalvar: () => gravacao.promise, aoFechar: () => { fechou++; if (caso === 'callback') externo.focus() } })
-      const salvando = botao(tela, 'Fixar nota').props.onClick()
+      const salvando = botao(tela, 'Adicionar').props.onClick()
       if (caso === 'foco-externo') externo.focus()
       gravacao.resolver(true); await salvando
       assert.equal(fechou, 1)
@@ -907,7 +909,7 @@ await confere('nota: contexto trocado, retorno após unmount e abridor indispon�
       const gravacao = pendente()
       let fechou = 0
       const tela = abrir({ aoSalvar: () => gravacao.promise, aoFechar: () => { fechou++ } })
-      const salvando = botao(tela, 'Fixar nota').props.onClick()
+      const salvando = botao(tela, 'Adicionar').props.onClick()
       if (caso === 'outra-conversa') tela.renderizar({ ...tela.props, outraConversa: true })
       if (caso === 'oculta') tela.renderizar({ ...tela.props, visivel: false })
       if (caso === 'desmontada') tela.encerrar()

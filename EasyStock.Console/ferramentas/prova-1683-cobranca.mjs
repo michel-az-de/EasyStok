@@ -106,7 +106,7 @@ const recusa = (code, message, status = 409) => new Response(JSON.stringify({ er
 await confere('1  link vencido no modo API: a barra segue oferecendo "Marcar pago"', () => {
   const vencida = trecho(acaoDoPix, "case 'expirada':", "case 'em-conferencia':")
   const ramoApi = trecho(vencida, 'if (linkVencidoApi)', 'return {\n        rotuloEstado')
-  assert.match(ramoApi, /botoes: \[\{ rotulo: 'Marcar pago', icone: 'dollar-sign', onClick: aoAbrirBaixa \}\]/)
+  assert.match(ramoApi, /botoes: \[\{ rotulo: 'Marcar pago', icone: 'dollar-sign', onClick: aoAbrirBaixa, secundario: true \}\]/)
   assert.doesNotMatch(ramoApi, /botoes: \[\]/)
 })
 
@@ -120,8 +120,8 @@ await confere('2  aviso de link novo e cancelamento só com o pedido em aguardan
   assert.equal(pagamento.diferencaAposPagamento(pedido, []), 0)
   assert.equal(pagamento.totalPago(pedido), 32.5)
   assert.equal(pagamento.diferencaAposPagamento({ ...pedido, estado: 'pago' }, []), 32.5)
-  assert.match(cobranca.avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /envia um link novo ao cliente sozinho/)
-  assert.match(cobranca.avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /continua guardado/)
+  assert.match(cobranca.avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /envia mais um sozinho/)
+  assert.match(cobranca.avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /Enviar link novo ou cancele o pedido/)
   for (const status of ['aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega', undefined]) {
     for (const tentativa of [1, 2]) {
       const texto = cobranca.avisoDeLinkVencidoApi({ tentativa }, status)

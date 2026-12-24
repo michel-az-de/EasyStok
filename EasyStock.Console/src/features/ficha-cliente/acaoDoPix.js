@@ -39,7 +39,7 @@ export function acaoDoPix(situacaoCob, {
       if (linkVencidoApi) {
         return {
           rotuloEstado: situacaoCob.rotuloVencido ?? 'Pix vencido', motivo: linkVencidoApi,
-          botoes: [{ rotulo: 'Marcar pago', icone: 'dollar-sign', onClick: aoAbrirBaixa }],
+          botoes: [{ rotulo: 'Marcar pago', icone: 'dollar-sign', onClick: aoAbrirBaixa, secundario: true }],
         }
       }
       return {

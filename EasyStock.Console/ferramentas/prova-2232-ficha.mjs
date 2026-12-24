@@ -93,11 +93,13 @@ const confereAsync = async (descricao, fn) => {
 
 // --- F1 ------------------------------------------------------------------------------------------
 
-confere('F1  o cabeçalho tem um menu com texto "Ações", sem botão só de ícone para baixar e editar', () => {
+confere('F1  o cabeçalho tem um menu só, "Ações da ficha", sem um botão para baixar e outro para editar', () => {
   assert.equal(ficha.ROTULO_DO_MENU_DA_FICHA, 'Ações da ficha')
   const cabecalho = trecho(renderizarFicha(), '<header class="cabecalhoFicha"', '</header>')
   assert.match(cabecalho, /aria-haspopup="menu"/)
-  assert.match(cabecalho, />Ações</, 'rótulo visível no gatilho')
+  // Spec (painel): "⋮ Ações" virou só "⋮"; o nome acessível é o que diz o que o ícone faz.
+  assert.match(cabecalho, /aria-label="Ações da ficha"/, 'nome acessível no gatilho')
+  assert.doesNotMatch(cabecalho, />Ações</)
   assert.doesNotMatch(cabecalho, /iconeFicha|aria-label="Editar cadastro"|aria-label="Baixar ficha em PDF"/)
 })
 confere('F1  o menu reúne cadastro e PDF; as ações do pedido entram só com pedido', () => {
@@ -107,7 +109,7 @@ confere('F1  o menu reúne cadastro e PDF; as ações do pedido entram só com p
   assert.deepEqual(com, ['editar', 'baixar', 'cancelar', 'encerrar'])
 })
 // Revisão 3: o menu fecha ao escolher "Baixar"; a espera do PDF aparece no próprio gatilho, como no botão antigo.
-await confereAsync('F1  enquanto o PDF prepara, o gatilho "Ações" diz e anuncia a espera', async () => {
+await confereAsync('F1  enquanto o PDF prepara, o gatilho das ações diz e anuncia a espera', async () => {
   const { MenuDaFicha } = await import('../src/features/ficha-cliente/MenuDaFicha.jsx')
   const itens = ficha.itensDoMenuDaFicha({ comPedido: false })
   const ocupado = renderToStaticMarkup(h(MenuDaFicha, { itens, aoEscolher() {}, pdf: { baixando: true } }))
@@ -115,7 +117,8 @@ await confereAsync('F1  enquanto o PDF prepara, o gatilho "Ações" diz e anunci
   assert.match(ocupado, /Preparando PDF…/)
   const livre = renderToStaticMarkup(h(MenuDaFicha, { itens, aoEscolher() {}, pdf: { baixando: false } }))
   assert.doesNotMatch(livre, /aria-busy/)
-  assert.match(livre, />Ações</)
+  assert.match(livre, /aria-label="Ações da ficha"/)
+  assert.doesNotMatch(livre, /Preparando PDF/)
 })
 
 // --- F2 ------------------------------------------------------------------------------------------
@@ -144,7 +147,9 @@ await confereAsync('F2  copiar devolve se copiou; sem permissão ou sem API devo
   assert.equal(await ficha.copiarTexto('x', { writeText: async () => { throw new Error('negado') } }), false)
   assert.equal(await ficha.copiarTexto('x', null), false)
   assert.equal(ficha.linkDoMapa('Rua A, 1 & 2'), 'https://www.google.com/maps/search/?api=1&query=Rua%20A%2C%201%20%26%202')
-  assert.match(fonte('features/ficha-cliente/AcoesDoCliente.jsx'), /Copiado/, 'retorno visível')
+  // #4071: o retorno das cópias é um só e mora no cartão, que entrega o copiar à fileira de ações.
+  assert.match(fonte('features/ficha-cliente/CartaoDoCliente.jsx'), /<output[^>]*aria-live="polite">\s*\{retorno === 'copiado' \? 'Copiado'/, 'retorno visível')
+  assert.match(fonte('features/ficha-cliente/CartaoDoCliente.jsx'), /<AcoesDoCliente [^>]*aoCopiar=\{copiar\}/)
 })
 
 // --- F3 ------------------------------------------------------------------------------------------
@@ -232,10 +237,10 @@ confere('F7  a barra do pedido não tem mais o ⋮ ao lado de "Marcar pago"', ()
 })
 confere('F8  a comanda não cola nas Notas quando a lista de acessos está vazia (#2427)', () => {
   const regras = fonte('features/ficha-cliente/ficha.module.css')
-  // `.acessosFicha:empty` sai do grid; a margem que cancela o gap só vale com a lista visível.
+  // `.acessosFicha:empty` sai do grid; nenhuma margem negativa puxa a comanda para cima das Notas.
   assert.match(regras, /\.acessosFicha:empty \{ display: none; \}/)
   assert.doesNotMatch(regras, /\.acessosFicha \+/, 'margem negativa só depois de lista com itens')
-  assert.match(regras, /\.acessosFicha:not\(:empty\) \+ \.notasDaFicha/)
+  assert.doesNotMatch(regras, /\.(acessosFicha|notasDaFicha|linkCompartilhado)[^{}]*\{[^}]*margin[^;}]*(calc\(-|\s-\d)/)
 })
 confere('F8  Nova comanda fica dentro do cartão da comanda, como a ação de montar (#2427)', () => {
   const painel = fonte('features/ficha-cliente/PainelFicha.jsx')

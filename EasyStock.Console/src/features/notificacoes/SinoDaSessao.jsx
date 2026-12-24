@@ -2,14 +2,17 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom'
 import { BarraDeAbas } from '../../componentes/BarraDeAbas'
 import { Botao } from '../../componentes/Botao'
+import { Tooltip } from '../../componentes/Tooltip'
 import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { Icone } from '../../componentes/Icone'
 import { Pilula } from '../../componentes/Pilula'
 import { Toast } from '../../componentes/Toast'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
+import { useVistoDosAvisos } from '../../aplicacao/useVistoDosAvisos'
 import { agruparAvisos, destinoDoAviso, posicaoDoPainel } from '../../dominio/avisosDaSessao'
 import { diaMesHora, idadeDoAviso } from '../../dominio/formato'
+import { contadorDeNovos, novosDesde } from '../../dominio/vistoDosAvisos'
 import { useEscape } from '../../hooks/useEscape'
 import css from './notificacoes.module.css'
 
@@ -21,7 +24,7 @@ const textoAparelho = {
   ativando: 'Aguarde a confirmação do navegador…',
   desativando: 'Desativando avisos neste aparelho…',
   ativo: 'Avisos desta conta ativados neste aparelho.',
-  bloqueado: 'Avisos bloqueados neste navegador. Libere as notificações deste site nas configurações do navegador e ative de novo.',
+  bloqueado: 'Avisos bloqueados: use o cadeado ao lado do endereço.',
   'sem-chave': 'Os avisos no aparelho ainda não estão configurados neste ambiente.',
   indisponivel: 'Este navegador não oferece avisos com o sistema fechado.',
 }
@@ -30,12 +33,12 @@ const textoAparelho = {
 const COM_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype
 
 // #3394: os Avisos abriam num Modal central, com fundo escuro, que tirava a pessoa do que fazia. Agora abrem
-// num painel junto ao sino, como nas redes: abas Não lidas e Todas, grupos por dia, ponto de não lida, leitura
+// num painel junto ao sino, como nas redes: abas Novos e Todos (#4069), grupos por dia, ponto de não lida, leitura
 // na hora (com volta se a API recusar) e Marcar todas com confirmação. O painel é irmão do botão, sem caixa em
 // volta, porque o CSS do topo, do trilho e do hall posiciona os pontos pelo `> button`.
-export function SinoDaSessao({ avisos, aparelho }) {
+export function SinoDaSessao({ avisos, aparelho, sessao }) {
   const [aberto, setAberto] = useState(false)
-  const [aba, setAba] = useState('naoLidas')
+  const [aba, setAba] = useState('novos')
   const [confirmandoTodas, setConfirmandoTodas] = useState(false)
   const [balancar, setBalancar] = useState(false)
   // A idade ("há 3 min") se mede na hora de abrir; o painel aberto é curto e não precisa de relógio próprio.
@@ -51,6 +54,9 @@ export function SinoDaSessao({ avisos, aparelho }) {
   const voltarParaMarcarTodasRef = useRef(false)
   const voltarDepoisDaCargaRef = useRef(null)
   const idPainel = useId()
+  const { novos, vistoAte } = useVistoDosAvisos(sessao, avisos, aberto)
+  // #4069: o corte é o visto de antes de abrir; o que veio depois dele segue em Novos enquanto o painel está aberto.
+  const [corte, setCorte] = useState(null)
 
   // O sino balança quando chega aviso novo de fato, não quando o total sobe porque uma leitura falhou e voltou.
   // Movimento reduzido: base.css encurta.
@@ -65,7 +71,8 @@ export function SinoDaSessao({ avisos, aparelho }) {
     if (devolverFoco) botaoRef.current?.focus()
   }, [aoFecharPainel])
   const abrir = () => {
-    setAba('naoLidas')
+    setAba('novos')
+    setCorte(vistoAte)
     setAgora(Date.now())
     setAberto(true)
     carregar()
@@ -163,14 +170,14 @@ export function SinoDaSessao({ avisos, aparelho }) {
   // #3402: tocar no aviso abre a tela da coisa avisada, como nas redes. Lê na hora (a leitura do hook volta se a API
   // recusar) sem passar por `ler`, que guardaria o foco para a próxima abertura, e fecha o painel sem devolver o foco ao
   // sino: na troca de tela, quem leva o foco é a NavegacaoDoConsole. Ctrl, Cmd, Shift ou Alt deixam o navegador abrir
-  // outra aba, janela ou baixar e esta aba fica onde está. Em Não lidas o link sai da lista: lê como o botão de ler (o
-  // foco vai ao próximo não lido). Em Todas o aviso lido fica, e o foco fica no link. O botão do meio não dispara click:
+  // outra aba, janela ou baixar e esta aba fica onde está. Em Novos o link sai da lista: lê como o botão de ler (o
+  // foco vai ao próximo não lido). Em Todos o aviso lido fica, e o foco fica no link. O botão do meio não dispara click:
   // abre a outra aba sem ler.
   const destinoDe = (aviso) => destinoDoAviso(aviso, { permite, acoes })
   const abrirDestino = (evento, aviso, destino, lista) => {
     if (evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) {
       if (aviso.lida) return
-      if (aba === 'naoLidas') ler(aviso, lista)
+      if (aba === 'novos') ler(aviso, lista)
       else marcarLida(aviso.id)
       return
     }
@@ -210,31 +217,31 @@ export function SinoDaSessao({ avisos, aparelho }) {
 
   // #1989: quem ainda não ativou neste aparelho vê um ponto discreto no sino; o caminho fica dentro.
   const semAvisoNoAparelho = ['desligado', 'bloqueado'].includes(aparelho?.estado)
-  // #2258 (auditoria A8, H11, A12): o caminho para ligar os avisos do aparelho vem ANTES da lista quando
-  // eles estão desligados; ligado, vira uma linha discreta no pé do painel.
+  // #4069: o aparelho é uma linha miúda no pé do painel, ligado, desligado ou bloqueado.
   const secaoDoAparelho = aparelho && (
-    <section className={`${css.aparelho} ${semAvisoNoAparelho ? css.aparelhoDesligado : ''}`} aria-label="Avisos neste aparelho">
-      <Icone nome={semAvisoNoAparelho ? 'bloqueio' : 'bell'} tamanho={20} className={css.iconeAparelho} />
+    <section className={css.aparelho} aria-label="Avisos neste aparelho">
+      <Icone nome={semAvisoNoAparelho ? 'bloqueio' : 'bell'} tamanho={16} className={css.iconeAparelho} />
       <p role={aparelho.estado === 'erro' ? 'alert' : 'status'}>{aparelho.mensagem ?? textoAparelho[aparelho.estado]}</p>
-      {['desligado', 'bloqueado', 'erro', 'sem-chave', 'ativando'].includes(aparelho.estado) && <Botao icone="bell" onClick={aparelho.ativar} disabled={aparelho.estado === 'ativando'}>Ativar neste aparelho</Botao>}
+      {['desligado', 'bloqueado', 'erro', 'sem-chave', 'ativando'].includes(aparelho.estado) && <Botao variante="texto" onClick={aparelho.ativar} disabled={aparelho.estado === 'ativando'}>Ativar neste aparelho</Botao>}
       {['ativo', 'desativando'].includes(aparelho.estado) && <Botao variante="texto" onClick={aparelho.desligar} disabled={aparelho.estado === 'desativando'}>Desativar</Botao>}
     </section>
   )
   const naoLidas = total ?? recentes.length
-  const lista = aba === 'naoLidas' ? recentes : todas.itens
+  const doCorte = novosDesde(recentes, corte)
+  const lista = aba === 'novos' ? doCorte : todas.itens
   return <>
-    <Botao ref={botaoRef} variante="texto" icone="bell" aria-label={`Avisos${erro ? ', sem atualizar' : total === null ? '' : `, ${total} não lidas`}${semAvisoNoAparelho ? ', avisos desligados neste aparelho' : ''}`}
-      title={semAvisoNoAparelho ? 'Avisos desligados neste aparelho: abra e toque em Ativar' : undefined}
-      className={balancar ? css.balanca : undefined} onAnimationEnd={() => setBalancar(false)}
-      aria-haspopup="dialog" aria-expanded={aberto} aria-controls={aberto ? idPainel : undefined}
-      onClick={() => (aberto ? fechar() : abrir())}>
-      {/* #2232 (H3, L2): o número sai do texto e vai para o contador único do app. */}
-      <span>Avisos</span>
-      {/* #2762 (VF14): o erro vira ponto sobre o sino; o aria-label já diz "sem atualizar". */}
-      {erro && <span className={css.pontoErro} data-aviso-erro aria-hidden="true" title="Avisos sem atualizar" />}
-      {!erro && total > 0 && <Pilula contagem={total > 99 ? '99+' : total} tom="perigo" aria-hidden="true" data-contador-sino />}
-      {semAvisoNoAparelho && <span className={css.pontoAparelho} data-aparelho-desligado aria-hidden="true" title="Avisos desligados neste aparelho" />}
-    </Botao>
+    <Tooltip texto="Avisos">
+      <Botao ref={botaoRef} variante="texto" icone="bell" aria-label={`Avisos${erro ? ', sem atualizar' : ''}${!erro && novos.length ? `, ${contadorDeNovos(novos.length)} ${novos.length === 1 ? 'novo' : 'novos'}` : ''}`}
+        className={`${css.sino} ${balancar ? css.balanca : ''}`} data-novidade={(!erro && novos.length > 0) || undefined} onAnimationEnd={(evento) => { if (evento.target !== evento.currentTarget.querySelector('[data-contador-sino]')) setBalancar(false) }}
+        aria-haspopup="dialog" aria-expanded={aberto} aria-controls={aberto ? idPainel : undefined}
+        onClick={() => (aberto ? fechar() : abrir())}>
+        {/* #4069: só o ícone em todos os topos; o nome fica no aria-label e na dica. */}
+        <span className="sr" data-rotulo-aviso>Avisos</span>
+        {/* #2762 (VF14): o erro vira ponto sobre o sino; o aria-label já diz "sem atualizar". */}
+        {erro && <span className={css.pontoErro} data-aviso-erro aria-hidden="true" title="Avisos sem atualizar" />}
+        {!erro && novos.length > 0 && <Pilula contagem={contadorDeNovos(novos.length)} tom="marca" aria-hidden="true" data-contador-sino />}
+      </Botao>
+    </Tooltip>
     {aberto && (
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- o Tab que sai do painel o fecha, como no Popover de diálogo (#3300).
       <section ref={painelRef} id={idPainel} className={css.painel} role="dialog" aria-label="Avisos" data-painel-avisos
@@ -247,7 +254,7 @@ export function SinoDaSessao({ avisos, aparelho }) {
           <BotaoIcone icone="refresh-cw" rotulo="Atualizar avisos"
             onClick={(evento) => { voltarDepoisDaCargaRef.current = evento.currentTarget; setAgora(Date.now()); if (aba === 'todas') carregarTodas(); else carregar() }}
             disabled={carregandoAgora} />
-          {aba === 'naoLidas' && naoLidas > 0 && !confirmandoTodas && (
+          {naoLidas > 0 && !confirmandoTodas && (
             <Botao ref={marcarTodasRef} variante="texto" icone="circle-check" onClick={() => setConfirmandoTodas(true)}>Marcar todas como lidas</Botao>
           )}
         </header>
@@ -262,27 +269,21 @@ export function SinoDaSessao({ avisos, aparelho }) {
         )}
         <BarraDeAbas className={css.abas} rotulo="Quais avisos" prefixoId={`${idPainel}-aba`} idPainel={`${idPainel}-lista`} ativa={aba} aoTrocar={trocarAba}
           abas={[
-            { id: 'naoLidas', rotulo: 'Não lidas', nome: total === null ? 'Não lidas' : `Não lidas, ${naoLidas}`, contador: naoLidas > 0 ? naoLidas : null, tom: 'alerta' },
-            { id: 'todas', rotulo: 'Todas' },
+            { id: 'novos', rotulo: 'Novos', nome: doCorte.length ? `Novos, ${doCorte.length}` : 'Novos', contador: doCorte.length || null },
+            { id: 'todas', rotulo: 'Todos' },
           ]} />
         <div className={css.corpo} id={`${idPainel}-lista`} role="tabpanel" aria-labelledby={`${idPainel}-aba-${aba}`}
           aria-busy={aba === 'todas' ? todas.carregando : carregando}>
           {falha && <p role="alert" className={css.erro}>{falha}</p>}
-          {aba === 'naoLidas' && erro && <p role="alert" className={css.erro}>Sem atualizar: {erro}</p>}
+          {aba === 'novos' && erro && <p role="alert" className={css.erro}>Sem atualizar: {erro}</p>}
           {aba === 'todas' && todas.erro && <p role="alert" className={css.erro}>Sem atualizar: {todas.erro}</p>}
-          {semAvisoNoAparelho && secaoDoAparelho}
-          {aba === 'naoLidas' && !erro && !carregando && naoLidas === 0 && recentes.length === 0 && (
-            <Vazio titulo="Tudo em dia" icone="check" role="status">Nenhum aviso para ler. Os novos aparecem aqui e o sino balança.</Vazio>
-          )}
+          {aba === 'novos' && !erro && !carregando && doCorte.length === 0 && <p role="status" className={css.resumo}>Nada novo.</p>}
           {aba === 'todas' && !todas.erro && !todas.carregando && todas.itens.length === 0 && (
             <Vazio titulo="Nenhum aviso ainda" icone="bell" role="status">Quando a loja tiver um aviso, ele fica guardado aqui.</Vazio>
           )}
           {lista.length === 0 && (aba === 'todas' ? todas.carregando : carregando) && <p role="status" className={css.resumo}>Carregando avisos…</p>}
-          <ListaDeAvisos avisos={lista} agora={agora} chegaram={chegaram} aoLer={(aviso) => ler(aviso, lista)} destinoDe={destinoDe}
+          <ListaDeAvisos avisos={lista} agora={agora} chegaram={chegaram} novos={doCorte.map((aviso) => aviso.id)} aoLer={(aviso) => ler(aviso, lista)} destinoDe={destinoDe}
             aoAbrir={(evento, aviso, destino) => abrirDestino(evento, aviso, destino, lista)} />
-          {aba === 'naoLidas' && naoLidas > recentes.length && recentes.length > 0 && (
-            <p className={css.resumo}>Mostrando {recentes.length} de {naoLidas}. Os próximos aparecem conforme você lê.</p>
-          )}
           {aba === 'todas' && todas.pagina < todas.paginas && (
             <Botao variante="texto" largo onClick={(evento) => { voltarDepoisDaCargaRef.current = evento.currentTarget; carregarTodas({ mais: true }) }} disabled={todas.carregando}>
               {todas.carregando ? 'Carregando…' : `Ver mais (${todas.total - todas.itens.length})`}
@@ -290,16 +291,16 @@ export function SinoDaSessao({ avisos, aparelho }) {
           )}
         </div>
         {toastDoDesfazer}
-        {!semAvisoNoAparelho && secaoDoAparelho}
+        {secaoDoAparelho}
       </section>
     )}
     {!aberto && createPortal(toastDoDesfazer, document.body)}
   </>
 }
 
-// Uma linha por aviso, agrupada por dia. Não lido: fundo tingido, título forte, ponto e o botão de ler. Com destino
+// Uma linha por aviso, agrupada por dia. Não lido: título forte e o botão de ler; o novo leva o ponto. Com destino
 // (#3402), o título é o link e cobre a linha toda; o nome do link é o título, e a mensagem e a chamada o descrevem.
-function ListaDeAvisos({ avisos, agora, chegaram, aoLer, destinoDe, aoAbrir }) {
+function ListaDeAvisos({ avisos, agora, chegaram, novos, aoLer, destinoDe, aoAbrir }) {
   const base = useId()
   return agruparAvisos(avisos, agora).map((grupo) => (
     <section key={grupo.titulo} className={css.grupo} aria-label={grupo.titulo}>
@@ -316,7 +317,7 @@ function ListaDeAvisos({ avisos, agora, chegaram, aoLer, destinoDe, aoAbrir }) {
               className={`${css.aviso} ${naoLida ? css.naoLida : ''} ${chegaram.includes(aviso.id) ? css.chegou : ''}`}>
               <span className={css.selo} aria-hidden="true"><Icone nome={iconeDaGravidade[aviso.severidade] ?? 'bell'} tamanho={20} /></span>
               <div className={css.texto}>
-                {naoLida && <span className="sr">Não lido.</span>}
+                {naoLida && <span className="sr" data-nao-lida>Não lido.</span>}
                 <h4>{destino
                   ? <a className={css.abrir} href={destino.hash} aria-describedby={`${aviso.mensagem ? idMensagem : ''} ${idChamada}`.trim()}
                     onClick={(evento) => aoAbrir(evento, aviso, destino)}>{titulo}</a>
@@ -329,7 +330,7 @@ function ListaDeAvisos({ avisos, agora, chegaram, aoLer, destinoDe, aoAbrir }) {
                   {destino && <span id={idChamada} className={css.chamada}>{destino.chamada}</span>}
                 </div>
               </div>
-              {naoLida && <span className={css.ponto} data-nao-lida aria-hidden="true" />}
+              {naoLida && novos.includes(aviso.id) && <span className={css.ponto} data-novo aria-hidden="true" />}
               {/* #2258 (A8): ler tem cara de botão e ícone; só de ícone, passa pelo BotaoIcone (gramática h). */}
               {naoLida && <BotaoIcone icone="check" tom="secundario" rotulo={`Marcar como lido: ${titulo}`} dica="Marcar como lido"
                 onClick={() => aoLer(aviso)} />}

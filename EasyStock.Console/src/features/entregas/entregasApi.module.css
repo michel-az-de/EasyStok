@@ -74,7 +74,7 @@
 }
 .impressaoDoDia summary::-webkit-details-marker { display: none; }
 .impressaoDoDia summary:hover { background: var(--preenchimento); }
-.impressaoDoDia summary:focus-visible { outline: var(--b-2) solid var(--marca); outline-offset: 2px; }
+.impressaoDoDia summary:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .impressaoDoDia > .linha {
   animation: global(surgir) var(--dur-media) var(--ease-saida) both;
   position: absolute; right: 0; top: calc(100% + var(--e-1)); z-index: 3; flex-wrap: nowrap;

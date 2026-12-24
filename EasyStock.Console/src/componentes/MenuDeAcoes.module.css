@@ -1,5 +1,7 @@
 .menu { position: relative; display: inline-flex; flex: none; }
 .lista { display: grid; gap: var(--e-1); }
+/* #4070: título de um grupo de itens dentro do menu. */
+.secao { margin: 0; padding: var(--e-2) var(--e-3) var(--e-1); font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-3); }
 .item {
   display: flex; align-items: center; gap: var(--e-2); width: 100%;
   min-height: var(--toque); padding: var(--e-2) var(--e-3);
@@ -10,7 +12,7 @@
 .item:active:not(:disabled) { background: var(--preenchimento-forte); }
 /* #2762 (A1): o anel é o global (3 px da marca); o --halo, com 20% de alfa, ficava abaixo de 3:1. O recuo
    para dentro evita o corte pela rolagem da camada. */
-.item:focus-visible { background: var(--preenchimento); outline: var(--b-3) solid var(--marca); outline-offset: calc(var(--b-3) * -1); }
+.item:focus-visible { background: var(--preenchimento); outline: var(--anel-foco); outline-offset: calc(var(--b-3) * -1); }
 .item:disabled { color: var(--tinta-3); cursor: not-allowed; }
 .perigo { color: var(--erro); }
 .rotulo { flex: 1; min-width: 0; }

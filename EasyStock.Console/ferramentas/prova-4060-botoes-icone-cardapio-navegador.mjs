@@ -204,6 +204,8 @@ for (const largura of [390, 1280]) {
     await p.getByRole('dialog').waitFor({ state: 'detached' })
   })
   if (largura >= 760) await confere(`${largura} saldo chega a zero com o foco no "−": desabilita e a dica não fica aberta`, async () => {
+    // O ponteiro ficou sobre o "Editar" que abriu a janela: a dica dele abriria por direito. Aqui a prova é a do "−".
+    await p.mouse.move(0, 0)
     const menos = botao('Tirar uma porção de Caldo de mandioquinha com alho-poró')
     await p.keyboard.press('Shift')
     await menos.focus()

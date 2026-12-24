@@ -59,7 +59,7 @@ export function contextoDaLinha({
   origem = null, clienteNovo = false, origemContato = null, avisoDoNome = null, pedido = null, entregaAte = null, janelaFechada = false, tagAchada = null,
 } = {}) {
   const itens = []
-  // #3972: o selo "Novo · sem pedido" abre a linha de chips; no cartão estreito não cabe ao lado do nome e do tempo de espera.
+  // #3972: o selo "Novo" abre a linha de chips; no cartão estreito não cabe ao lado do nome e do tempo de espera.
   // #3972: no cartão do novo, estado e origem são uma pílula só ("Novo · Instagram"); `clienteNovo` é o estado do novo ou `true` (não visto).
   if (clienteNovo) itens.push({ chave: 'clienteNovo', ...seloDoNovo(clienteNovo === true ? undefined : clienteNovo, origemContato) })
   // O aviso do nome ("Completar nome") desce da linha do nome para cá: ao lado do tempo ele era espremido e cortado ("Complet...").

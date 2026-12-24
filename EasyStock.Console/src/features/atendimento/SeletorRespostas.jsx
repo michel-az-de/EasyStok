@@ -29,7 +29,11 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
   const [editando, setEditando] = useState(null)
   const [recusou, setRecusou] = useState(false)
   const categorias = useMemo(() => categoriasUsadas(respostasProntas), [respostasProntas])
-  const { agrupado, grupos } = useMemo(() => agruparRespostasDoSeletor(itens), [itens])
+  // #4070: "Perguntar" (o que falta saber) vem primeiro em `itens`; "Responder" são as salvas, depois.
+  const perguntas = itens.filter((r) => r.pergunta)
+  const n0 = perguntas.length
+  const salvas = itens.slice(n0)
+  const { agrupado, grupos } = agruparRespostasDoSeletor(salvas)
   const emEdicao = editando === 'nova' ? {} : (respostasProntas ?? []).find((r) => r.id === editando)
   const abrirForm = (alvo) => { setRecusou(false); setEditando(alvo) }
   // Formulário com algo digitado trava o `fechar` da barra (devolve false e pede o "Descartar?"): vale para Esc, clique
@@ -45,7 +49,7 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
   const { pelaBarra } = seletor
   const itemAtivo = itens[destaque]
   useEffect(() => {
-    if (saindo || !pelaBarra || !editavel || editando !== null || !itemAtivo) return undefined
+    if (saindo || !pelaBarra || !editavel || editando !== null || !itemAtivo || itemAtivo.pergunta) return undefined
     const aoTeclar = (e) => {
       if (e.key !== 'F2' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return
       // stopPropagation: na demonstração a Moldura escuta F2 na janela (Simular) e abriria junto.
@@ -96,7 +100,7 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
   )
 
   return (
-    <Popover rotulo="Respostas rápidas" papel="group" aoFechar={fechar} semAutoFoco portal saindo={saindo}>
+    <Popover rotulo="Mensagens" papel="group" aoFechar={fechar} semAutoFoco portal saindo={saindo}>
       <div className={css.seletor}>
         {editando !== null && emEdicao ? (
           <FormResposta
@@ -113,24 +117,25 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
           />
         ) : (
           <>
+            <p className={css.cabeca} aria-hidden="true">Mensagens</p>
             {!seletor.pelaBarra && (
               <input
                 autoFocus
                 className={css.busca}
                 type="search"
                 role="combobox"
-                aria-label="Buscar resposta pronta"
+                aria-label="Buscar mensagem"
                 aria-autocomplete="list"
                 aria-expanded={itens.length > 0}
                 aria-controls={itens.length ? idLista : undefined}
                 aria-activedescendant={itens[destaque] ? idDe(destaque) : undefined}
-                placeholder="Buscar por título, atalho, texto ou categoria"
+                placeholder="Buscar mensagem"
                 value={seletor.busca}
                 onChange={(e) => seletor.mudarBusca(e.target.value)}
                 aria-keyshortcuts={editavel ? 'F2' : undefined}
                 onKeyDown={(e) => {
                   // F2 edita a resposta ativa (o botão Editar fica fora da lista de opções).
-                  if (e.key === 'F2' && editavel && itens[destaque]) { e.preventDefault(); e.stopPropagation(); abrirForm(itens[destaque].id); return }
+                  if (e.key === 'F2' && editavel && itens[destaque] && !itens[destaque].pergunta) { e.preventDefault(); e.stopPropagation(); abrirForm(itens[destaque].id); return }
                   seletor.aoTeclar(e, aoInserido)
                 }}
               />
@@ -142,33 +147,60 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
               </p>
             ) : (
               <>
-                <ul data-rolagem className={css.lista}>
-                  {agrupado ? grupos.map((g, n) => (
-                    <li key={g.chave ?? 'sem-categoria'}>
-                      <p id={`${idLista}-grupo-${n}`} aria-hidden="true" className={css.grupo}>{g.rotulo}</p>
-                      <ul className={css.grupoLista}>
-                        {g.itens.map(({ resposta, indice }) => opcao(resposta, indice))}
-                      </ul>
-                    </li>
-                  )) : itens.map((r, i) => opcao(r, i))}
-                </ul>
+                <div data-rolagem className={css.lista}>
+                  {n0 > 0 && (
+                    <>
+                      <p id={`${idLista}-perguntar`} aria-hidden="true" className={css.secao}>Perguntar</p>
+                      <div className={css.perguntas}>
+                        {perguntas.map((p, i) => (
+                          <div
+                            key={p.id} id={idDe(i)} role="option"
+                            ref={i === destaque ? opcaoAtiva : undefined}
+                            aria-selected={i === destaque}
+                            className={`${css.pergunta} ${i === destaque ? css.ativa : ''}`}
+                            onMouseEnter={() => seletor.destacar(i)}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => seletor.inserir(p, aoInserido)}
+                          >{p.titulo}</div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  <p id={`${idLista}-responder`} aria-hidden="true" className={css.secao}>Responder</p>
+                  {salvas.length === 0 && <p className={css.vazio}>{seletor.temRespostas ? 'Nenhuma resposta com esse termo.' : 'Nenhuma resposta pronta cadastrada ainda.'}</p>}
+                  <ul className={css.grupoLista}>
+                    {agrupado ? grupos.map((g, n) => (
+                      <li key={g.chave ?? 'sem-categoria'}>
+                        <p id={`${idLista}-grupo-${n}`} aria-hidden="true" className={css.grupo}>{g.rotulo}</p>
+                        <ul className={css.grupoLista}>
+                          {g.itens.map(({ resposta, indice }) => opcao(resposta, indice + n0))}
+                        </ul>
+                      </li>
+                    )) : salvas.map((r, i) => opcao(r, i + n0))}
+                  </ul>
+                </div>
                 <div className={css.posse}>
                   <div
-                    id={idLista} role="listbox" aria-label="Respostas prontas" aria-keyshortcuts={editavel ? 'F2' : undefined}
-                    aria-owns={agrupado ? grupos.map((g, n) => `${idLista}-g${n}`).join(' ') : itens.map((r, i) => idDe(i)).join(' ')}
+                    id={idLista} role="listbox" aria-label="Mensagens prontas" aria-keyshortcuts={editavel ? 'F2' : undefined}
+                    aria-owns={[
+                      n0 > 0 && `${idLista}-gp`,
+                      ...(agrupado ? grupos.map((g, n) => `${idLista}-g${n}`) : salvas.length ? [`${idLista}-gr`] : []),
+                    ].filter(Boolean).join(' ')}
                   />
-                  {agrupado && grupos.map((g, n) => (
+                  {n0 > 0 && <div id={`${idLista}-gp`} role="group" aria-labelledby={`${idLista}-perguntar`} aria-owns={perguntas.map((p, i) => idDe(i)).join(' ')} />}
+                  {agrupado ? grupos.map((g, n) => (
                     <div
                       key={g.chave ?? 'sem-categoria'} id={`${idLista}-g${n}`} role="group" aria-labelledby={`${idLista}-grupo-${n}`}
-                      aria-owns={g.itens.map(({ indice }) => idDe(indice)).join(' ')}
+                      aria-owns={g.itens.map(({ indice }) => idDe(indice + n0)).join(' ')}
                     />
-                  ))}
+                  )) : salvas.length > 0 && <div id={`${idLista}-gr`} role="group" aria-labelledby={`${idLista}-responder`} aria-owns={salvas.map((r, i) => idDe(i + n0)).join(' ')} />}
                 </div>
               </>
             )}
 
             <div className={css.rodape}>
-              <span className={css.dica}>Enter insere no rascunho</span>
+
+              <span className={css.dica}>Enter escreve no campo</span>
               {editavel && (
                 <Botao variante="texto" icone="plus" onMouseDown={(e) => e.preventDefault()} onClick={() => abrirForm('nova')}>Nova resposta</Botao>
               )}

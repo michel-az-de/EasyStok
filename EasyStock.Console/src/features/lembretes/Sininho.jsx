@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Tooltip } from '../../componentes/Tooltip'
 import { Botao } from '../../componentes/Botao'
 import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { Icone } from '../../componentes/Icone'
@@ -94,7 +95,7 @@ function ItemProgramado({ lembrete, agora, realcado, aoAbrir }) {
 // ancorado com Novos / Vistos / Programados, e o "+" que abre a modal de
 // programar. Visto é estilo Instagram: some da lista quando o painel fecha,
 // não quando ela olha.
-export function Sininho({ comRotulo = false }) {
+export function Sininho() {
   const {
     lembretes, agora, selecionada, vistos, conversas, eventosSonoros, fonteApi, consultaLembretes,
   } = useAtendimento()
@@ -124,7 +125,8 @@ export function Sininho({ comRotulo = false }) {
   if (idsConhecidosRef.current === null) idsConhecidosRef.current = new Set(lembretes.map((l) => l.id))
 
   const naoVistos = lembretes.filter((l) => vencido(l, agora) && !vistos[chaveLembrete(l)])
-  const contagem = naoVistos.length
+  // #4069: lembrete é tarefa, não aviso: vencido conta até ser concluído, visto ou não.
+  const contagem = lembretes.filter((l) => vencido(l, agora)).length
 
   function fecharPainel() {
     setAberto(false)
@@ -260,28 +262,29 @@ export function Sininho({ comRotulo = false }) {
     finally { conclusao.current = false; setConcluindo(false) }
   }
 
-  const rotuloSino = contagem > 0 ? `Lembretes, ${contagem} ${contagem === 1 ? 'novo' : 'novos'}` : 'Lembretes'
+  const rotuloSino = contagem > 0 ? `Lembretes, ${contagem} ${contagem === 1 ? 'vencido' : 'vencidos'}` : 'Lembretes'
 
   return (
     <div className={css.sininho} ref={wrapperRef}>
-      <Botao
-        ref={sinoRef}
-        variante="texto"
-        className={`${css.sino} ${comRotulo ? css.comRotulo : ''} ${balancar ? css.balanca : ''}`}
-        aria-label={rotuloSino}
-        title={rotuloSino}
-        aria-expanded={aberto}
-        aria-haspopup="menu"
-        onAnimationEnd={() => setBalancar(false)}
-        onClick={alternarPainel}
-      >
-        {/* #1807: relógio, não sino. O sino é de Avisos; dois sinos colados no trilho faziam
-            quem clicava em "Avisos" abrir Lembretes. */}
-        <Icone nome="relogio" tamanho={24} />
-        {comRotulo && <span>Lembretes</span>}
-        {/* #2232 (L2) + #2185 (R04): o contador unico do app e a Pilula contagem; `data-contador-sino` leva o posicionamento do trilho. */}
-        {contagem > 0 && <Pilula contagem={contagem > 9 ? '9+' : contagem} tom="perigo" className={css.badge} data-contador-sino aria-hidden="true" />}
-      </Botao>
+      <Tooltip texto={rotuloSino}>
+        <Botao
+          ref={sinoRef}
+          variante="texto"
+          className={`${css.sino} ${balancar ? css.balanca : ''}`}
+          aria-label={rotuloSino}
+          aria-expanded={aberto}
+          aria-haspopup="menu"
+          data-vencido={contagem > 0 || undefined}
+          onAnimationEnd={(evento) => { if (evento.target === evento.currentTarget) setBalancar(false) }}
+          onClick={alternarPainel}
+        >
+          {/* #1807: relógio, não sino. O sino é de Avisos; dois sinos colados no trilho faziam
+              quem clicava em "Avisos" abrir Lembretes. #4069: despertador. */}
+          <Icone nome="despertador" tamanho={20} />
+          {/* #2232 (L2) + #2185 (R04): o contador unico do app e a Pilula contagem; `data-contador-sino` leva o posicionamento do trilho. */}
+          {contagem > 0 && <Pilula contagem={contagem > 9 ? '9+' : contagem} tom="marca" className={css.badge} data-contador-sino aria-hidden="true" />}
+        </Botao>
+      </Tooltip>
 
       {aberto && (
         <section className={css.painel} aria-label="Lembretes" ref={painelRef}>

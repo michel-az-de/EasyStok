@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useAtendimento } from '../aplicacao/contextos'
-import { gravarDispensa, lerDispensa } from '../aplicacao/dispensaDoAviso'
 import { avisosDoDispositivo, resumoDoAviso } from '../dominio/avisoDoDispositivo'
 import { destravarAudio } from '../infra/som'
 import { Botao } from '../componentes/Botao'
@@ -8,29 +7,20 @@ import { Icone } from '../componentes/Icone'
 import css from './faixaDeFalha.module.css'
 
 export function AvisosDoDispositivo({ children, visitaSoNaMemoria = false }) {
-  const { audioBloqueado, permissaoNotificacao, rascunhosSoNaMemoria, tentarGuardarRascunhos } = useAtendimento()
-  // #3005: só a dispensa da notificação negada fica no aparelho (o som se resolve no primeiro toque, então a dele
-  // vale só nesta visita, em memória). Ela some quando a permissão deixa de ser 'denied'.
-  const [notificacaoDispensada, dispensarNotificacao] = useState(() => lerDispensa() === 'notificacao')
+  const { audioBloqueado, rascunhosSoNaMemoria, tentarGuardarRascunhos } = useAtendimento()
+  // #3005: o som se resolve no primeiro toque, então a dispensa vale só nesta visita, em memória. #4069: a notificação negada mora no painel do sino.
   const [somDispensado, dispensarSom] = useState(false)
   const [passoAberto, abrirPasso] = useState(false)
   const idDoPasso = useId()
   const conteudo = useRef(null)
   const botaoDoPasso = useRef(null)
-  const avisos = avisosDoDispositivo({ audioBloqueado, permissaoNotificacao })
-    .filter(aviso => !(aviso.id === 'som' && somDispensado) && !(aviso.id === 'notificacao' && notificacaoDispensada))
+  const avisos = avisosDoDispositivo({ audioBloqueado }).filter(() => !somDispensado)
   const resumo = resumoDoAviso(avisos)
-  useEffect(() => {
-    if (permissaoNotificacao !== 'denied' && notificacaoDispensada) { gravarDispensa(''); dispensarNotificacao(false) }
-  }, [permissaoNotificacao, notificacaoDispensada])
   // #3043: o passo a passo abre sob demanda (toque e teclado); Esc fecha e devolve o foco ao botão.
   const fecharPasso = () => { abrirPasso(false); botaoDoPasso.current?.focus() }
   const dispensarAviso = () => {
     abrirPasso(false)
-    for (const { id } of avisos) {
-      if (id === 'som') dispensarSom(true)
-      else { gravarDispensa('notificacao'); dispensarNotificacao(true) }
-    }
+    dispensarSom(true)
     conteudo.current?.focus()
   }
   return (

@@ -1,52 +1,56 @@
-import { useState } from 'react'
-import { apresentacaoDoNome, clienteSemNome, nomeDaConversa } from '../../dominio/nomeDoContato'
-import { NomeDoContato } from '../../componentes/NomeDoContato'
-import { useFotoCliente } from '../../aplicacao/useFotoCliente'
-import { Avatar } from '../../componentes/Avatar'
+import { useEffect, useState } from 'react'
+import { apresentacaoDoNome, nomeDaConversa } from '../../dominio/nomeDoContato'
 import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
 import { Tooltip } from '../../componentes/Tooltip'
 import { useCatalogo } from '../../aplicacao/contextos'
+import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { ehRestricao, ordenarTags, ROTULO_RESTRICAO, rotuloDaTag } from '../../dominio/cliente'
-import { acoesDoCartao, ROTULO_CADASTRAR_CLIENTE } from '../../dominio/cadastroDoLead'
+import { acoesDoCartao, botaoDaSituacao, leadSemCadastro, telefoneDaConversa } from '../../dominio/cadastroDoLead'
+import { obterCandidatosCliente } from '../../aplicacao/vinculoCliente'
 import { hashDoCadastroDoCliente } from '../../dominio/fichaCliente'
 import { AcoesDoCliente } from './AcoesDoCliente'
 import { ConsultaFreteCliente } from './ConsultaFreteCliente'
-import { CorrecaoVinculoCliente } from './CorrecaoVinculoCliente'
 import { QuemEDoCliente } from './QuemEDoCliente'
+import { copiarTexto } from './apresentacaoDaFicha'
 import css from './ficha.module.css'
 import notasCss from './NotasDoCliente.module.css'
 
 // #1839: o que se vê sempre no Resumo, sem abrir nada: quem é o cliente (resumo da IA), quanto já
 // comprou no total, o que costuma pedir, as tags e a última nota interna como post-it. O resto
 // (endereço, histórico, conversas) segue em "Cliente e histórico".
-export function CartaoDoCliente({ conversa, fonteApi, aoAbrir, aoCadastrar, foto = null, aoVerEntrega, aoConsultarFrete, aoVerAoLado, focoFrete, mostrarEntrega = true }) {
+export function CartaoDoCliente({ conversa, fonteApi, aoAbrir, aoCadastrar, aoVincular, aoVerEntrega, aoConsultarFrete, aoVerAoLado, focoFrete, mostrarEntrega = true }) {
   const { cliente } = conversa
-  const fotoCadastro = useFotoCliente(cliente.fotoUrl)
+  const modulos = useAcessoModulos().acoes ?? {}
   const [freteAberto, setFreteAberto] = useState(false)
+  const [retorno, setRetorno] = useState(null) // 'copiado' | 'falhou'
+  useEffect(() => {
+    if (!retorno) return undefined
+    const id = setTimeout(() => setRetorno(null), 2400)
+    return () => clearTimeout(id)
+  }, [retorno])
+  const copiar = async (texto) => setRetorno(await copiarTexto(texto) ? 'copiado' : 'falhou')
   const semCadastro = conversa.conta === 'lead' || !conversa.clienteId
-  const semPedido = !semCadastro && conversa.relacionamento === 'lead' // #2461
-  // #2258 (T4): o mesmo nome do cartão da lista, do cabeçalho e dos botões "Abrir".
-  const nome = apresentacaoDoNome(nomeDaConversa(conversa), { comanda: conversa.numeroComanda })
-  // #2944 (E1-13): contato sem nome de verdade leva o selo, mesmo com o padrão do lead no lugar do nome.
-  const capsula = nome.capsula ?? (clienteSemNome({ nome: conversa.nome, telefone: conversa.contato }) ? { texto: 'Sem nome', tom: 'neutro' } : null)
+  const { rotulo } = apresentacaoDoNome(nomeDaConversa(conversa), { comanda: conversa.numeroComanda })
   const acoes = acoesDoCartao(conversa, { fonteApi })
+  // #4071: a conversa não diz se o telefone já tem cadastro; a consulta de candidatos (só leitura) diz.
+  // Sem a permissão de corrigir o vínculo (a API só dá à gerência), a janela travaria: resta cadastrar.
+  const podeVincular = fonteApi && Boolean(modulos.corrigirVinculoClienteConversa)
+  const telefone = podeVincular && leadSemCadastro(conversa) ? telefoneDaConversa(conversa) : ''
+  const [achado, setAchado] = useState(null)
+  useEffect(() => {
+    if (!telefone) return undefined
+    const controle = new AbortController()
+    obterCandidatosCliente(conversa.id, telefone, controle.signal).then(
+      (lista) => setAchado({ id: conversa.id, telefone, nome: lista?.[0]?.nome ?? null }), () => {})
+    return () => controle.abort()
+  }, [conversa.id, telefone])
+  const dono = achado?.id === conversa.id && achado.telefone === telefone ? achado.nome : null
+  const botao = aoCadastrar ? botaoDaSituacao(conversa, { dono }) : null
   const { restricoes } = useCatalogo()
   const tags = ordenarTags(cliente.tags ?? [], restricoes).filter((tag, indice) => indice < 4 || ehRestricao(tag, restricoes))
   return (
-    <section className={css.cartaoCliente} aria-label={`Pedido de ${nome.rotulo}`}>
-      <button type="button" className={css.cartaoClienteAbrir} onClick={aoAbrir} aria-label={`Abrir ficha de ${nome.rotulo}`}>
-        <span className={css.identidadeCliente}>
-          <Avatar nome={conversa.nome} foto={fotoCadastro.url ?? foto} tamanho="grande" />
-          <span className={css.dadosIdentidadeCliente}>
-            <strong className={css.nomeClienteInline}>
-              <NomeDoContato completo={nome.completo} curto={nome.curto} capsula={capsula} titulo={nome.titulo} />
-            </strong>
-          </span>
-        </span>
-        {semCadastro && <span className={css.numerosCliente}>Contato sem cadastro</span>}
-        {semPedido && <span className={css.numerosCliente}>Cadastrado, ainda sem pedido</span>}
-      </button>
+    <section className={css.cartaoCliente} aria-label={`Pedido de ${rotulo}`}>
       {/* #2780: cadastro desativado não some da conversa; o cartão diz e leva ao cadastro para reativar. */}
       {!semCadastro && cliente.inativo && (
         <p className={css.avisoInativo} role="status" data-aviso-inativo>
@@ -54,7 +58,7 @@ export function CartaoDoCliente({ conversa, fonteApi, aoAbrir, aoCadastrar, foto
           <span><strong>Cadastro desativado.</strong> Não aparece nas listas de clientes ativos. <a href={hashDoCadastroDoCliente(conversa.clienteId)}>Abrir o cadastro para reativar</a></span>
         </p>
       )}
-      <QuemEDoCliente conversa={conversa} />
+      <QuemEDoCliente conversa={conversa} aoCopiar={copiar} />
       {/* #2232 (F2): o endereço fica como texto; copiar e abrir no mapa estão na fileira de ações (#3265, R1). */}
       {cliente.endereco && (
         <p className={css.enderecoCliente}>
@@ -62,10 +66,12 @@ export function CartaoDoCliente({ conversa, fonteApi, aoAbrir, aoCadastrar, foto
           <Tooltip texto={cliente.endereco} soSeCortado><span className={css.enderecoClienteInline}>{cliente.endereco}</span></Tooltip>
         </p>
       )}
-      <AcoesDoCliente conversa={conversa} conferir={acoes.vincular && !acoes.cadastrar} />
-      {/* #3207: lead tem UM botão principal; vincular a um cadastro que já existe fica como ação discreta. */}
-      {acoes.cadastrar && aoCadastrar && <Botao largo variante="primario" icone="ficha" data-cadastrar-cliente onClick={aoCadastrar}>{ROTULO_CADASTRAR_CLIENTE}</Botao>}
-      {acoes.cadastrar && acoes.vincular && <CorrecaoVinculoCliente key={conversa.id} conversa={conversa} rotulo={acoes.rotuloDoVinculo} />}
+      <AcoesDoCliente conversa={conversa} conferir={acoes.vincular && !acoes.cadastrar} aoCopiar={copiar} />
+      <output className={css.retornoCopia} aria-live="polite">
+        {retorno === 'copiado' ? 'Copiado' : retorno === 'falhou' ? 'Não foi possível copiar' : ''}
+      </output>
+      {botao && <Botao largo variante="primario" icone={botao.tipo === 'vincular' ? 'usuarios' : 'ficha'} data-botao-da-situacao
+        data-cadastrar-cliente={botao.tipo === 'cadastrar' || undefined} onClick={botao.tipo === 'vincular' ? aoVincular : aoCadastrar}>{botao.rotulo}</Botao>}
       {mostrarEntrega && <div className={notasCss.acoesCliente}>
         {aoVerEntrega
           ? <Botao data-foco-reserva={focoFrete} variante="texto" icone="moto" aria-label="Ver frete e entrega" onClick={aoConsultarFrete ?? aoVerEntrega}>Frete</Botao>

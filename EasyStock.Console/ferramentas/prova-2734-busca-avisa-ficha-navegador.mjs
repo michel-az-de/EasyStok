@@ -38,7 +38,8 @@ await contexto.route('**/api/**', async route => {
     return ok(pessoa)
   }
   // A tela pede a sugestão ao abrir a conversa: aqui volta sem texto, e nenhuma IA é chamada.
-  assert.ok(req.method() === 'GET' || path.endsWith('/marcar-lida'), `Escrita inesperada: ${req.method()} ${path}`)
+  // Pedir a sugestão da Claude é um POST que só lê: só esse caminho fica de fora das escritas.
+  assert.ok(req.method() === 'GET' || path.endsWith('/marcar-lida') || path === '/api/atendimento/ia/resposta', `Escrita inesperada: ${req.method()} ${path}`)
   if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros', 'cardapio'].map(id => ({ id, liberado: true })), acoes: { verCadastrosProdutos: true, editarCadastrosProdutos: true, verPedidos: true } })
   if (path === '/api/clientes/buscar') return ok([pessoa])
   if (path === `/api/clientes/${ID}/dossie`) return ok(dossie())
@@ -62,7 +63,6 @@ const ate = async (condicao, descricao, prazo = 5000) => {
 try {
   // A conversa da pessoa está aberta no Atendimento: a Ficha já leu o dossiê uma vez.
   await page.goto(`${process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'}/#/m/atendimento/balcao`)
-  await page.getByRole('button', { name: /^Todas/ }).click()
   await page.getByText('João Açúcar', { exact: true }).first().click()
   await page.getByLabel('Mensagens da conversa').getByText('Mensagem da conversa certa.', { exact: true }).waitFor()
   await ate(() => leiturasDaFicha.length >= 1, 'a Ficha ler o dossiê ao abrir a conversa')

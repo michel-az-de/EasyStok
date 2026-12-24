@@ -15,8 +15,8 @@
 }
 .controle input::placeholder { color: var(--tinta-3); }
 .controle input:hover:not(:disabled) { background: var(--preenchimento-forte); }
-.controle input:focus { outline: none; background: var(--preenchimento-forte); border-color: var(--marca); }
-.controle input:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.controle input:focus { outline: none; background: var(--papel); border-color: var(--tinta-3); }
+.controle input:focus-visible { outline: var(--b-1) solid var(--tinta-3); outline-offset: 0; }
 .controle input:disabled {
   background: transparent; border-style: dashed; color: var(--tinta-3); cursor: not-allowed;
 }

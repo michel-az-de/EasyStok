@@ -42,9 +42,9 @@ registerHooks({
 const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
-const { motivoDePrecisar, precisaDeVoce, contarPrecisaDeVoce, respostaAtrasada } = await import('../src/dominio/atencao.js')
-const { conversasDoBalcao } = await import('../src/dominio/conversa.js')
-const { classesDoCartao } = await import('../src/features/caixa-de-entrada/classesDoCartao.js')
+const { motivoDePrecisar, precisaDeVoce, respostaAtrasada } = await import('../src/dominio/atencao.js')
+const { contarPrecisaDeVoce } = await import('../src/dominio/grupoDaFila.js')
+const { conversasDoBalcao, filaEmGrupos } = await import('../src/dominio/conversa.js')
 
 let passou = 0
 const falhas = []
@@ -121,27 +121,22 @@ await confere('3. conversa encerrada ou bloqueada com passagem não conta: a lis
   }
 })
 
-await confere('3. o contador do chip é igual ao tamanho da lista "Precisa de você"', () => {
+await confere('3. o contador é igual ao grupo "Aguardando atendimento" (#4068)', () => {
   const conversas = [
     { ...daApi('c-6', 'oi?'), passagem: { motivo: 'restrição', assumida: false } },
     { ...daApi('c-7', 'olá?'), estado: 'Encerrado', passagem: { motivo: 'restrição', assumida: false } },
     daApi('c-8', 'Obrigada!'),
     daApi('c-9', 'Tem lasanha sem lactose?'),
   ]
-  const filtros = { busca: '', aba: 'precisa', canais: [], ordenacao: 'urgencia', responsavel: 'todas' }
-  const lista = conversasDoBalcao(conversas, filtros, AGORA, {}, true, [], null)
+  const filtros = { busca: '', canais: [], ordenacao: 'urgencia', responsavel: 'todas' }
+  const lista = filaEmGrupos(conversasDoBalcao(conversas, filtros), AGORA, filtros).aguardando
   assert.equal(contarPrecisaDeVoce(conversas, AGORA, {}, true, [], null), lista.length)
 })
 
-await confere('3. todo motivo de precisar vira destaque no cartão, de qualquer tom; sem motivo não há', () => {
-  const css = { cartao: 'c', precisa: 'p', atrasada: 'a', slaEstourado: 's' }
-  for (const tom of ['aviso', 'perigo', 'neutro']) {
-    const classes = classesDoCartao(css, { motivo: { tom } }).split(' ')
-    assert.ok(classes.includes('p') || classes.includes('a'), `tom ${tom} ficou sem marca: ${classes.join(' ')}`)
-  }
-  assert.equal(classesDoCartao(css, { motivo: null }), 'c')
-  assert.equal(classesDoCartao(css, { motivo: { tom: 'perigo' } }), 'c a')
-  assert.equal(classesDoCartao(css, { motivo: { tom: 'aviso' }, slaEstourado: true }), 'c p s')
+await confere('3. todo motivo de precisar aparece no cartão, de qualquer tom; o grupo já diz a vez (#4068)', () => {
+  const cartao = readFileSync(new URL('../src/features/caixa-de-entrada/CartaoConversa.jsx', import.meta.url), 'utf8')
+  assert.match(cartao, /if \(motivo && !\['passagem', 'esperando'\]\.includes\(motivo\.chave\)\) avisos\.push\(motivoResumido\(motivo\.chave\)\?\.texto \?\? motivo\.rotulo\)/)
+  assert.doesNotMatch(cartao, /motivo\??\.tom/)
 })
 
 await confere('3. nenhum chamador de "Precisa de você" inventa a pausa com um `true` fixo', () => {
@@ -277,7 +272,7 @@ if (!pastaDoPlaywright) {
     for (const largura of [390, 375]) {
       await confere(`4. celular ${largura}: controle da loja com alvo de 44 x 44 px e sem estourar a linha`, async () => {
         const { contexto, pagina } = await abrir({ largura, altura: 844, celular: true })
-        const loja = pagina.getByRole('button', { name: /^Loja (aberta|fechada)$/ })
+        const loja = pagina.locator('header label:has(input[role="switch"])') // #4069: interruptor
         const caixa = await loja.boundingBox()
         assert.ok(caixa.width >= 44 && caixa.height >= 44, `alvo de ${Math.round(caixa.width)} x ${Math.round(caixa.height)} px`)
         const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - innerWidth)
@@ -290,17 +285,17 @@ if (!pastaDoPlaywright) {
 
     await confere('4. celular 390: o controle da loja diz o estado por escrito, e o nome acessível não muda', async () => {
       const { contexto, pagina } = await abrir({ largura: 390, altura: 844, celular: true })
-      const loja = pagina.getByRole('button', { name: /^Loja (aberta|fechada)$/ })
+      const loja = pagina.locator('header label:has(input[role="switch"])') // #4069: interruptor
       const visivel = (await loja.evaluate((el) => el.innerText)).trim()
       assert.match(visivel, /^(Aberta|Fechada)$/)
       assert.ok(await loja.getAttribute('title'), 'sem dica')
-      assert.equal(await loja.getAttribute('aria-pressed'), 'true')
+      assert.equal(await loja.getByRole('switch').isChecked(), true)
       await contexto.close()
     })
 
     await confere('4. desktop: o controle da loja do trilho segue com o nome e o texto de antes', async () => {
       const { contexto, pagina } = await abrir({ largura: 1280, altura: 900 })
-      const loja = pagina.getByRole('button', { name: /^Loja (aberta|fechada)$/ })
+      const loja = pagina.locator('header label:has(input[role="switch"])') // #4069: interruptor
       assert.equal(await loja.count(), 1)
       assert.match((await loja.innerText()).trim(), /^Loja (aberta|fechada)$/)
       await contexto.close()

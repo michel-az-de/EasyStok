@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const pasta = resolve(process.env.EVIDENCIAS_UX ?? resolve(import.meta.dirname, '../../.build/2833'))
@@ -86,7 +87,7 @@ const umaVoltaDoLaco = async () => {
 }
 try {
   await page.goto(origem + '/#/m/atendimento/balcao')
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   await abrirConversa('Maria')
 
   // 1. Emoji no cursor.

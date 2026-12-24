@@ -714,17 +714,17 @@ await confere('4. "ao vivo" do KDS é ponto parado (#2859); SLA vencido conserva
   const folha = folhaDe('features/caixa-de-entrada/caixa.module.css')
   assert.equal(quadrosDe(folha, 'piscaSla'), null, 'SLA vencido não pisca sobre a conversa selecionada')
   assert.doesNotMatch(folha, /\.slaEstourado[^{}]*\{[^}]*animation/, 'o alerta de prazo permanece estático')
-  // #2420: o traço lateral saiu do cartão; o prazo vencido é o ícone em erro e o texto vai no nome acessível.
+  // #2420/#4068: sem traço lateral nem ícone; o prazo vencido é a hora em vermelho e o texto vai no nome acessível.
   assert.doesNotMatch(folha, /\.cartao[^{}]*::before/, 'o cartão não tem traço lateral')
-  assert.match(folha, /\.sinalPrazo\s*\{[^}]*color:\s*var\(--alerta\)/, 'o prazo vencido tem ícone em âmbar (#3436: vermelho só para risco)')
-  assert.match(folhaDe('features/caixa-de-entrada/CartaoConversa.jsx'), /atrasada: slaEstourado/, 'o prazo vencido também é anunciado ao leitor de tela')
+  assert.match(folha, /time\.horaAtrasada\s*\{[^}]*color:\s*var\(--erro\)/, 'o prazo vencido pinta a hora')
+  assert.match(folhaDe('features/caixa-de-entrada/CartaoConversa.jsx'), /atrasada, pagamentoNaoVisto/, 'o prazo vencido também é anunciado ao leitor de tela')
 })
 
 await confere('4. topo e rodapé da moldura sem desfoque de fundo', () => {
   const folha = folhaDe('app/moldura.module.css')
   assert.doesNotMatch(regraDe(folha, '.topo'), /backdrop-filter/)
   assert.doesNotMatch(regraDe(folha, '.rodape'), /backdrop-filter/)
-  assert.match(regraDe(folha, '.topo'), /background:\s*var\(--vidro\)/, 'a cor do vidro fica')
+  assert.match(regraDe(folha, '.topo'), /background:\s*var\(--fundo\)/, 'o topo segue opaco, na cor do fundo (#4069)')
 })
 
 // --- 5. Menores ----------------------------------------------------------------------------------

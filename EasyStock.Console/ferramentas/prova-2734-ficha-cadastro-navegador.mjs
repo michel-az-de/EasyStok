@@ -63,10 +63,10 @@ try {
   assert.deepEqual(await textos(), ['Cliente desde 2019. Não ligar antes das 10h.', 'Portão azul, tocar duas vezes', 'Alérgica a amendoim'])
   // O mesmo nome do campo em Cadastros ("Observações"), e a nota diz quem escreveu e quando, como lá.
   assert.equal(await coluna.locator('[data-observacao-do-cadastro] small').textContent(), 'Observações do cadastro')
-  assert.deepEqual(await coluna.locator('article:not([data-observacao-do-cadastro]) small').allTextContents(), ['Nota · Bia · 09/11, 07:00', 'Nota · Ana · 05/11, 07:00'])
-  // "Destacar nota" se repete a cada nota: a descrição diz de qual nota é o botão.
-  const descrito = await coluna.getByRole('button', { name: 'Destacar nota', exact: true }).first().getAttribute('aria-describedby')
-  assert.ok(descrito, 'o botão Destacar nota aponta para o texto da nota')
+  assert.deepEqual(await coluna.locator('article:not([data-observacao-do-cadastro]) small').allTextContents(), ['Bia · 09/11, 07:00', 'Ana · 05/11, 07:00'])
+  // #4071: "Destacar nota" mora no menu de cada nota; a descrição do menu diz de qual nota é.
+  const descrito = await coluna.getByRole('button', { name: 'Opções da nota', exact: true }).first().getAttribute('aria-describedby')
+  assert.ok(descrito, 'o menu da nota aponta para o texto da nota')
   assert.equal(await p.locator(`[id="${descrito}"]`).textContent(), 'Portão azul, tocar duas vezes')
   assert.equal(await coluna.getByText('Portão azul, tocar duas vezes', { exact: true }).isVisible(), true, 'a nota está na tela sem abrir a lista')
   assert.equal(await coluna.locator('article p').first().evaluate(el => getComputedStyle(el).webkitLineClamp), '2', 'recolhida, cada nota mostra 2 linhas')
@@ -151,7 +151,9 @@ try {
   for (const consulta of ['cena=cadastro&acesso=nao', 'cena=lead']) {
     p = await abrir(consulta)
     janela = p.getByRole('dialog', { name: 'Ficha do cliente', exact: true })
-    await janela.getByRole('button', { name: 'Baixar PDF', exact: true }).waitFor()
+    // #4071: sem cadastro não há o que baixar; o botão some em vez de ficar apagado.
+    if (consulta === 'cena=lead') { await janela.waitFor(); assert.equal(await janela.getByRole('button', { name: 'Baixar PDF', exact: true }).count(), 0) }
+    else await janela.getByRole('button', { name: 'Baixar PDF', exact: true }).waitFor()
     assert.equal(await atalho().count(), 0, consulta)
     await p.close()
   }

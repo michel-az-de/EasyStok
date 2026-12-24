@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const fixture = JSON.parse(readFileSync(process.env.R4_FIXTURE ?? '../.build/r4-browser.json', 'utf8'))
 const origem = process.env.CONSOLE_TEST_URL
@@ -67,8 +68,7 @@ async function navegar(href) {
 async function selecionarAna() {
   const conversas = page.getByRole('tab', { name: /^Conversas\b/ })
   if (await conversas.count()) await conversas.click()
-  const todas = page.getByRole('button', { name: /^Todas\b/ })
-  await todas.waitFor(); await todas.click()
+  await abrirFilaInteira(page)
   const concluido = page.getByRole('button', { name: /^Concluídas\b/ })
   const inbox = await ler('/api/atendimento/conversas?limite=100&pagina=1')
   const numero = inbox.find(c => c.id === fixture.conversaId)?.numeroComanda

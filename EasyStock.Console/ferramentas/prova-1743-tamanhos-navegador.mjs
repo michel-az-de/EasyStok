@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const pasta = resolve(process.env.EVIDENCIAS_UX ?? resolve(import.meta.dirname, '../../.build/1743/depois'))
@@ -73,7 +74,8 @@ page.setDefaultTimeout(10000)
 page.setDefaultNavigationTimeout(60000)
 // #2437: abrir a conversa marca como lida; isso não mexe no pedido.
 // #2814: a marcação sai quando o aplicativo quer, então a prova conta só as escritas que mudam o pedido.
-const escritaNoPedido = c => c.metodo !== 'GET' && !c.path.endsWith('/marcar-lida')
+// Pedir a sugestão da Claude é um POST que só lê: só esse caminho fica de fora das escritas.
+const escritaNoPedido = c => c.metodo !== 'GET' && !c.path.endsWith('/marcar-lida') && c.path !== '/api/atendimento/ia/resposta'
 // #2437: no celular a aba "Pedido" virou "Cliente", e a comanda é um resumo que se abre em "Revisar comanda".
 const recolherPedido = async () => { // a comanda aberta fica sobre o cardápio e é lembrada entre recargas
   const recolher = page.getByRole('button', { name: /^Recolher Comanda/ })
@@ -86,8 +88,7 @@ const abrirPedido = async () => {
 page.on('pageerror', erro => erros.push(erro.message))
 try {
   await page.goto(origem + '/#/m/atendimento/balcao')
-  // #2437: a lista abre em "Precisa de você"; as conversas da prova já estão assumidas, então vêm em "Todas".
-  await page.getByRole('button', { name: /^Todas/ }).click({ timeout: 30000 }) // a primeira carga, com a suíte em paralelo, passa de 10s
+  await abrirFilaInteira(page, { timeout: 30000 }) // a primeira carga, com a suíte em paralelo, passa de 10s
   await page.getByRole('button', { name: /^Maria/ }).first().waitFor() // #2437: o nome visível vem em dois spans; o botão da lista é o alvo estável
   // #2135: a tela abre sem conversa escolhida; a atendente abre a Maria.
   await page.getByRole('button', { name: /^Maria/ }).first().click()

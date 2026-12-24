@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const pasta = resolve(process.env.EVIDENCIAS_UX ?? resolve(import.meta.dirname, '../../.build/1738/depois'))
@@ -56,8 +57,7 @@ const page = await context.newPage()
 page.on('pageerror', erro => erros.push(erro.message))
 try {
   await page.goto(origem + '/#/m/atendimento/balcao')
-  // #2437: a Caixa de entrada abre em "Precisa de você"; as conversas da prova já estão assumidas, então ela abre em "Todas".
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   await page.getByText('Maria', { exact: true }).first().waitFor({ timeout: 5000 })
   await foto(page, '01-inicial')
   await page.getByText('Joana', { exact: true }).first().click()
@@ -100,7 +100,8 @@ try {
   await page.getByText('Joana · Sem janela', { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: /^Anotação para Prato / }).count(), 5, 'F5 conserva os cinco itens na conversa de Joana')
   await page.getByText('Molho à parte', { exact: true }).waitFor()
-  const escritas = chamadas.filter(c => c.metodo !== 'GET' && !c.path.endsWith('/marcar-lida'))
+  // Pedir a sugestão da Claude é um POST que só lê: só esse caminho fica de fora das escritas.
+  const escritas = chamadas.filter(c => c.metodo !== 'GET' && !c.path.endsWith('/marcar-lida') && c.path !== '/api/atendimento/ia/resposta')
   assert.equal(escritas.length, 0,
     'Montar e recarregar não envia pedido nem inicia conversa na API; escritas vistas: ' + JSON.stringify(escritas))
   assert.equal(await totalVisivel(page), true)

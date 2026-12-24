@@ -33,7 +33,6 @@ const {
 } = await import('../src/dominio/atencao.js')
 const { ordenarBalcao } = await import('../src/dominio/conversa.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
-const { classesDoCartao } = await import('../src/features/caixa-de-entrada/classesDoCartao.js')
 
 let passou = 0
 const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + descricao) }
@@ -163,23 +162,21 @@ confere('encerrada ou bloqueada nunca pisca', () => {
 })
 
 // --- 6. Cartão -----------------------------------------------------------------
-confere('o cartão ganha a classe de pisca só com o SLA estourado', () => {
-  const css = { cartao: 'c', precisa: 'p', atrasada: 'a', slaEstourado: 's' }
-  assert.equal(classesDoCartao(css, { motivo: { tom: 'perigo' }, slaEstourado: true }), 'c a s')
-  assert.equal(classesDoCartao(css, { motivo: { tom: 'aviso' }, slaEstourado: true }), 'c p s')
-  assert.equal(classesDoCartao(css, { motivo: { tom: 'perigo' } }), 'c a')
-  assert.equal(classesDoCartao(css), 'c')
+confere('o cartão marca o SLA estourado só na hora, e só no grupo Aguardando (#4068)', () => {
+  const cartao = readFileSync(new URL('../src/features/caixa-de-entrada/CartaoConversa.jsx', import.meta.url), 'utf8')
+  assert.match(cartao, /const atrasada = secao === GRUPOS\.AGUARDANDO && respostaAtrasada\(/)
+  assert.match(cartao, /className=\{atrasada \? css\.horaAtrasada : ''\}/)
+  assert.doesNotMatch(cartao, /atrasada \? css\.(?!horaAtrasada)/)
 })
 
 confere('prazo vencido mantém destaque estático sem piscar sobre a seleção', () => {
   const folha = readFileSync(new URL('../src/features/caixa-de-entrada/caixa.module.css', import.meta.url), 'utf8')
-  // #2420: sem traço lateral no cartão; o prazo vencido é o ícone de relógio em erro ao lado da hora.
+  // #2420: sem traço lateral no cartão; #4068: o prazo vencido é a hora em erro.
   assert.doesNotMatch(folha, /\.cartao[^{}]*::before/)
-  // #3436: o prazo estourado é atenção (âmbar); o vermelho ficou para o risco (restrição, problema no pedido).
-  assert.match(folha, /\.sinalPrazo\s*\{[^}]*color:\s*var\(--alerta\)/)
+  assert.match(folha, /\.topo time\.horaAtrasada\s*\{[^}]*color:\s*var\(--erro\)/)
   const cartao = readFileSync(new URL('../src/features/caixa-de-entrada/CartaoConversa.jsx', import.meta.url), 'utf8')
   // #2232 (X1): o prazo vai no nome acessível composto do cartão.
-  assert.match(cartao, /atrasada: slaEstourado/)
+  assert.match(cartao, /atrasada, pagamentoNaoVisto, hora,/)
   // Prazo estourado não pisca. Única animação infinita da folha: o cliente novo não visto (#3972, exceção da ADR-0063 D4), inclusive a regra de movimento reduzido (#4034).
   // O bloco de movimento reduzido só sai da conta se todos os seletores dele forem o próprio cartão .novoNaoVisto (sem descendente
   // nem irmão): um laço novo em outra regra, ou de carona nesse bloco, continua sendo pego.
@@ -187,8 +184,8 @@ confere('prazo vencido mantém destaque estático sem piscar sobre a seleção',
   const semOPiscaDoNovo = folha.replace(/animation:\s*piscaDoNovo[^;]*;/, '')
     .replace(new RegExp(String.raw`@media \(prefers-reduced-motion: reduce\) \{\s*(?:${doCartao},\s*)*${doCartao}\s*\{[^{}]*\}\s*\}`), '')
   assert.doesNotMatch(semOPiscaDoNovo, /piscaSla|infinite/)
-  // #2420: a seleção passou ao âmbar claro da marca, sem traço lateral.
-  assert.match(folha, /\.cartao\[aria-current='true'\]\s*\{[^}]*background:\s*var\(--marca-claro\)/)
+  // #4068: a conversa aberta é o fundo de preenchimento, sem traço lateral.
+  assert.match(folha, /\.cartao\[aria-current='true'\]\s*\{[^}]*background:\s*var\(--preenchimento\)/)
 })
 
 confere('um segundo além do SLA já estoura, sem minuto extra', () => {

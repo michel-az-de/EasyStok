@@ -17,7 +17,8 @@ function NotaNaMesa({ escopo, registro, aoRecolher, visivel }) {
   const solto = controle.solto
   const origem = useRef(Number.isFinite(controle.x) && Number.isFinite(controle.y) ? {} : registro.posicao ?? {})
   useEffect(() => { if (!solto) soltar(origem.current) }, [soltar, solto])
-  const controleComFoco = { ...controle, devolverFoco: () => controle.devolverFoco?.() || focarNotasDaConversa(registro.conversaId) }
+  // O destino do foco (o menu da nota na Ficha) só volta a existir depois que o React redesenha.
+  const controleComFoco = { ...controle, devolverFoco: () => requestAnimationFrame(() => requestAnimationFrame(() => controle.devolverFoco?.() || focarNotasDaConversa(registro.conversaId))) }
   return <PainelMovel controle={controleComFoco} titulo={`Nota · ${registro.clienteNome}`} larguraInicial={280}
     className={css.solto} classeCorpo={css.corpo} focar={registro.focar === true} visivel={visivel}
     atributos={{ 'data-postit-solto': registro.nota.id, 'data-cliente-nota': registro.clienteId }} aoRecolher={aoRecolher}>

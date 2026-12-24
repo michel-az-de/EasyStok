@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { CampoReais } from '../../../componentes/CampoReais'
 import { DiferencaDaGaveta } from '../../../componentes/DiferencaDaGaveta'
-import { Modal } from '../../../componentes/Modal'
+import { Modal, pedirFechamento } from '../../../componentes/Modal'
 import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendentes'
 import { avisoAoFecharCaixa, diaMes } from '../../../dominio/aberturaDaLoja'
 import {
@@ -59,7 +59,7 @@ export function ModalFecharCaixa({
       aoFechar={() => { if (!enviando) aoFechar() }}
       rodape={(
         <>
-          <Botao variante="texto" disabled={enviando} onClick={aoFechar}>Cancelar</Botao>
+          <Botao variante="texto" disabled={enviando} onClick={pedirFechamento}>Cancelar</Botao>
           <Botao
             variante="primario"
             icone="lock"

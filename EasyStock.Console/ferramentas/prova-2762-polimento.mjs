@@ -175,12 +175,11 @@ confere('sino: os pontos de estado ficam nos cantos do ícone nas três barras, 
   const modulo = semComentario(fonte('features/hall/moldura.module.css'))
   assert.match(trilho, /\.filhos \[data-aviso-erro\],[^{]*\{[^}]*position:\s*absolute/)
   assert.match(balcao, /\.controles > button > \[data-aviso-erro\]\s*\{[^}]*position:\s*absolute/)
-  assert.match(balcao, /\.controles > button:has\(\[data-aviso-erro\]\) > \[data-aparelho-desligado\]\s*\{[^}]*left:/, 'com os dois, cada ponto tem o seu canto')
-  for (const marca of ['data-aparelho-desligado', 'data-aviso-erro']) {
-    assert.match(modulo, new RegExp(`\\.avisos > button > :global\\(\\[${marca}\\]\\)\\s*\\{[^}]*position:\\s*absolute`), `cabeçalho do módulo no celular: ${marca}`)
-  }
+  assert.match(balcao, /\.controles \[data-contador-sino\]\s*\{[^}]*position:\s*absolute/)
+  assert.match(modulo, /\.avisos > button > :global\(\[data-aviso-erro\]\)\s*\{[^}]*position:\s*absolute/, 'cabeçalho do módulo no celular: data-aviso-erro')
   const sino = fonte('features/notificacoes/SinoDaSessao.jsx')
-  for (const marca of ['data-aviso-erro', 'data-contador-sino', 'data-aparelho-desligado']) assert.ok(sino.includes(marca), `o sino perdeu a marca ${marca}: a regra de posição ficaria solta`)
+  for (const marca of ['data-aviso-erro', 'data-contador-sino']) assert.ok(sino.includes(marca), `o sino perdeu a marca ${marca}: a regra de posição ficaria solta`)
+  assert.ok(!sino.includes('data-aparelho-desligado'), '#4069: a bolinha do aparelho desligado saiu do topo e ficou dentro do painel')
 })
 
 confere('login: a altura do botão do Google fica reservada, e sai junto quando não há Google configurado', () => {
@@ -212,7 +211,7 @@ confere('Modal: uma marca só de cada lado do miolo, filete sob o título ao rol
   assert.doesNotMatch(miolo, /radial-gradient/, 'a sombra em lente somava com a divisória do rodapé e virava mancha')
   assert.match(miolo, /background-image:\s*linear-gradient\(var\(--papel\), var\(--papel\)\), linear-gradient\(var\(--linha\), var\(--linha\)\)/)
   assert.match(miolo, /background-attachment:\s*local, scroll/, 'a faixa do papel rola com o miolo e descobre o filete')
-  assert.match(regra(css, '.rodape'), /border-top:\s*var\(--b-1\) solid var\(--linha\)/)
+  assert.match(regra(css, '.pe'), /border-top:\s*var\(--b-1\) solid var\(--linha\)/)
 })
 
 confere('Modal: a dica do botão parado fica à esquerda na mesma linha, e na folha nenhum rótulo parte em dois', () => {

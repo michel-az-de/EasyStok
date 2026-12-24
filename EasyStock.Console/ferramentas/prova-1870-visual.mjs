@@ -137,7 +137,7 @@ confere('4  ficha compacta mantém cabeçalho, cliente e acessos sem molduras, c
   assert.match(regra('painel'), /min-height: 0;/)
   assert.match(regra('conteudo'), /overflow-y: auto; flex: 1; min-height: 0;/)
   assert.match(regra('conteudo'), /grid-template-columns: minmax\(0, 1fr\);/)
-  assert.match(regra('conteudo'), /gap: var\(--e-3\); align-content: start;/)
+  assert.match(regra('conteudo'), /gap: var\(--e-5\); align-content: start;/)
   for (const nome of ['painel', 'conteudo', 'cartaoCliente']) {
     assert.doesNotMatch(regra(nome), /border(?:-\w+)?: (?!0(?:px)?[; ])|box-shadow:/, `${nome} sem contorno decorativo`)
   }
@@ -152,10 +152,11 @@ confere('4  ficha compacta mantém cabeçalho, cliente e acessos sem molduras, c
 })
 confere('4  faixa de modo: estado inteiro, Assumir à vista e demais ações no contexto', () => {
   const barra = fonte('features/atendimento/BarraModo.jsx')
-  // #2185: o motivo da passagem fica à vista; a frase que só repete a pílula é para o leitor de tela.
-  // #3384 (r4 P1-3): a frase da restrição ganha o tom de aviso; fora da vista continua só para o leitor de tela.
-  // #3436: a frase da restrição ganha `.modoTextoRisco` (vermelho) quando o tom é perigo.
-  assert.match(barra, /className=\{!mostrarLinha \? 'sr' : resumo\.motivo === 'restricao' \? `\$\{css\.modoTexto\} \$\{css\.modoTextoAviso\}\$\{resumo\.tom === 'perigo' \? ` \$\{css\.modoTextoRisco\}` : ''\}` : css\.modoTexto\}/)
+  // #4070: a faixa saiu. Embaixo do cabeçalho só o que precisa de atenção; a restrição alimentar em vermelho,
+  // e a frase inteira na dica.
+  assert.match(barra, /className=\{restricao \? `\$\{css\.avisoDaConversa\} \$\{css\.avisoDeRisco\}` : css\.avisoDaConversa\}/)
+  assert.match(barra, /<Tooltip texto=\{dica \|\| frase\} soSeCortado=\{!dica\}>/)
+  assert.match(barra, /if \(!restricao && \(faixa \|\| !mostrarLinha \|\| !resumo\.precisa\)\) return null/)
   // #3234 (C5): a regra da frase mora em apresentacaoDoModo, que também decide o selo no cabeçalho.
   assert.match(fonte('dominio/resumoDoModo.js'), /const mostrarLinha = resumo\.chave === MODOS\.COM_VOCE \|\| Boolean\(resumo\.precisa\)/)
   assert.match(barra, /apresentacaoDoModo\(conversa, pausado, bloqueada/)
@@ -163,32 +164,29 @@ confere('4  faixa de modo: estado inteiro, Assumir à vista e demais ações no 
   // Devolver e Concluir moram no menu ⋮ do cabeçalho: nenhum segundo menu na barra.
   assert.doesNotMatch(barra, /<details|<summary|>Mais ações</)
   const css = fonte('features/atendimento/atendimento.module.css')
-  // #3374 (r2 P1-2): o motivo quebra em até 2 linhas (reticências numa linha cortavam o que fazer, crítica r2) e o
-  // texto inteiro fica no title.
-  // #3386 (r6, r8): o motivo fica numa linha com o texto inteiro no title; a restrição mostra "Sem lactose" inteiro e a frase
-  // de apoio só se couber (segunda linha cortada por altura fixa, sem reticências no meio da frase).
-  assert.match(css, /\.modoTexto\s*\{[^}]*white-space:\s*nowrap/)
-  assert.match(css, /\.modoTextoAviso\s*\{[^}]*flex-wrap:\s*wrap[^}]*overflow:\s*clip/)
-  assert.match(css, /\.modoEssencial\s*\{[^}]*nowrap/)
+  // O motivo quebra em quantas linhas precisar: nada de reticências nem corte; o risco em vermelho.
+  const aviso = css.match(/\.avisoDaConversa \{([^}]*)\}/)?.[1] ?? ''
+  assert.ok(aviso, 'estilo do aviso existe')
+  assert.doesNotMatch(aviso, /nowrap|ellipsis|overflow|display: none/)
+  assert.match(css, /\.avisoDeRisco \{[^}]*color: var\(--erro\)/)
   assert.doesNotMatch(css, /maisAcoesModo|listaAcoesModo/)
   // #2232 (A4): o foco visível do item do menu ⋮ da conversa vale no MenuDeAcoes, o único menu de ações.
-  // #2762 (A1): o anel do item é o da casa (borda de foco na cor da marca), no lugar do halo de 2 px, que sumia no escuro.
-  assert.match(fonte('componentes/MenuDeAcoes.module.css'), /\.item:focus-visible\s*\{[^}]*outline: var\(--b-3\) solid var\(--marca\)/)
+  // #2762 (A1): o anel do item é o da casa (--anel-foco, #4067), no lugar do halo de 2 px, que sumia no escuro.
+  assert.match(fonte('componentes/MenuDeAcoes.module.css'), /\.item:focus-visible\s*\{[^}]*outline: var\(--anel-foco\)/)
 })
 confere('4  restrição de formato permanece acessível e problemas de envio continuam visíveis junto do campo', () => {
   const composer = fonte('features/atendimento/Composer.jsx')
-  // #2706: canal só de texto volta a mostrar o curto "Só texto neste canal"; a frase inteira segue no leitor de tela.
-  // #3392: o curto mora na barra do composer, o longo embaixo do campo; os dois com o motivo inteiro acessível.
-  assert.match(composer, /\{restricao && \(podeAnexar \|\| podeAudio\) && <p id=\{idRestricao\} className=\{css\.restricao\}>\{restricao\}<\/p>\}/)
-  assert.match(composer, /<Tooltip texto=\{restricao\}><p id=\{idRestricao\} className=\{css.restricaoNaBarra\}><span aria-hidden="true">Só texto neste canal<\/span><span className="sr">\{restricao\}<\/span><\/p><\/Tooltip>/)
+  // #4070: a linha da restrição saiu; o motivo vai no item de anexo apagado e na dica do microfone apagado.
+  assert.match(composer, /dica=\{semAudio \?\? 'Gravar áudio'\}/)
+  assert.match(composer, /disabled=\{!podeEscrever \|\| Boolean\(semAudio\)\}/)
   // #2185: Anexar e Fotos são itens do MenuDeAcoes; o motivo vai escrito no item (aria-describedby no componente).
   assert.match(composer, /motivo: motivoDeFormato\(canal, 'foto'\)/)
   assert.match(composer, /motivo: !podeAnexar \? restricao : null/)
   assert.match(composer, /\{motivo && \([\s\S]*?<(?:p|div) className=\{`\$\{css\.bloqueio\}[^`]*`\}>[\s\S]*?<strong>\{motivo\.titulo\}<\/strong>\s*<span>\{motivo\.detalhe\}<\/span>/, 'bloqueio e janela fora do prazo não ficam só no leitor de tela')
   // #3234 (C3) revê a #2420 e a #2427, com o aceite do Felipe (23/11): a lista de mensagens padrão tem uma entrada
-  // só, Respostas. A faixa diz por quê; o campo diz onde ela está, e só quando o modelo pode sair.
+  // só, Mensagens. A faixa diz por quê; o campo diz onde ela está, e só quando o modelo pode sair.
   assert.doesNotMatch(composer, /Escolher modelo|css\.escolherModelo/)
-  assert.match(composer, /podeEnviarModelo \? 'Escolha uma mensagem padrão em Respostas' : motivoDoCampoFechado\(motivo\)/)
+  assert.match(composer, /podeEnviarModelo \? 'Escolha uma mensagem padrão em Mensagens' : motivoDoCampoFechado\(motivo\)/)
   assert.match(composer, /\{erroAnexo && <p className=\{cssAnexos\.erro\} role="alert"><Icone nome="alerta" \/> \{erroAnexo\}<\/p>\}/)
   assert.match(composer, /\{variavelSobrando && <p className=\{css\.restricao\} role="alert">\{variavelSobrando\}/)
   assert.match(composer, /\{erroAssumir && <p className=\{css\.erroAssumir\} role="alert">\{erroAssumir\}/)

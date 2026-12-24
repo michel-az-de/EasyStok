@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { PainelMovel, usePainelMovel } from '../../componentes/PainelMovel'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { Icone } from '../../componentes/Icone'
 import { Botao } from '../../componentes/Botao'
-import { Tooltip } from '../../componentes/Tooltip'
+import { MenuDeAcoes } from '../../componentes/MenuDeAcoes'
 import { lerPosicaoPostit } from '../../aplicacao/posicoesDosPostits'
 import { paginaNotasDaMesa } from '../../aplicacao/mesaDeNotas'
 import { previaDasNotas } from '../../dominio/ficha'
@@ -12,32 +13,32 @@ import { focarNotasDaConversa } from './focarCampoDaFicha'
 import css from './NotasDoCliente.module.css'
 const SEM_NOTAS = []
 // #2734: a nota diz quem escreveu e quando, como em Cadastros.
-const rotuloDaNota = (nota) => ['Nota', nota.autor, nota.em].filter(Boolean).join(' · ')
+const rotuloDaNota = (nota) => [nota.autor, nota.em].filter(Boolean).join(' · ') || 'Nota'
+// #4071: destacar fica no menu da nota, não à vista.
+const MenuDaNota = ({ aoDestacar, idTexto, ...resto }) => <span className={css.menuDaNota} tabIndex={-1} {...resto}>
+  <MenuDeAcoes rotulo="Opções da nota" aria-describedby={idTexto} itens={[{ chave: 'destacar', rotulo: 'Destacar nota', icone: 'nota', aoEscolher: aoDestacar }]} />
+</span>
 
 function NotaDoCliente({ conversaId, nota, indice }) {
   const controle = usePainelMovel(conversaId, `nota:${nota.id}`, { posicaoInicial: () => lerPosicaoPostit(conversaId, nota.id) })
   const [focar, setFocar] = useState(false)
   const botao = useRef(null)
-  // "Destacar nota" se repete a cada nota: a descrição diz de qual nota é o botão.
+  // O menu se repete a cada nota: a descrição diz de qual nota é o botão.
   const idTexto = useId()
-  function soltar(e) {
-    const r = e.currentTarget.closest('article').getBoundingClientRect()
+  const artigo = useRef(null)
+  function soltar() {
+    const r = artigo.current.getBoundingClientRect()
     setFocar(true)
     controle.soltar(Number.isFinite(controle.x) && Number.isFinite(controle.y) ? {} : { x: r.left + (indice % 6) * 12, y: r.top })
   }
   return <>
-    <article className={controle.solto ? css.referencia : css.nota}>
+    <article ref={artigo} className={controle.solto ? css.referencia : css.nota}>
       {controle.solto ? <><Icone nome="nota" tamanho={20} /><span>Nota solta{nota.autor ? ` · ${nota.autor.trim().split(/\s+/)[0]}` : ''}</span></>
         : <><small>{rotuloDaNota(nota)}</small><p id={idTexto} className={css.texto}>{nota.texto}</p></>}
       {/* #4003: um botão só para os dois estados. Trocar de elemento desmonta o que tem o foco, e o teclado cai no body. */}
-      {nota.id && (
-        <Tooltip texto={controle.solto ? 'Recolher nota à ficha' : undefined}>
-          <button type="button" ref={botao} className={controle.solto ? css.recolher : css.soltar}
-            aria-label={controle.solto ? 'Recolher nota à ficha' : undefined} aria-describedby={controle.solto ? undefined : idTexto}
-            onClick={(e) => controle.solto ? controle.recolher() : soltar(e)}>
-            {controle.solto ? <Icone nome="arrow-left" tamanho={20} /> : 'Destacar nota'}
-          </button>
-        </Tooltip>
+      {nota.id && !controle.solto && <MenuDaNota idTexto={idTexto} aoDestacar={soltar} />}
+      {nota.id && controle.solto && (
+        <BotaoIcone ref={botao} className={css.recolher} rotulo="Recolher nota à ficha" icone="arrow-left" onClick={() => controle.recolher()} />
       )}
       {controle.erro && !controle.solto && <output className={css.erro}>{controle.erro}</output>}
     </article>
@@ -52,17 +53,19 @@ function NotaDoCliente({ conversaId, nota, indice }) {
 function NotaRegistrada({ mesa, conversaId, clienteId, clienteNome, nota }) {
   const solta = mesa.estaSolta(clienteId, nota.id)
   const idTexto = useId()
-  return <article className={solta ? css.referencia : css.nota}>
+  const artigo = useRef(null)
+  // #4070: o botão some no clique; o foco segue para o menu da nota, que só volta depois que o React redesenha.
+  function recolher() {
+    mesa.recolher(clienteId, nota.id)
+    requestAnimationFrame(() => requestAnimationFrame(() => artigo.current?.querySelector('[data-foco-reserva]')?.focus({ preventScroll: true })))
+  }
+  return <article ref={artigo} className={solta ? css.referencia : css.nota}>
     {solta ? <><Icone nome="nota" tamanho={20} /><span>Nota solta{nota.autor ? ` · ${nota.autor.trim().split(/\s+/)[0]}` : ''}</span></>
       : <><small>{rotuloDaNota(nota)}</small><p id={idTexto} className={css.texto}>{nota.texto}</p></>}
-    {nota.id && (
-      <Tooltip texto={solta ? 'Recolher nota à ficha' : undefined}>
-        <button type="button" className={solta ? css.recolher : css.soltar} data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)}
-          aria-label={solta ? 'Recolher nota à ficha' : undefined} aria-describedby={solta ? undefined : idTexto}
-          onClick={(e) => solta ? mesa.recolher(clienteId, nota.id) : mesa.soltar({ conversaId, clienteId, clienteNome, nota }, e)}>
-          {solta ? <Icone nome="arrow-left" tamanho={20} /> : 'Destacar nota'}
-        </button>
-      </Tooltip>
+    {nota.id && !solta && <MenuDaNota idTexto={idTexto} data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)}
+      aoDestacar={() => mesa.soltar({ conversaId, clienteId, clienteNome, nota }, { currentTarget: artigo.current })} />}
+    {nota.id && solta && (
+      <BotaoIcone className={css.recolher} data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)} rotulo="Recolher nota à ficha" icone="arrow-left" onClick={recolher} />
     )}
   </article>
 }
@@ -135,8 +138,8 @@ export function NotasDoCliente({ conversaId, clienteId, clienteNome, fonteApi = 
         : <h3 data-voltar-notas={conversaId} tabIndex={-1} className={css.tituloNotas}>
           Notas {lista.length > 0 && <span>{lista.length}{fonteApi && pagina.temMais ? '+' : ''}</span>}
         </h3>}
-      {aoCriarNota && <Botao variante="texto" icone="plus" aria-label="Adicionar nota" onClick={aoCriarNota} disabled={!podeCriarNota}
-        motivo="Cadastre o cliente para adicionar uma nota.">Nota</Botao>}
+      {aoCriarNota && <Botao variante="texto" icone="plus" className={css.adicionar} onClick={aoCriarNota} disabled={!podeCriarNota}
+        motivo="Cadastre o cliente para adicionar uma nota.">Adicionar nota</Botao>}
     </header>
     {fonteApi && pagina.erro && <output className={css.erro}>{pagina.erro}</output>}
     <div ref={caixa} className={css.lista} id={`notas-${conversaId}`} data-aberta={abertas || undefined}>

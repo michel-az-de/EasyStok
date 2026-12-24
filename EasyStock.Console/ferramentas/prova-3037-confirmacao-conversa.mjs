@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const raiz = resolve(import.meta.dirname, '..')
@@ -76,7 +77,7 @@ async function preparar(deOutra) {
   page.on('pageerror', (e) => erros.push(e.message))
   page.on('dialog', async (d) => { nativos.push(d.message()); await d.dismiss() })
   await page.goto(`${origem}/#/m/atendimento/balcao`, { waitUntil: 'networkidle', timeout: 120_000 })
-  await page.getByRole('button', { name: /^Todas/ }).click()
+  await abrirFilaInteira(page)
   await page.getByText('Bia Souza').first().click()
   return { contexto, page, chamadas, nativos }
 }
@@ -94,7 +95,7 @@ async function perguntaAberta(page, nativos) {
 const casos = {
   assumir: {
     deOutra: false,
-    abrir: (page) => page.getByRole('button', { name: 'Assumir conversa' }),
+    abrir: (page) => page.getByRole('button', { name: 'Assumir', exact: true }),
     disparar: (botao) => botao.click(),
     caminho: '/assumir',
   },

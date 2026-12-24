@@ -52,9 +52,9 @@ const esperando = conversa([
 ])
 const comOutra = { ...esperando, responsavel: 'Thatiane' }
 const barra = (c, pausado, motivo) => renderToStaticMarkup(createElement(BarraModo, {
-  conversa: c, pausado, agora, motivo, acoes: {}, aoAssumir: () => {},
+  conversa: c, pausado, agora, motivo, acoes: {}, aoAssumir: () => {}, parte: 'aviso',
 }))
-const linhaVisivel = (html, texto) => new RegExp(`<p class="modoTexto"[^>]*>${texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>`).test(html)
+const linhaVisivel = (html, texto) => new RegExp(`<p class="avisoDaConversa[^"]*"[^>]*data-aviso-conversa[^>]*>\\s*${texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>`).test(html)
 
 await caso('pausado por mim: a linha da barra é o motivo do cartão, no tom dele, e o rótulo fica', () => {
   const motivo = motivoDePrecisar(esperando, agora, true)

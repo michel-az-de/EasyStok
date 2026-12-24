@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 assert.equal(process.env.R4_EXECUTAR_MENSAGEM, '1', 'Execute somente após liberação da raiz, com R4_EXECUTAR_MENSAGEM=1')
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -146,8 +147,7 @@ try {
   const autenticando = page.waitForResponse(r => new URL(r.url()).pathname === '/api/auth/login' && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   assert.equal((await autenticando).status(), 200)
-  const todas = page.getByRole('button', { name: /^Todas\b/ })
-  await todas.waitFor(); await todas.click()
+  await abrirFilaInteira(page)
   const lista = await ler('/api/atendimento/conversas?limite=200')
   const conversa = lista.find(c => c.id === conversaId)
   assert.ok(conversa, 'A conversa de conferência precisa estar visível nesta empresa')

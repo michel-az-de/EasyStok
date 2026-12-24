@@ -51,7 +51,7 @@
 .agora .trilho { background: color-mix(in oklab, var(--marca-claro) 55%, transparent); }
 .coluna:hover:not(:disabled) .trilho { background: var(--preenchimento); }
 .coluna:hover:not(:disabled) .barra { background: var(--sucesso); }
-.coluna:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; border-radius: var(--r-1); }
+.coluna:focus-visible { outline: var(--anel-foco); outline-offset: 2px; border-radius: var(--r-1); }
 .coluna[aria-pressed='true'] .trilho { background: var(--marca-claro); box-shadow: inset 0 0 0 var(--b-1) var(--marca); }
 .coluna[aria-pressed='true'] .barra { background: var(--marca); }
 .coluna[aria-pressed='true'] .hora { color: var(--tinta); font-weight: 700; }
@@ -100,7 +100,7 @@
   transition: background-color var(--dur-curta) var(--ease-padrao);
 }
 .forma:hover { background: var(--elevado); }
-.forma:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 1px; }
+.forma:focus-visible { outline: var(--anel-foco); outline-offset: 1px; }
 .forma[aria-pressed='true'] { border-color: var(--marca); background: var(--marca-claro); }
 .pontoForma { width: 10px; height: 10px; border-radius: 3px; }
 .nomeForma { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -136,7 +136,7 @@
   font: inherit; font-size: var(--t-apoio); cursor: pointer; transition: background-color var(--dur-curta) var(--ease-padrao), border-color var(--dur-curta) var(--ease-padrao);
 }
 .tipo:hover, .pilulaFiltro:hover { background: var(--elevado); }
-.tipo:focus-visible, .pilulaFiltro:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 1px; }
+.tipo:focus-visible, .pilulaFiltro:focus-visible { outline: var(--anel-foco); outline-offset: 1px; }
 .tipo[aria-pressed='true'] { border-color: var(--marca); background: var(--marca-claro); font-weight: 600; }
 .contagem { color: var(--tinta-2); font-size: var(--t-micro); font-variant-numeric: tabular-nums; }
 .ativos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); margin: 0; color: var(--tinta-2); font-size: var(--t-micro); }

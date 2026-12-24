@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
 import { EsqueletoDeLista } from '../../componentes/Esqueleto'
 import { Icone } from '../../componentes/Icone'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
-import { clienteNovoEsperando, grupoDosNovos } from '../../dominio/clienteNovo'
+import { filaEmGrupos } from '../../dominio/conversa'
+import { GRUPOS, grupoDaFila, grupoNaTela, semRespostaVencida } from '../../dominio/grupoDaFila'
 import { cargaDaLista } from '../../dominio/cargaDaLista'
 import { useChamadaEstavel } from '../../hooks/useChamadaEstavel'
 import { useAoAbrirConversa } from '../../aplicacao/aberturaDeConversa'
@@ -20,38 +21,14 @@ import css from './caixa.module.css'
 // Grupo recolhido do fim de "Todas" (seção 1): Encerradas e Bloqueados, cada
 // um com sua própria lista e sua própria memória de aberto/fechado — abrir um
 // não deve fechar o outro.
-function GrupoRecolhido({
-  titulo, conversas, aberto, aoAlternar, agora, assumidas, pagamentosNaoVistos, aoAbrir, chave, busca, selecionadaId, usuario,
-}) {
-  if (conversas.length === 0) return null
-  return (
-    <div className={css.grupo}>
-      <button
-        type="button"
-        className={css.tituloGrupo}
-        aria-expanded={aberto}
-        onClick={aoAlternar}
-      >
-        <Icone nome="chevron-right" tamanho={20} className={aberto ? css.chevronAberto : ''} />
-        {titulo} · {conversas.length}
-      </button>
-      {aberto && conversas.map((conversa) => (
-        <CartaoConversa
-          key={conversa.id}
-          conversa={conversa}
-          selecionada={conversa.id === selecionadaId}
-          agora={agora}
-          pausado={assumidas?.[conversa.id] ?? false}
-          pagamentoNaoVisto={pagamentosNaoVistos?.has(conversa.id) ?? false}
-          grupo={chave}
-          usuario={usuario}
-          busca={busca}
-          aoAbrir={aoAbrir}
-        />
-      ))}
-    </div>
-  )
-}
+// #4068: os grupos da fila, na ordem da tela. Os dois do fim abrem e fecham.
+const SECOES = [
+  { chave: GRUPOS.AGUARDANDO, titulo: 'Aguardando atendimento' },
+  { chave: GRUPOS.ATENDIMENTO, titulo: 'Em atendimento' },
+  { chave: GRUPOS.VENCIDOS, titulo: 'Vencidos e encerrados', recolhe: true },
+  { chave: GRUPOS.BLOQUEADAS, titulo: 'Bloqueados', recolhe: true },
+]
+const FECHADOS = { [GRUPOS.VENCIDOS]: false, [GRUPOS.BLOQUEADAS]: false }
 
 // Lista vazia em uma linha de texto e uma ação (#1442): o `Vazio` em linha (#2185, R13).
 function VazioEmLinha({ texto, acao, aoAgir }) {
@@ -66,7 +43,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
   } = useAtendimento()
   const { mudarFiltro, selecionar } = useAcoes()
   const { janelas } = useCatalogo()
-  const [gruposAbertos, setGruposAbertos] = useState({ encerradas: false, bloqueados: false })
+  const [gruposAbertos, setGruposAbertos] = useState(FECHADOS)
   // Com busca, os dois grupos abrem sozinhos: achar a cliente encerrada ou
   // bloqueada e ela ficar escondida atrás de um recolhido parecia "não achou".
   // Ajuste de estado na troca de busca, no render (padrão do React para
@@ -75,7 +52,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
   if (buscaVista !== filtros.busca) {
     setBuscaVista(filtros.busca)
     const abrir = Boolean(filtros.busca.trim())
-    setGruposAbertos({ encerradas: abrir, bloqueados: abrir })
+    setGruposAbertos({ [GRUPOS.VENCIDOS]: abrir, [GRUPOS.BLOQUEADAS]: abrir })
   }
 
   // #2135: abrir a conversa leva o foco ao campo de mensagem, por clique ou por teclado, menos no
@@ -152,59 +129,72 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
 
   useEffect(() => () => clearTimeout(destravarRef.current), [])
 
+  const contexto = { ordenacao: filtros.ordenacao, assumidas, janelas, aberta, expediente: horarioDaLoja }
+  const ordenadas = Object.values(filaEmGrupos([...visiveis, ...encerradasDoBalcao, ...bloqueadasDoBalcao], agora, contexto)).flat()
+  const secaoAtual = new Map(ordenadas.map((c) => [c.id, grupoDaFila(c, agora, contexto)]))
+
   function travar() {
     clearTimeout(destravarRef.current)
-    setOrdemCongelada((atual) => atual ?? visiveis.map((c) => c.id))
+    setOrdemCongelada((atual) => atual ?? new Map(lista.map((c) => [c.id, secaoDe(c)])))
   }
   function destravarComAtraso() {
     clearTimeout(destravarRef.current)
     destravarRef.current = setTimeout(() => setOrdemCongelada(null), 300)
   }
 
-  const listaBase = useMemo(() => {
-    if (!ordemCongelada) return visiveis
-    const porId = new Map(visiveis.map((c) => [c.id, c]))
-    const congeladas = new Set(ordemCongelada)
-    const ordenada = ordemCongelada.map((id) => porId.get(id)).filter(Boolean)
-    const novas = visiveis.filter((c) => !congeladas.has(c.id))
-    return [...ordenada, ...novas]
-  }, [visiveis, ordemCongelada])
+  // Congelado, o cartão não muda de lugar nem de grupo; o conteúdo continua vindo de `ordenadas`.
+  let listaBase = ordenadas
+  if (ordemCongelada) {
+    const porId = new Map(ordenadas.map((c) => [c.id, c]))
+    listaBase = [...[...ordemCongelada.keys()].map((id) => porId.get(id)).filter(Boolean), ...ordenadas.filter((c) => !ordemCongelada.has(c.id))]
+  }
 
   // #3363 (S4): responder muda o motivo e a hora da conversa aberta e, sem isto, o cartão dela sai do lugar e os de baixo
   // sobem de uma vez (hoje 365 px e 6 × 93,2 px). Só o cartão da conversa aberta é preso: fica logo abaixo do vizinho que
   // tinha (ou no mesmo índice, se o vizinho saiu), atenuado se já não pertence a esta lista, até a troca de conversa. O resto
   // da lista ordena e recebe as novas como sempre. Mudar aba, canal, busca, ordem ou responsável recomeça a conta, e a âncora
   // é refeita se nasceu antes de a conversa estar na lista (primeira carga, aberta por fora). Estado no render, como `buscaVista`.
-  const chaveDaLista = JSON.stringify([filtros.busca, filtros.aba, filtros.canais, filtros.ordenacao, filtros.responsavel])
+  const chaveDaLista = JSON.stringify([filtros.busca, filtros.canais, filtros.ordenacao, filtros.responsavel])
   const [ancora, setAncora] = useState(null)
   const indiceNaBase = selecionadaId == null ? -1 : listaBase.findIndex((c) => c.id === selecionadaId)
-  const ancoraValeu = ancora?.id === selecionadaId && ancora.chave === chaveDaLista && !(ancora.indice < 0 && indiceNaBase >= 0)
+  // #4068: a aberta que volta a esperar sobe na hora, e a âncora renasce no grupo novo.
+  const voltouAEsperar = secaoAtual.get(selecionadaId) === GRUPOS.AGUARDANDO && ancora?.secao !== GRUPOS.AGUARDANDO
+  const ancoraValeu = ancora?.id === selecionadaId && ancora.chave === chaveDaLista && !voltouAEsperar && !(ancora.indice < 0 && indiceNaBase >= 0)
   if (!ancoraValeu && (selecionadaId != null || ancora != null)) {
-    setAncora(selecionadaId == null ? null : { id: selecionadaId, chave: chaveDaLista, indice: indiceNaBase, acima: indiceNaBase > 0 ? listaBase[indiceNaBase - 1].id : null })
+    setAncora(selecionadaId == null ? null : { id: selecionadaId, chave: chaveDaLista, indice: indiceNaBase, acima: indiceNaBase > 0 ? listaBase[indiceNaBase - 1].id : null, secao: secaoAtual.get(selecionadaId) ?? null })
   }
-  const lista = useMemo(() => {
+  const lista = (() => {
     if (!ancoraValeu || ancora.indice < 0) return listaBase
-    const aberta = listaBase.find((c) => c.id === selecionadaId) ?? conversas.find((c) => c.id === selecionadaId)
-    if (!aberta) return listaBase
+    const abertaAgora = listaBase.find((c) => c.id === selecionadaId) ?? conversas.find((c) => c.id === selecionadaId)
+    if (!abertaAgora) return listaBase
     const resto = listaBase.filter((c) => c.id !== selecionadaId)
     const abaixoDe = ancora.acima == null ? -1 : resto.findIndex((c) => c.id === ancora.acima)
     const posicao = ancora.acima == null ? 0 : abaixoDe >= 0 ? abaixoDe + 1 : Math.min(ancora.indice, resto.length)
-    return [...resto.slice(0, posicao), aberta, ...resto.slice(posicao)]
-  }, [listaBase, ancora, ancoraValeu, selecionadaId, conversas])
-  // #3972: título do grupo dos clientes novos esperando (texto simples, sem recolher), quando houver.
-  const grupoNovos = useMemo(
-    () => grupoDosNovos(lista, (c) => clienteNovoEsperando(c, agora, assumidas?.[c.id] ?? false, aberta, janelas, horarioDaLoja)),
-    [lista, agora, assumidas, aberta, janelas, horarioDaLoja],
-  )
-  const foraDaLista = ancoraValeu && ancora.indice >= 0 && indiceNaBase < 0 ? selecionadaId : null
+    return [...resto.slice(0, posicao), abertaAgora, ...resto.slice(posicao)]
+  })()
+  // A conversa aberta fica no grupo em que estava; os recolhidos não seguram quem passou a esperar.
+  const presa = ancoraValeu && (ancora.secao === GRUPOS.AGUARDANDO || ancora.secao === GRUPOS.ATENDIMENTO) ? ancora.secao : null
+  const secaoDe = (c) => grupoNaTela(secaoAtual.get(c.id) ?? grupoDaFila(c, agora, contexto),
+    { preso: c.id === selecionadaId ? presa : null, congelado: ordemCongelada?.get(c.id) })
+  const secoes = SECOES.map((secao) => {
+    const itens = lista.filter((c) => secaoDe(c) === secao.chave)
+    const reais = itens.filter((c) => secaoAtual.get(c.id) === secao.chave)
+    return {
+      ...secao, itens, total: reais.length,
+      aberto: !secao.recolhe || gruposAbertos[secao.chave],
+      semResposta: secao.chave === GRUPOS.VENCIDOS ? reais.filter((c) => semRespostaVencida(c, agora, contexto)).length : 0,
+    }
+  })
+  const naTela = secoes.flatMap((secao) => (secao.aberto ? secao.itens : []))
+  const foraDaLista = selecionadaId != null && presa && secaoAtual.get(selecionadaId) !== presa ? selecionadaId : null
 
   // #3363 (S1): a lista é uma parada de Tab só (foco itinerante). A parada é o cartão aberto; sem aberto, o último que teve
   // foco; sem ele, o primeiro. ↑ ↓ j k Home End andam entre os cartões. Estado, não ref: o id entra na conta do render.
   // Com o foco dentro da lista a parada é o cartão focado (senão o Tab de um cartão qualquer cairia no aberto, dentro da lista).
   const [focoId, setFocoId] = useState(null)
   const [focoNaLista, setFocoNaLista] = useState(false)
-  const naLista = (id) => id != null && lista.some((c) => String(c.id) === String(id))
-  const ativoId = String(focoNaLista && naLista(focoId) ? focoId : naLista(selecionadaId) ? selecionadaId : naLista(focoId) ? focoId : lista[0]?.id)
+  const naLista = (id) => id != null && naTela.some((c) => String(c.id) === String(id))
+  const ativoId = String(focoNaLista && naLista(focoId) ? focoId : naLista(selecionadaId) ? selecionadaId : naLista(focoId) ? focoId : naTela[0]?.id)
   function aoTeclarNaLista(e) {
     // Só com o foco num cartão e sem modificador (WCAG 2.1.4): j e k em campo de texto continuam escrevendo.
     if (!e.target.matches?.('button[data-conversa-id]') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
@@ -242,7 +232,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
 
   return (
     <>
-      <BarraBalcao filtros={filtros} aoMudar={mudarFiltro} acoesCabecalho={acoesCabecalho} semContagem={Boolean(carga)} />
+      <BarraBalcao filtros={filtros} aoMudar={mudarFiltro} acoesCabecalho={acoesCabecalho} />
       <NaoEntregues aoAbrir={aoAbrir} />
       <div
         ref={rolagem}
@@ -260,28 +250,17 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
         {carga === 'erro' && (
           <VazioEmLinha texto="Não consegui carregar as conversas. Tento de novo em instantes." acao="Tentar de novo" aoAgir={() => globalThis.dispatchEvent(new Event('easystok:sincronizar-agora'))} />
         )}
-        {/* #1442: vazio em uma linha, com o atalho certo. O bloco grande
-            "Ninguém esperando você" ocupava a coluna e escondia o resto. */}
-        {vazia && !semBusca
-          && (filtros.aba === 'precisa' || encerradasDoBalcao.length + bloqueadasDoBalcao.length === 0) && (
+        {/* #1442: vazio em uma linha, com o atalho certo. */}
+        {vazia && !semBusca && (
           <VazioEmLinha texto={`Nenhuma conversa com "${filtros.busca.trim()}".`} acao="Limpar busca" aoAgir={() => mudarFiltro('busca', '')} />
         )}
         {vazia && semBusca && !semCanal && (
-          <VazioEmLinha
-            texto={`${filtros.aba === 'precisa' ? 'Ninguém esperando você' : 'Nada aberto'} no ${filtros.canais.join(', ')}.`}
-            acao="Ver todos os canais"
-            aoAgir={() => mudarFiltro('canais', [])}
-          />
+          <VazioEmLinha texto={`Nada aberto no ${filtros.canais.join(', ')}.`} acao="Ver todos os canais" aoAgir={() => mudarFiltro('canais', [])} />
         )}
-        {vazia && semBusca && semCanal && filtros.aba === 'precisa' && (
-          <VazioEmLinha texto="Ninguém esperando você." acao="Ver todas" aoAgir={() => mudarFiltro('aba', 'todas')} />
-        )}
-        {vazia && semBusca && semCanal && filtros.aba !== 'precisa' && filtros.responsavel && filtros.responsavel !== 'todas' && (
+        {vazia && semBusca && semCanal && filtros.responsavel && filtros.responsavel !== 'todas' && (
           <VazioEmLinha texto={filtros.responsavel === 'minhas' ? 'Nenhuma conversa sua aberta agora.' : 'Nenhuma conversa sem dono aberta agora.'} acao="Ver todas" aoAgir={() => mudarFiltro('responsavel', 'todas')} />
         )}
-        {vazia && semBusca && semCanal && filtros.aba !== 'precisa' && (!filtros.responsavel || filtros.responsavel === 'todas') && (
-          <VazioEmLinha texto="Nenhuma conversa aberta agora." />
-        )}
+        {!carga && semBusca && secoes[0].itens.length === 0 && <p className={css.ninguem}>Ninguém esperando agora.</p>}
         {/* #3300 (F7): lista para o leitor de tela ("lista, 11 itens"); `display: contents` não muda o layout. */}
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- #3363: as setas valem em qualquer cartão; a lista é o único ancestral comum. */}
         <div
@@ -290,61 +269,44 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocoNaLista(false) }}
           onKeyDown={aoTeclarNaLista}
         >
-        {lista.map((conversa) => (
-          <div role="listitem" key={conversa.id} className={css.listaSemCaixa}>
-          {grupoNovos?.primeiroId === conversa.id && <p className={css.tituloDoGrupo}>Novos sem pedido · {grupoNovos.total}</p>}
-          <CartaoConversa
-            key={conversa.id}
-            conversa={conversa}
-            novo={novas.has(conversa.id)}
-            selecionada={conversa.id === selecionadaId}
-            agora={agora}
-            pausado={assumidas?.[conversa.id] ?? false}
-            pagamentoNaoVisto={pagamentosNaoVistos?.has(conversa.id) ?? false}
-            aberta={aberta}
-            expediente={horarioDaLoja}
-            busca={filtros.busca}
-            aoAbrir={abrir}
-            fonteApi={fonteApi}
-            usuario={sessao?.usuario}
-            tabIndex={String(conversa.id) === ativoId ? 0 : -1}
-            atenuado={conversa.id === foraDaLista}
-          />
-          </div>
-        ))}
+        {secoes.filter((secao) => secao.itens.length > 0).map((secao) => {
+          const titulo = <>{secao.titulo} <strong>{secao.total}</strong></>
+          return (
+            <Fragment key={secao.chave}>
+              <div role="listitem" className={css.cabecaDoGrupo}>
+                {secao.recolhe ? (
+                  <button type="button" className={css.tituloGrupo} aria-expanded={secao.aberto} onClick={() => alternarGrupo(secao.chave)}>
+                    <Icone nome="chevron-right" tamanho={16} className={secao.aberto ? css.chevronAberto : ''} />
+                    <span>{titulo}</span>
+                    {secao.semResposta > 0 && <span className={css.semRespostaDoGrupo}>{secao.semResposta} sem resposta</span>}
+                  </button>
+                ) : <h3 className={css.tituloDoGrupo}>{titulo}</h3>}
+              </div>
+              {secao.aberto && secao.itens.map((conversa) => (
+                <div role="listitem" key={conversa.id} className={css.listaSemCaixa}>
+                  <CartaoConversa
+                    conversa={conversa}
+                    secao={secao.chave}
+                    novo={novas.has(conversa.id)}
+                    selecionada={conversa.id === selecionadaId}
+                    agora={agora}
+                    pausado={assumidas?.[conversa.id] ?? false}
+                    pagamentoNaoVisto={pagamentosNaoVistos?.has(conversa.id) ?? false}
+                    aberta={aberta}
+                    expediente={horarioDaLoja}
+                    busca={filtros.busca}
+                    aoAbrir={abrir}
+                    fonteApi={fonteApi}
+                    usuario={sessao?.usuario}
+                    tabIndex={String(conversa.id) === ativoId ? 0 : -1}
+                    atenuado={conversa.id === foraDaLista}
+                  />
+                </div>
+              ))}
+            </Fragment>
+          )
+        })}
         </div>
-        {filtros.aba === 'todas' && (
-          <>
-            <GrupoRecolhido
-              chave="encerradas"
-              usuario={sessao?.usuario}
-              titulo="Concluídas"
-              conversas={encerradasDoBalcao}
-              aberto={gruposAbertos.encerradas}
-              aoAlternar={() => alternarGrupo('encerradas')}
-              agora={agora}
-              assumidas={assumidas}
-              pagamentosNaoVistos={pagamentosNaoVistos}
-              busca={filtros.busca}
-              aoAbrir={abrir}
-              selecionadaId={selecionadaId}
-            />
-            <GrupoRecolhido
-              chave="bloqueados"
-              usuario={sessao?.usuario}
-              titulo="Bloqueados"
-              conversas={bloqueadasDoBalcao}
-              aberto={gruposAbertos.bloqueados}
-              aoAlternar={() => alternarGrupo('bloqueados')}
-              agora={agora}
-              assumidas={assumidas}
-              pagamentosNaoVistos={pagamentosNaoVistos}
-              busca={filtros.busca}
-              aoAbrir={abrir}
-              selecionadaId={selecionadaId}
-            />
-          </>
-        )}
         {fonteApi && BuscaDeClientes && <BuscaDeClientes busca={filtros.busca} conversas={conversas} aoAbrir={aoAbrir} />}
       </div>
     </>

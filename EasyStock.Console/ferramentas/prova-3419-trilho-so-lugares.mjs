@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 // #3419 (crítica de navegação, P1-1 e P1-2): o trilho só tem lugares, iguais em toda rota, e todo item é link que
-// navega. Os comandos do Atendimento (Loja, Lembretes, Entregas de hoje, Gestão, Disposição) moram numa barra do próprio
+// navega. Os comandos do Atendimento (Loja, Lembretes, Entregas de hoje, Gestão, Espaço de trabalho) moram numa barra do próprio
 // Atendimento, fora do trilho, e abrem o que abriam. O lugar se chama "Atendimento" (h1 e título da aba). No tablet,
 // Cozinha navega. A conversa a 1024x768 segue alta.
 // Uso: node ferramentas/prova-3419-trilho-so-lugares.mjs
@@ -41,9 +41,9 @@ const itensDoTrilho = (p, emModal = false) => p.evaluate((modal) => {
 // Comando do Atendimento à vista, fora do trilho, pelo nome acessível ou texto.
 const comando = (p, padrao) => p.evaluate((fonte) => {
   const re = new RegExp(fonte)
-  const el = [...document.querySelectorAll('button')].find((b) => {
+  const el = [...document.querySelectorAll('button, input[role=switch]')].find((b) => {
     const r = b.getBoundingClientRect()
-    return r.width > 0 && !b.closest('nav') && !b.closest('dialog') && re.test((b.getAttribute('aria-label') ?? b.textContent).trim())
+    return r.width > 0 && !b.closest('nav') && !b.closest('dialog') && re.test((b.getAttribute('aria-label') ?? (b.labels?.[0] ?? b).textContent).trim()) // #4069: a Loja é um interruptor
   })
   if (!el) return null
   el.setAttribute('data-prova-3419', '')
@@ -52,12 +52,12 @@ const comando = (p, padrao) => p.evaluate((fonte) => {
 }, padrao.source)
 
 // Review da #3430: a camada de cada comando, pelo nome, à vista e inteira dentro da janela (não basta o próprio botão
-// virar aria-expanded). Lembretes e Disposição são menus suspensos: abrem abaixo do botão que os abriu, sem cobri-lo.
+// virar aria-expanded). Lembretes e Espaço de trabalho são menus suspensos: abrem abaixo do botão que os abriu, sem cobri-lo.
 const CAMADAS = {
   Lembretes: 'section[aria-label="Lembretes"]',
   'Entregas de hoje': 'aside[aria-label="Entregas de hoje"]',
-  'Gestão': 'dialog[open], [role=dialog]:not([aria-label="Disposição das conversas"])',
-  'Disposição': '[role=dialog][aria-label="Disposição das conversas"]',
+  'Gestão': 'dialog[open], [role=dialog]:not([aria-label="Espaço de trabalho"])',
+  'Espaço de trabalho': '[role=dialog][aria-label="Espaço de trabalho"]',
   Loja: 'dialog[open], [role=dialog], [role=alertdialog]',
 }
 const camadaAberta = (p, seletor) => p.evaluate((sel) => {
@@ -90,22 +90,23 @@ try {
 
   // 2. Desktop, Atendimento: os comandos estão à vista fora do trilho e abrem o que abriam.
   {
-    const COMANDOS = [['Loja', /^Loja (aberta|fechada)$/], ['Lembretes', /^Lembretes/], ['Entregas de hoje', /^Entregas$/], ['Gestão', /^Gestão$/], ['Disposição', /^Disposição$/]]
+    const COMANDOS = [['Loja', /^Loja (aberta|fechada)$/], ['Lembretes', /^Lembretes/], ['Entregas de hoje', /^Entregas$/], ['Gestão', /^Gestão$/], ['Espaço de trabalho', /^Espaço de trabalho$/]]
     for (const [nome, padrao] of COMANDOS) {
       const p = await abrir(1280, 800, ATENDIMENTO)
       const alvo = await comando(p, padrao)
       cobrar(alvo !== null, `1280 px, Atendimento: ${nome} à vista fora do trilho`)
       if (alvo) {
         const antes = await camadaAberta(p, CAMADAS[nome])
-        const pressionadoAntes = await p.locator('[data-prova-3419]').getAttribute('aria-pressed')
+        const estado = nome === 'Loja' ? 'aria-checked' : 'aria-pressed'
+        const pressionadoAntes = await p.locator('[data-prova-3419]').getAttribute(estado)
         await p.locator('[data-prova-3419]').click()
         await p.waitForTimeout(500)
         const depois = await camadaAberta(p, CAMADAS[nome])
-        const pressionadoDepois = await p.locator('[data-prova-3419]').getAttribute('aria-pressed').catch(() => pressionadoAntes)
+        const pressionadoDepois = await p.locator('[data-prova-3419]').getAttribute(estado).catch(() => pressionadoAntes)
         if (nome === 'Loja') {
           cobrar(pressionadoDepois !== pressionadoAntes || (!antes && depois), `1280 px, Atendimento: Loja alterna ou pede confirmação`)
         } else {
-          const suspenso = nome === 'Lembretes' || nome === 'Disposição'
+          const suspenso = nome === 'Lembretes' || nome === 'Espaço de trabalho'
           cobrar(!antes && depois?.dentro && (!suspenso || depois.abaixoDoTopo), `1280 px, Atendimento: ${nome} abre a camada dele, inteira na janela${suspenso ? ' e abaixo do botão' : ''} (${JSON.stringify(depois)})`)
         }
       }
@@ -117,7 +118,7 @@ try {
   {
     const p = await abrir(1280, 800, ATENDIMENTO)
     const h1 = await p.evaluate(() => document.querySelector('h1')?.textContent.trim())
-    cobrar(h1 === 'Atendimento', `Atendimento: h1 é "Atendimento" (${h1})`)
+    cobrar(h1 === 'Omnichannel', `Atendimento: h1 é "Omnichannel" (#4069) (${h1})`)
     const titulo = await p.title()
     cobrar(/(^|\) )Atendimento · /.test(titulo), `Atendimento: título da aba começa por "Atendimento" (${titulo})`)
     await p.close()

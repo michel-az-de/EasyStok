@@ -32,14 +32,14 @@
 .controle > input::placeholder { color: var(--tinta-3); }
 .controle > input:hover:not(:disabled) { background: var(--preenchimento-forte); }
 .controle > input:focus { outline: none; background: var(--preenchimento-forte); border-color: var(--marca); box-shadow: 0 0 0 var(--b-3) var(--marca-claro); }
-.controle > input:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.controle > input:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .controle > input:disabled { background: transparent; border-style: dashed; color: var(--tinta-3); cursor: not-allowed; }
 .lupa { position: absolute; left: var(--e-3); top: 50%; transform: translateY(-50%); color: var(--tinta-2); pointer-events: none; }
 .direita { position: absolute; right: var(--e-2); top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: var(--e-1); }
 .espera { width: var(--e-4); height: var(--e-4); border: var(--b-2) solid var(--linha-media); border-top-color: var(--marca); border-radius: var(--r-pilula); animation: global(girar) var(--dur-giro) linear infinite; }
 .limpar { display: inline-grid; place-items: center; width: var(--toque); height: var(--toque); border: 0; border-radius: var(--r-pilula); background: transparent; color: var(--tinta-2); cursor: pointer; transition: background-color var(--dur-curta) var(--ease-padrao), color var(--dur-curta) var(--ease-padrao); }
 .limpar:hover { background: var(--preenchimento); color: var(--tinta); }
-.limpar:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.limpar:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .limpar:active { background: var(--preenchimento-forte); }
 .limpar:disabled { color: var(--tinta-3); cursor: not-allowed; }
 
@@ -56,7 +56,7 @@
 }
 .opcao:hover { background: var(--preenchimento); }
 .opcao[aria-selected='true'] { background: var(--marca-claro); color: var(--marca-forte); }
-.opcao:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: -2px; }
+.opcao:focus-visible { outline: var(--anel-foco); outline-offset: -2px; }
 .opcao > span { min-width: 0; display: grid; gap: var(--e-1); }
 .opcao strong { font-weight: 600; overflow-wrap: anywhere; }
 .opcao small { color: var(--tinta-2); font-size: var(--t-micro); overflow-wrap: anywhere; }

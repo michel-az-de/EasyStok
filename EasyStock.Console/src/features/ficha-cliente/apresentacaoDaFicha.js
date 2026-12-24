@@ -107,8 +107,9 @@ export function acoesDoPedido({ pedido, fonteApi = false, disponivel = () => tru
     podeDesfazerPagamento: podeDesfazerPagamento(pedido),
   }
 }
-export function itensDoMenuDaFicha({ acoes = {}, comPedido = false, podeConcluir = true } = {}) {
+export function itensDoMenuDaFicha({ acoes = {}, comPedido = false, podeConcluir = true, podeVincular = false } = {}) {
   return [
+    podeVincular && { chave: 'vincular', rotulo: 'Vincular a um cadastro', icone: 'usuarios' },
     { chave: 'editar', rotulo: 'Editar cadastro', icone: 'lapis' },
     { chave: 'baixar', rotulo: 'Baixar ficha em PDF', icone: 'download' },
     ...(comPedido ? [
@@ -118,6 +119,6 @@ export function itensDoMenuDaFicha({ acoes = {}, comPedido = false, podeConcluir
       acoes.podeVoltarEtapa && { chave: 'voltar', rotulo: 'Voltar etapa', icone: 'arrow-left' },
       // #2185: o mesmo nome e ícone do ⋮ da conversa. O item só aparece com a conversa aberta (`editavel`).
       podeConcluir && { chave: 'encerrar', rotulo: 'Concluir conversa', icone: 'circle-check' },
-    ].filter(Boolean) : []),
-  ]
+    ] : []),
+  ].filter(Boolean)
 }

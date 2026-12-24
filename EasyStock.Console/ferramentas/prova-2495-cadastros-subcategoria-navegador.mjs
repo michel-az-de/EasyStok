@@ -68,7 +68,7 @@ try {
   await escolher(editor, 'Categoria', 'Salgados')
   await sub.waitFor({ state: 'detached' })
   await editor.getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await editor.getByRole('button', { name: 'Descartar', exact: true }).click()
+  await editor.getByRole('button', { name: 'Sair', exact: true }).click()
   await editor.waitFor({ state: 'detached' })
 
   // Escolher a sub e salvar envia `subcategoriaId`.

@@ -119,7 +119,8 @@ async function abrir(cena = 'livre', { width = 1280, height = 720, toque = false
   const p = await ctx.newPage()
   p.on('pageerror', (e) => erros.push('pageerror: ' + e.message))
   await p.goto(`${ORIGEM}/?cena=${cena}`)
-  await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor()
+  // #4070: no celular quem atende fica só para o leitor de tela; sem botão, a região não ocupa área.
+  await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor({ state: toque ? 'attached' : 'visible' })
   return { ctx, p }
 }
 const GATILHO = 'Mais opções da conversa'
@@ -153,7 +154,7 @@ try {
     await confere(`1. ${cena}: menu ${JSON.stringify(esperado)}, Assumir ${assumir ? 'à vista' : 'ausente'}`, async () => {
       const { ctx, p } = await abrir(cena)
       assert.deepEqual(await itensDoMenu(p), esperado)
-      assert.equal(await p.getByRole('button', { name: 'Assumir conversa', exact: true }).count(), assumir ? 1 : 0) // #2437: "Assumir conversa" desde a #2232
+      assert.equal(await p.getByRole('button', { name: 'Assumir', exact: true }).count(), assumir ? 1 : 0) // #2437: "Assumir conversa" desde a #2232
       await ctx.close()
     })
   }
@@ -176,7 +177,8 @@ try {
 
   await confere('1. o motivo da passagem fica à vista, e não só no title', async () => {
     const { ctx, p } = await abrir('fila')
-    assert.equal(await p.getByText('Restrição alimentar: alergia a camarão', { exact: true }).isVisible(), true)
+    // #4070: o motivo é a linha da passagem dentro da conversa ("quem passou · motivo").
+    assert.equal(await p.getByText(/· Restrição alimentar: alergia a camarão/).isVisible(), true)
     await ctx.close()
   })
 
@@ -239,13 +241,13 @@ try {
   await confere('4. conversa de colega: Assumir confirma, nomeia o colega e Cancelar não assume', async () => {
     const { ctx, p } = await abrir('outro')
     assert.match(await p.getByRole('region', { name: 'Quem responde esta conversa' }).innerText(), /Com Ana Lima/)
-    await p.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+    await p.getByRole('button', { name: 'Assumir', exact: true }).click()
     const janela = p.getByRole('dialog', { name: 'Assumir esta conversa?' })
     await janela.waitFor()
     assert.match(await janela.innerText(), /Ela está com Ana Lima/)
     await janela.getByRole('button', { name: 'Cancelar', exact: true }).click()
     assert.deepEqual(await chamadas(p), [])
-    await p.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+    await p.getByRole('button', { name: 'Assumir', exact: true }).click()
     await p.getByRole('dialog').getByRole('button', { name: 'Assumir conversa', exact: true }).click()
     assert.deepEqual(await chamadas(p), ['assumir:outro'])
     await ctx.close()
@@ -253,7 +255,7 @@ try {
 
   await confere('5. Assumir com toque duplo chama o servidor uma vez', async () => {
     const { ctx, p } = await abrir('livre')
-    await p.getByRole('button', { name: 'Assumir conversa', exact: true }).dblclick({ force: true })
+    await p.getByRole('button', { name: 'Assumir', exact: true }).dblclick({ force: true })
     await p.waitForTimeout(150)
     assert.deepEqual(await chamadas(p), ['assumir:livre'])
     await ctx.close()
@@ -262,10 +264,10 @@ try {
   await confere('5. Assumir em andamento numa conversa não trava o Assumir de outra', async () => {
     const { ctx, p } = await abrir('livre')
     await p.evaluate(() => { window.atrasoAssumir = 800 })
-    await p.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+    await p.getByRole('button', { name: 'Assumir', exact: true }).click()
     await p.evaluate(() => window.trocar('fila'))
     await p.getByText('Passou para você').first().waitFor() // a faixa vem antes da dica dela, que repete a frase
-    const assumir = p.getByRole('button', { name: 'Assumir conversa', exact: true })
+    const assumir = p.getByRole('button', { name: 'Assumir', exact: true })
     assert.equal(await assumir.isDisabled(), false)
     await assumir.click()
     assert.deepEqual(await chamadas(p), ['assumir:livre', 'assumir:fila'])

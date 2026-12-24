@@ -16,19 +16,13 @@ export function esperaDoNovo(conversa, agora) {
   return ultima ? duracao(agora - new Date(ultima.em).getTime()) : null
 }
 
-export const SELO_CLIENTE_NOVO = Object.freeze({ texto: 'Novo · sem pedido', icone: 'user-plus', tom: 'marca' })
+// #4067: só "Novo". Quem pediu pelo site sem cadastro também é novo; se há pedido, quem diz é o painel.
+export const SELO_CLIENTE_NOVO = Object.freeze({ texto: 'Novo', icone: 'user-plus', tom: 'marca' })
 // A linha de estado do cartão do novo é uma só: "Novo · Instagram" (não visto, âmbar piscando) ou "Visto · WhatsApp direto" (verde, parado).
 export function seloDoNovo(estado, origem = null, { semPedido = false } = {}) {
   const visto = estado === ESTADO_DO_NOVO.VISTO
   const complemento = origem ? origem.texto : semPedido ? 'sem pedido' : null
   return { texto: `${visto ? 'Visto' : 'Novo'}${complemento ? ` · ${complemento}` : ''}`, icone: visto ? 'circle-check' : 'user-plus', tom: visto ? 'ok' : 'marca' }
-}
-// Título "Novos sem pedido · N" acima do bloco de clientes novos esperando. Só vale quando eles estão juntos na lista (na ordem
-// por urgência ficam depois da restrição alimentar); espalhados, um título no primeiro enganaria. `{ primeiroId, total }` ou null.
-export function grupoDosNovos(lista, esperando) {
-  const indices = (lista ?? []).flatMap((c, i) => (esperando(c) ? [i] : []))
-  if (!indices.length || indices.at(-1) - indices[0] !== indices.length - 1) return null
-  return { primeiroId: lista[indices[0]].id, total: indices.length }
 }
 export const SELO_SEM_PEDIDO = Object.freeze({ texto: 'Sem pedido', icone: 'ficha', tom: 'marca' })
 
@@ -43,7 +37,7 @@ const NOME_DA_FONTE = {
 }
 const ICONE_DA_FONTE = { instagram: 'instagram', whatsapp: 'whatsapp' }
 const NOME_DA_PLATAFORMA = { google: 'Google', meta: 'Instagram ou Facebook' }
-const SEM_ORIGEM_POR_CANAL = { 'Chat do site': 'Origem não informada', WhatsApp: 'WhatsApp direto' }
+const SEM_ORIGEM_POR_CANAL = { 'Chat do site': 'Direto no site', WhatsApp: 'Direto no WhatsApp' }
 const ICONE_DO_CANAL_SEM_ORIGEM = { 'Chat do site': 'globo', WhatsApp: 'whatsapp' }
 
 // Anúncio pago: id de clique, Click-to-WhatsApp, ou campanha com meio que não é orgânico.
@@ -66,11 +60,13 @@ export function origemDoContato(conversa) {
     const anuncio = veioDeAnuncio(origem) ? ` (anúncio${campanha ? ` ${campanha}` : ''})` : ''
     const chave = origem.fonte?.trim().toLowerCase()
     const texto = `${nome ?? 'Anúncio'}${anuncio}`
+    // #4070: a frase do cabeçalho; só a origem, a campanha fica no `texto` (ficha e fila).
+    const frase = !nome ? 'veio de anúncio' : nome === 'Site direto' ? 'direto no site' : nome === 'WhatsApp' ? 'direto no WhatsApp' : `veio do ${nome}`
     // `relevante`: diz algo além do canal (anúncio, Instagram, Google, campanha). "Site direto" e "WhatsApp" já estão no ícone do canal.
-    return { texto, icone: ICONE_DA_FONTE[chave] ?? (origem.plataforma === 'meta' ? 'instagram' : 'globo'), informada: true, relevante: !/^(Site direto|WhatsApp)$/.test(texto) }
+    return { texto, frase, icone: ICONE_DA_FONTE[chave] ?? (origem.plataforma === 'meta' ? 'instagram' : 'globo'), informada: true, relevante: !/^(Site direto|WhatsApp)$/.test(texto) }
   }
   const texto = SEM_ORIGEM_POR_CANAL[conversa?.canal]
-  return texto ? { texto, icone: ICONE_DO_CANAL_SEM_ORIGEM[conversa.canal], informada: false, relevante: false } : null
+  return texto ? { texto, frase: texto[0].toLowerCase() + texto.slice(1), icone: ICONE_DO_CANAL_SEM_ORIGEM[conversa.canal], informada: false, relevante: false } : null
 }
 
 // --- O caminho da pessoa -----------------------------------------------------

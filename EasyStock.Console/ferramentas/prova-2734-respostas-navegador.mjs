@@ -47,13 +47,13 @@ try {
   await pagina.getByRole('button', { name: 'Nova resposta', exact: true }).click()
   await pagina.getByRole('textbox', { name: /^Título/ }).fill('Horário')
   await pagina.getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await pagina.getByRole('alert').filter({ hasText: 'Descartar o que foi digitado?' }).waitFor()
+  await pagina.getByRole('alert').filter({ hasText: 'Sair sem salvar?' }).waitFor()
   assert.equal(await pagina.getByRole('textbox', { name: /^Título/ }).inputValue(), 'Horário', 'A pergunta não apaga o texto')
-  await pagina.getByRole('button', { name: 'Continuar editando', exact: true }).click()
-  assert.equal(await pagina.getByRole('alert').filter({ hasText: 'Descartar o que foi digitado?' }).count(), 0)
+  await pagina.getByRole('button', { name: 'Continuar', exact: true }).click()
+  assert.equal(await pagina.getByRole('alert').filter({ hasText: 'Sair sem salvar?' }).count(), 0)
   assert.equal(await pagina.getByRole('textbox', { name: /^Título/ }).inputValue(), 'Horário')
   await pagina.getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await pagina.getByRole('button', { name: 'Descartar', exact: true }).click()
+  await pagina.getByRole('button', { name: 'Sair', exact: true }).click()
   assert.equal(await pagina.getByRole('textbox', { name: /^Título/ }).count(), 0, 'Descartar fecha o formulário')
   assert.equal(await focoAtual(), 'Nova resposta', 'O foco volta ao botão que abriu o formulário')
 
@@ -99,7 +99,7 @@ try {
   assert.equal(await pagina.getByText(/Use até 40 caracteres/).count(), 0)
   assert.equal(await pagina.getByRole('button', { name: 'Salvar', exact: true }).isDisabled(), false, 'título longo não trava o salvar')
   await pagina.getByRole('button', { name: 'Cancelar', exact: true }).click()
-  await pagina.getByRole('button', { name: 'Descartar', exact: true }).click()
+  await pagina.getByRole('button', { name: 'Sair', exact: true }).click()
 
   // A18: salvar uma edição devolve o foco ao Editar do item salvo.
   await pagina.getByRole('button', { name: 'Editar resposta Pix', exact: true }).click()

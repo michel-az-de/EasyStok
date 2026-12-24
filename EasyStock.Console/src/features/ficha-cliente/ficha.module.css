@@ -95,7 +95,7 @@
   color: var(--tinta); font-family: var(--f-corpo); font-size: var(--t-apoio); font-weight: 600;
   text-align: left; cursor: pointer; border-radius: var(--r-1);
 }
-.resumoAndamento:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.resumoAndamento:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .abrirEtapas { display: inline-flex; align-items: center; gap: var(--e-1); color: var(--marca); white-space: nowrap; }
 .retornoEtapa { display: flex; align-items: center; gap: var(--e-2); font-size: var(--t-apoio); color: var(--tinta-2); }
 .barraPasso[data-etapa-confirmada] { --realce: var(--sucesso-pastel); animation: global(realcar) var(--dur-realce) var(--ease-saida) 1; }
@@ -139,15 +139,19 @@
 .enderecoCapturado { margin: 0 0 var(--e-1); font-size: var(--t-apoio); }
 
 .painel { display: flex; flex-direction: column; flex: 1; height: 100%; min-height: 0; }
-.cabecalhoFicha { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); min-height: var(--altura-regiao); padding: var(--e-1) var(--e-3); flex-shrink: 0; }
-.cabecalhoFicha h2 { margin: 0; font-size: var(--t-titulo); font-weight: 700; }
+.cabecalhoFicha { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e-2); padding: var(--e-4) var(--e-4) var(--e-3); flex-shrink: 0; }
+.cabecalhoFicha h2 { margin: 0; font-size: var(--t-titulo); font-weight: 700; overflow-wrap: anywhere; }
+.topo { min-width: 0; }
+.topo h2 button { min-height: var(--toque); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.linhaDoTopo { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--tinta-2); font-size: var(--t-micro); line-height: 1.5; }
+.linhaDoTopo svg { display: inline-block; vertical-align: text-bottom; }
 .ferramentasFicha { display: flex; align-items: center; }
 /* #2232 (F1, F7): o menu "Ações da ficha" do cabeçalho, com texto à vista. */
 .gatilhoAcoes { min-height: var(--toque); padding-inline: var(--e-3); gap: var(--e-1); }
 .pdfDaFicha { display: inline-flex; position: relative; }
 .erroPdf { position: absolute; top: 100%; right: 0; z-index: 20; width: min(280px, 80vw); padding: var(--e-3); background: var(--erro-pastel); color: var(--erro); font-size: var(--t-micro); }
-.notasDaFicha { margin-inline: var(--e-3); padding-block: var(--e-1); border-bottom: var(--b-1) solid var(--linha); }
-.linkCompartilhado { margin: 0 var(--e-3); border-bottom: var(--b-1) solid var(--linha); }
+.notasDaFicha { margin-inline: var(--e-4); }
+.linkCompartilhado { margin: 0 var(--e-4); }
 .linkCompartilhado > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); min-height: var(--toque); cursor: pointer; font-size: var(--t-apoio); color: var(--tinta-2); list-style: none; }
 .linkCompartilhado > summary::-webkit-details-marker { display: none; }
 .linkCompartilhado[open] > summary svg { transform: rotate(180deg); }
@@ -155,9 +159,9 @@
    entre regiões. É a regra que tira a ficha da pilha de faixas cinza. */
 .conteudo {
   overflow-y: auto; flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--e-3); align-content: start;
-  padding: 0 0 var(--e-3);
-}
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--e-5); align-content: start;
+  padding: 0 0 var(--e-5);
+ }
 
 /* #3386 (r6, H6): enquanto há o que rolar, a borda inferior esmaece (a ficha no tablet escondia "Falta R$" abaixo da dobra, sem sinal).
    Some no fim da rolagem e quando tudo cabe. */
@@ -169,40 +173,36 @@
 /* #2420: a comanda é um cartão com contorno, e a ação de montar fica dentro dele. */
 /* #3374 (C5): o Pedido deixou de ser cartão (borda, raio e fundo) e é a primeira linha da lista da ficha: o botão
    "Itens" não fica mais num cartão dentro de cartão, e a divisória de 1px é a mesma das linhas de acesso. */
-.resumoAtual { padding: var(--e-3) 0; margin: 0 var(--e-3); background: transparent; border: 0; border-bottom: var(--b-1) solid var(--linha); border-radius: 0; }
+.resumoAtual { margin: 0 var(--e-4); padding: 0; }
 .resumoAtual .acaoMontar { margin-top: var(--e-3); padding: 0; }
 .resumoAtual[data-recebendo-prato] { outline: 2px solid var(--marca); outline-offset: -2px; background: var(--atd-realce); }
-.resumoAtual h3 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-2); margin: 0 0 var(--e-2); font-size: var(--t-atd); }
+.resumoAtual h3 { margin: 0 0 var(--e-2); color: var(--tinta-2); font-size: var(--t-micro); font-weight: 600; }
 .resumoAtual h3 small { color: var(--tinta-2); font-size: var(--t-micro); font-weight: 400; }
-.resumoAtual p { margin: 0; color: var(--tinta-2); font-size: var(--t-micro); line-height: 1.5; }
+.resumoAtual p { margin: 0; font-size: var(--t-apoio); line-height: 1.5; }
 .resumoAtual .fase { color: var(--tinta-3); font-size: var(--t-micro); font-weight: 600; }
 /* #1868: o saldo é o número que ela diz ao cliente; o maior valor da coluna, em tinta cheia. */
 .resumoAtual .saldoFicha {
   margin-top: var(--e-1); color: var(--tinta); font-family: var(--f-dado);
   font-size: var(--t-valor); font-weight: 700; line-height: var(--lh-compacto); font-variant-numeric: tabular-nums;
 }
-.acessosFicha { padding: 0 var(--e-3); }
-/* #2420: Entrega, Notas, Histórico e Link do cliente são uma lista com divisória entre as linhas.
-   A margem negativa desfaz o vão da grade entre elas, para a linha ficar no meio do respiro. */
-/* #2427: a lista vazia sai da grade e não abre vão; a margem só vale depois de lista com itens,
-   senão a comanda cola nas Notas (contato novo, sem pedido nem cadastro). */
+.acessosFicha { padding: 0 var(--e-4); }
+/* #2427: a lista vazia sai da grade e não abre vão (contato novo, sem pedido nem cadastro). */
 .acessosFicha:empty { display: none; }
-.acessosFicha:not(:empty) + .notasDaFicha, .notasDaFicha + .acessosFicha:not(:empty),
-.acessosFicha:not(:empty) + .linkCompartilhado { margin-top: calc(-1 * var(--e-3)); }
 .acessoFicha {
   display: flex; align-items: center; justify-content: space-between; gap: var(--e-3);
-  width: 100%; min-height: var(--toque); padding: var(--e-2) 0; border: 0; border-bottom: var(--b-1) solid var(--linha); border-radius: 0;
+  width: 100%; min-height: var(--toque); padding: var(--e-2) 0; border: 0; border-radius: 0;
   background: transparent; color: var(--tinta); font: inherit; text-align: left; cursor: pointer;
 }
 .acessoFicha span { min-width: 0; }
 .acessoFicha > svg:first-child { color: var(--marca); }
-.acessoFicha > span { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-2); flex-wrap: wrap; }
-.acessoFicha strong, .acessoFicha small { display: block; overflow-wrap: anywhere; }
+/* #4071: uma linha por acesso, nome à esquerda e resumo à direita; o que não couber é cortado no resumo. */
+.acessoFicha > span { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-2); }
+.acessoFicha strong, .acessoFicha small { white-space: nowrap; }
 .acessoFicha strong { font-size: var(--t-apoio); font-weight: 600; }
-.acessoFicha small { margin: 0; color: var(--tinta-2); font-size: var(--t-micro); }
+.acessoFicha small { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin: 0; color: var(--tinta-2); font-size: var(--t-micro); }
 .acessoFicha svg { flex-shrink: 0; color: var(--tinta-3); }
 .acessoFicha:hover { background: var(--fundo); }
-.acessoFicha:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; border-radius: var(--r-1); }
+.acessoFicha:focus-visible { outline: var(--anel-foco); outline-offset: 2px; border-radius: var(--r-1); }
 /* #2185: Cadastrar cliente, Itens e Nova comanda são da mesma família: uma coluna, a largura toda. */
 .acaoMontar { margin: 0; padding: 0 var(--e-3); display: grid; gap: var(--e-2); }
 
@@ -456,7 +456,8 @@
 .avisoErro { display: block; font-size: var(--t-apoio); color: var(--erro); }
 
 /* #1839: cartão do cliente no Resumo, sempre à vista. */
-.cartaoCliente { display: grid; gap: var(--e-2); margin: 0 var(--e-3); padding: 0; border: 0; border-radius: 0; background: transparent; }
+.cartaoCliente:empty { display: none; }
+.cartaoCliente { display: grid; gap: var(--e-2); margin: 0 var(--e-4); padding: 0; border: 0; border-radius: 0; background: transparent; }
 .identidadeCliente { display: flex; align-items: center; gap: var(--e-3); min-width: 0; }
 .identidadeCliente span[aria-hidden="true"] { font-size: var(--t-atd); } /* #3374 (C7, G1): idem ao cabeçalho */
 .dadosIdentidadeCliente { display: grid; gap: var(--e-1); min-width: 0; }
@@ -497,14 +498,14 @@
 .notaCliente { margin: 0; padding: var(--e-3); background: var(--alerta-pastel); color: var(--tinta); border-radius: var(--r-1); font-family: var(--f-manuscrita); font-size: var(--t-atd); line-height: 1.6; overflow-wrap: anywhere; }
 .notaCliente small { display: block; font-family: var(--f-corpo); color: var(--tinta-2); font-size: var(--t-micro); }
 .cartaoClienteAbrir { all: unset; display: grid; text-align: left; gap: var(--e-1); cursor: pointer; border-radius: var(--r-1); }
-.cartaoClienteAbrir:focus-visible { outline: var(--b-3) solid var(--tinta); outline-offset: 3px; }
+.cartaoClienteAbrir:focus-visible { outline: var(--anel-foco); outline-offset: 3px; }
 .resumoIa { display: block; margin: 0; color: var(--tinta); line-height: 1.45; }
 .numerosCliente { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
 /* #2780: mesmo tom âmbar da restrição: texto na tinta, só o ícone no alerta. */
 .avisoInativo { display: flex; align-items: flex-start; gap: var(--e-2); margin: 0; padding: var(--e-2) var(--e-3); border-radius: var(--r-1); background: var(--alerta-pastel); color: var(--tinta); font-size: var(--t-apoio); }
 .avisoInativo svg { flex: none; margin-top: var(--e-1); color: var(--alerta); }
 .avisoInativo a { color: var(--marca); font-weight: 600; text-underline-offset: 2px; }
-.avisoInativo a:focus-visible { outline: var(--b-3) solid var(--tinta); outline-offset: 2px; }
+.avisoInativo a:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .tagsCliente { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--e-1); }
 .tagsCliente li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: var(--e-1) var(--e-2); border-radius: var(--r-pilula); background: var(--preenchimento); font-size: var(--t-apoio); }
 /* #2734: a restrição tem o mesmo tom em Cadastros e na Ficha: texto na tinta, só o ícone no alerta. */
@@ -538,6 +539,3 @@
 
 
 /* #3972: bloco "De onde veio", com o mesmo caminho da segunda linha do cabeçalho: origem e caminho em uma linha que quebra. */
-.deOndeVeio { display: grid; gap: var(--e-1); padding: 0 var(--e-3); }
-.deOndeVeio h3 { margin: 0; font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--ls-titulo); color: var(--tinta-2); text-transform: uppercase; }
-.deOndeVeio p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); margin: 0; font-size: var(--t-atd); }

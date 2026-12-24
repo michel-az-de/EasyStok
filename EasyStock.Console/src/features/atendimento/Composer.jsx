@@ -34,7 +34,11 @@ import { inserirNoCursor } from '../../dominio/acoesNaMensagem'
 import { ModalProgramarMensagem } from './ModalProgramarMensagem'
 import { PainelMensagensPadrao } from './PainelMensagensPadrao'
 import { acoesDoComposer } from './apresentacaoDaConversa'
+import { CartaoSugestaoDaClaude } from './CartaoSugestaoDaClaude'
+import { useSugestaoDeResposta } from '../../aplicacao/useSugestaoDeResposta'
+import { perguntasQueFaltam } from '../../dominio/perguntasSugeridas'
 import { devolverFocoAoCartaoAberto } from './focoDaLista'
+import { devolverFocoAoCampoDeMensagem } from './focoDoComposer'
 import { primeiroNomeDaConversa } from '../../dominio/nomeDoContato'
 import css from './atendimento.module.css'
 import cssAnexos from './composerAnexos.module.css'
@@ -105,6 +109,19 @@ export function Composer({
     setEmojiAberto(false)
     requestAnimationFrame(() => textareaDoCampo()?.focus())
   }
+  // #4070: escreve no campo com o cursor no fim; nunca envia. Com texto já escrito, entra depois dele.
+  function escreverNoCampo(novo) {
+    const antes = lerTexto().trimEnd()
+    const texto = antes ? `${antes} ${novo}` : novo
+    aoMudarRascunho(texto)
+    requestAnimationFrame(() => { const campo = textareaDoCampo(); campo?.focus(); campo?.setSelectionRange(texto.length, texto.length) })
+  }
+  const sugestaoNaTela = useSugestaoDeResposta({
+    conversaId: conversa.id, mensagens: conversa.mensagens, pode: podeEscrever, temRascunho: Boolean(acima), ativo: fonteApi && visivel && !rascunho.trim(),
+  })
+  const usarSugestao = () => { escreverNoCampo(sugestaoNaTela.texto); sugestaoNaTela.dispensar() }
+  // O botão focado sai da tela junto com o cartão; sem levar o foco ao campo, as letras viram atalho.
+  const descartarSugestao = () => { devolverFocoAoCampoDeMensagem(); sugestaoNaTela.dispensar() }
   // #1424: modal de programar mensagem, guardada pelo id da conversa (trocar de conversa fecha).
   const [programarEm, setProgramarEm] = useState(null)
   const { ler } = useArquivoComoDataUrl()
@@ -130,10 +147,6 @@ export function Composer({
   // preenchido nesses casos e assume pelo mesmo caminho do botão Assumir. Se falhar, nada sai e o erro
   // fica aqui, junto do campo (o aviso da barra de modo pode estar fora da tela).
   const assumindoRef = useRef(false)
-  // #3339 (R1D-09): o Enviar vira Gravar no mesmo lugar quando o campo esvazia; o 2º clique de um duplo clique
-  // cairia nele e pediria o microfone. Gravar logo depois de um envio não começa a gravação.
-  // #3456: com a tela lenta passam mais de 600 ms entre os dois; `detail` diz que o clique é o 2º, sem relógio.
-  const ultimoEnvioEm = useRef(0)
   const [assumindo, setAssumindo] = useState(false)
   const [assumiu, setAssumiu] = useState(false)
   const [erroAssumir, setErroAssumir] = useState(null)
@@ -261,10 +274,11 @@ export function Composer({
   // aceita foto nem arquivo. Desligam de fato, e apontam para a linha que diz o motivo.
   const podeFoto = aceitaFormato(canal, 'foto')
   const podeAnexar = podeFoto || aceitaFormato(canal, 'arquivo')
-  const idRestricao = useId()
   // #1868: o que o canal não entrega não ocupa a barra (eram 4 ícones apagados no chat do site).
   // O motivo fica escrito na linha da restrição, embaixo do campo, e no title do Enviar.
   const acoes = acoesDoComposer({ podeAnexar, podeFoto, podeAudio })
+  // #4070: o microfone fica sempre à vista; onde o canal não recebe, apagado e com o porquê.
+  const semAudio = podeAudio ? null : canal.icone === 'globo' ? 'O chat do site ainda não recebe áudio' : motivoDeAudio(canal, { fonteApi })
 
   // #1761 (L8): conversa encerrada eram três avisos do mesmo estado (botão no cabeçalho, faixa
   // amarela e o campo apagado com Programar e Nota ativos). Fica uma linha neutra no lugar do campo.
@@ -345,8 +359,9 @@ export function Composer({
               (ou o microfone, com o campo vazio) redondo à direita. A .caixa
               só agrupa; a .acoes some do layout no CSS. */}
           {/* #3900: o que a conversa pede acima do campo (rascunho da assistente); recebe como ler e escrever no campo. */}
-          {podeEscrever && acima?.({ ler: lerTexto, escrever: aoMudarRascunho })}
-          <div className={`${css.caixa} ${acoes.enxuta ? css.caixaEnxuta : ''}`} data-antes-de-assumir={enviaAssumindo || undefined}>
+          <div className={css.caixa} data-antes-de-assumir={enviaAssumindo || undefined}>
+            {podeEscrever && acima?.({ ler: lerTexto, escrever: aoMudarRascunho })}
+            {sugestaoNaTela && <CartaoSugestaoDaClaude sugestao={sugestaoNaTela} aoUsar={usarSugestao} aoDescartar={descartarSugestao} />}
             <div ref={campoRef}>
               <CampoArea
                 rotulo="Mensagem para o cliente"
@@ -358,7 +373,7 @@ export function Composer({
                 aria-activedescendant={sugestoesNoCampo && barra.itens[barra.destaque] ? `${idListaRespostas}-${barra.destaque}` : undefined}
                 placeholder={!podeEscrever
                   // #3234 (C2): com saída por mensagem padrão o campo só aponta o caminho; sem saída (#3339, R1D-14) ele diz o motivo da faixa, e não só "indisponível".
-                  ? (podeEnviarModelo ? 'Escolha uma mensagem padrão em Respostas' : motivoDoCampoFechado(motivo))
+                  ? (podeEnviarModelo ? 'Escolha uma mensagem padrão em Mensagens' : motivoDoCampoFechado(motivo))
                   : anexo
                     ? 'Legenda (opcional)'
                     // O atalho / continua valendo, mas a dica não o repete: o botão
@@ -376,6 +391,11 @@ export function Composer({
                     return
                   }
                   if (barra.aoTeclar(e)) return
+                  // #4070: com o campo vazio, Tab usa a sugestão e Esc a descarta. Com texto, Tab volta a ser navegação.
+                  if (sugestaoNaTela && !lerTexto().trim() && !e.shiftKey) {
+                    if (e.key === 'Tab' && sugestaoNaTela.texto && !sugestaoNaTela.pensando) { e.preventDefault(); usarSugestao(); return }
+                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); descartarSugestao(); return }
+                  }
                   // #3363 (S2): barra, menu e sugestão já fecharam o que estava aberto e saíram acima; sobrando o Esc, ele leva à lista.
                   if (e.key === 'Escape' && !e.shiftKey) { if (devolverFocoAoCartaoAberto()) e.preventDefault(); return }
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviarComposer() }
@@ -410,10 +430,10 @@ export function Composer({
                   query e fica o title com a explicação inteira. */}
               <EscolhaDeArquivo ref={arquivoRef} soImagem={fonteApi} aoEscolher={aoEscolherArquivo} />
               <MenuDeAcoes
-                rotulo="Anexar ou programar" icone="mais" alinhamento="esquerda"
+                rotulo="Anexar ou programar" dica="Anexar, programar ou perguntar" icone="mais" alinhamento="esquerda"
                 itens={[
                   acoes.anexar && {
-                    chave: 'anexar', rotulo: 'Anexar', icone: 'anexo', desabilitado: !podeEscrever || !podeAnexar,
+                    chave: 'anexar', rotulo: 'Anexar foto ou arquivo', icone: 'anexo', desabilitado: !podeEscrever || !podeAnexar,
                     motivo: !podeAnexar ? restricao : null,
                     detalhe: fonteApi ? 'Foto do computador (imagem, até 6 MB)' : 'Foto, cardápio em PDF ou comprovante (imagem ou PDF, até 8 MB)',
                     aoEscolher: () => arquivoRef.current?.click(),
@@ -426,90 +446,63 @@ export function Composer({
                   // clienteId). Não depende do `podeEscrever`: fora da janela sai por modelo.
                   // #2185: quem não edita só consulta as programadas, e bloqueio impede novas.
                   {
-                    chave: 'programar', rotulo: programadasEditaveis ? 'Programar' : 'Programadas', icone: 'calendar-clock', abreJanela: true,
+                    chave: 'programar', rotulo: programadasEditaveis ? 'Programar mensagem' : 'Mensagens programadas', icone: 'calendar-clock', abreJanela: true,
                     desabilitado: !conversa.clienteId || (programadasEditaveis && Boolean(conversa.bloqueio)),
                     motivo: !conversa.clienteId ? 'Cadastre o cliente primeiro.'
                       : programadasEditaveis && conversa.bloqueio ? 'Cliente bloqueado.' : null,
                     aoEscolher: () => setProgramarEm(conversa.id),
                   },
+                  ...(podeEscrever ? perguntasQueFaltam(conversa).slice(0, 4) : []).map((p) => ({
+                    chave: p.id, rotulo: p.titulo, secao: 'Perguntar', aoEscolher: () => escreverNoCampo(p.texto),
+                  })),
                 ]}
               />
-              {/* Rodada 10, pedido literal do dono (25/09 23h42): "não vi pra
-                  enviar uma lista de mensagens do sistema". O ícone sozinho
-                  (rótulo escondido, decisão 60) não foi achado por ele. Só
-                  este botão ganha rótulo visível, mesma ideia de "Respostas prontas"
-                  no trilho (ícone e palavra juntos); os vizinhos (Anexar,
-                  Fotos, Cardápio, Nota, Enviar) continuam ícone só. */}
-              <Tooltip texto={podeEscrever ? 'Respostas prontas (atalho: / no campo)' : 'Janela fechada: só modelos aprovados pelo WhatsApp saem até o cliente responder'}><Botao
+              {/* Rodada 10, pedido do dono (25/09 23h42): "não vi pra enviar uma lista de mensagens". Ícone e palavra. */}
+              <Tooltip texto={podeEscrever ? 'Mensagens prontas (atalho: / no campo)' : 'Janela fechada: só modelos aprovados pelo WhatsApp saem até o cliente responder'}><Botao
                 ref={respostasRef}
                 disabled={!podeEscrever && !podeEnviarModelo}
                 aria-haspopup={podeEscrever ? 'listbox' : 'true'}
                 aria-expanded={podeEscrever ? barra.aberto : modeloAberto}
                 aria-controls={podeEscrever && barra.aberto && barra.itens.length > 0 ? idListaRespostas : undefined}
-                aria-label="Respostas" className={css.botaoRespostas}
+                aria-label="Mensagens" className={css.botaoRespostas}
                 onClick={podeEscrever ? (barra.aberto ? barra.fechar : barra.abrir) : (modeloAberto ? aoFecharModelos : aoAbrirModelos)}
               >
-                <Icone nome="respostas" />
-                <span>Respostas</span>
+                <Icone nome="conversa" /><span className={css.rotuloBotao}>Mensagens</span>
               </Botao></Tooltip>
               <Tooltip texto={notaEmRascunho ? 'Retomar a nota desta conversa. Só a equipe vê.' : 'Anotar para a equipe sem sair da conversa'}>
                 <Botao
                   aria-label={notaEmRascunho ? 'Retomar nota interna' : 'Nota interna'} className={css.botaoNota}
-                  onPointerDown={(evento) => { if (barra.pelaBarra) evento.stopPropagation() }}
+                  // #4071: um gesto pede o descarte uma vez só; o clique fora somado ao fechar() descartava o formulário.
+                  onPointerDown={(evento) => evento.stopPropagation()}
                   onClick={abrirNotaInterna}
                 >
-                  <Icone nome="nota" /><span className={css.rotuloNota}>{notaEmRascunho ? 'Retomar nota' : 'Nota'}</span>
+                  <Icone nome="nota" /><span className={css.rotuloBotao}>{notaEmRascunho ? 'Retomar nota' : 'Nota'}</span>
                 </Botao>
               </Tooltip>
-              {/* Microfone ocupa o lugar do Enviar quando o campo está vazio e
-                  não há anexo em espera (mesmo gesto do WhatsApp): campo vazio
-                  não tem o que enviar como texto, mas tem o que gravar. */}
-              {/* #3392 (r10, H8): o aviso curto do canal só de texto mora na barra, ao lado do Enviar que ele explica: a linha
-                  de baixo saía da altura das mensagens. O motivo inteiro segue no title e no leitor de tela. */}
-              {restricao && !(podeAnexar || podeAudio) && (
-                <Tooltip texto={restricao}><p id={idRestricao} className={css.restricaoNaBarra}><span aria-hidden="true">Só texto neste canal</span><span className="sr">{restricao}</span></p></Tooltip>
-              )}
-              {temTexto || anexo || !acoes.audio ? (
-                <Tooltip texto={variavelSobrando ?? (excedeLimite ? limite.texto : temTexto || anexo ? (enviaAssumindo ? 'Enviar e assumir a conversa' : 'Enviar mensagem') : restricao ?? 'Escreva a mensagem para enviar')}
-                  atalho={temTexto || anexo ? 'Enter' : undefined}>
+              <BotaoIcone
+                rotulo="Gravar áudio" dica={semAudio ?? 'Gravar áudio'} icone="mic" className={css.gravar}
+                disabled={!podeEscrever || Boolean(semAudio)} onClick={() => gravador.iniciar()}
+              />
+              <Tooltip texto={variavelSobrando ?? (excedeLimite ? limite.texto : temTexto || anexo ? (enviaAssumindo ? 'Enviar e assumir a conversa' : 'Enviar mensagem') : 'Escreva a mensagem para enviar')}
+                atalho={temTexto || anexo ? 'Enter' : undefined}>
                 <Botao
                   variante="primario"
-                  className={`${css.enviar} ${enviaAssumindo ? css.enviarAssume : ''}`}
+                  className={css.enviar}
                   aria-label={enviaAssumindo ? 'Enviar e assumir a conversa' : 'Enviar mensagem'}
                   icone="enviar"
                   aria-keyshortcuts={temTexto || anexo ? 'Enter' : undefined}
                   disabled={!podeEscrever || assumindo || excedeLimite || Boolean(variavelSobrando) || !(temTexto || anexo)}
                   onClick={() => {
-                    ultimoEnvioEm.current = Date.now()
-                    // #3317 (F06): ao esvaziar o campo o Enviar dá lugar ao Gravar áudio, e o foco ia junto. No toque o
-                    // foco fica onde está: devolvê-lo abriria o teclado sem ela pedir (#2135).
+                    // #3317 (F06): o Enviar desliga com o campo vazio e o foco ia junto. No toque o foco fica onde está:
+                    // devolvê-lo abriria o teclado sem ela pedir (#2135).
                     if (window.matchMedia?.('(pointer: fine)').matches) textareaDoCampo()?.focus({ preventScroll: true })
                     enviarComposer()
                   }}
-                >{enviaAssumindo ? 'Enviar e assumir' : 'Enviar'}</Botao>
-                </Tooltip>
-              ) : (
-                // #2185 (R15): o microfone ocupa o lugar do Enviar com o mesmo tamanho e o mesmo desenho (ícone e
-                // palavra), para o botão da direita não mudar de largura quando o campo esvazia.
-                // #3355: secundário. Com o campo vazio o próximo passo é escrever; o laranja fica com Assumir ou Enviar.
-                <Tooltip texto={motivoDeFormato(canal, 'audio') ?? 'Gravar áudio'}>
-                  <Botao
-                    variante="secundario"
-                    className={`${css.enviar} ${css.gravar}`}
-                    aria-label="Gravar áudio"
-                    icone="mic"
-                    disabled={!podeEscrever || !podeAudio}
-                    onClick={(evento) => { if (evento.detail < 2 && Date.now() - ultimoEnvioEm.current >= 600) gravador.iniciar() }}
-                  >Gravar</Botao>
-                </Tooltip>
-              )}
+                />
+              </Tooltip>
             </div>
           </div>
 
-          {/* #1870: em coluna estreita a frase inteira quebrava em 2 linhas. Canal só de texto mostra
-              o curto; o motivo inteiro segue no title, no leitor de tela e no aria-describedby. A #2143 tinha
-              deixado só o texto de leitor de tela e os botões sumiam sem explicação (#2706). */}
-          {restricao && (podeAnexar || podeAudio) && <p id={idRestricao} className={css.restricao}>{restricao}</p>}
         </>
       )}
 

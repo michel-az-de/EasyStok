@@ -14,40 +14,33 @@
 .cartao {
   display: flex; align-items: flex-start; gap: var(--e-3); text-align: left;
   width: calc(100% - 2 * var(--e-2)); margin: 0 var(--e-2);
-  background: transparent; border: 0; padding: var(--e-3); border-radius: var(--r-1);
+  background: transparent; border: 0; padding: var(--e-2) var(--e-3); border-radius: var(--r-2); margin-bottom: var(--e-1); flex-shrink: 0;
   transition: background var(--dur-curta) var(--ease-padrao);
 }
 .cartaoNovo { animation: entradaCartao var(--dur-media) var(--ease-saida); }
-/* #3972: cliente novo esperando resposta, em dois estados. Não visto (ninguém abriu desde a última fala dele): fundo e contorno
-   âmbar da marca que piscam sem parar, num ciclo de uma respiração (--dur-respiro); só o fundo e o contorno mudam, o texto não pisca
-   e nada anima transform ou filter. Visto (alguém abriu e ele ainda espera): verde parado. Os dois vencem o cartão aberto
-   (`aria-current`) e o hover. Sem traço lateral. ADR-0063 D4 tem a exceção; com movimento reduzido o pisca continua (regra mais abaixo, #4034). */
-.cartao.clienteNovo, .cartao.clienteNovo:hover { outline: var(--b-1) solid transparent; outline-offset: calc(-1 * var(--b-1)); }
+/* #4068: o único destaque parado é o da conversa aberta; o cliente novo que ninguém abriu pisca (só cor, sem contorno). */
 .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'] {
-  background: var(--marca-claro); outline-color: var(--marca);
   animation: piscaDoNovo var(--dur-respiro) var(--ease-padrao) infinite;
 }
-.cartao.novoVisto, .cartao.novoVisto:hover, .cartao.novoVisto[aria-current='true'] { background: var(--sucesso-pastel); outline-color: var(--sucesso); }
-/* O pico (--marca-pico) mistura só 12% de marca: o texto do cartão segue acima de 4,5:1 nos dois temas (verificar-contraste.mjs). */
 @keyframes piscaDoNovo {
-  0%, 100% { background: var(--marca-claro); outline-color: var(--marca); }
-  50% { background: var(--marca-pico); outline-color: transparent; }
+  0%, 100% { background-color: var(--destaque-claro); }
+  50% { background-color: var(--destaque-pico); }
 }
-/* Foco de teclado (WCAG 2.4.7): o anel padrão vence o contorno do destaque e o pisca não o apaga (a variante só anima o fundo). */
-@keyframes piscaDoNovoComFoco {
-  0%, 100% { background: var(--marca-claro); }
-  50% { background: var(--marca-pico); }
+.cartao:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
+/* #4034: com movimento reduzido o pisca segue no mesmo ciclo (só troca cor). */
+@media (prefers-reduced-motion: reduce) { .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'] { animation-duration: var(--dur-respiro) !important; animation-iteration-count: infinite !important; } }
+/* Título de grupo: texto miúdo, com o número ao lado. */
+.cabecaDoGrupo { flex-shrink: 0; }
+.tituloDoGrupo, .tituloGrupo { font-size: var(--t-micro); font-weight: 600; color: var(--tinta-2); }
+.tituloDoGrupo { margin: 0; padding: var(--e-3) var(--e-4) var(--e-1); }
+.tituloGrupo {
+  display: flex; align-items: center; gap: var(--e-1); width: 100%; min-height: var(--toque);
+  padding: 0 var(--e-2); background: none; border: 0; text-align: left; white-space: nowrap; cursor: pointer;
 }
-.cartao.clienteNovo:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
-.cartao.novoNaoVisto:focus-visible { animation-name: piscaDoNovoComFoco; }
-/* #4034: com movimento reduzido o cartão do novo não visto segue piscando no mesmo ciclo (o pisca só troca cor). O !important vence o zerar
-   global do base.css (animation-duration e iteration-count), como a espera. */
-@media (prefers-reduced-motion: reduce) { .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'], .cartao.novoNaoVisto:focus-visible { animation-duration: var(--dur-respiro) !important; animation-iteration-count: infinite !important; } }
-/* O selo do canal sai 5 px do avatar e cobria a primeira letra da prévia: o cartão em destaque dá esse respiro ao avatar. */
-.cartao.clienteNovo .avatarCartao { margin-right: var(--e-1); }
-/* Título do grupo "Novos sem pedido · N" acima dos cartões do cliente novo (texto simples, sem recolher). */
-.tituloDoGrupo { margin: var(--e-2) var(--e-3) var(--e-1); font-size: var(--t-micro); font-weight: 600; color: var(--tinta-2); }
-.topo time.esperaDoNovo { color: var(--erro); font-weight: 600; }
+.tituloDoGrupo strong, .tituloGrupo strong { margin-left: var(--e-1); color: var(--tinta); }
+.semRespostaDoGrupo { margin-left: auto; font-weight: 400; }
+.chevronAberto { transform: rotate(90deg); }
+.ninguem { margin: 0; padding: var(--e-4); color: var(--tinta-2); font-size: var(--t-apoio); }
 @keyframes entradaCartao {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -55,32 +48,26 @@
 .cartao:hover { background: var(--preenchimento); }
 .cartao:active:not(:disabled) { background: var(--preenchimento-forte); }
 /* #2420: selecionada no âmbar claro da marca, sem traço lateral. */
-.cartao[aria-current='true'] { background: var(--marca-claro); box-shadow: none; }
-/* #2420 (pedido do Felipe, 12/11): o trilho lateral de atenção e atraso saiu do cartão. O sinal fica
-   no ícone ao lado da hora (`.sinalPrazo` e `.sinalAtencao` em alerta; #3436 reverte o vermelho da #2258 T7),
-   na hora em âmbar do prazo estourado e no nome acessível (WCAG 1.4.1). */
+.cartao[aria-current='true'] { background: var(--preenchimento); box-shadow: none; }
 .cartao { position: relative; }
 .listaSemCaixa { display: contents; }
 /* Avatar com o selo do canal no canto (rodada 6c). */
 .avatarCartao { position: relative; flex-shrink: 0; margin-top: var(--e-1); }
 /* #3678: no desktop o cartão da fila adensa (o celular fica como era) e o avatar mede 36 px (o grande, de 48, ficava mais alto que as duas linhas de texto). */
 @media (min-width: 760px) {
-  .cartao { gap: var(--e-2); width: calc(100% - 2 * var(--e-1)); margin: 0 var(--e-1); padding: var(--e-2); }
+  .cartao { gap: var(--e-2); width: calc(100% - 2 * var(--e-1)); margin: 0 var(--e-2) var(--e-1); width: calc(100% - 2 * var(--e-2)); padding: var(--e-2) var(--e-3); }
   .cartao .corpo { gap: 0; }
   .avatarCartao { margin-top: 0; }
-  .avatarCartao > span:first-child { width: 36px; height: 36px; }
+  .avatarCartao > span:first-child { width: 40px; height: 40px; }
   /* Com 36 px não sobra canto livre: iniciais centradas no círculo e o selo mais para fora, no canto inferior direito, sem cobrir as letras. */
   .avatarCartao > span:first-child > span[aria-hidden="true"] { padding: 0; }
   .avatarCartao > span:first-child > span[title] { right: calc(-1 * var(--e-2)); bottom: calc(-1 * var(--e-2)); }
 }
 /* #3374 (C7, G1): a inicial do Avatar "grande" é 17 px (fora de 13/14/16/20); aqui fica em 16. */
 .avatarCartao span[aria-hidden="true"] { font-size: var(--t-atd); }
-/* O prazo vencido mantém o ícone e o texto acessível, sem piscar. */
-.cartao.slaEstourado { box-shadow: none; }
 /* #3363 (S4): a conversa aberta que já saiu desta lista fica no lugar até a troca de conversa. O apagado é só o texto, no
    token de apoio já usado na hora: sem opacidade nem transform, e o estado também sai no nome acessível do cartão. */
 .cartao.atenuado .topo strong, .cartao.atenuado .previa { color: var(--tinta-3); }
-.cartao.slaEstourado[aria-current='true'] { box-shadow: none; }
 /* #3330 (F22): no Alto Contraste o navegador troca os fundos por Canvas, e a conversa aberta e o filtro ligado
    só diferiam por `background`. O contorno com cor de sistema mantém a forma; com foco, vale o anel de foco. */
 @media (forced-colors: active) {
@@ -108,7 +95,7 @@
 }
 /* #2232 (L8): a hora é neutra; só o prazo de resposta estourado pede a cor de alerta.
    #3436: âmbar e peso, não vermelho: o vermelho fica para o risco (restrição alimentar, problema no pedido). */
-.topo time.horaAtrasada { color: var(--alerta); font-weight: 600; }
+.topo time.horaAtrasada { color: var(--erro); font-weight: 600; }
 
 /* Linha 2: prévia em largura cheia e o número de mensagens sem resposta. */
 .linhaPrevia { display: flex; align-items: center; gap: var(--e-2); min-width: 0; }
@@ -125,22 +112,10 @@
 
 @keyframes estalarPonto { from { transform: scale(0); } to { transform: none; } }
 
-/* Linha 3, miúda: quem está com a conversa (ou o motivo de precisar dela)
-   e o contexto que existir, cada um na sua `Pilula` em linha. */
-/* #1761 (L16): etiqueta de contexto que não cabe inteira some, em vez de cortar no meio da palavra.
-A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto todo segue no `title`. */
+/* Linha 3, miúda (#4068): uma frase só, que corta com reticências; o texto todo segue no nome acessível do cartão. */
 .contextoLinha {
-  display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; column-gap: var(--e-1); min-width: 0; overflow: hidden;
-  font-size: var(--t-micro); line-height: 1.35; min-height: 1.75em; max-height: 3.5em; color: var(--tinta-3); white-space: nowrap; /* #3282: a pílula ganhou 3 px de respiro vertical; a fileira cresce junto */
-}
-
-/* #3386 (r8 P1): até duas fileiras de chips inteiros; o que não cabe nelas fica fora da caixa (overflow) e no `title` e no aria-label.
-   A ordem do DOM é a prioridade de ação (estado, dinheiro, aviso, resto). */
-.contextoLinha > * { min-height: 1.75em; box-sizing: border-box; } /* cada fileira vale 1,75em: a terceira nasce fora do teto de 3,5em */
-/* #3678: no desktop (>= 760 px) a fileira vale 1,5em e o chip ganha respiro lateral; o celular fica como era. */
-@media (min-width: 760px) {
-  .contextoLinha { min-height: 1.5em; max-height: 3em; }
-  .contextoLinha > * { min-height: 1.5em; padding: 0 var(--e-1); }
+  min-width: 0; overflow-wrap: anywhere;
+  color: var(--tinta-2); font-size: var(--t-micro); line-height: 1.35;
 }
 
 /* Rodada 10, item 2: selo "novo, não visto" do pagamento, independente do
@@ -152,7 +127,7 @@ A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto tod
 
 /* Topo do Balcão: busca e ordenar (linha A) e filtros (linha B). */
 .barra {
-  padding: 0 var(--e-3) var(--e-2); display: grid; gap: var(--e-2);
+  padding: var(--e-2) var(--e-3); display: grid; gap: var(--e-2);
   background: var(--papel); flex-shrink: 0;
 }
 .cabecalhoLista { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); min-height: var(--altura-regiao); }
@@ -176,9 +151,9 @@ A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto tod
   font-family: var(--f-corpo); font-size: var(--t-apoio); height: 100%;
 }
 .entradaBusca:focus { outline: none; }
-/* #2884: o contorno sai do campo e vai para a caixa da busca, no padrão do Campo (foco: fundo forte; teclado: contorno da marca). */
-.campoBusca:has(.entradaBusca:focus) { background: var(--preenchimento-forte); }
-.campoBusca:has(.entradaBusca:focus-visible) { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+/* #2884: o contorno sai do campo e vai para a caixa da busca, no padrão do Campo (#4067: clareia e ganha a linha fina). */
+.campoBusca:has(.entradaBusca:focus) { background: var(--papel); }
+.campoBusca:has(.entradaBusca:focus-visible) { outline: var(--b-1) solid var(--tinta-3); outline-offset: 0; }
 .entradaBusca::-webkit-search-cancel-button { display: none; }
 .limparBusca { margin: 0 calc(-1 * var(--e-3)); }
 .comOrdenar { position: relative; flex-shrink: 0; }
@@ -239,13 +214,6 @@ A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto tod
 
 
 /* Grupos recolhidos do fim de "Todas": Encerradas e Bloqueados (seção 1). */
-.grupo { border-top: var(--b-1) solid var(--linha); }
-.tituloGrupo {
-  display: flex; align-items: center; gap: var(--e-2); width: 100%; min-height: var(--toque);
-  padding: 0 var(--e-3); background: var(--elevado); border: 0; color: var(--tinta-2);
-  font-size: var(--t-apoio); font-weight: 600; text-align: left;
-}
-.chevronAberto { transform: rotate(90deg); }
 
 /* Cor por canal, pelo nome do ícone do catálogo. */
 .canal_conversa { color: var(--c-whatsapp); }
@@ -259,19 +227,20 @@ A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto tod
    ser dispensada até chegar falha nova. */
 /* #2420: alerta separado dos estados de atendimento, numa caixa própria acima da lista. */
 .faixaNaoEntregues {
-  display: flex; align-items: center; gap: var(--e-2); width: calc(100% - 2 * var(--e-2));
-  margin: var(--e-2); border: var(--b-1) solid var(--linha); border-radius: var(--r-1);
-  /* #3374 (C4, L2): faixa neutra; o vermelho fica para o que o item da lista mostra (`não entregue`). */
-  background: var(--atd-realce); color: var(--tinta-2);
+  display: flex; align-items: center; width: calc(100% - 2 * var(--e-2));
+  margin: 0 var(--e-2); color: var(--tinta-2);
   font-size: var(--t-apoio); font-weight: 600;
 }
 .abrirNaoEntregues {
   display: flex; align-items: center; gap: var(--e-2); flex: 1; min-width: 0; min-height: var(--toque);
-  padding: 0 0 0 var(--e-3); border: 0; background: transparent; color: inherit;
+  padding: 0 0 0 var(--e-2); border: 0; background: transparent; color: inherit;
   font: inherit; text-align: left; cursor: pointer;
 }
 .abrirNaoEntregues:hover, .abrirNaoEntregues:focus-visible { text-decoration: underline; }
-.verNaoEntregues { margin-left: auto; flex-shrink: 0; }
+.verNaoEntregues { flex-shrink: 0; }
+.topoNaoEntregue { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-2); }
+.topoNaoEntregue time { color: var(--tinta-2); font-size: var(--t-micro); }
+.metaNaoEntregue:empty { display: none; }
 /* #3322: uma linha só na coluna de Conversas; se ainda faltar espaço, reticências no número, nunca no Revisar. */
 .rotuloNaoEntregues { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .listaNaoEntregues { list-style: none; margin: 0; padding: 0; }
@@ -291,10 +260,4 @@ A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto tod
 /* #2185 (R04): o número é a `Pilula contagem`; aqui só a entrada do contador de mensagens sem resposta. */
 .naoLidas { animation: estalarPonto var(--dur-longa) var(--ease-pulo) both; }
 /* #3374 (C4): contador em tinta da marca sobre o claro da marca, com contorno (o cartão aberto também pinta `--marca-claro`); sem laranja cheio. */
-.cartao .naoLidas { background: var(--marca-claro); color: var(--marca-forte); box-shadow: inset 0 0 0 var(--b-1) var(--marca-forte); }
-/* #2258 (T7): ícone ao lado da hora, com nome acessível: a cor não é o único sinal do prazo
-   estourado nem da vez da equipe. #3436: o prazo estourado passou a âmbar; vermelho só no motivo `perigo`. */
-.sinalPrazo { flex-shrink: 0; display: inline-grid; place-items: center; color: var(--alerta); line-height: 0; }
-.sinalAtencao { color: var(--alerta); }
-/* #2427: o motivo `perigo` era o traço vermelho; sem o traço, a gravidade fica no ícone. */
-.cartao.atrasada .sinalAtencao { color: var(--erro); }
+.cartao .naoLidas { background: var(--destaque); color: var(--sobre-destaque); }

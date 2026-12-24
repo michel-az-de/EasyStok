@@ -211,8 +211,13 @@ await confere('dossiê de lead traz o contato informado; dossiê de cliente não
 
 await confere('abrir a conversa lê a Ficha: lead do chat do site sem contato, ou cliente ainda não lido', () => {
   assert.equal(modulo.precisaLerFicha(lead()), true)
-  assert.equal(modulo.precisaLerFicha(lead({ contatoInformado: INFORMADO })), false)
-  assert.equal(modulo.precisaLerFicha(lead({ canal: 'WhatsApp' })), false)
+  // #4070: as notas do lead vêm no dossiê; depois de lidas, só o chat sem contato relê (#1430).
+  const lidas = { ...lead().cliente, notasLidas: true }
+  assert.equal(modulo.precisaLerFicha(lead({ contatoInformado: INFORMADO })), true)
+  assert.equal(modulo.precisaLerFicha(lead({ contatoInformado: INFORMADO, cliente: lidas })), false)
+  assert.equal(modulo.precisaLerFicha(lead({ cliente: lidas })), true)
+  assert.equal(modulo.precisaLerFicha(lead({ canal: 'WhatsApp' })), true)
+  assert.equal(modulo.precisaLerFicha(lead({ canal: 'WhatsApp', cliente: lidas })), false)
   assert.equal(modulo.precisaLerFicha(lead({ clienteId: CLIENTE })), true)
   assert.equal(modulo.precisaLerFicha(lead({ clienteId: CLIENTE, cliente: { daApi: true } })), false)
   assert.equal(modulo.precisaLerFicha(undefined), false)
@@ -356,6 +361,8 @@ await confere('a Ficha entrega ao cartão a escolha da dona e o reinicia a cada 
   const fonte = readFileSync(new URL('features/ficha-cliente/BlocoCliente.jsx', src), 'utf8')
   assert.match(fonte, /<ContatoInformado\s+key=\{conversa\.id\}/)
   assert.match(fonte, /aoConfirmar=\{\(opcoes, identidade\) => salvarCadastroRapido\(conversa\.id, \{[^}]*\.\.\.opcoes,?\s*\}, agora, identidade\)\}/)
+  // #4071: o nome corrigido no lápis vale sobre o que o visitante escreveu (a prova de navegador do CEP clica no cartão).
+  assert.match(fonte, /nome: nomeConhecidoDoLead\(conversa\) \?\? conversa\.nome, telefone: informado\.telefone/)
 })
 
 // ── Lead que já abre selecionado (restaurado na carga) não passa por `selecionar` ──
@@ -426,7 +433,7 @@ await confere('#1966: visitante que não informou o nome confirma sem o nome gen
   const chamadas = rede()
   const semNome = { ...INFORMADO, nome: null }
   const { acoes } = montar(lead({ nome: 'Visitante do site', contatoInformado: semNome }))
-  // O que a Ficha manda no "Confirmar cadastro": `informado.nome ?? conversa.nome`.
+  // O que a Ficha manda no "Confirmar cadastro": `nomeConhecidoDoLead(conversa) ?? conversa.nome`.
   await acoes.salvarCadastroRapido('conv-1', { nome: 'Visitante do site', telefone: semNome.telefone, email: semNome.email, endereco: null }, 0)
   const post = chamadas.find((c) => c.metodo === 'POST')
   assert.ok(post, 'sem POST')
@@ -437,6 +444,17 @@ await confere('#1966: nome genérico no cadastro rápido leva o nome do cartão 
   const { acoes } = montar(lead({ nome: 'Visitante do site', contatoInformado: INFORMADO }))
   await acoes.salvarCadastroRapido('conv-1', { nome: 'Visitante do site', telefone: INFORMADO.telefone, email: INFORMADO.email, endereco: null }, 0)
   assert.equal(chamadas.find((c) => c.metodo === 'POST')?.corpo.nome, 'Maria Souza')
+})
+await confere('#4071: o código do canal ("visitante-59") também cede ao nome do cartão', async () => {
+  const chamadas = rede()
+  const { acoes } = montar(lead({ nome: 'visitante-59', contato: 'visitante-59', contatoInformado: INFORMADO }))
+  await acoes.salvarCadastroRapido('conv-1', { nome: 'visitante-59', telefone: INFORMADO.telefone, email: INFORMADO.email, endereco: null }, 0)
+  assert.equal(chamadas.find((c) => c.metodo === 'POST')?.corpo.nome, 'Maria Souza')
+})
+await confere('#4071: no cartão, o nome corrigido no lápis vale sobre o que o visitante escreveu', async () => {
+  const { nomeConhecidoDoLead } = await import('../src/dominio/cliente.js')
+  assert.equal(nomeConhecidoDoLead({ nome: 'Joana Lima', nomeDaDona: true, contatoInformado: { nome: 'jo' } }), 'Joana Lima')
+  assert.equal(nomeConhecidoDoLead({ nome: 'visitante-59', contatoInformado: { nome: 'jo' } }), 'jo')
 })
 await confere('#1966: nome escrito no cadastro rápido segue como veio', async () => {
   const chamadas = rede()

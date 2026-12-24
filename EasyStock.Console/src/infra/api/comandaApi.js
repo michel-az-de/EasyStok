@@ -209,10 +209,10 @@ export async function listarJanelas({ itens = [], dataInicio = null, dataFim = n
 // #1548: a API não carimba o pedido, então cada leitura leva a ordem em que SAIU. A polling e a
 // recarga de uma ação se cruzam; o reducer descarta a que saiu antes (`pedidoMesclado`).
 let ultimaLeitura = 0
-export async function obterPedido(conversaId) {
+export async function obterPedido(conversaId, sinal) {
   ultimaLeitura = Math.max(Date.now(), ultimaLeitura + 1)
   const leitura = ultimaLeitura
-  const pedido = await chamarApi(pedidoDaConversa(conversaId))
+  const pedido = await chamarApi(pedidoDaConversa(conversaId), { sinal })
   return pedido && { ...pedido, leitura }
 }
 

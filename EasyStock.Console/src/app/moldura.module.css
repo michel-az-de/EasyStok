@@ -15,9 +15,9 @@
 .topo {
   position: relative; z-index: 10;
   display: flex; align-items: center; gap: var(--e-16); flex-wrap: wrap;
-  min-height: var(--altura-regiao);
+  min-height: max(52px, var(--altura-regiao));
   padding: var(--e-1) var(--e-3); padding-top: calc(var(--e-1) + env(safe-area-inset-top, 0px));
-  background: var(--vidro);
+  background: var(--fundo);
   border-bottom: 0; flex-shrink: 0;
 }
 /* Assinatura oficial completa, com placa clara também no tema escuro. */
@@ -28,21 +28,19 @@
 .controles { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; margin-left: auto; }
 /* #3419: Cozinha e Respostas prontas do topo do tablet são links com cara de botão. */
 .controles > a { text-decoration: none; }
-/* Estado da loja: um toque, sempre visível no topo (pedido do dono, 24/09/2026).
-   #2232 (L1): "Loja aberta"/"Loja fechada" por escrito, com o ponto de estado. A cor do ponto
-   acompanha o texto, nunca o substitui. Botão sem casca própria; área de toque de --toque. */
-.controleLoja {
-  display: inline-flex; align-items: center; gap: var(--e-2); min-height: var(--toque); padding: 0 var(--e-2);
-  border: 0; background: none; cursor: pointer; color: var(--tinta); font: inherit;
-  font-size: var(--t-apoio); font-weight: 600; line-height: var(--lh-compacto);
+/* #4069: ícones do topo sem casca, do mesmo tamanho; contador e pontos no canto, fora do fluxo. */
+.controles > button:has([data-rotulo-aviso]) {
+  position: relative; gap: 0; padding: 0; width: var(--toque); min-width: var(--toque); min-height: var(--toque); border-radius: var(--r-pilula);
 }
-/* #2762: fechar a loja tem consequência, então o botão responde ao mouse e ao toque (cor, sem transform). */
-.controleLoja { border-radius: var(--r-1); transition: background-color var(--dur-micro) var(--ease-padrao); }
-.controleLoja:hover { background: var(--preenchimento); }
-.controleLoja:active { background: var(--preenchimento-forte); }
-.lojaPonto { flex-shrink: 0; width: var(--ponto); height: var(--ponto); border-radius: var(--r-pilula); background: var(--tinta-3); }
-.topoAberta .lojaPonto { background: var(--sucesso); }
-.topoFechada .lojaPonto { background: var(--erro); }
+.controles [data-rotulo-aviso] { display: none; }
+.controles [data-contador-sino] { position: absolute; top: calc(-1 * var(--e-1)); right: calc(-1 * var(--e-2)); left: auto; margin: 0; }
+.controles > button > [data-aviso-erro] { position: absolute; top: 6px; right: 6px; margin: 0; }
+.titulo { display: flex; align-items: baseline; gap: var(--e-3); min-width: 0; }
+.subtitulo { font-size: var(--t-apoio); color: var(--tinta-2); white-space: nowrap; }
+@media (max-width: 1023px) { .subtitulo { display: none; } }
+/* Estado da loja: interruptor sempre visível no topo (pedido do dono, 24/09/2026; #4069). Ligado em verde. */
+.controleLoja { font-size: var(--t-apoio); font-weight: 600; line-height: var(--lh-compacto); color: var(--tinta); }
+.controleLoja input[type='checkbox'][role='switch']:checked { background: var(--acao-sucesso); border-color: var(--acao-sucesso); }
 .lojaTexto { white-space: nowrap; }
 
 /* Celular (regra mais abaixo): "Auto" sobre "ligadas", em duas linhas curtas. */
@@ -64,9 +62,9 @@
 }
 /* Em repouso o palco tem 1 realce só; no hover, ativo e foco o controle troca para um tom abaixo dele (estado, não superfície). */
 .palco :is(button, a, label, input, select, textarea, [role='button'], [role='tab'], [role='option']):is(:hover, :active, :focus-visible) { --preenchimento-forte: var(--atd-preenchimento-hover); }
-.palcoTres { padding: 0; }
+.palcoTres { padding: 0 var(--e-3) var(--e-3) 0; }
 .palcoTres > .coluna {
-  border-radius: var(--r-2); border: 0;
+  border-radius: var(--r-3); border: 0;
   box-shadow: none;
   animation: global(surgirDeBaixo) var(--dur-longa) var(--ease-saida) backwards;
 }
@@ -139,7 +137,7 @@ visíveis e o resto no menu Mais. Aqui a assinatura sai, para os controles
 .appTrilho > .palcoTres { padding-left: 0; }
 /* #3419: no desktop o topo dos comandos do Atendimento fica sobre o palco, ao lado do trilho. O cardápio lateral começa
    abaixo dele, como a coluna do palco (a comanda e o prato ficam na mesma origem vertical). */
-:global(html):has(.colunaDoPalco > header) { --topo-do-palco: var(--altura-regiao); }
+:global(html):has(.colunaDoPalco > header) { --topo-do-palco: max(52px, var(--altura-regiao)); }
 .colunaDoPalco { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .nomeDoLugar { margin: 0; font-size: var(--t-titulo); font-weight: 700; color: var(--tinta); white-space: nowrap; }
 /* Controles compactos do Balcão. */
@@ -149,12 +147,6 @@ visíveis e o resto no menu Mais. Aqui a assinatura sai, para os controles
   }
 @media (max-width: 759px) {
   .controles > button { font-size: 0; gap: 6px; padding: 0 10px; }
-  /* O aviso do aparelho fica no sino sem alargar o cabeçalho e empurrar Mais para fora. */
-  .controles > button:has([data-aparelho-desligado], [data-aviso-erro]) { position: relative; }
-  .controles > button > [data-aparelho-desligado] { position: absolute; top: 6px; right: 6px; margin-left: 0; }
-  /* #2762: o ponto de "sem atualizar" fica no canto do sino; com os dois, o do aparelho passa para o outro lado. */
-  .controles > button > [data-aviso-erro] { position: absolute; top: 6px; right: 6px; margin-left: 0; }
-  .controles > button:has([data-aviso-erro]) > [data-aparelho-desligado] { right: auto; left: 6px; }
 }
 /* #1940 (item 3): a 375 px o "Mais" passava 16 px da borda (marca 66 + loja 32 + controles 277 +
    recuos = 399 px). Abaixo de 400 px os vãos e o recuo lateral dos botões de ícone apertam
@@ -167,7 +159,7 @@ visíveis e o resto no menu Mais. Aqui a assinatura sai, para os controles
 @media (max-width: 374px) {
   .topo { flex-wrap: wrap; }
   .controleLoja { margin-left: auto; }
-  .controles { flex-basis: 100%; justify-content: space-between; margin-left: 0; }
+  .controles { margin-left: auto; }
 }
 
 /* Achado 6, P3 (banca 10): "Respostas prontas" não pode virar só ícone no
@@ -203,7 +195,7 @@ celular (achado: uma pista a menos pra quem já não achou onde enviar).
 ("Loja" sobre "aberta") para a linha de cima caber em 390 px com o "Mais"
    dentro da tela. O alvo de toque segue com --toque de altura. */
 @media (max-width: 759px) {
-  .controleLoja { gap: var(--e-1); padding: 0 var(--e-1); font-size: var(--t-micro); }
+  .controleLoja { gap: var(--e-1); font-size: var(--t-micro); }
   /* Duas linhas ("Loja" sobre "fechada"): numa só o menu ⋮ sai da tela a 390 px, e o texto curto sem "Loja"
      foi recusado na #2232 (L1). */
   .lojaTexto { width: min-content; white-space: normal; }

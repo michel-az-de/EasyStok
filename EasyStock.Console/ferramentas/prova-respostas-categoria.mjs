@@ -161,9 +161,10 @@ async function abrir(tela, consulta = '') {
   return pagina
 }
 const foto = (p, nome) => p.screenshot({ path: resolve(evidencias, `${nome}.png`) })
-const painel = (p) => p.getByRole('group', { name: 'Respostas rápidas' })
-const abrirPainel = async (p) => { await p.getByRole('button', { name: 'Respostas', exact: true }).click(); await painel(p).waitFor(T) }
-const cabecalhos = (p) => p.locator('[role="group"][aria-labelledby]').evaluateAll((gs) => gs.map((g) => document.getElementById(g.getAttribute('aria-labelledby'))?.textContent))
+const painel = (p) => p.getByRole('group', { name: 'Mensagens' })
+const abrirPainel = async (p) => { await p.getByRole('button', { name: 'Mensagens', exact: true }).click(); await painel(p).waitFor(T) }
+// #4070: "Perguntar" e "Responder" são as seções da janela; aqui valem as categorias das salvas.
+const cabecalhos = async (p) => (await p.locator('[role="group"][aria-labelledby]').evaluateAll((gs) => gs.map((g) => document.getElementById(g.getAttribute('aria-labelledby'))?.textContent))).filter((t) => t !== 'Perguntar' && t !== 'Responder')
 const titulos = (p) => p.locator('[role="option"] > span:first-child').allTextContents()
 const grupoDe = (p, titulo) => p.getByRole('option').filter({ hasText: titulo }).first().evaluate((o) => {
   // Grupo ancestral (estrutura antiga) ou o que assume a opção por aria-owns.
@@ -239,14 +240,14 @@ try {
         assert.deepEqual(await cabecalhos(p), ['Logística', 'Pagamento', 'Sem categoria'])
         assert.deepEqual(await titulos(p), ['Prazo de envio', 'Taxa de frete', 'Chave Pix', 'Parcelamento', 'Bom dia', 'Obrigado'])
         assert.equal(await p.getByRole('dialog').count(), 0)
-        await p.getByRole('combobox', { name: 'Buscar resposta pronta' }).waitFor(T)
-        assert.equal(await p.getByRole('combobox', { name: 'Buscar resposta pronta' }).getAttribute('placeholder'), 'Buscar por título, atalho, texto ou categoria')
+        await p.getByRole('combobox', { name: 'Buscar mensagem' }).waitFor(T)
+        assert.equal(await p.getByRole('combobox', { name: 'Buscar mensagem' }).getAttribute('placeholder'), 'Buscar mensagem')
         await foto(p, `depois-a-seletor-${tela}`)
       })
       await cenario(`b-busca-por-categoria-${tela}`, async () => {
         const p = await abrir(tela)
         await abrirPainel(p)
-        await p.getByRole('combobox', { name: 'Buscar resposta pronta' }).fill('logistica')
+        await p.getByRole('combobox', { name: 'Buscar mensagem' }).fill('logistica')
         assert.deepEqual(await cabecalhos(p), ['Logística'])
         assert.deepEqual(await titulos(p), ['Prazo de envio', 'Taxa de frete'])
         await foto(p, `depois-b-busca-${tela}`)
@@ -254,8 +255,11 @@ try {
       await cenario(`c-setas-e-enter-${tela}`, async () => {
         const p = await abrir(tela)
         await abrirPainel(p)
-        const busca = p.getByRole('combobox', { name: 'Buscar resposta pronta' })
-        await busca.press('ArrowDown'); await busca.press('ArrowDown') // Prazo -> Taxa -> Chave Pix (cruza o grupo)
+        const busca = p.getByRole('combobox', { name: 'Buscar mensagem' })
+        // #4070: as perguntas vêm antes das salvas; as setas passam por elas e depois Prazo -> Taxa -> Chave Pix.
+        assert.equal(await p.locator('[role="option"][aria-selected="true"] > span').count(), 0, 'pelo botão, a primeira opção é uma pergunta')
+        const perguntas = await p.locator('[role="group"][id$="-gp"]').evaluate((g) => g.getAttribute('aria-owns').split(' ').length)
+        for (let i = 0; i < perguntas + 2; i++) await busca.press('ArrowDown')
         assert.equal(await p.locator('[role="option"][aria-selected="true"]').innerText().then((t) => t.split('\n')[0]), 'Chave Pix')
         await foto(p, `depois-c-destaque-${tela}`)
         await busca.press('Enter')
@@ -382,7 +386,7 @@ try {
       await cenario(`m-linha-compacta-${tela}`, async () => {
         const p = await abrir(tela)
         await abrirPainel(p)
-        const alturas = await p.getByRole('option').evaluateAll((os) => os.map((o) => Math.round(o.parentElement.getBoundingClientRect().height)))
+        const alturas = await p.locator('[role="option"]:has(> span)').evaluateAll((os) => os.map((o) => Math.round(o.parentElement.getBoundingClientRect().height)))
         assert.ok(alturas.length === 6 && Math.max(...alturas) <= 60, `linha do item alta demais: ${JSON.stringify(alturas)}`)
       })
       await cenario(`n-formulario-sujo-nao-se-perde-${tela}`, async () => {
@@ -391,20 +395,20 @@ try {
         await p.getByRole('button', { name: 'Nova resposta' }).click()
         const f = painel(p)
         await f.getByLabel('Título').fill('Rascunho importante')
-        const pergunta = f.getByText('Descartar o que foi digitado?')
+        const pergunta = f.getByText('Sair sem salvar?')
         await p.keyboard.press('Escape')
         assert.equal(await painel(p).count(), 1, 'Esc fechou o painel com formulário sujo')
         assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante', 'Esc apagou o que foi digitado')
         await pergunta.waitFor(T) // Esc dá retorno: a mesma pergunta do Cancelar
-        await f.getByRole('button', { name: 'Continuar editando' }).click()
+        await f.getByRole('button', { name: 'Continuar', exact: true }).click()
         assert.equal(await pergunta.count(), 0)
         await p.mouse.click(5, 5)
         assert.equal(await painel(p).count(), 1, 'clique fora fechou o painel com formulário sujo')
         assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante', 'clique fora apagou o que foi digitado')
         await pergunta.waitFor(T) // clique fora também pergunta
-        await f.getByRole('button', { name: 'Continuar editando' }).click()
+        await f.getByRole('button', { name: 'Continuar', exact: true }).click()
         await f.getByRole('button', { name: 'Cancelar' }).click()
-        await f.getByRole('button', { name: 'Descartar' }).click()
+        await f.getByRole('button', { name: 'Sair', exact: true }).click()
         await p.getByRole('option').first().waitFor(T)
         await p.getByRole('button', { name: 'Nova resposta' }).click()
         await f.getByLabel('Título').waitFor(T)
@@ -419,7 +423,7 @@ try {
         assert.equal(await painel(p).count(), 1, 'Esc fechou a edição suja')
         assert.equal(await f.getByLabel('Título').inputValue(), 'Taxa de frete 2')
         await pergunta.waitFor(T)
-        await f.getByRole('button', { name: 'Continuar editando' }).click()
+        await f.getByRole('button', { name: 'Continuar', exact: true }).click()
         await f.getByLabel('Título').fill('Taxa de frete')
         await p.keyboard.press('Escape')
         assert.equal(await painel(p).count(), 0, 'edição de volta ao original deve fechar por Esc')
@@ -428,7 +432,7 @@ try {
         const p = await abrir(tela)
         await abrirPainel(p)
         // Árvore de acessibilidade (não a do DOM): o listbox só tem group/option, e os Editar existem fora dele.
-        const lista = await p.getByRole('listbox', { name: 'Respostas prontas' }).ariaSnapshot()
+        const lista = await p.getByRole('listbox', { name: 'Mensagens prontas' }).ariaSnapshot()
         const papeis = [...lista.matchAll(/^\s*- ([a-z]+)/gm)].map((m) => m[1])
         assert.ok(papeis.includes('group') && papeis.includes('option'), `listbox sem group/option na árvore:\n${lista}`)
         assert.deepEqual([...new Set(papeis)].filter((r) => !['listbox', 'group', 'option', 'text', 'paragraph'].includes(r)), [], `filho proibido no listbox:\n${lista}`)
@@ -439,9 +443,11 @@ try {
         const caixa = await p.getByRole('option').filter({ hasText: 'Taxa de frete' }).boundingBox()
         const botao = await p.getByRole('button', { name: 'Editar resposta Taxa de frete' }).boundingBox()
         assert.ok(Math.abs((botao.y + botao.height / 2) - (caixa.y + caixa.height / 2)) < 8 && botao.x >= caixa.x + caixa.width - 1, `Editar fora da linha da opção: ${JSON.stringify({ caixa, botao })}`)
-        const busca = p.getByRole('combobox', { name: 'Buscar resposta pronta' })
+        const busca = p.getByRole('combobox', { name: 'Buscar mensagem' })
         assert.equal(await busca.getAttribute('aria-keyshortcuts'), 'F2')
-        await busca.press('ArrowDown') // Prazo -> Taxa de frete
+        // #4070: "Perguntar" vem antes das salvas; desce até a Taxa de frete.
+        const ativa = () => busca.evaluate((el) => document.getElementById(el.getAttribute('aria-activedescendant'))?.textContent ?? '')
+        for (let i = 0; i < 30 && !(await ativa()).includes('Taxa de frete'); i++) await busca.press('ArrowDown')
         await escutarF2NaJanela(p)
         await busca.press('F2')
         assert.equal(await painel(p).getByLabel('Título').inputValue(), 'Taxa de frete', 'F2 não abriu a edição do item ativo')
@@ -452,8 +458,8 @@ try {
         const campo = p.getByLabel('Mensagem para o cliente', { exact: true })
         await campo.fill('/')
         await painel(p).waitFor(T)
-        assert.equal(await p.getByRole('combobox', { name: 'Buscar resposta pronta' }).count(), 0, 'pela barra não há campo de busca')
-        assert.equal(await p.getByRole('listbox', { name: 'Respostas prontas' }).getAttribute('aria-keyshortcuts'), 'F2')
+        assert.equal(await p.getByRole('combobox', { name: 'Buscar mensagem' }).count(), 0, 'pela barra não há campo de busca')
+        assert.equal(await p.getByRole('listbox', { name: 'Mensagens prontas' }).getAttribute('aria-keyshortcuts'), 'F2')
         await campo.press('ArrowDown') // Prazo -> Taxa de frete
         await escutarF2NaJanela(p)
         await campo.press('F2')
@@ -473,10 +479,10 @@ try {
       await cenario(`q-botao-respostas-nao-apaga-formulario-sujo-${tela}`, async () => {
         const p = await abrir(tela)
         const f = await sujar(p)
-        await p.getByRole('button', { name: 'Respostas', exact: true }).click()
+        await p.getByRole('button', { name: 'Mensagens', exact: true }).click()
         assert.equal(await painel(p).count(), 1, 'o botão Respostas fechou o painel com formulário sujo')
         assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
-        await f.getByText('Descartar o que foi digitado?').waitFor(T)
+        await f.getByText('Sair sem salvar?').waitFor(T)
       })
       await cenario(`r-nota-interna-nao-apaga-formulario-sujo-${tela}`, async () => {
         const p = await abrir(tela)
@@ -484,14 +490,14 @@ try {
         await p.getByRole('button', { name: 'Nota interna' }).click()
         assert.equal(await painel(p).count(), 1, 'a Nota interna fechou o painel com formulário sujo')
         assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
-        await f.getByText('Descartar o que foi digitado?').waitFor(T)
+        await f.getByText('Sair sem salvar?').waitFor(T)
       })
       await cenario(`p-sem-permissao-nao-edita-${tela}`, async () => {
         const p = await abrir(tela, 'semedicao=1')
         await abrirPainel(p)
         assert.equal(await p.getByRole('button', { name: 'Nova resposta' }).count(), 0)
         assert.equal(await p.getByRole('button', { name: /^Editar resposta / }).count(), 0)
-        const busca = p.getByRole('combobox', { name: 'Buscar resposta pronta' })
+        const busca = p.getByRole('combobox', { name: 'Buscar mensagem' })
         assert.equal(await busca.getAttribute('aria-keyshortcuts'), null)
         await busca.press('F2')
         assert.equal(await painel(p).locator('form').count(), 0, 'F2 abriu o formulário sem permissão')

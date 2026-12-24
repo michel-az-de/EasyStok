@@ -1,6 +1,6 @@
 import { MODULOS, ORDEM_DOS_MODULOS } from './modulos'
 import { FOCOS_DO_HALL, normalizarPreferenciasHall } from './preferenciasHall'
-import { indicadoresDoHall, pendenciaDoModulo, precisaDeVoce } from './pulsoDoHall'
+import { indicadoresDoHall, pendenciaDoModulo } from './pulsoDoHall'
 
 // #2232 (banca UX/UI, Início): regras puras do hall que a tela só desenha.
 
@@ -80,7 +80,7 @@ export function resumoDoDia(fontes, ids = MODULOS_QUE_PEDEM_A_DONA) {
     const texto = andamento ? `Hoje · ${andamento}${parcial ? '+' : ''} em andamento` : 'Hoje · nada em andamento'
     return { total, precisam, andamento, parcial, texto }
   }
-  const parteAcao = precisam || parcial ? precisaDeVoce(precisam, parcial ? '+' : '') : 'nada precisa de você'
+  const parteAcao = precisam || parcial ? `${precisam}${parcial ? '+' : ''} aguardando atendimento` : 'ninguém aguardando atendimento'
   const parteAndamento = andamento ? ` · ${andamento} em andamento` : ''
   return { total, precisam, andamento, parcial, texto: `Hoje · ${parteAcao}${parteAndamento}` }
 }

@@ -21,13 +21,19 @@ import {
   listaEmPortugues, mascaraCep, moeda,
 } from '../../dominio/formato'
 import { telefoneNaTela } from '../../dominio/cadastros'
-import { valoresIniciaisDoCadastro } from '../../dominio/cadastroDoLead'
+import {
+  avisoDaBuscaDoCep, enderecoDoCep, enderecoEscritoAMao, enderecoParaSalvar, erroDosNumeros, escreverNumero, numeroAConferir, ofertaDoCep, preencherPeloCep, usarEnderecoDoCep,
+  valoresIniciaisDoCadastro,
+} from '../../dominio/cadastroDoLead'
+import { ehCep } from '../../dominio/buscaDeEndereco'
+import { contextoCadastro } from '../../aplicacao/cadastros'
+import { useSugestoesDeEndereco } from '../../aplicacao/useSugestoesDeEndereco'
 import { hashDoCadastroDoCliente } from '../../dominio/fichaCliente'
 import { indiceDoPasso } from '../../dominio/esteira'
 import { numeroCurto, pedidoEncerrado } from '../../dominio/pedido'
 import { SITUACOES, situacaoDoCep } from '../../dominio/areaEntrega'
 import {
-  chegouQuando, dicaDoCep, mesmoDomicilio, motivoParaNaoBloquear, recusaDoEndereco, resumoDoContato, resumoFinanceiro,
+  chegouQuando, dicaDoCep, mesmoDomicilio, motivoParaNaoBloquear, nomeConhecidoDoLead, recusaDoEndereco, resumoDoContato, resumoFinanceiro,
 } from '../../dominio/cliente'
 import { historicoElegivelParaFidelidade, saldoDePontos } from '../../dominio/fidelidade'
 import { notasRecentes } from '../../dominio/notas'
@@ -119,6 +125,28 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const cadastroForcado = forcarCadastro && lead
   const precisaCadastro = Boolean(rascunhoRapido) || cadastroForcado || (!edicaoTelefone && !edicaoEndereco && lead && (!cliente.telefone || !cliente.endereco) && !cliente.enderecoCapturado
     && !informado)
+  const mostraEndereco = !cliente.endereco || Boolean(rascunhoRapido) || cadastroForcado
+  // #4071: o CEP completo consulta sozinho, só com servidor, empresa e o campo na tela.
+  const contextoDoCep = contextoCadastro()
+  const buscaDoCep = useSugestoesDeEndereco(
+    fonteApi && contextoDoCep.empresaId && precisaCadastro && mostraEndereco && ehCep(form.cep) ? form.cep : '', contextoDoCep,
+  )
+  const achadoDoCep = enderecoDoCep(buscaDoCep.itens[0])
+  useEffect(() => {
+    const novo = preencherPeloCep(form, achadoDoCep)
+    if (novo !== form) setForm(novo)
+    // Só quando chega um achado ou o CEP muda: apagar o campo depois não o preenche de novo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [achadoDoCep, form.cep, conversa.id])
+  const oferta = ofertaDoCep(form, achadoDoCep)
+  const avisoDoCep = avisoDaBuscaDoCep({ ...buscaDoCep, achado: achadoDoCep })
+  const escritoAMao = enderecoEscritoAMao(form)
+  const preenchidoPeloCep = Boolean(form.enderecoSemCep.trim()) && !escritoAMao
+  const conferirNumero = numeroAConferir(form)
+  const dicaDaRua = (conferirNumero && (escritoAMao ? 'Confira o número' : 'Rua trocada pelo CEP. Confira o número')) || (preenchidoPeloCep && 'Pelo CEP')
+    || (cliente.enderecoCapturado ? 'Lido da conversa' : undefined)
+  const falaDaRua = (conferirNumero && (escritoAMao ? 'Confira o número' : `Rua trocada pelo CEP: ${form.peloCep}. Confira o número`))
+    || (preenchidoPeloCep && !form.numero?.trim() && `Endereço preenchido pelo CEP: ${form.peloCep}. Falta o número`) || ''
   const domicilio = mesmoDomicilio(conversa, conversas)
   const financeiro = resumoFinanceiro(historico)
 
@@ -138,8 +166,11 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const situacaoCep = form.cep ? situacaoDoCep(form.cep, prefixosCepAtendidos) : SITUACOES.SEM_CEP
   const cepForaDaArea = situacaoCep === SITUACOES.FORA || situacaoCep === SITUACOES.LIMITE
   // #2258 (T12, T14): as regras são do domínio; o botão nunca fica mudo, o erro aparece no próprio campo.
-  const camposDoCadastro = ['nome', ...(cliente.telefone && !cadastroForcado ? [] : ['telefone']), ...(cliente.endereco && !cadastroForcado ? [] : ['cep'])]
-  const { erros: errosConferidos } = validarCadastro({ campos: camposDoCadastro, nome: conversa.nome, telefone: form.telefone, cep: form.cep })
+  // #4071: no formulário curto o nome é um campo como os outros. "visitante-59" não é nome.
+  const nomeDigitado = form.nome ?? ''
+  const nomeDoCadastro = cadastroForcado ? nomeDigitado.trim() : conversa.nome
+  const camposDoCadastro = ['nome', ...(cliente.telefone && !cadastroForcado ? [] : ['telefone']), ...(cliente.endereco && !cadastroForcado ? [] : ['cep', 'numero'])]
+  const { erros: errosConferidos, primeiro: primeiroComErro } = validarCadastro({ campos: camposDoCadastro, nome: nomeDoCadastro, telefone: form.telefone, cep: form.cep, numero: erroDosNumeros(form) })
   const errosDoCadastro = Object.fromEntries(Object.entries(errosConferidos).filter(([campo]) => tocados[campo]))
   // Um só mecanismo de "texto digitado e não salvo" (#2185 F16, #2258 T17): o formulário e os campos em linha
   // (nome, telefone, endereço) avisam a janela, que pergunta antes de fechar por Esc, X, fundo ou Fechar do rodapé
@@ -149,7 +180,8 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const [emLinhaSujos, setEmLinhaSujos] = useState({})
   const sujoEmLinha = useMemo(() => Object.fromEntries(['nome', 'telefone', 'endereco'].map((campo) => [campo,
     (sujo) => setEmLinhaSujos((antes) => (Boolean(antes[campo]) === sujo ? antes : { ...antes, [campo]: sujo }))])), [])
-  const cadastroSujo = (precisaCadastro && ['telefone', 'enderecoSemCep', 'cep'].some((campo) => form[campo] !== formCarregado.current[campo]))
+  const cadastroSujo = (precisaCadastro && ['nome', 'telefone', 'enderecoSemCep', 'cep', 'numero', 'complemento']
+    .some((campo) => (form[campo] ?? '') !== (formCarregado.current[campo] ?? '')))
     || Object.values(emLinhaSujos).some(Boolean)
   useLayoutEffect(() => { aoMudarSujo?.(cadastroSujo) }, [aoMudarSujo, cadastroSujo])
   useLayoutEffect(() => () => aoMudarSujo?.(false), [aoMudarSujo])
@@ -173,7 +205,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     if (cadastrando.current) return
     cadastrando.current = true
     const id = conversa.id
-    const endereco = [form.enderecoSemCep.trim(), form.cep ? mascaraCep(form.cep) : '']
+    const endereco = [enderecoParaSalvar(form), form.cep ? mascaraCep(form.cep) : '']
       .filter(Boolean).join(', ') || null
     setCadastro({ id, salvando: true, erro: null, dono: null })
     let erro = null
@@ -181,7 +213,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     try {
       // #3207: no cadastro forçado o cartão "Informado pelo visitante" some; o e-mail que ele informou segue junto.
       const email = cadastroForcado ? informado?.email : null
-      const resultado = await salvarCadastroRapido(id, { nome: conversa.nome, telefone: form.telefone, endereco, ...(email ? { email } : {}), ...opcoes }, agora, identidadeForm)
+      const resultado = await salvarCadastroRapido(id, { nome: nomeDoCadastro, telefone: form.telefone, endereco, ...(email ? { email } : {}), ...opcoes }, agora, identidadeForm)
       erro = resultado?.erro ?? null
       // #1430: telefone que já é de um cadastro; no cadastro forçado o cartão do visitante some, então a pergunta vem aqui.
       if (resultado?.jaCadastrado) dono = { nome: resultado.jaCadastrado.nome, telefone: form.telefone }
@@ -199,18 +231,19 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const idDoCampo = (campo) => idDoCadastro + '-' + campo
   const marcarTocado = (campo) => setTocados((t) => ({ ...t, [campo]: true }))
 
+  // #4071: com a busca do CEP no ar e sem endereço escrito, o cadastro sairia sem a rua; o campo do CEP diz "Buscando o endereço".
+  const esperaParaSalvar = cadastro.salvando || (buscaDoCep.carregando && !escritoAMao)
   // Clicar em "Salvar cadastro" confere tudo de uma vez e leva o foco ao primeiro campo com erro.
   function aoPedirSalvar() {
-    if (cadastro.salvando) return
-    setTocados({ nome: true, telefone: true, cep: true })
-    const { primeiro } = validarCadastro({ campos: camposDoCadastro, nome: conversa.nome, telefone: form.telefone, cep: form.cep })
-    if (!primeiro) { aoSalvarCadastro(); return }
+    if (esperaParaSalvar) return
+    setTocados({ nome: true, telefone: true, cep: true, numero: true })
+    if (!primeiroComErro) { aoSalvarCadastro(); return }
     // O nome edita em linha: abrir a edição já devolve o foco ao campo.
-    if (primeiro === 'nome') nomeRef.current?.querySelector('button')?.click()
-    else document.getElementById(idDoCampo(primeiro))?.focus()
+    if (primeiroComErro === 'nome' && !cadastroForcado) nomeRef.current?.querySelector('button')?.click()
+    else document.getElementById(idDoCampo(primeiroComErro))?.focus()
   }
   const botaoSalvarCadastro = (
-    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={cadastro.salvando} onClick={aoPedirSalvar}>
+    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar}>
       {salvandoCadastro ? 'Salvando…' : 'Salvar cadastro'}
     </Botao>
   )
@@ -235,6 +268,91 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       return resultado
     })
   }
+
+  const campoRua = (
+    <CampoTexto
+      rotulo="Endereço"
+      value={form.enderecoSemCep}
+      onChange={(e) => {
+        setForm((f) => ({ ...f, enderecoSemCep: e.target.value }))
+        setTocados((t) => ({ ...t, numero: false })) // a pergunta sobre o número espera a pessoa terminar o endereço
+      }}
+      placeholder={form.peloCep ? 'Rua e bairro' : 'Rua, número, complemento e bairro'}
+      dica={dicaDaRua}
+      onBlur={() => marcarTocado('numero')}
+    />
+  )
+  const campoCep = (<>
+    <CampoMascarado
+      tipo="cep" rotulo="CEP"
+      valor={form.cep}
+      aoMudarDigitos={(d) => setForm((f) => ({ ...f, cep: mascaraCep(d) }))}
+      id={idDoCampo('cep')}
+      placeholder="00000-000"
+      erro={errosDoCadastro.cep}
+      onBlur={() => marcarTocado('cep')}
+      dica={dicaDoCep(cepForaDaArea, { fonteApi }) ?? avisoDoCep}
+    />
+    {oferta && (
+      <div className={css.ofertaDoCep}>
+        <span>{oferta}</span>
+        <Botao variante="texto" onClick={() => setForm(usarEnderecoDoCep(form, oferta))}>Usar este endereço</Botao>
+      </div>
+    )}
+    <p className="sr" role="status">
+      {[avisoDoCep ?? (oferta && `Endereço do CEP: ${oferta}`), falaDaRua].filter(Boolean).join('. ')}
+    </p>
+  </>)
+  // #4071: com a rua do CEP, número e complemento têm campo próprio; escrito à mão, o endereço é um campo só.
+  const campoNumero = form.peloCep && (
+    <div className={css.numeroEComplemento}>
+      <CampoTexto
+        rotulo="Número" id={idDoCampo('numero')} value={form.numero ?? ''}
+        onChange={(e) => setForm((f) => escreverNumero(f, e.target.value))}
+        onBlur={() => marcarTocado('numero')} erro={errosDoCadastro.numero}
+      />
+      <CampoTexto rotulo="Complemento" value={form.complemento ?? ''} placeholder="Apto, bloco ou casa" onChange={(e) => setForm((f) => ({ ...f, complemento: e.target.value }))} />
+    </div>
+  )
+  const formulario = (
+      <div className={css.cadastroRapido} data-campo-ficha="cadastro">
+        {fonteApi && <ConferirDestinoDaEdicao identidade={identidadeForm} conversa={conversa} aoConferir={identidade => guardarRapido({ form, identidade })} />}
+        {cadastroForcado && (
+          <CampoTexto
+            rotulo="Nome" id={idDoCampo('nome')} value={nomeDigitado} limite={LIMITE_DO_NOME} data-foco-inicial
+            onChange={(e) => setForm((f) => ({ ...f, nome: e.target.value }))}
+            onBlur={() => marcarTocado('nome')} erro={errosDoCadastro.nome}
+          />
+        )}
+        {(!cliente.telefone || rascunhoRapido || cadastroForcado) && (
+          <CampoMascarado
+            tipo="telefone" rotulo={ROTULOS.CELULAR}
+            valor={form.telefone}
+            aoMudarDigitos={(d, texto) => setForm((f) => ({ ...f, telefone: telefoneNaTela(texto ?? d) }))}
+            id={idDoCampo('telefone')}
+            placeholder="(00) 00000-0000"
+            erro={errosDoCadastro.telefone}
+            onBlur={() => marcarTocado('telefone')}
+          />
+        )}
+        {mostraEndereco && (
+          <div data-campo-ficha="endereco" className={css.contents}>
+            {cadastroForcado ? <>{campoCep}{campoRua}</> : <>{campoRua}{campoCep}</>}
+            {campoNumero}
+          </div>
+        )}
+        {erroCadastro && <p ref={erroRef} className={css.erroEmLinha} role="alert">{erroCadastro}</p>}
+        {donoDoTelefone && (
+          <div ref={vinculoRef}>
+            <Botao largo disabled={esperaParaSalvar} onClick={() => (primeiroComErro ? aoPedirSalvar() : aoSalvarCadastro({ confirmarVinculoExistente: true }))}>
+              {salvandoCadastro ? 'Ligando…' : donoDoTelefone.nome ? `Ligar ao cadastro de ${donoDoTelefone.nome}` : 'Ligar ao cadastro'}
+            </Botao>
+          </div>
+        )}
+        {rodapeDoCadastro ? createPortal(botaoSalvarCadastro, rodapeDoCadastro) : botaoSalvarCadastro}
+      </div>
+  )
+  if (cadastroForcado) return formulario
 
   // #1442: quatro seções que recolhem e lembram (Bloco com `chave`), para a
   // rolagem da ficha não ficar extensa. Recolhida, cada uma deixa um resumo.
@@ -314,58 +432,14 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
             conversa={fonteApi ? conversa : undefined}
             contato={informado}
             aoConfirmar={(opcoes, identidade) => salvarCadastroRapido(conversa.id, {
-              nome: informado.nome ?? conversa.nome, telefone: informado.telefone, email: informado.email, endereco: null, ...opcoes,
+              nome: nomeConhecidoDoLead(conversa) ?? conversa.nome, telefone: informado.telefone, email: informado.email, endereco: null, ...opcoes,
             }, agora, identidade)}
           />
           </div>
         )}
 
         {precisaCadastro ? (
-          <div className={css.cadastroRapido} data-campo-ficha="cadastro">
-            {fonteApi && <ConferirDestinoDaEdicao identidade={identidadeForm} conversa={conversa} aoConferir={identidade => guardarRapido({ form, identidade })} />}
-            {(!cliente.telefone || rascunhoRapido || cadastroForcado) && (
-              <CampoMascarado
-                tipo="telefone" rotulo={ROTULOS.CELULAR}
-                valor={form.telefone}
-                aoMudarDigitos={(d, texto) => setForm((f) => ({ ...f, telefone: telefoneNaTela(texto ?? d) }))}
-                id={idDoCampo('telefone')}
-                placeholder="(00) 00000-0000"
-                dica="Com DDD"
-                erro={errosDoCadastro.telefone}
-                onBlur={() => marcarTocado('telefone')}
-              />
-            )}
-            {(!cliente.endereco || rascunhoRapido || cadastroForcado) && (
-              <div data-campo-ficha="endereco" className={css.contents}>
-                <CampoTexto
-                  rotulo="Endereço"
-                  value={form.enderecoSemCep}
-                  onChange={(e) => setForm((f) => ({ ...f, enderecoSemCep: e.target.value }))}
-                  placeholder="Rua, número, complemento e bairro"
-                  dica={cliente.enderecoCapturado ? 'Lido da conversa' : undefined}
-                />
-                <CampoMascarado
-                  tipo="cep" rotulo="CEP"
-                  valor={form.cep}
-                  aoMudarDigitos={(d) => setForm((f) => ({ ...f, cep: mascaraCep(d) }))}
-                  id={idDoCampo('cep')}
-                  placeholder="00000-000"
-                  erro={errosDoCadastro.cep}
-                  onBlur={() => marcarTocado('cep')}
-                  dica={dicaDoCep(cepForaDaArea, { fonteApi })}
-                />
-              </div>
-            )}
-            {erroCadastro && <p ref={erroRef} className={css.erroEmLinha} role="alert">{erroCadastro}</p>}
-            {donoDoTelefone && (
-              <div ref={vinculoRef}>
-                <Botao largo disabled={cadastro.salvando} onClick={() => aoSalvarCadastro({ confirmarVinculoExistente: true })}>
-                  {salvandoCadastro ? 'Ligando…' : donoDoTelefone.nome ? `Ligar ao cadastro de ${donoDoTelefone.nome}` : 'Ligar ao cadastro'}
-                </Botao>
-              </div>
-            )}
-            {rodapeDoCadastro ? createPortal(botaoSalvarCadastro, rodapeDoCadastro) : botaoSalvarCadastro}
-          </div>
+          formulario
         ) : (
           <div className={css.dadosCliente} data-dados-cliente>
             <div data-campo-ficha="telefone cadastro" className={css.linhaDado}>

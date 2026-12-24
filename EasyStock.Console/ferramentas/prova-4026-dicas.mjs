@@ -51,9 +51,10 @@ await caso('T3  a faixa lê o campo longoComHora da passagem, sem comparar strin
   assert.doesNotMatch(semComentarios(ler('dominio/faixaDeTransferencia.js')), /longo\s*!==/)
 })
 
-await caso('T3  a dica da faixa só abre sem corte quando há hora; os comentários não falam em title', () => {
+await caso('T3  a dica do aviso da conversa só abre sem corte quando diz mais que a frase à vista; os comentários não falam em title', () => {
   const barra = ler('features/atendimento/BarraModo.jsx')
-  assert.match(barra, /soSeCortado=\{!faixa\.hora\}/)
+  // #4070: a faixa saiu; o aviso que ficou segue a mesma regra.
+  assert.match(barra, /<Tooltip texto=\{dica \|\| frase\} soSeCortado=\{!dica\}>/)
   for (const arquivo of ['dominio/faixaDeTransferencia.js', 'features/atendimento/BarraModo.jsx']) {
     assert.doesNotMatch(semComentarios(ler(arquivo)), /\stitle=/)
   }

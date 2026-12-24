@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 assert.equal(process.env.R4_CONFERENCIA_LIBERADA, '1', 'Executar somente depois de root concluir C02 nesta conversa.')
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const fixture = JSON.parse(readFileSync(process.env.R4_FIXTURE ?? '../.build/r4-browser.json', 'utf8'))
@@ -48,7 +49,7 @@ async function agir(caminho, metodo, gesto) {
   return texto ? JSON.parse(texto).data : null
 }
 async function selecionar() {
-  await page.getByRole('button', { name: /^Todas\b/ }).click()
+  await abrirFilaInteira(page)
   const inbox = await ler('/api/atendimento/conversas?limite=100&pagina=1')
   const numero = inbox.find(c => c.id === conversaId)?.numeroComanda
   assert.ok(numero, 'Conversa reservada identificada pelo ID da fixture')
@@ -202,7 +203,7 @@ try {
   }
   await login('Atendimento'); await page.getByRole('button', { name: 'Ações da ficha', exact: true }).click()
   assert.equal(await page.getByRole('menuitem', { name: 'Cancelar pedido', exact: true }).count(), 0); await page.keyboard.press('Escape')
-  const assumir = page.getByRole('button', { name: 'Assumir conversa', exact: true })
+  const assumir = page.getByRole('button', { name: 'Assumir', exact: true })
   if (await assumir.isVisible()) {
     page.once('dialog', async dialogo => {
       assert.equal(dialogo.type(), 'confirm')
@@ -211,8 +212,8 @@ try {
     })
     await assumir.click()
     const confirmar = page.getByRole('dialog', { name: 'Assumir esta conversa?', exact: true })
-    if (await confirmar.count()) await confirmar.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
-    await page.getByRole('button', { name: 'Assumir conversa', exact: true }).waitFor({ state: 'hidden' })
+    if (await confirmar.count()) await confirmar.getByRole('button', { name: 'Assumir', exact: true }).click()
+    await page.getByRole('button', { name: 'Assumir', exact: true }).waitFor({ state: 'hidden' })
   }
   await mensagem('Ensaio R4: cancelamento e devolução conferidos pela gerente. Atendimento retomado.')
   await page.screenshot({ path: resolve(pasta, 'atendente-retoma.png'), fullPage: true }); registrar('E03 atendente retoma conversa após decisão sem ganhar privilégio gerencial')

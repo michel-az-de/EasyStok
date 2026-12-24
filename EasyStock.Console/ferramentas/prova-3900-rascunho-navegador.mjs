@@ -6,6 +6,7 @@ import { createRequire, registerHooks } from 'node:module'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 const require = createRequire(import.meta.url)
 registerHooks({ resolve(spec, contexto, proximo) {
   if (spec.startsWith('.') && !/\.[a-z]+$/i.test(spec)) {
@@ -75,8 +76,7 @@ try {
     const abrir = async (nome) => {
       const voltar = page.getByRole('button', { name: 'Voltar para as conversas' })
       if (await voltar.isVisible()) await voltar.click()
-      const todas = page.getByRole('button', { name: /^Todas/ })
-      if (await todas.count()) await todas.first().click()
+      await abrirFilaInteira(page)
       await page.getByText(nome, { exact: true }).first().click(); await campo().waitFor()
     }
     const vezes = (metodo, fim) => chamadas.filter((c) => c.metodo === metodo && c.path.endsWith(fim)).length

@@ -30,6 +30,7 @@
 
 /* --- Cadastro rápido do lead (sem modal) ---------------------------------- */
 .cadastroRapido { display: grid; gap: var(--e-3); margin-bottom: var(--e-3); }
+.numeroEComplemento { display: grid; grid-template-columns: 1fr 2fr; gap: var(--e-3); }
 
 /* --- Dados editáveis do cliente -------------------------------------------- */
 .dadosCliente { display: grid; gap: 0; margin-bottom: var(--e-3); background: var(--elevado); border-radius: var(--r-2); overflow: hidden; }
@@ -112,6 +113,7 @@
 }
 /* #2258 (T18): no rodapé do modal o "Salvar cadastro" é a ação principal e fecha a fileira, à direita. */
 .acaoSalvar { margin-left: auto; justify-self: end; }
+.ofertaDoCep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); font-size: var(--t-apoio); }
 .erroEmLinha { margin: var(--e-1) 0 0; color: var(--erro); font-size: var(--t-apoio); }
 .salvandoEmLinha { display: block; margin: var(--e-1) 0 0; color: var(--tinta-2); font-size: var(--t-apoio); }
 
@@ -285,4 +287,4 @@
 .avisoInativo { display: flex; align-items: flex-start; gap: var(--e-2); margin: var(--e-3) 0; padding: var(--e-2) var(--e-3); border-radius: var(--r-1); background: var(--alerta-pastel); color: var(--tinta); font-size: var(--t-apoio); }
 .avisoInativo svg { flex: none; margin-top: var(--e-1); color: var(--alerta); }
 .avisoInativo a { color: var(--marca); font-weight: 600; text-underline-offset: 2px; }
-.avisoInativo a:focus-visible { outline: var(--b-3) solid var(--tinta); outline-offset: 2px; }
+.avisoInativo a:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }

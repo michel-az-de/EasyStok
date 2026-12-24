@@ -87,7 +87,7 @@ for (const { largura, movel } of [{ largura: 1440, movel: false }, { largura: 39
     await esperarFoco(nome, 'Falha')
     await pagina.screenshot({ path: resolve(pasta, `falha-categoria-${largura}.png`), fullPage: true })
     await pagina.keyboard.press('Escape')
-    const descartar = pagina.getByRole('button', { name: /Descartar/ })
+    const descartar = pagina.getByRole('button', { name: 'Sair', exact: true })
     if (await descartar.count()) await descartar.first().click()
     await janela.waitFor({ state: 'detached' })
 

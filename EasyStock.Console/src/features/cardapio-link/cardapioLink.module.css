@@ -208,7 +208,7 @@
   transition: background var(--dur-curta) var(--ease-padrao);
 }
 
-.cartao:has(button:focus-visible) { outline: var(--b-2) solid var(--marca); outline-offset: 2px; }
+.cartao:has(button:focus-visible) { outline: var(--anel-foco); outline-offset: 2px; }
 .cartaoMarcado { background: var(--marca-claro); }
 
 .foto {

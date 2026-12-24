@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 assert.equal(process.env.R4_EXECUTAR_COMPLEMENTOS, '1', 'Fixture final deve estar liberada pelo coordenador.')
 const origem = process.env.CONSOLE_TEST_URL
@@ -70,7 +71,7 @@ async function login(perfil, id) {
 }
 async function selecionar(id) {
   conversaId = id
-  await page.getByRole('button', { name: /^Todas\b/ }).click()
+  await abrirFilaInteira(page)
   const inbox = await ler('/api/atendimento/conversas?limite=100&pagina=1')
   const numero = inbox.find(c => c.id === id)?.numeroComanda
   assert.ok(numero)
@@ -135,14 +136,14 @@ async function receber(id) {
   return modal
 }
 async function assumir() {
-  const botao = page.getByRole('button', { name: 'Assumir conversa', exact: true })
+  const botao = page.getByRole('button', { name: 'Assumir', exact: true })
   if (!await botao.isVisible()) return
   const confirmarNativo = async d => { assert.equal(d.type(), 'confirm'); assert.match(d.message(), /Confirme para assumir/); await d.accept() }
   page.on('dialog', confirmarNativo)
   try {
     await botao.click()
     const modal = page.getByRole('dialog', { name: 'Assumir esta conversa?', exact: true })
-    if (await modal.isVisible()) await modal.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
+    if (await modal.isVisible()) await modal.getByRole('button', { name: 'Assumir', exact: true }).click()
     await botao.waitFor({ state: 'hidden' })
   } finally { page.off('dialog', confirmarNativo) }
 }
@@ -297,7 +298,7 @@ try {
     await page.getByRole('button', { name: /^Precisa de você/ }).click()
     await page.getByRole('button', { name: new RegExp(`Comanda ${numeroComanda},`) }).waitFor()
     await page.getByText(rx(motivo)).first().waitFor(); await foto('E02-origem-cozinha-fila')
-    await page.getByRole('button', { name: /^Todas\b/ }).click()
+    await abrirFilaInteira(page)
     prova.ocorrenciaAtraso = ocorrencia; salvar()
     await assumir()
     const antes = await ler(`/api/pedidos/${id}/janelas?dataInicio=${fixture.dataEntrega}&dataFim=${fixture.dataEntrega}`)
@@ -352,7 +353,8 @@ try {
     await login('Atendimento', fixture.conversaExcecoesId)
     // #2734: a nota recém-gravada já aparece na prévia; o cabeçalho "Notas" só abre quando há nota escondida.
     const abrirNotas = page.getByRole('button', { name: /^Notas\b/ }).first(); if (await abrirNotas.getAttribute('aria-expanded') === 'false') await abrirNotas.click()
-    await page.getByRole('article').filter({ hasText: recusa }).getByRole('button', { name: 'Destacar nota', exact: true }).click()
+    await page.getByRole('article').filter({ hasText: recusa }).getByRole('button', { name: 'Opções da nota', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Destacar nota', exact: true }).click()
     await page.getByRole('complementary', { name: /^Nota ·/ }).filter({ hasText: recusa }).waitFor()
     await foto('E03-recusa-proximo-passo')
     await assumir()

@@ -13,7 +13,7 @@ import { Icone } from '../componentes/Icone'
 import { Modal } from '../componentes/Modal'
 import { useAcoes, useAtendimento, useCatalogo } from '../aplicacao/contextos'
 import { useAcessoModulos } from '../aplicacao/acessoModulos'
-import { contarPrecisaDeVoce } from '../dominio/atencao'
+import { contarPrecisaDeVoce } from '../dominio/grupoDaFila'
 import { Sininho } from '../features/lembretes/Sininho'
 import { apresentacaoDoNome, nomeDaConversa } from '../dominio/nomeDoContato'
 import { CELULAR, DESKTOP, TABLET, useTamanhoTela, useTopoCompacto } from '../hooks/useTamanhoTela'
@@ -112,7 +112,7 @@ function MenuMais({
 
   // `portal` (rodada 9, achado 1 da banca estética) vem do MenuDeAcoes: `.topo` tem backdrop-filter,
   // que vira containing block de position:fixed e fazia o menu nascer fora da tela no celular.
-  return <MenuDeAcoes refGatilho={refBotao} rotulo="Mais opções" tom="secundario" grupos={grupos} aoEscolherGrupo={escolher} />
+  return <MenuDeAcoes refGatilho={refBotao} rotulo="Mais opções" tom="texto" grupos={grupos} aoEscolherGrupo={escolher} />
 }
 
 // Mantém o atendimento aberto. O KDS da API continua usando a rota protegida do módulo.
@@ -129,22 +129,14 @@ function abrirCozinha() {
 // (horário configurado combinado com o estado manual, dominio/funcionamento.js), não só o que ela
 // tocou por último, porque "Estado visível sempre" é sobre o que vale agora.
 //
-// #2232 (L1): "Aberta" sozinho não dizia de quê. O texto é "Loja aberta"/"Loja fechada" em qualquer
-// largura (no celular quebra em duas linhas curtas), com o ponto de estado; a cor nunca informa
-// sozinha. Fechar pede confirmação em `ConteudoMoldura`; abrir não.
+// #2232 (L1): "Aberta" sozinho não dizia de quê. #4069: é um interruptor com o texto "Loja aberta"/"Loja fechada".
+// Controlado: só muda quando a loja muda, então fechar espera a confirmação de `ConteudoMoldura`.
 function ControleLoja({ aberta, aoAlternar }) {
-  const nome = aberta ? 'Loja aberta' : 'Loja fechada'
   return (
-    <button
-      type="button"
-      className={`${css.controleLoja} ${aberta ? css.topoAberta : css.topoFechada}`}
-      aria-pressed={aberta}
-      title={aberta ? 'Fechar a loja (pede confirmação)' : 'Abrir a loja'}
-      onClick={aoAlternar}
-    >
-      <span className={css.lojaPonto} aria-hidden="true" />
-      <span className={css.lojaTexto}>{nome}</span>
-    </button>
+    <label className={css.controleLoja} title={aberta ? 'Fechar a loja (pede confirmação)' : 'Abrir a loja'}>
+      <input type="checkbox" role="switch" aria-checked={aberta} checked={aberta} onChange={aoAlternar} />
+      <span className={css.lojaTexto}>{aberta ? 'Loja aberta' : 'Loja fechada'}</span>
+    </label>
   )
 }
 
@@ -157,16 +149,17 @@ const HASH_RESPOSTAS = hashDoModulo('atendimento', 'respostas')
 const classeDeBotao = (variante, extra = '') => [cssBotao.botao, cssBotao[variante], extra].filter(Boolean).join(' ')
 
 // `noTrilho` (#3419): no desktop o trilho mostra os lugares (marca, Cozinha, Respostas, Ajuda e conta moram nele); o
-// topo fica só com os comandos do Atendimento, o nome do lugar à vista e a Disposição.
+// topo fica só com os comandos do Atendimento, o título à vista e o Espaço de trabalho.
 function Cabecalho({
   aberta, aoAlternarLoja, aoAbrirGestao, aoAbrirEntregas, aoAbrirAjuda, atendente = null,
   noTrilho = false, disposicao = null,
 }) {
-  const { permite, notificacoes, busca, aoSair, sessaoPersistente, conta } = useAcessoModulos()
+  const { permite, notificacoes, aoSair, sessaoPersistente, conta } = useAcessoModulos()
   const compacto = useTopoCompacto()
   const tamanho = useTamanhoTela()
   const celular = tamanho === CELULAR
   const botaoMaisRef = useRef(null)
+  const tituloAVista = noTrilho || !compacto
 
   return (
     <header className={css.topo}>
@@ -178,19 +171,22 @@ function Cabecalho({
           <Marca compacta />
         </a>
       )}
-      <h1 className={noTrilho ? css.nomeDoLugar : 'sr'}>{MODULO_ATENDIMENTO.nome}</h1>
+      {/* #4069: só este título muda; trilho, aba e Início seguem "Atendimento". */}
+      <div className={css.titulo}>
+        <h1 className={tituloAVista ? css.nomeDoLugar : 'sr'}>Omnichannel</h1>
+        {tituloAVista && <span className={css.subtitulo}>Atendimento ao cliente</span>}
+      </div>
       {!celular && <ControleLoja aberta={aberta} aoAlternar={aoAlternarLoja} />}
       <div className={css.controles}>
         {/* O Sininho é o primeiro do grupo (seção 8 da direção visual). */}
-        <Sininho comRotulo={!compacto} />
-        {busca}
+        <Sininho />
         {notificacoes}
         {/* #2232 (L2): no celular a Cozinha era um ícone solto; ela passa a item com nome no Mais. */}
         {!celular && !noTrilho && permite('cozinha') && <a className={classeDeBotao('texto')} href={HASH_COZINHA}>
           <IconeDoModulo modulo={MODULO_COZINHA} tamanho={20} />Cozinha
         </a>}
         {/* #3282: no celular as respostas prontas ficam em Ajustes. */}
-        {!celular && !noTrilho && <a className={classeDeBotao('secundario', css.respostas)} href={HASH_RESPOSTAS} aria-label={NOME_RESPOSTAS}>
+        {!celular && !noTrilho && <a className={classeDeBotao('texto', css.respostas)} href={HASH_RESPOSTAS} aria-label={NOME_RESPOSTAS}>
           <span className={css.respostaTexto}>
             <IconeDoModulo modulo={MODULO_ATENDIMENTO} telaId="respostas" tamanho={20} />
             <span className={css.rotuloLongo}>{NOME_RESPOSTAS}</span>
@@ -203,12 +199,7 @@ function Cabecalho({
             fora da tela a 390 px (issue de regressão). Só sobrevive aqui no
             topo largo (tablet 1024-1179 px, sem MenuMais); no compacto,
             Gestão mudou para dentro do Mais logo abaixo. */}
-        {!compacto && (
-          <Botao icone="painel" onClick={aoAbrirGestao} aria-label="Gestão" aria-haspopup="dialog">
-            <span className={css.rotuloLongo}>Gestão</span>
-            <span className={css.rotuloCurto} aria-hidden="true">Gestão</span>
-          </Botao>
-        )}
+        {!compacto && <BotaoIcone rotulo="Gestão" icone="panela" aria-haspopup="dialog" onClick={aoAbrirGestao} />}
         {compacto ? (
           <MenuMais
             refBotao={botaoMaisRef}
@@ -226,7 +217,7 @@ function Cabecalho({
           // Rodada 2: a ocupação das janelas mora no topo, porque capacidade
           // estourada é a coisa que ela mais teme e não pode custar dois cliques.
           <>{permite('entregas') && <ResumoEntregas aoAbrir={aoAbrirEntregas} />}
-            <Botao variante="texto" icone="ajuda" aria-haspopup="dialog" onClick={aoAbrirAjuda}>Ajuda</Botao>
+            <BotaoIcone rotulo="Ajuda" icone="ajuda" aria-haspopup="dialog" onClick={aoAbrirAjuda} />
             {/* #1242 (D1): no tablet largo o Sair mora no avatar, como no trilho do desktop. */}
             <MenuDaConta nome={atendente} detalhe={conta?.casa} aoSair={aoSair} lado="abaixo"
               rotuloSair={sessaoPersistente ? 'Sair deste aparelho' : 'Sair'}/></>
@@ -236,15 +227,15 @@ function Cabecalho({
   )
 }
 
-// Disposição das colunas (desktop). #2762: ícone próprio (Gestão já usa `painel`) e camada de 300 px medida pelo
+// Espaço de trabalho: largura das colunas (desktop). #4069: só o ícone de monitor. Camada de 300 px medida pelo
 // Popover (`abaixo`). #3419: mora no topo do Atendimento, no fim dos comandos; a camada se prende à borda direita.
 function DisposicaoConversas({ larguras, aoRedimensionar }) {
   const [aberto, setAberto] = useState(false)
   return <span className={css.disposicao}>
-    <Botao variante="texto" icone="modelo" aria-expanded={aberto} aria-haspopup="dialog" onClick={() => setAberto(!aberto)}>Disposição</Botao>
-    {aberto && <Popover rotulo="Disposição das conversas" papel="dialog" portal posicao="abaixo" alinhamento="direita" largura={300} aoFechar={() => setAberto(false)}>
+    <BotaoIcone rotulo="Espaço de trabalho" icone="monitor" aria-expanded={aberto} aria-haspopup="dialog" onClick={() => setAberto(!aberto)} />
+    {aberto && <Popover rotulo="Espaço de trabalho" papel="dialog" portal posicao="abaixo" alinhamento="direita" largura={300} aoFechar={() => setAberto(false)}>
       <div className={css.ajusteDisposicao}>
-        <strong>Seu espaço de trabalho</strong>
+        <strong>Espaço de trabalho</strong>
         <label>Conversas <output>{larguras.balcao} px</output>
           <input aria-label="Largura de Conversas" type="range" min="244" max={MAXIMO.balcao} step="1" value={larguras.balcao} onChange={e => aoRedimensionar('balcao', Number(e.target.value))} />
         </label>
@@ -252,7 +243,7 @@ function DisposicaoConversas({ larguras, aoRedimensionar }) {
           <input aria-label="Largura da ficha" type="range" min="292" max={MAXIMO.ficha} step="1" value={larguras.ficha} onChange={e => aoRedimensionar('ficha', Number(e.target.value))} />
         </label>
         {/* #3265: restaurar desfaz a escolha; a coluna volta a acompanhar a tela (o padrão muda com ela). */}
-        <Botao variante="texto" onClick={() => { aoRedimensionar('balcao', null); aoRedimensionar('ficha', null) }}>Restaurar disposição</Botao>
+        <Botao variante="texto" onClick={() => { aoRedimensionar('balcao', null); aoRedimensionar('ficha', null) }}>Restaurar espaço de trabalho</Botao>
         <small>Guardado neste aparelho. Você também pode arrastar as divisórias.</small>
       </div>
     </Popover>}

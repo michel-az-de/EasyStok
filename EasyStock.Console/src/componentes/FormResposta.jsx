@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, useRef } from 'react'
 import { Botao } from './Botao'
 import { CampoArea, CampoTexto } from './Campo'
 import { SelosDeVariaveis } from './SelosDeVariaveis'
@@ -21,7 +21,7 @@ function faltando(titulo, texto) {
   return semTitulo ? 'Preencha o título.' : semTexto ? 'Preencha o texto.' : undefined
 }
 
-export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias = [], erro = null, className = '', aoMudarAlterado, pedidoDescarte = 0 }) {
+export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias = [], erro = null, className = '', aoMudarAlterado, pedidoDescarte }) {
   const { atalhoMaximo: ATALHO_MAXIMO, categoriaMaxima: CATEGORIA_MAXIMA, gerarAtalho, normalizarCategoria, variaveis } = regras
   const [titulo, setTitulo] = useState(inicial?.titulo ?? '')
   const [atalho, setAtalho] = useState(inicial?.atalho ?? '')
@@ -41,7 +41,23 @@ export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias
   const alterado = titulo !== (inicial?.titulo ?? '') || atalho !== (inicial?.atalho ?? '')
     || texto !== (inicial?.texto ?? '') || categoria !== (inicial?.categoria ?? '')
 
-  if (pedidoDescarte !== pedidoVisto) { setPedidoVisto(pedidoDescarte); if (alterado) setDescartando(true) }
+  // #4071: como na janela, o segundo Esc (ou clique fora) sai.
+  const [sair, setSair] = useState(false)
+  if (pedidoDescarte !== pedidoVisto) {
+    setPedidoVisto(pedidoDescarte)
+    if (descartando) setSair(true)
+    else if (alterado) setDescartando(true)
+  }
+  useEffect(() => { if (sair) aoCancelar() }, [sair, aoCancelar])
+  const campoEmEdicao = useRef(null)
+  const continuar = () => { setDescartando(false); campoEmEdicao.current?.focus() }
+  // Sem painel que ouça o Esc (aba de respostas), o formulário ouve.
+  const aoTeclar = (evento) => {
+    if (evento.key !== 'Escape' || salvando) return
+    evento.preventDefault()
+    if (alterado && !descartando) setDescartando(true)
+    else aoCancelar()
+  }
 
   // O painel do chat precisa saber se há algo digitado para não fechar por Esc ou clique fora (#3208).
   useEffect(() => {
@@ -58,7 +74,8 @@ export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias
   }
 
   return (
-    <form className={`${css.form} ${className}`} onSubmit={salvar}>
+    <form className={`${css.form} ${className}`} onSubmit={salvar} onKeyDown={pedidoDescarte === undefined ? aoTeclar : undefined}
+      onFocus={(e) => { if (e.target.matches('input, textarea')) campoEmEdicao.current = e.target }}>
       <div className={css.campos}>
       <div className={css.duas}>
         <CampoTexto
@@ -93,20 +110,20 @@ export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias
       )}
       </div>
       {erro && <p className={css.erro} role="alert">{erro}</p>}
-      {descartando && (
-        <div className={css.descarte} role="alert">
-          <p>Descartar o que foi digitado?</p>
-          <div className={css.acoes}>
-            {/* eslint-disable-next-line jsx-a11y/no-autofocus -- o foco vai para a opção que não perde nada */}
-            <Botao autoFocus onClick={() => setDescartando(false)}>Continuar editando</Botao>
-            <Botao variante="perigo" onClick={aoCancelar}>Descartar</Botao>
-          </div>
+      <div className={`${css.pe} ${css.barra}`}>
+        <div className={`${css.acoes} ${descartando ? css.encoberto : ''}`}>
+          <Botao variante="primario" tipo="submit" icone="check" disabled={!pronto || salvando}
+            motivo={passaDoLimite ? 'Algum campo passa do limite de caracteres.' : faltando(titulo, texto)}>{salvando ? 'Salvando…' : 'Salvar'}</Botao>
+          <Botao variante="texto" disabled={salvando} onClick={() => (alterado ? setDescartando(true) : aoCancelar())}>Cancelar</Botao>
         </div>
-      )}
-      <div className={`${css.acoes} ${css.barra}`}>
-        <Botao variante="primario" tipo="submit" icone="check" disabled={!pronto || salvando}
-          motivo={passaDoLimite ? 'Algum campo passa do limite de caracteres.' : faltando(titulo, texto)}>{salvando ? 'Salvando…' : 'Salvar'}</Botao>
-        <Botao variante="texto" disabled={salvando || descartando} onClick={() => (alterado ? setDescartando(true) : aoCancelar())}>Cancelar</Botao>
+        {descartando && (
+          <div className={`${css.acoes} ${css.pergunta}`} role="alert">
+            <p>Sair sem salvar?</p>
+            {/* eslint-disable-next-line jsx-a11y/no-autofocus -- o foco vai para a opção que não perde nada */}
+            <Botao autoFocus onClick={continuar}>Continuar</Botao>
+            <Botao variante="perigo" onClick={aoCancelar}>Sair</Botao>
+          </div>
+        )}
       </div>
     </form>
   )

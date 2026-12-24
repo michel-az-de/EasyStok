@@ -1,5 +1,6 @@
 // #3156: Chromium e componentes reais (FaixaApi + AvisosDoDispositivo). A 390 só uma faixa por vez (a da loja
-// desligada na frente; "Avisos bloqueados" cede), "Fechar aviso" tem alvo de clique de 44x44 sem engordar a faixa (1440 <= 72 px; 390 <= 84 px), e fechado ele não volta ao
+// desligada na frente; "Som bloqueado" cede;
+// #4069: a notificação bloqueada saiu do rodapé, a faixa do aparelho é a do som), "Fechar aviso" tem alvo de clique de 44x44 sem engordar a faixa (1440 <= 72 px; 390 <= 84 px), e fechado ele não volta ao
 // recarregar enquanto o estado da loja não muda. Alturas das faixas medidas a 1440 e a 390.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -21,7 +22,7 @@ const AVISO=busca.get('aviso')??'A loja online está desligada. Ligue a loja em 
 function Cena(){
   const [avisoFixo,definir]=useState(busca.get('aviso')==='nenhum'?null:AVISO);
   const acoes={fecharAvisoApi:({fixo}={})=>{if(fixo)definir(null)}};
-  const estado={fonteApi:true,sessao:{persistente:true,empresa:{id:busca.get('empresa')??'A'}},agora:Date.now(),sincronizacao:{estado:'ok',avisoFixo},som:false,audioBloqueado:false,permissaoNotificacao:'denied'};
+  const estado={fonteApi:true,sessao:{persistente:true,empresa:{id:busca.get('empresa')??'A'}},agora:Date.now(),sincronizacao:{estado:'ok',avisoFixo},som:true,audioBloqueado:true,permissaoNotificacao:'denied'};
   const catalogo=busca.get('cardapio')==='lido'?{cardapioLido:true,cardapioFalha:null}:{cardapioLido:false};
   return <ContextoAcessoModulos.Provider value={{acoes:busca.get('integracao')?{editarAtendimento:true}:{},permite:()=>false}}><ContextoEstado.Provider value={estado}><ContextoAcoes.Provider value={acoes}><ContextoCatalogo.Provider value={catalogo}>
     <AvisosDoDispositivo><div data-conteudo-console style={{height:'100%'}}>tela<FaixaApi/></div></AvisosDoDispositivo>
@@ -42,7 +43,7 @@ try {
     pagina.setDefaultTimeout(10000)
     pagina.on('pageerror', e => erros.push(e.message))
     const faixaDaLoja = pagina.locator('output', { hasText: 'loja online' })
-    const aparelho = pagina.locator('[role="status"]', { hasText: 'Avisos bloqueados' })
+    const aparelho = pagina.locator('[role="status"]', { hasText: 'Som bloqueado' })
     const altura = async (alvo) => (await alvo.count() && await alvo.first().isVisible()) ? Math.round((await alvo.first().boundingBox()).height) : 0
     await pagina.goto(base)
     await faixaDaLoja.waitFor()

@@ -26,6 +26,8 @@ function lerGuardado(identidade, armazenamento) {
 
 // A mesma proposta de novo não duplica; um pedaço de frase que já está escrito não é a mesma proposta.
 const temParagrafo = (texto, paragrafo) => `\n\n${texto.trim()}\n\n`.includes(`\n\n${paragrafo}\n\n`)
+// Proposta da IA entra depois do que já está escrito, nunca no lugar.
+export const somarProposta = (texto, proposta) => (texto.trim() ? `${texto.trimEnd()}\n\n${proposta}` : proposta)
 
 export function criarRascunhosDeNotas(identidade, armazenamento = armazenamentoDaAba()) {
   const guardado = lerGuardado(identidade, armazenamento)
@@ -57,7 +59,7 @@ export function criarRascunhosDeNotas(identidade, armazenamento = armazenamentoD
           inicio: textoInicial.length, fim: textoInicial.length, rolagem: 0, versao: 0, gravando: false, erro: null }
         estado = { ...estado, rascunhos: [...estado.rascunhos, nota] }
       } else if (proposta && !temParagrafo(nota.texto, proposta) && !nota.gravando) {
-        const texto = nota.texto.trim() ? `${nota.texto.trimEnd()}\n\n${proposta}` : proposta
+        const texto = somarProposta(nota.texto, proposta)
         Object.assign(nota, { texto, inicio: texto.length, fim: texto.length, rolagem: 0, versao: (nota.versao ?? 0) + 1 })
       }
       persistir()

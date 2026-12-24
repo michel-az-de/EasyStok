@@ -106,7 +106,7 @@ function telaDe(pagina) {
     voltar: async () => { await pagina.goBack({ timeout: 5000 }).catch(() => {}); await pausa(600) },
     hash: () => pagina.evaluate(() => location.hash),
     janelas: () => pagina.locator('dialog[open]').count(),
-    pergunta: () => pagina.getByText('Descartar o que foi digitado?').isVisible(),
+    pergunta: () => pagina.getByText('Sair sem salvar?').isVisible(),
     insumo: (i) => linhas().nth(i).getByRole('combobox', { name: /^Insumo/ }),
     quantidade: (i) => linhas().nth(i).getByRole('textbox', { name: 'Quantidade', exact: true }),
     unidade: (i) => linhas().nth(i).getByRole('combobox', { name: 'Unidade', exact: true }),
@@ -136,7 +136,7 @@ function telaDe(pagina) {
     texto: async () => limpo(await pagina.locator('dialog[open]').first().innerText()),
     focoNaLinha: () => pagina.evaluate(() => { const a = document.activeElement; const li = a?.closest('li[data-linha]'); return li ? `${[...li.parentElement.children].indexOf(li)}:${a.tagName}` : a?.tagName }),
     abrirReceita: async (nome, verbo = 'Montar') => { await botao(`${verbo} receita de ${nome}`).click(); await pagina.getByRole('form', { name: `Receita de ${nome}` }).waitFor(); await linhas().first().waitFor(); await pausa(300) },
-    descartar: async () => { await pagina.keyboard.press('Escape'); await botao('Descartar').click(); await pausa(500) },
+    descartar: async () => { await pagina.keyboard.press('Escape'); await botao('Sair').click(); await pausa(500) },
   }
 }
 
@@ -216,18 +216,21 @@ async function janelaDeReceita(navegador, largura, altura) {
   // 4, 11, 13: a pergunta de descarte por Esc, Cancelar e Voltar.
   await pagina.keyboard.press('Escape'); await s.pausa(200)
   cobrar(await s.pergunta(), `${nome}: Esc com rascunho pergunta`)
-  await s.botao('Continuar editando').click()
+  await s.botao('Continuar').click()
   await s.botao('Cancelar').click(); await s.pausa(200)
   cobrar(await s.pergunta() && await s.janelas() === 1, `${nome}: Cancelar faz a mesma pergunta`)
-  await s.botao('Continuar editando').click()
+  await s.botao('Continuar').click()
   await s.voltar()
   cobrar(await s.pergunta() && await s.janelas() === 1, `${nome}: Voltar pergunta`)
   await pagina.screenshot({ path: resolve(capturas, `descarte-${largura}.png`) })
-  await s.voltar()
-  cobrar(!(await s.pergunta()) && await s.janelas() === 1, `${nome}: Voltar na pergunta volta à edição`)
-  await s.voltar(); await s.botao('Continuar editando').click(); await s.pausa(200)
+  await s.botao('Continuar').click(); await s.pausa(200)
+  cobrar(!(await s.pergunta()) && await s.janelas() === 1, `${nome}: Continuar volta à edição`)
   cobrar(await s.quantidade(0).inputValue() === '100', `${nome}: continuar editando mantém o rascunho`)
-  await s.voltar(); await s.botao('Descartar').click(); await s.pausa(600)
+  // #4071: o Voltar faz o que o Esc faz, e o segundo gesto na pergunta sai.
+  await s.voltar(); await s.voltar(); await s.pausa(600)
+  cobrar(await s.janelas() === 0 && await s.hash() === '#/m/producao/receitas', `${nome}: segundo Voltar sai e fica em Receitas (${await s.hash()})`)
+  await s.abrirReceita(NHOQUE); await s.quantidade(0).fill('100')
+  await s.voltar(); await s.botao('Sair').click(); await s.pausa(600)
   cobrar(await s.janelas() === 0 && await s.hash() === '#/m/producao/receitas', `${nome}: descartar fecha e fica em Receitas (${await s.hash()})`)
   await s.voltar()
   cobrar(await s.hash() === '#/m/producao/insumos', `${nome}: mais um Voltar mostra a tela anterior (${await s.hash()})`)
@@ -292,7 +295,7 @@ async function janelaDeReceita(navegador, largura, altura) {
   await pagina.screenshot({ path: resolve(capturas, `copia-${largura}.png`) })
   await pagina.keyboard.press('Escape'); await s.pausa(200)
   cobrar(await s.pergunta() && loja.escritas.length === gravacoes, `${nome}: copiar só preenche o rascunho`)
-  await s.botao('Descartar').click(); await s.pausa()
+  await s.botao('Sair').click(); await s.pausa()
   await s.abrirReceita(L250)
   await s.quantidade(0).fill('7')
   await s.botao('Copiar de 500 g').click(); await s.botao('Manter o rascunho').click()
@@ -369,12 +372,13 @@ export async function executar({ larguras = [], direta = [], consulta = false, c
       })
       await s.pausa()
       cobrar(await s.pergunta() && await s.janelas() === 1, `${nome}: fechar no mesmo instante da digitação já pergunta`)
-      await s.botao('Descartar').click(); await s.pausa(600)
+      await s.botao('Sair').click(); await s.pausa(600)
       await s.abrirReceita(NHOQUE); await s.quantidade(0).fill('5'); await s.voltar()
       cobrar(await s.pergunta() && await s.janelas() === 1 && await emReceitas(), `${nome}: Voltar com rascunho pergunta`)
-      await s.voltar()
-      cobrar(!(await s.pergunta()) && await s.janelas() === 1 && await emReceitas(), `${nome}: segundo Voltar volta à edição`)
-      await s.voltar(); await s.botao('Descartar').click(); await s.pausa(600)
+      await s.voltar(); await s.pausa(600)
+      cobrar(await s.janelas() === 0 && await emReceitas(), `${nome}: segundo Voltar sai e fica em Receitas`)
+      await s.abrirReceita(NHOQUE); await s.quantidade(0).fill('5')
+      await s.voltar(); await s.botao('Sair').click(); await s.pausa(600)
       cobrar(await s.janelas() === 0 && await emReceitas(), `${nome}: descartar fica em Receitas`)
       await s.contexto.close()
     } catch (e) { cobrar(false, `${nome}: ${e.message.split('\n').slice(0, 4).join(' ')}`) }
@@ -405,9 +409,9 @@ export async function executar({ larguras = [], direta = [], consulta = false, c
       await s.pagina.keyboard.press('Alt+ArrowLeft'); await s.pausa(900)
       if (!(await s.pergunta())) console.log('AVISO Alt+Seta não navegou neste modo: regra do Chrome NÃO medida, só o goBack')
       else {
-        await s.botao('Continuar editando').click(); await s.pagina.keyboard.press('Alt+ArrowLeft'); await s.pausa(900)
+        await s.botao('Continuar').click(); await s.pagina.keyboard.press('Alt+ArrowLeft'); await s.pausa(900)
         cobrar(await s.pergunta(), 'chrome: segundo Alt+Seta pergunta de novo')
-        await s.botao('Descartar').click(); await s.pausa(900); await s.pagina.keyboard.press('Alt+ArrowLeft'); await s.pausa(900)
+        await s.botao('Sair').click(); await s.pausa(900); await s.pagina.keyboard.press('Alt+ArrowLeft'); await s.pausa(900)
         cobrar(await s.hash() === '#/m/producao/insumos', 'chrome: depois de descartar, Alt+Seta mostra a tela anterior')
         console.log('MEDIDO com Alt+Seta no Chrome')
       }

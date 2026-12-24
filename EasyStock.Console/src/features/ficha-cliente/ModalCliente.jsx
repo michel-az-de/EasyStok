@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
-import { Modal } from '../../componentes/Modal'
+import { Modal, pedirFechamento } from '../../componentes/Modal'
 import { baixarPdf } from '../../componentes/pdfNoNavegador'
 import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
@@ -11,6 +11,7 @@ import { enviarFotoCliente, removerFotoCliente } from '../../aplicacao/fotoClien
 import { gerarFichaClientePdf } from '../../aplicacao/fichaClientePdf'
 import { apresentacaoDoNome } from '../../dominio/nomeDoContato'
 import { hashDoCadastroDoCliente } from '../../dominio/fichaCliente'
+import { ehLead } from '../../dominio/conversa'
 import { BlocoCliente } from './BlocoCliente'
 import { ModalHistorico } from './ModalHistorico'
 import css from './ModalCliente.module.css'
@@ -37,7 +38,6 @@ export function ModalCliente({ conversa, aoFechar, children, forcarCadastro = fa
   const [salvandoTelefone] = useGravacaoDoAjuste(`${chaveCadastro}:telefone`)
   const [salvandoEndereco] = useGravacaoDoAjuste(`${chaveCadastro}:endereco`)
   const [rodapeDoCadastro, setRodapeDoCadastro] = useState(null)
-  const [consultadaEm] = useState(() => new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))
   const { cliente } = conversa
   const foto = useFotoCliente(cliente.fotoUrl)
   const notas = (cliente.notas ?? []).map((n) => `${n.id}:${n.criadoEm}`).join(',')
@@ -71,8 +71,6 @@ export function ModalCliente({ conversa, aoFechar, children, forcarCadastro = fa
     } finally { setAlterandoFoto(false) }
   }
 
-  // O Fechar do rodapé passa pela mesma pergunta do Esc e do X (Modal.confirmarDescarte).
-  const pedirFechamento = (evento) => evento.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
   const fechar = () => { definirNota(null); definirNome(null); definirTelefone(null); definirEndereco(null); definirRapido(null); aoFechar() }
   // #2734: a mesma pessoa tem um cadastro completo em Cadastros (documentos, endereços, telefones, pedidos). A Ficha
   // leva até ele; com texto por salvar o atalho espera, para a troca de tela não descartar nada em silêncio.
@@ -82,27 +80,36 @@ export function ModalCliente({ conversa, aoFechar, children, forcarCadastro = fa
 
   // Um só caminho para "texto não salvo": confirmarDescarte (a pergunta do Modal), o mesmo do resto do sistema.
   // O segurarFechamento da PR (que travava Esc e fundo sem perguntar) saiu: a pergunta já protege o digitado.
+  const blocoDeCadastro = <BlocoCliente conversa={conversa} integrado aoMudarSujo={setCadastroSujo} rodapeDoCadastro={rodapeDoCadastro} forcarCadastro={forcarCadastro} aoCadastrado={forcarCadastro ? fechar : undefined} resumoIa={resumo.texto} fotoCadastro={foto.url}
+    aoEscolherFoto={fonteApi && conversa.clienteId ? () => arquivoFoto.current?.click() : undefined}
+    aoRemoverFoto={fonteApi && conversa.clienteId && cliente.fotoUrl ? () => alterarFoto() : undefined}
+    alterandoFoto={alterandoFoto} />
+
+  // #4071: quem ainda não é cliente vê só o formulário; a ficha é de quem já tem cadastro.
+  if (forcarCadastro && ehLead(conversa)) {
+    return <Modal titulo="Cadastrar cliente" focarCampo aoFechar={fechar} confirmarDescarte={cadastroSujo}
+      rodape={<><Botao variante="texto" onClick={pedirFechamento}>Cancelar</Botao><span ref={setRodapeDoCadastro} className={css.lugarDoSalvar} /></>}>
+      <div className={css.cadastro}>{children}{blocoDeCadastro}</div>
+    </Modal>
+  }
+
   return <Modal titulo="Ficha do cliente" largura="lg" className={css.modal} aoFechar={ocupado ? undefined : fechar}
     confirmarDescarte={sujo}
     rodape={<div className={css.acoes}>
-      {!podeBaixarPdf && <small>{!fonteApi ? 'Conecte-se à loja para baixar a ficha.' : 'Cadastre o cliente para baixar a ficha.'}</small>}
       <Botao variante="texto" disabled={ocupado} onClick={pedirFechamento}>Fechar</Botao>
       {podeAbrirCadastro && <Botao variante="secundario" icone="usuarios" disabled={ocupado || sujo}
         motivo={sujo ? 'Salve ou descarte o que foi digitado para abrir a ficha completa.' : undefined} onClick={abrirCadastroCompleto}>Abrir ficha completa</Botao>}
-      <Botao variante="secundario" icone="download" disabled={ocupado || !podeBaixarPdf} onClick={baixarFicha}>{baixandoPdf ? 'Preparando PDF…' : 'Baixar PDF'}</Botao>
+      {podeBaixarPdf && <Botao variante="secundario" icone="download" disabled={ocupado} onClick={baixarFicha}>{baixandoPdf ? 'Preparando PDF…' : 'Baixar PDF'}</Botao>}
       <span ref={setRodapeDoCadastro} className={css.lugarDoSalvar} />
     </div>}>
     <article className={css.papel} aria-label={`Ficha de ${apresentacaoDoNome(conversa.nome, { comanda: conversa.numeroComanda }).rotulo}`}>
-      <div className={css.carimbo}><span>{cadastro ? `Cadastro ${String(cadastro).slice(0, 8)}` : 'Contato sem cadastro'}</span><time>Consulta em {consultadaEm}</time></div>
+      <div className={css.carimbo}><span>{cadastro ? `Cadastro ${String(cadastro).slice(0, 8)}` : 'Contato sem cadastro'}</span></div>
       {(erro || foto.erro) && <p role="alert" className={css.erro}>{erro || foto.erro}</p>}
       {alterandoFoto && <output role="status">Salvando foto…</output>}
       <input ref={arquivoFoto} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Foto do cliente"
         onChange={(e) => { const arquivo = e.target.files?.[0]; e.target.value = ''; if (arquivo) alterarFoto(arquivo) }} />
       {children}
-      <div className={css.cadastro}><BlocoCliente conversa={conversa} integrado aoMudarSujo={setCadastroSujo} rodapeDoCadastro={rodapeDoCadastro} forcarCadastro={forcarCadastro} aoCadastrado={forcarCadastro ? fechar : undefined} resumoIa={resumo.texto} fotoCadastro={foto.url}
-        aoEscolherFoto={fonteApi && conversa.clienteId ? () => arquivoFoto.current?.click() : undefined}
-        aoRemoverFoto={fonteApi && conversa.clienteId && cliente.fotoUrl ? () => alterarFoto() : undefined}
-        alterandoFoto={alterandoFoto} /></div>
+      <div className={css.cadastro}>{blocoDeCadastro}</div>
       <div className={css.historico}>
         <h3>Histórico e notas</h3>
         <ModalHistorico conversa={conversa} historico={historico} agora={agora} embutido aoOcupar={setSalvandoNota} aoMudarSujo={setNotaSuja} />

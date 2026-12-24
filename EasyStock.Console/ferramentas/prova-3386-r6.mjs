@@ -30,28 +30,38 @@ async function abrirConversa(p, nome) {
   await p.waitForTimeout(700)
 }
 
-// Mede cada linha da fila: nome visível, "Pago", relógio de prazo.
-const medirFila = (p) => p.evaluate(() => [...document.querySelectorAll('button[data-conversa-id]')].slice(0, 12).map((b) => {
-  const linha = b.querySelector('[class*=contextoLinha]')
-  const lr = linha?.getBoundingClientRect()
-  const nomeEl = b.querySelector('strong [class*=nome]')
-  const cand = nomeEl ? [...nomeEl.querySelectorAll('[class*=completo],[class*=curto]')] : []
-  const visivel = cand.find((e) => getComputedStyle(e).display !== 'none' && getComputedStyle(e).clipPath === 'none')
-  const pago = [...(linha?.children ?? [])].find((e) => e.textContent.trim() === 'Pago')
-  const pr = pago?.getBoundingClientRect()
-  const rel = b.querySelector('[aria-label="Prazo de resposta estourado"]')
-  const label = b.getAttribute('aria-label') ?? ''
-  return {
-    nome: (cand.find((e) => /completo/.test(e.className))?.textContent ?? '').trim(),
-    texto: visivel?.textContent.trim() ?? null,
-    truncado: visivel ? visivel.scrollWidth > visivel.clientWidth + 1 : false,
-    devePago: /, Pago,|, Pago$/.test(label),
-    pagoVisivel: Boolean(pago && pr.width > 0 && pr.top < lr.bottom - 4 && pr.right <= lr.right + 1),
-    pagoCortado: pago ? pago.scrollWidth > pago.clientWidth + 1 : false,
-    deveRelogio: /prazo de resposta estourado/.test(label),
-    relogio: Boolean(rel && rel.getBoundingClientRect().width > 0),
-  }
-}))
+// Mede cada linha da fila: grupo, nome visível, prévia, linha miúda e a hora (o prazo estourado só pinta a hora).
+const medirFila = (p) => p.evaluate(() => {
+  const sonda = document.body.appendChild(document.createElement('i'))
+  sonda.style.color = 'var(--erro)'
+  const corDeAtraso = getComputedStyle(sonda).color
+  sonda.remove()
+  let grupo = ''
+  return [...document.querySelector('[role=list][aria-label="Conversas"]').children].flatMap((li) => {
+    const b = li.querySelector('button[data-conversa-id]')
+    if (!b) { grupo = li.textContent.replace(/\s*\d.*$/, '').trim(); return [] }
+    const nomeEl = b.querySelector('strong [class*=nome]')
+    const cand = nomeEl ? [...nomeEl.querySelectorAll('[class*=completo],[class*=curto]')] : []
+    const visivel = cand.find((e) => getComputedStyle(e).display !== 'none' && getComputedStyle(e).clipPath === 'none')
+    const previa = b.querySelector('[class*=linhaPrevia] > span')
+    const hora = b.querySelector('time')
+    const label = b.getAttribute('aria-label') ?? ''
+    return [{
+      id: b.dataset.conversaId,
+      grupo,
+      nome: (cand.find((e) => /completo/.test(e.className))?.textContent ?? '').trim(),
+      texto: visivel?.textContent.trim() ?? null,
+      truncado: visivel ? visivel.scrollWidth > visivel.clientWidth + 1 : false,
+      previa: previa && previa.getBoundingClientRect().width > 0 ? previa.textContent.trim() : '',
+      motivo: b.querySelector('[class*=contextoLinha]')?.textContent ?? '',
+      semResposta: /sem resposta/.test(label),
+      atrasada: /prazo de resposta estourado/.test(label),
+      horaPintada: hora.getBoundingClientRect().width > 0 && getComputedStyle(hora).color === corDeAtraso,
+    }]
+  })
+})
+// Pagas na semente: c1 (pago) e c3 (em entrega).
+const PAGAS = ['c1', 'c3']
 
 const SEPARADOR = /\d{1,2}h\d{0,2}\s*(às|–|-)\s*\d{1,2}h\d{0,2}/g
 async function textoDaFicha(p, w) {
@@ -113,22 +123,24 @@ try {
         }
         const trunc = linhas.filter((l) => l.truncado).map((l) => l.texto)
         cobrar(trunc.length === 0, `${rotulo}: nenhum nome cortado com reticências${trunc.length ? ` (${trunc.join(', ')})` : ''}`)
-        // #3386 (r7): chip cortado é pior que chip ausente; quando o "Pago" não cabe inteiro ele sai da fileira e fica no aria-label e no title.
-  const semPago = linhas.filter((l) => l.devePago && l.pagoVisivel && l.pagoCortado).map((l) => l.nome)
-        cobrar(linhas.some((l) => l.devePago) && semPago.length === 0, `${rotulo}: chip "Pago" nunca cortado em linha paga${semPago.length ? ` (cortado em ${semPago.join(', ')})` : ''}`)
-        const semRel = linhas.filter((l) => l.deveRelogio && !l.relogio).map((l) => l.nome)
-        cobrar(linhas.some((l) => l.deveRelogio) && semRel.length === 0, `${rotulo}: relógio em toda linha com prazo estourado${semRel.length ? ` (faltou em ${semRel.join(', ')})` : ''}`)
+        // #4068: sem chip "Pago"; a paga fica em quem espera atendimento, com a prévia e sem aviso de cobrança.
+        const pagas = linhas.filter((l) => PAGAS.includes(l.id))
+        const erradas = pagas.filter((l) => l.grupo !== 'Aguardando atendimento' || !l.previa || /venceu|vencido|Falta /i.test(l.motivo)).map((l) => `${l.nome}: ${l.grupo}, ${l.motivo || 'sem motivo'}`)
+        cobrar(pagas.length === PAGAS.length && erradas.length === 0, `${rotulo}: linha paga no grupo certo, com prévia e sem aviso de cobrança (${pagas.length}/${PAGAS.length}${erradas.length ? `; ${erradas.join('; ')}` : ''})`)
+        // #4068: sem relógio no cartão; o prazo estourado pinta a hora, e só no primeiro grupo.
+        const erradasNaHora = linhas.filter((l) => l.atrasada !== l.horaPintada || (l.atrasada && l.grupo !== 'Aguardando atendimento')).map((l) => l.nome)
+        cobrar(linhas.some((l) => l.atrasada) && erradasNaHora.length === 0, `${rotulo}: hora pintada em toda linha com prazo estourado, e só nelas${erradasNaHora.length ? ` (errado em ${erradasNaHora.join(', ')})` : ''}`)
+        const esperando = linhas.filter((l) => l.grupo === 'Aguardando atendimento' && l.semResposta)
+        const primeiraEmDia = esperando.findIndex((l) => !l.atrasada)
+        const furaram = primeiraEmDia < 0 ? [] : esperando.slice(primeiraEmDia).filter((l) => l.atrasada).map((l) => l.nome)
+        cobrar(esperando.length > 1 && furaram.length === 0, `${rotulo}: quem estourou o prazo vem antes de quem está em dia${furaram.length ? ` (atrás: ${furaram.join(', ')})` : ''}`)
       }
-      // Ponto de status do cabeçalho da conversa.
+      // #4070: quem está atendendo, escrito no cabeçalho da conversa (o ponto de status saiu).
       for (const nome of ['Sandra', 'Bianca', 'Marcelo']) {
         await abrirConversa(p, nome)
-        const ponto = await p.evaluate(() => {
-          const e = document.querySelector('[data-controle-conversa] [class*=modoEstado] > span')
-          if (!e) return null
-          const b = getComputedStyle(e, '::before')
-          return b.content !== 'none' && parseFloat(b.width) > 0
-        })
-        cobrar(ponto === true, `${w} px: ${nome} tem o ponto de status no cabeçalho`)
+        const quem = p.locator('[data-controle-conversa] [class*=quemAtende]')
+        const texto = await quem.isVisible() ? (await quem.innerText()).trim() : ''
+        cobrar(texto.length > 0, `${w} px: ${nome} diz no cabeçalho quem está atendendo (${texto || 'nada'})`)
         const t = await textoDaFicha(p, w)
         for (const m of t.matchAll(SEPARADOR)) { separadores.add(m[1]); amostrasFaixa += 1 }
       }
