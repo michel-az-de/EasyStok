@@ -94,7 +94,7 @@ public class PedidoSemLojaBaixaEstoqueIntegrationTests(PostgreSqlDatabaseFixture
         (await Saldo(empresaId, produtoId)).Should().Be(5, "cancelar devolve ao item que baixou");
     }
 
-    // #4053: falta de estoque nunca impede a troca de status.
+    // #4053: falta de estoque nunca impede a troca de status. Guarda de regressão: já passava antes da correção.
     [SkippableFact]
     public async Task PedidoDeProdutoSemEstoque_TrocaDeStatusSemErro()
     {

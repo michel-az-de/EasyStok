@@ -114,7 +114,7 @@ public sealed class PedidoEstoqueIntegrationService(
     public async Task DescontarAsync(PedidoEntity pedido, PedidoItem? itemNovo, CancellationToken ct = default)
     {
         // #1534: o pedido do site e da comanda nasce sem loja (tenant único, uma cozinha) e baixa do
-        // estoque da empresa; antes saía daqui sem descontar nada. Pedido com loja segue na loja dele.
+        // estoque da empresa; antes saía daqui sem descontar nada. #4053: com loja, baixa dos lotes dela e dos sem loja.
         var lojaId = pedido.LojaId;
         var daLojaDoPedido = EstoqueDaLoja.Pertence(lojaId).Compile(); // #4053: item sem loja serve a qualquer loja.
         await ReligarAoEstoqueAsync(pedido, ct);

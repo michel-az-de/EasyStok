@@ -376,7 +376,7 @@ public class PedidoEstoqueIntegrationServiceTests
     }
 
     [Fact]
-    public async Task DescontarAsync_match_exato_por_loja()
+    public async Task DescontarAsync_nao_baixa_item_de_outra_loja()
     {
         var (svc, itemRepo, movRepo) = Build();
         var empresaId = Guid.NewGuid();
