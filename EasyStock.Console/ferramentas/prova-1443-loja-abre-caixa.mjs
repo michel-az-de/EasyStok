@@ -59,7 +59,7 @@ const diaApi = (campos = {}) => ({
 })
 const fechamentoApi = (campos = {}) => ({
   id: 'f1', data: '2026-10-04', saldoInicial: 100, totalVendas: 80, totalPagamentosPedidos: 80, totalEntradasExtras: 0,
-  totalSaidasExtras: 30, saldoFinal: 150, fechadoPorNome: 'Thatiane', observacoes: null, fechadoEm: '2026-10-04T23:10:00Z', ...campos,
+  totalSaidasExtras: 30, saldoFinal: 190, dinheiroNaGaveta: 150, fechadoPorNome: 'Thatiane', observacoes: null, fechadoEm: '2026-10-04T23:10:00Z', ...campos,
 })
 
 // Fetch falso: responde por rota e guarda a ordem das chamadas.
@@ -88,7 +88,7 @@ await confere('caixa de ontem esquecido aberto: precisa fechar antes de abrir a 
   assert.equal(situacao.saldoEsperado, 210)
 })
 
-await confere('caixa novo: sugere o saldo final do último fechamento', () => {
+await confere('caixa novo: sugere o que ficou na gaveta no último fechamento', () => {
   const situacao = situacaoDoCaixaParaAbrirLoja(caixaDiaDaApi(diaApi()), fechamentoDaApi(fechamentoApi()))
   assert.equal(situacao.tipo, 'novo')
   assert.equal(situacao.saldoSugerido, 150)

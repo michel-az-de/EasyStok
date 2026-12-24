@@ -51,22 +51,23 @@ export function situacaoDoCaixaParaAbrirLoja(dia, ultimoFechamento) {
   return { tipo: 'novo', ultimo: ultimoFechamento ?? null, saldoSugerido: gavetaDoFechamento(ultimoFechamento) }
 }
 
-// #1776-11: o que ficou na gaveta ao fechar é só dinheiro; `saldoFinal` soma Pix e cartão. Fechamento antigo
-// (sem o campo) continua sugerindo o saldo final, como antes.
-export const gavetaDoFechamento = (fechamento) => fechamento?.dinheiroNaGaveta ?? fechamento?.saldoFinal ?? 0
+// #1776-11: o que ficou na gaveta ao fechar é só dinheiro; `saldoFinal` soma Pix e cartão. #2709: sem o campo
+// não há o que sugerir (nulo), e o saldo final não serve de substituto.
+export const gavetaDoFechamento = (fechamento) => fechamento?.dinheiroNaGaveta ?? null
 
 const centavos = (valor) => Math.round((Number(valor) || 0) * 100)
 
 // Diferença entre o que ela conferiu na gaveta e o que o último fechamento deixou. Sem fechamento
-// anterior não há contra o que conferir: qualquer valor vale sem motivo.
+// anterior, ou sem a gaveta dele, não há contra o que conferir: qualquer valor vale sem motivo.
 export function retificacaoDoSaldo(saldoInformado, situacao) {
-  if (situacao?.tipo !== 'novo' || !situacao.ultimo) return { diferenca: 0, exigeMotivo: false }
-  const diferenca = (centavos(saldoInformado) - centavos(gavetaDoFechamento(situacao.ultimo))) / 100
+  const deixou = gavetaDoFechamento(situacao?.ultimo)
+  if (situacao?.tipo !== 'novo' || deixou == null) return { diferenca: 0, exigeMotivo: false }
+  const diferenca = (centavos(saldoInformado) - centavos(deixou)) / 100
   return { diferenca, exigeMotivo: diferenca !== 0 }
 }
 
 // J2 (#1990), item 6: "100" digitado abriu o caixa com R$ 1,00 sem ninguém perceber. Valor muito longe
-// do que se espera pede um segundo toque: com fechamento anterior, menos da metade ou mais do dobro do
+// do que se espera pede um segundo toque: com a gaveta do fechamento anterior, menos da metade ou mais do dobro do
 // que ficou na gaveta (e ao menos R$ 20 de diferença, troco que mudou pouco não pergunta); na primeira
 // abertura, valor com cara de centavo (abaixo de R$ 10) ou de zero a mais (R$ 2.000 ou mais).
 const DIFERENCA_MINIMA_PARA_CONFIRMAR = 20
@@ -75,8 +76,8 @@ const PRIMEIRA_ABERTURA_MAXIMA = 2000
 export function aberturaPedeConfirmacao(saldoInformado, situacao) {
   if (situacao?.tipo !== 'novo') return false
   const saldo = Number(saldoInformado) || 0
-  if (!situacao.ultimo) return (saldo > 0 && saldo < PRIMEIRA_ABERTURA_MINIMA) || saldo >= PRIMEIRA_ABERTURA_MAXIMA
   const sugerido = gavetaDoFechamento(situacao.ultimo)
+  if (sugerido == null) return (saldo > 0 && saldo < PRIMEIRA_ABERTURA_MINIMA) || saldo >= PRIMEIRA_ABERTURA_MAXIMA
   if (Math.abs(saldo - sugerido) < DIFERENCA_MINIMA_PARA_CONFIRMAR) return false
   return saldo < sugerido / 2 || saldo > sugerido * 2
 }
@@ -84,7 +85,7 @@ export function aberturaPedeConfirmacao(saldoInformado, situacao) {
 export function textoDaConfirmacaoDaAbertura(saldoInformado, situacao) {
   const pergunta = `Abrir o caixa com ${moeda(Number(saldoInformado) || 0)}?`
   const ultimo = situacao?.ultimo
-  return ultimo
+  return gavetaDoFechamento(ultimo) != null
     ? `${pergunta} O fechamento de ${diaMes(ultimo.data)} deixou ${moeda(gavetaDoFechamento(ultimo))} na gaveta.`
     : `${pergunta} Confira: o valor é em reais (100 é R$ 100,00).`
 }
@@ -95,6 +96,9 @@ const comSinal = (valor) => (valor > 0 ? `+${moeda(valor)}` : moeda(valor))
 export function observacaoDaAbertura({ saldoInformado, situacao, motivo }) {
   const ultimo = situacao?.ultimo
   if (!ultimo) return `Primeira abertura conferida: ${moeda(Number(saldoInformado) || 0)}.`
+  if (gavetaDoFechamento(ultimo) == null) {
+    return `O fechamento de ${diaMes(ultimo.data)} não informa o dinheiro na gaveta. Abertura conferida: ${moeda(Number(saldoInformado) || 0)}.`
+  }
   const base = `Conferido contra o fechamento de ${diaMes(ultimo.data)} (${moeda(gavetaDoFechamento(ultimo))}).`
   const { diferenca } = retificacaoDoSaldo(saldoInformado, situacao)
   if (diferenca === 0) return base
