@@ -27,6 +27,7 @@ public class TermoTenteDeNovoTests
     {
         var raiz = ArchTestPaths.SolutionRoot();
         var achados = new List<string>();
+        var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var arquivo in Arquivos(raiz))
         {
@@ -41,9 +42,12 @@ public class TermoTenteDeNovoTests
 
             if (!Isentos.TryGetValue(caminho, out var esperado))
                 achados.AddRange(linhas);
-            else if (linhas.Count != esperado)
+            else if (vistos.Add(caminho) && linhas.Count != esperado)
                 achados.Add($"{caminho}: isenção declara {esperado} linha(s), achou {linhas.Count}");
         }
+
+        // Isenção de arquivo que saiu do lugar não fica valendo em silêncio; cobre também a varredura vazia.
+        achados.AddRange(Isentos.Keys.Except(vistos, StringComparer.OrdinalIgnoreCase).Select(c => $"{c}: isenção sem arquivo"));
 
         achados.Should().BeEmpty("a API fala \"tente de novo\" ao operador, como o Console (#4061, docs/plan/balcao-ux/README.md 3.5)");
     }

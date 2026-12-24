@@ -306,7 +306,7 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             else if (cobranca is { Provedor: CobrancaPedido.ProvedorPixDireto } &&
                 (await cobrancas.ListarDoPedidoAsync(input.EmpresaId, provisorio.PedidoId, t)).Any(c =>
                     c.EhPixDireto && c.Motivo == GerarCobrancaPedidoUseCase.MotivoValorAlterado && c.AtualizadaEm >= link.UsadoEm))
-                await AvisarEquipeAsync(input, "A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e envie ao cliente:" +
+                await AvisarEquipeAsync(input, "A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e envie ao cliente: " +
                     "o anterior cobra o valor antigo.", agora, t, chamar);
             link.RegistrarResultado(resposta.PedidoId, JsonSerializer.Serialize(resposta, ComandaClienteUseCase.Json));
             await uow.CommitAsync();
