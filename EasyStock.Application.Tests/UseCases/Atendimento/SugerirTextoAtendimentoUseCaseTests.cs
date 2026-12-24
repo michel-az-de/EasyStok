@@ -255,6 +255,13 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Vou confirmar a data (o frete é grátis)")]
     [InlineData("Vou confirmar a data 🎉 frete grátis!")]
     [InlineData("Vou confirmar seu pedido com frete grátis!")]
+    [InlineData("Não temos desconto mas o frete é grátis.")]
+    [InlineData("Não temos desconto hoje e a entrega é grátis.")]
+    [InlineData("Não temos taxa: a entrega é grátis!")]
+    [InlineData("Não há problema em dar os 10% de desconto.")]
+    [InlineData("Vou confirmar a data e o desconto será aplicado.")]
+    [InlineData("Vou confirmar a data e o desconto já está garantido.")]
+    [InlineData("A entrega leva 40 minutos.")]
     public async Task Promessa_que_a_loja_nao_fez_barra_a_resposta(string doModelo)
     {
         // O cliente pedir não é origem: quem dá vantagem é a loja.
@@ -274,6 +281,7 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("Isso, 3 da tarde.")]
     [InlineData("Vou confirmar o desconto e o frete grátis.")]
     [InlineData("Quanto às 10 esfihas, temos sim!")]
+    [InlineData("Quanto à entrega grátis, vou confirmar com a equipe.")]
     public async Task O_que_a_loja_ja_disse_ou_o_cliente_marcou_passa(string doModelo)
     {
         Mensagens(Saida(AutorMensagem.Dona, "Te dou 10% de desconto. O bolo de 2 kg fica R$ 180,00"), Entrada("Pode ser às 15h30?"));
@@ -293,12 +301,13 @@ public class SugerirTextoAtendimentoUseCaseTests
     // Dígito fora do ASCII não é hora e não pode derrubar a sugestão.
     [InlineData("pode ser às \uFF13?", "Temos sim.")]
     [InlineData("chego \u0663h", "Temos sim.")]
-    public async Task Hora_que_o_cliente_escreveu_de_outro_jeito_tem_origem(string doCliente, string doModelo = "Anotei às 15h, vou confirmar.")
+    [InlineData("quero as 2 lasanhas pra sábado", "Entregamos sábado às 14h.", false)]
+    public async Task Hora_que_o_cliente_escreveu_de_outro_jeito_tem_origem(string doCliente, string doModelo = "Anotei às 15h, vou confirmar.", bool passa = true)
     {
         Mensagens(Entrada(doCliente));
         Responder(doModelo);
 
-        (await Executar()).Should().Be(doModelo);
+        (await Executar()).Should().Be(passa ? doModelo : null);
     }
 
     [Theory]
@@ -314,12 +323,36 @@ public class SugerirTextoAtendimentoUseCaseTests
     [InlineData("São 180 reais.", "Fica quarenta e cinco reais.", false)]
     [InlineData("Chega em 30 min.", "Chega em 30 minutos.", true)]
     [InlineData("Abrimos 8 da manhã.", "Anotei às 20h.", false)]
+    [InlineData("Vou ver se consigo com desconto", "Consegui o desconto para você!", false)]
+    [InlineData("Vou confirmar os 10% de desconto com a equipe", "Consegui os 10% de desconto para você!", false)]
+    [InlineData("Oi!", "Vou confirmar se conseguimos fazer com desconto e já te retorno.", true)]
+    [InlineData("Oi!", "Infelizmente não podemos dar desconto.", true)]
+    [InlineData("Bolo 2 kg R$ 180,00\nTotal R$ 240,00\nNão inclui o frete", "O total fica R$ 240,00, sem o frete.", true)]
+    [InlineData("Bolo 2 kg R$ 180,00\nObs: não colocar cebola", "O bolo sai R$ 180,00.", true)]
+    [InlineData("Vou verificar o bolo de R$ 180,00 pra você", "O bolo sai R$ 180,00.", true)]
+    [InlineData("Por R$ 50,00 não consigo.", "Fechado por R$ 50,00!", false)]
+    [InlineData("O tempo de entrega é de 40 a 60 minutos.", "A entrega leva de 40 a 60 minutos.", true)]
+    [InlineData("Oi!", "Pedido novo leva pelo menos 48 horas.", true)]
+    [InlineData("Oi!", "Daqui a 2 semanas dá tempo. Qual o dia certinho?", true)]
+    [InlineData("Entregamos das 11 às 14h", "Entregamos das 11h às 14h.", true)]
+    [InlineData("Chega em 40min.", "Chega em 40 minutos.", true)]
     public async Task Origem_da_vantagem_e_a_frase_da_loja_por_palavra_inteira(string daLoja, string doModelo, bool passa)
     {
         Mensagens(Saida(AutorMensagem.Dona, daLoja), Entrada("E aí?"));
         Responder(doModelo);
 
         (await Executar()).Should().Be(passa ? doModelo : null);
+    }
+
+    [Fact]
+    public async Task Hora_da_descricao_do_cardapio_tem_origem()
+    {
+        _consultas.CardapioAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(new CardapioDaComandaResult(
+            [new CardapioItemPublicoDto(Guid.NewGuid(), "Lasanha", "Descongele por 12 horas.", 4500, null, null, null, 1, true, null, null, "paraServir", null)],
+            "Casa da Massa", "casa", new Dictionary<Guid, IReadOnlyList<PorcaoDaComanda>>()));
+        Responder("Descongele por 12 horas.");
+
+        (await Executar()).Should().Be("Descongele por 12 horas.");
     }
 
     [Theory]

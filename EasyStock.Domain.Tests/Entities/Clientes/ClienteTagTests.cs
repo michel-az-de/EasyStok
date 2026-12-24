@@ -18,6 +18,13 @@ public class ClienteTagTests
     [InlineData("evita_acucar", true)]
     [InlineData("reclamou_do_peixe", false)]
     [InlineData("cliente_novo", false)]
+    [InlineData("restricao_a_leite", true)]
+    [InlineData("zero_acucar", true)]
+    [InlineData("evitar_leite", true)]
+    [InlineData("nunca_leite", true)]
+    [InlineData("amendoim", true)]
+    [InlineData("frutos_do_mar", true)]
+    [InlineData("nao_pagou_o_camarao", false)]
     public void EhAlimentar_exige_negacao_antes_do_alergeno(string tag, bool esperado) =>
         ClienteTag.EhAlimentar(tag).Should().Be(esperado);
 
