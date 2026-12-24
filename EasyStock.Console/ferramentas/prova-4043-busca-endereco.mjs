@@ -36,6 +36,12 @@ caso('máscara de CEP só quando o texto é só dígito', () => {
   assert.equal(mascaraDaBusca('01310100'), '01310-100')
   assert.equal(mascaraDaBusca('0131'), '0131')
   assert.equal(mascaraDaBusca('Rua 1200'), 'Rua 1200')
+  // #4091: tecla a tecla, como no campo. Rua que começa por número não pode perder o espaço.
+  const digitar = (texto) => [...texto].reduce((campo, tecla) => mascaraDaBusca(campo + tecla), '')
+  assert.equal(digitar('25 de março'), '25 de março')
+  assert.equal(digitar('9 de julho, 100'), '9 de julho, 100')
+  assert.equal(digitar('01310100'), '01310-100')
+  assert.equal(digitar('01310 100'), '01310-100')
 })
 
 caso('rótulo e linha de apoio da sugestão', () => {
