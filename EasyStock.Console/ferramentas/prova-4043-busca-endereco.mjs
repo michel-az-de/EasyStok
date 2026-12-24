@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict'
 import {
-  ehCep, podeBuscar, mascaraDaBusca, numeroDoTexto, textoDaRua, rotuloDaSugestao, linhaDeApoio,
+  ehCep, podeBuscar, mascaraDaBusca, pareceRua, textoDaRua, rotuloDaSugestao, linhaDeApoio,
   trechoEmDestaque, paraOForm, logradourosIguais, cepConferido, azulejoDoPonto, mapaDoPonto,
   selosDeCompletude, resumoDeCompletude, TAMANHO_AZULEJO,
 } from '../src/dominio/buscaDeEndereco.js'
@@ -38,15 +38,6 @@ caso('máscara de CEP só quando o texto é só dígito', () => {
   assert.equal(mascaraDaBusca('Rua 1200'), 'Rua 1200')
 })
 
-caso('número extraído do texto digitado, sem tocar no CEP', () => {
-  assert.equal(numeroDoTexto('Rua Augusta 1200'), '1200')
-  assert.equal(numeroDoTexto('Av. Paulista, 1000'), '1000')
-  assert.equal(numeroDoTexto('Rua Augusta'), '')
-  assert.equal(numeroDoTexto('01310100'), '')
-  assert.equal(textoDaRua('Rua Augusta 1200'), 'Rua Augusta')
-  assert.equal(textoDaRua('Av. Paulista, 1000'), 'Av. Paulista')
-})
-
 caso('rótulo e linha de apoio da sugestão', () => {
   const s = { logradouro: 'Avenida Paulista', numero: '1000', bairro: 'Bela Vista', cidade: 'São Paulo', estado: 'SP', cep: '01310100' }
   assert.equal(rotuloDaSugestao(s), 'Avenida Paulista, 1000')
@@ -64,15 +55,6 @@ caso('trecho digitado em destaque, sem acento e sem caixa', () => {
   ])
   assert.deepEqual(trechoEmDestaque('Rua Augusta', 'xyz'), [{ texto: 'Rua Augusta', destaque: false }])
   assert.deepEqual(trechoEmDestaque('Rua Augusta', ''), [{ texto: 'Rua Augusta', destaque: false }])
-})
-
-caso('sugestão vira o formulário (número do texto quando a sugestão não traz)', () => {
-  const s = { logradouro: 'Rua Augusta', numero: null, bairro: 'Consolação', cidade: 'São Paulo', estado: 'SP', cep: '01305000', origem: 'cep' }
-  assert.deepEqual(paraOForm(s, 'Rua Augusta 1200'), {
-    logradouro: 'Rua Augusta', numero: '1200', complemento: '', bairro: 'Consolação', cidade: 'São Paulo', estado: 'SP', cep: '01305000', referencia: '',
-  })
-  assert.equal(paraOForm({ ...s, numero: '50' }, 'Rua Augusta 1200').numero, '50', 'número da sugestão ganha')
-  assert.equal(paraOForm({ ...s, origem: 'busca', cep: '01305000' }, 'Rua Augusta').cep, '', 'CEP de busca não entra sem conferir')
 })
 
 caso('comparação de logradouro sem acento, caixa e com tipo abreviado', () => {
@@ -114,20 +96,6 @@ caso('selos de completude e resumo para leitor de tela', () => {
   assert.equal(resumoDeCompletude(selosDeCompletude({})), '0 de 5 dados preenchidos')
 })
 
-caso('número sugerido é o que não faz parte da rua escolhida nem vem depois de complemento', () => {
-  assert.equal(numeroDoTexto('Avenida 9', 'Avenida 9 de Julho'), '', 'nº 9 é da rua')
-  assert.equal(numeroDoTexto('Rua 25', 'Rua 25 de Março'), '', 'nº 25 é da rua')
-  assert.equal(numeroDoTexto('Rodovia BR 101', 'Rodovia BR 101'), '', 'nº 101 é da rodovia')
-  assert.equal(numeroDoTexto('Rua Augusta 1200 ap 3', 'Rua Augusta'), '1200', 'ap 3 é complemento')
-  assert.equal(numeroDoTexto('Rua Augusta ap 3', 'Rua Augusta'), '', 'só complemento não sugere')
-  assert.equal(numeroDoTexto('Avenida Paulista 1000', 'Avenida Paulista'), '1000')
-  assert.equal(numeroDoTexto('Rua 25 de Março 150', 'Rua 25 de Março'), '150')
-  assert.equal(numeroDoTexto('Avenida Paulista, 1578 ap 12', 'Avenida Paulista'), '1578')
-  assert.equal(numeroDoTexto('Paulista', 'Avenida Paulista'), '')
-  assert.equal(numeroDoTexto('01310100', 'Avenida Paulista'), '', 'CEP não é número da rua')
-  assert.equal(paraOForm({ logradouro: 'Avenida 9 de Julho', numero: null, origem: 'busca', cep: null, bairro: '', cidade: '', estado: '' }, 'Avenida 9').numero, '')
-})
-
 caso('CEP sem logradouro: título com o CEP e linha com cidade e UF', () => {
   const s = { logradouro: null, numero: null, bairro: null, cidade: 'Cidade Única', estado: 'UF', cep: '01000000' }
   assert.equal(rotuloDaSugestao(s), 'CEP 01000-000')
@@ -140,20 +108,28 @@ caso('conferência do CEP compara rua e cidade, sem acento e sem caixa', () => {
   assert.equal(cepConferido(s, [{ logradouro: 'R. Sao Paulo', cidade: 'SANTOS', cep: '11000000' }]), '11000000')
 })
 
-caso('número da casa não vem de nome de rua, complemento, CEP nem sobra ambígua (#4043 revisão 2)', () => {
-  assert.equal(numeroDoTexto('Avenida 9 de Julho 1200', 'Avenida Nove de Julho'), '1200', 'nove de julho: 9 é nome da rua')
-  assert.equal(numeroDoTexto('Rua 13 de Maio', 'Rua Treze de Maio'), '', '13 seguido de Maio é nome da rua')
-  assert.equal(numeroDoTexto('Rua 25 de Março 150', 'Rua Vinte e Cinco de Março'), '150')
-  assert.equal(numeroDoTexto('Rodovia BR 101 km 5', 'Rodovia BR-101'), '', '101 é da rodovia e 5 vem após km')
-  assert.equal(numeroDoTexto('Rua Augusta apt 3', 'Rua Augusta'), '', 'apt 3 é complemento')
-  assert.equal(numeroDoTexto('Rua Augusta torre 2', 'Rua Augusta'), '', 'torre 2 é complemento')
-  assert.equal(numeroDoTexto('Rua 1 quadra 5 lote 3', 'Rua 1'), '', 'quadra e lote são complemento')
-  assert.equal(numeroDoTexto('Rua Augusta 01305 000', 'Rua Augusta'), '', 'CEP com espaço não é número')
-  assert.equal(numeroDoTexto('Rua Augusta 1000A', 'Rua Augusta'), '1000A', 'sufixo de uma letra vale')
-  assert.equal(numeroDoTexto('Avenida Paulista 1000', 'Avenida Paulista'), '1000')
-  assert.equal(numeroDoTexto('Rua Augusta 1200 ap 3', 'Rua Augusta'), '1200')
-  assert.equal(numeroDoTexto('Avenida 9', 'Avenida 9 de Julho'), '')
-  assert.equal(numeroDoTexto('Rua 12 e 14', 'Rua Doze'), '', 'dois candidatos sem rua: vazio')
+caso('CEP com espaço ou ponto vale como CEP e vira máscara', () => {
+  assert.equal(ehCep('01310 100'), true)
+  assert.equal(ehCep('01.310-100'), true)
+  assert.equal(mascaraDaBusca('01310 100'), '01310-100')
+  assert.equal(mascaraDaBusca('01.310-100'), '01310-100')
+  assert.equal(podeBuscar('01.310-100'), true)
 })
 
+caso('texto só vira Rua ou avenida com 3 letras e sem começar por 5 dígitos', () => {
+  assert.equal(pareceRua('01310-10'), false)
+  assert.equal(pareceRua('01310 100'), false)
+  assert.equal(pareceRua('01.310-100'), false)
+  assert.equal(pareceRua('ab'), false)
+  assert.equal(pareceRua('Rua'), true)
+  assert.equal(pareceRua('3 andar'), true)
+})
+
+caso('sugestão vira o formulário; o número só vem da própria sugestão', () => {
+  const s = { logradouro: 'Rua Augusta', numero: '1578', bairro: 'Consolação', cidade: 'São Paulo', estado: 'SP', cep: '01305000', origem: 'busca' }
+  assert.equal(paraOForm(s).numero, '1578')
+  assert.equal(paraOForm({ ...s, numero: null }).numero, '', 'texto digitado não preenche o número')
+  assert.equal(paraOForm({ ...s, numero: null, logradouro: 'Avenida Paulista' }).numero, '')
+  assert.equal(paraOForm(s).cep, '', 'CEP de busca não entra sem conferência')
+})
 console.log(`\n${passou} casos verdes`)

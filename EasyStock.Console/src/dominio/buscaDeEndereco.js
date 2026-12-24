@@ -7,13 +7,12 @@ export const MINIMO_DA_BUSCA = 3
 export const TAMANHO_AZULEJO = 256
 export const ZOOM_DO_MAPA = 16
 
-const CEP = /^\d{5}-?\d{3}$/
-const SO_DIGITOS_E_SEPARADORES = /^[\d\s-]+$/
+const SO_DIGITOS_E_SEPARADORES = /^[\d\s.-]+$/
 
 const semAcento = (texto) => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const aparado = (texto) => String(texto ?? '').trim()
 
-export const ehCep = (texto) => CEP.test(aparado(texto))
+export const ehCep = (texto) => { const t = aparado(texto); return SO_DIGITOS_E_SEPARADORES.test(t) && soDigitos(t).length === 8 }
 
 // CEP parcial (só dígitos, menos de 8) não busca: espera o oitavo dígito.
 export function podeBuscar(texto) {
@@ -23,27 +22,12 @@ export function podeBuscar(texto) {
   return t.length >= MINIMO_DA_BUSCA
 }
 
-export const mascaraDaBusca = (texto) => (/^\d+$/.test(aparado(texto)) ? mascaraCep(texto) : texto)
-
-const COMPLEMENTO = new Set(['ap', 'apt', 'apto', 'apartamento', 'bloco', 'bl', 'casa', 'sala', 'cj', 'conjunto', 'lote', 'lt', 'quadra', 'qd', 'torre', 'fundos', 'loja', 'andar', 'km', 'vila', 'edificio', 'ed'])
-const LIGACOES = new Set(['de', 'da', 'do', 'das', 'dos', 'e'])
-const CEP_NO_TEXTO = /(?<!\d)\d{5}[\s-]?\d{3}(?!\d)/g
-const palavras = (texto) => String(texto ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-
-// Número da casa no texto digitado. Candidato: palavra só de dígitos (sufixo de uma letra vale) que não é palavra da
-// rua escolhida, não vem logo depois de complemento e não faz parte de CEP. Sai também quando depois dele vem palavra
-// da rua ("Rua 13 de Maio"). Sobrou um: é o número; zero ou mais de um: vazio.
-export function numeroDoTexto(texto, logradouro = '') {
-  const daRua = new Set(palavras(logradouro).map(semAcento))
-  const tokens = palavras(String(texto ?? '').replace(CEP_NO_TEXTO, ' '))
-  const norm = tokens.map(semAcento)
-  const achados = tokens.flatMap((t, i) => {
-    const numero = /^\d+[a-z]?$/.test(norm[i]) && !daRua.has(norm[i]) && !COMPLEMENTO.has(norm[i - 1])
-    const nomeDaRuaDepois = norm.slice(i + 1).some(p => /^[a-z]{2,}$/.test(p) && daRua.has(p) && !LIGACOES.has(p))
-    return numero && !nomeDaRuaDepois ? [t] : []
-  })
-  return achados.length === 1 ? achados[0] : ''
+export const mascaraDaBusca = (texto) => {
+  const t = aparado(texto)
+  if (ehCep(t)) return mascaraCep(soDigitos(t))
+  return /^\d+$/.test(t) ? mascaraCep(t) : texto
 }
+
 
 const numeroFinal = (texto) => aparado(texto).match(/[A-Za-zÀ-ÿ][\s,]+(\d{1,6})$/)?.[1] ?? ''
 
@@ -51,6 +35,9 @@ export function textoDaRua(texto) {
   const t = aparado(texto)
   return numeroFinal(t) ? t.replace(/[\s,]+\d{1,6}$/, '') : t
 }
+
+// O texto digitado só vira 'Rua ou avenida' com 3 letras ou mais e sem começar por 5 dígitos (cara de CEP).
+export const pareceRua = (texto) => { const t = aparado(texto); return (t.match(/\p{L}/gu) ?? []).length >= 3 && !/^\d{5}/.test(t) }
 
 // Sem logradouro (cidade de CEP único), a sugestão se nomeia pelo CEP.
 export const rotuloDaSugestao = (s) => (s.logradouro
@@ -82,10 +69,10 @@ export function trechoEmDestaque(rotulo, termo) {
 }
 
 // A sugestão de origem "busca" não traz o CEP ao formulário: ele só entra depois da conferência.
-export function paraOForm(s, texto) {
+export function paraOForm(s) {
   return {
     logradouro: s.logradouro ?? '',
-    numero: s.numero || numeroDoTexto(texto, s.logradouro),
+    numero: s.numero ?? '',
     complemento: '',
     bairro: s.bairro ?? '',
     cidade: s.cidade ?? '',

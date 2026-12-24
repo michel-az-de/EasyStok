@@ -4,7 +4,7 @@ import { CampoTexto } from '../../../componentes/Campo'
 import { Icone } from '../../../componentes/Icone'
 import { Esqueleto } from '../../../componentes/Esqueleto'
 import { mascaraCep, soDigitos } from '../../../dominio/formato'
-import { ehCep, mesmaRuaECidade, paraOForm, rotuloDaSugestao, selosDeCompletude, resumoDeCompletude } from '../../../dominio/buscaDeEndereco.js'
+import { mesmaRuaECidade, paraOForm, pareceRua, rotuloDaSugestao, selosDeCompletude, resumoDeCompletude } from '../../../dominio/buscaDeEndereco.js'
 import { MapaDoPonto } from './MapaDoPonto'
 import { BuscaDeEndereco } from './BuscaDeEndereco'
 import css from './novoEndereco.module.css'
@@ -18,13 +18,15 @@ const CAMPOS_ENDERECO = [
 ]
 const AVISO_DO_CEP = 'Não confirmei o CEP desta rua. Confira.'
 const localDaRua = (f) => [f.bairro, f.cidade && f.estado ? `${f.cidade} - ${f.estado}` : (f.cidade || f.estado)].filter(Boolean).join(' · ')
-const SUGESTAO_ZERADA = { logradouro: '', numero: '', bairro: '', cidade: '', estado: '', cep: '' }
+const VAZIO = { logradouro: '', numero: '', bairro: '', cidade: '', estado: '', cep: '' }
 
 export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, form, mudar, erros, ocupado, contexto, escolhida, escolher, conferencia, formId, formRef, aoEnviar }) {
   const buscaRef = useRef(null), numeroRef = useRef(null), primeiroRef = useRef(null)
   // O operador que mexer no CEP depois da escolha não tem o valor trocado pela conferência que chega depois.
   const cepMexido = useRef(false)
   const mudarCep = (valor) => { cepMexido.current = true; mudar('cep', valor) }
+  // O rascunho manual é o formulário como a pessoa o deixou ao voltar à busca; só 'Preencher à mão' o usa.
+  const rascunho = useRef(null), manual = useRef(false)
 
   // Se a pessoa trocou a rua ou a cidade enquanto a conferência corria, a resposta é de outro endereço: ignora.
   const ruaDaConferencia = Boolean(escolhida) && mesmaRuaECidade(form, escolhida)
@@ -42,21 +44,23 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
   const manter = { complemento: form.complemento, referencia: form.referencia }
   const escolherSugestao = (sugestao) => {
     cepMexido.current = false
-    const campos = { ...paraOForm(sugestao, busca), ...manter }
+    manual.current = false
+    const campos = { ...paraOForm(sugestao), ...manter }
     // Sem rua (cidade de CEP único), o cartão não tem o que confirmar: vai ao formulário completo.
     if (!sugestao.logradouro) { escolher(null); irPara('formulario', campos); return }
     escolher(sugestao)
     irPara('confirmar', campos)
   }
-  // "Preencher à mão": o que veio de sugestão some (Complemento e Ponto de referência ficam). Sem rua digitada no
-  // formulário, o texto da busca vira a rua, se não for CEP.
+  // "Preencher à mão" abre o rascunho manual ou vazio. Dado de sugestão nunca entra; a rua vem do texto da busca só
+  // quando parece rua. Complemento e Ponto de referência são os de agora, em todos os caminhos.
   const preencherAMao = () => {
-    const veioDeSugestao = Boolean(escolhida)
-    const ruaDigitada = veioDeSugestao ? '' : form.logradouro
     escolher(null)
-    const daBusca = !ruaDigitada && busca.trim() && !ehCep(busca) ? { logradouro: busca.trim() } : {}
-    irPara('formulario', { ...(veioDeSugestao ? SUGESTAO_ZERADA : {}), ...daBusca })
+    manual.current = true
+    const doRascunho = rascunho.current ?? { ...VAZIO, logradouro: pareceRua(busca) ? busca.trim() : '' }
+    irPara('formulario', { ...doRascunho, complemento: form.complemento, referencia: form.referencia })
   }
+  // Sair do formulário manual guarda o rascunho; o formulário aberto por sugestão ("Editar campos") não vira rascunho.
+  const sairDoFormulario = () => { if (manual.current) rascunho.current = { ...form }; irPara('buscar') }
   const selos = selosDeCompletude(form)
   const conferido = conferencia.estado === 'conferido' && soDigitos(form.cep) === soDigitos(conferencia.cep)
   const avisoDoCep = conferencia.estado === 'nao' && !soDigitos(form.cep) ? AVISO_DO_CEP : undefined
@@ -107,7 +111,7 @@ export function NovoEndereco({ etapa, irPara, preencher, busca, aoMudarBusca, fo
 
   return <form key="formulario" id={formId} ref={formRef} onSubmit={aoEnviar} className={`${css.etapa} ${css.formulario}`} noValidate>
     <div>
-      <Botao variante="texto" onClick={() => irPara('buscar')} disabled={ocupado}>Voltar à busca</Botao>
+      <Botao variante="texto" onClick={sairDoFormulario} disabled={ocupado}>Voltar à busca</Botao>
     </div>
     {selosDeCima}
     <div className={css.campos}>

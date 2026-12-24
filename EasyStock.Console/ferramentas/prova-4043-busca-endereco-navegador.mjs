@@ -9,16 +9,18 @@ import { crc32, deflateSync } from 'node:zlib'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 
 const raiz = resolve(import.meta.dirname, '../.build/4043')
-const pasta = resolve(raiz, 'cadastros-ficha')
+const nomeDaVariante = process.env.VARIANTE_4043 ?? '1280-claro'
+const pastaDaVariante = resolve(raiz, nomeDaVariante)
+const pasta = resolve(pastaDaVariante, 'cadastros-ficha')
 mkdirSync(pasta, { recursive: true })
 writeFileSync(resolve(pasta, 'index.html'), '<html lang="pt-BR"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="./cena.jsx"></script></html>')
 writeFileSync(resolve(pasta, 'cena.jsx'), `
 import React,{useState} from 'react'; import {createRoot} from 'react-dom/client';
-import {ContextoEstado,ContextoAcoes} from '../../../src/aplicacao/contextos';
-import {ContextoAcessoModulos} from '../../../src/aplicacao/acessoModulos';
-import {ContextoRascunhosDosAjustes,useGravacoesDosAjustes} from '../../../src/aplicacao/rascunhosDosAjustes';
-import {PainelCadastros} from '../../../src/features/gestao/cadastros/PainelCadastros';
-import '../../../src/estilos/base.css';
+import {ContextoEstado,ContextoAcoes} from '../../../../src/aplicacao/contextos';
+import {ContextoAcessoModulos} from '../../../../src/aplicacao/acessoModulos';
+import {ContextoRascunhosDosAjustes,useGravacoesDosAjustes} from '../../../../src/aplicacao/rascunhosDosAjustes';
+import {PainelCadastros} from '../../../../src/features/gestao/cadastros/PainelCadastros';
+import '../../../../src/estilos/base.css';
 document.body.style.cssText='margin:0;padding:16px;box-sizing:border-box;background:var(--fundo);font-family:var(--f-corpo);color:var(--tinta)';
 const tela = new URLSearchParams(location.search).get('tela') ?? 'clientes';
 function Cena(){const [rascunhos,definir]=useState({});const gravacoes=useGravacoesDosAjustes();return <ContextoAcessoModulos.Provider value={{acoes:{editarCadastrosClientes:true,verCadastrosClientes:true,verPedidos:true},permite:()=>true}}><ContextoEstado.Provider value={{fonteApi:true,conversas:[],selecionada:null}}><ContextoAcoes.Provider value={{}}><ContextoRascunhosDosAjustes.Provider value={{rascunhos,definir:(chave,valor)=>definir(atual=>({...atual,[chave]:valor})),...gravacoes}}><PainelCadastros tela={tela}/></ContextoRascunhosDosAjustes.Provider></ContextoAcoes.Provider></ContextoEstado.Provider></ContextoAcessoModulos.Provider>}
@@ -50,7 +52,7 @@ function pngMapa(largura = 256, altura = 256) {
   cabecalho.writeUInt32BE(largura, 0); cabecalho.writeUInt32BE(altura, 4); cabecalho[8] = 8; cabecalho[9] = 2
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), bloco('IHDR', cabecalho), bloco('IDAT', deflateSync(raw)), bloco('IEND', Buffer.alloc(0))])
 }
-const azulejo = resolve(raiz, 'azulejo-simulado.png')
+const azulejo = resolve(pastaDaVariante, 'azulejo-simulado.png')
 writeFileSync(azulejo, pngMapa())
 
 const AVENIDA = { logradouro: 'Avenida Paulista', numero: null, bairro: 'Bela Vista', cidade: 'São Paulo', estado: 'SP', cep: '01310100', lat: -23.5614, lng: -46.6559, origem: 'busca' }
@@ -86,7 +88,7 @@ const buscar = (texto) => {
   return []
 }
 
-const base = `${process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'}/.build/4043/cadastros-ficha/index.html`
+const base = `${process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'}/.build/4043/${nomeDaVariante}/cadastros-ficha/index.html`
 const VARIANTES = [
   { nome: '1280-claro', largura: 1280, altura: 900, tema: 'light' },
   { nome: '1280-escuro', largura: 1280, altura: 900, tema: 'dark' },
@@ -178,7 +180,8 @@ async function rodarVariante(variante) {
     const numero = modal.getByRole('textbox', { name: 'Número', exact: true })
     await numero.waitFor()
     assert.equal(await numero.evaluate(el => el === document.activeElement), true, 'número recebe o foco')
-    assert.equal(await numero.inputValue(), '1000', 'número do texto digitado')
+    assert.equal(await numero.inputValue(), '', 'número não vem do texto digitado')
+    await numero.fill('1000')
     await modal.getByText('CEP desta rua. Confira pelo número.').waitFor()
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '01310-100')
     assert.equal(await modal.locator('img[src*="tile.openstreetmap.org"]').count() > 0, true, 'azulejos do mapa')
@@ -309,6 +312,7 @@ async function rodarVariante(variante) {
     await modal.getByRole('option', { name: /Rua Augusta/ }).first().click()
     const escritasAntes = escritas.length
     await modal.getByRole('textbox', { name: 'Número', exact: true }).press('Enter')
+    await pagina.waitForTimeout(300)
     assert.equal(escritas.length, escritasAntes, 'Enter durante a conferência não grava')
     assert.equal(await botaoGravar(modal).isDisabled(), true, 'gravar espera a conferência')
     await modal.getByText('Não confirmei o CEP desta rua. Confira.').waitFor({ timeout: 8000 })
@@ -345,6 +349,21 @@ async function rodarVariante(variante) {
     await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
 
+    // 6g. Preencher à mão depois de CEP único não herda cidade, UF nem CEP da sugestão (item 2).
+    ;({ modal } = await abrirNovoEndereco())
+    await campoBusca(modal).pressSequentially('cidade unica')
+    await modal.getByRole('option', { name: /CEP 01000-000/ }).click()
+    await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).waitFor()
+    await modal.getByRole('button', { name: 'Voltar à busca', exact: true }).click()
+    await campoBusca(modal).fill('Rua Augusta')
+    await modal.getByRole('button', { name: 'Preencher à mão', exact: true }).click()
+    assert.equal(await modal.getByRole('textbox', { name: 'Cidade', exact: true }).inputValue(), '', 'cidade da sugestão não entra')
+    assert.equal(await modal.getByRole('textbox', { name: 'UF', exact: true }).inputValue(), '', 'UF da sugestão não entra')
+    assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '', 'CEP da sugestão não entra')
+    assert.equal(await modal.getByRole('textbox', { name: 'Rua ou avenida', exact: true }).inputValue(), 'Rua Augusta')
+    await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await modal.getByRole('button', { name: 'Descartar', exact: true }).click()
+    await modal.waitFor({ state: 'detached' })
     // 6f. Resposta atrasada de um termo antigo não aparece depois da resposta do termo novo (item 9).
     retencao = 'paulista'
     ;({ modal } = await abrirNovoEndereco())
@@ -414,7 +433,7 @@ async function rodarVariante(variante) {
 try {
   // As variantes rodam juntas, cada uma no seu contexto: em fila passam do teto de 180 s do rodador.
   await Promise.all(VARIANTES.map(rodarVariante))
-  writeFileSync(resolve(raiz, 'resultado-navegador.json'), JSON.stringify(resultados, null, 2))
+  writeFileSync(resolve(pastaDaVariante, 'resultado-navegador.json'), JSON.stringify(resultados, null, 2))
   console.log(`#4043 navegador: ${resultados.length} variantes; ${resultados.map(r => `${r.variante}: ${r.prints} prints, ${r.posts} gravações`).join('; ')}`)
 } finally {
   await browser.close()
