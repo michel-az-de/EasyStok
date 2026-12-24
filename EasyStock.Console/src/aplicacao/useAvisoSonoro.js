@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { tocarAviso } from '../infra/som'
-import { motivoVisivel } from '../dominio/atencao'
+import { motivoDePrecisar } from '../dominio/atencao'
 import { naFilaPrecisaDeVoce } from '../dominio/grupoDaFila'
 import { notificar } from '../infra/notificacaoNavegador'
 import { TIPOS_DE_AVISO, avisosDoRetrato } from '../dominio/aviso'
@@ -63,13 +63,15 @@ export function useAvisoSonoro({
       // para conversa que o chip não contava.
       const pausado = assumidas[c.id] ?? false
       const precisa = naFilaPrecisaDeVoce(c, agora, pausado, aberta, janelas, expediente)
+      const motivo = precisa ? motivoDePrecisar(c, agora, pausado, aberta, janelas, expediente) : null
       return [c.id, {
         ...pagamentoDoRetrato(c.pedido),
         precisa,
         ultimaMensagemClienteId: ultimaDoCliente?.id ?? null,
         etapa: c.pedido?.estado ?? null,
         nome: c.nome ?? '',
-        motivo: precisa ? motivoVisivel(c, agora, pausado, aberta, janelas, expediente) : null,
+        motivo: motivo?.texto ?? null,
+        motivoChave: motivo?.chave ?? null,
       }]
     }))
     const antes = anterior.current

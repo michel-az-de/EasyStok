@@ -55,11 +55,13 @@ const mensagens = {
   vencida: [entrada('m2', 30, 'Bom dia')],
 }
 let chamadas = [], quebrado = false
-globalThis.fetch = async (url) => {
+let pendurado = null
+globalThis.fetch = async (url, opcoes) => {
   const { pathname } = new URL(String(url), 'http://api.teste')
   chamadas.push(pathname)
   const [, id, parte] = /conversas\/([^/]+)\/(pedido|mensagens)$/.exec(pathname) ?? []
   if (id && quebrado) return new Response(JSON.stringify({ error: { code: 'X', message: 'fora' } }), { status: 500, headers: { 'Content-Type': 'application/json' } })
+  if (id === pendurado) return new Promise((_, rejeitar) => opcoes.signal?.addEventListener('abort', () => rejeitar(opcoes.signal.reason), { once: true }))
   const data = !id ? lista : parte === 'pedido' ? pedidos[id] ?? null : mensagens[id] ?? []
   return new Response(JSON.stringify({ data }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }
@@ -78,6 +80,15 @@ assert.deepEqual(detalhes, ['alergia/mensagens', 'divergente/pedido', 'normal/pe
 quebrado = true
 chamadas = []
 assert.equal(noInicio(await lerInboxDoHub()), 2, 'detalhe fora do ar: vale o que a lista diz (aprovação e espera), sem derrubar o Início')
+
+// Um detalhe pendurado vence o prazo da etapa e não derruba a contagem (o ciclo manda o sinal dele).
+quebrado = false
+pendurado = 'divergente'
+let relogio
+const semResposta = new Promise((_, rejeitar) => { relogio = setTimeout(() => rejeitar(new Error('a contagem ficou presa no detalhe pendurado')), 2000) })
+assert.equal(noInicio(await Promise.race([lerInboxDoHub(new AbortController().signal, 50), semResposta])), noBalcao - 1, 'vale o que já foi lido')
+clearTimeout(relogio)
+pendurado = null
 
 const parada = new AbortController()
 parada.abort()

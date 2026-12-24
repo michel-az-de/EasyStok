@@ -70,14 +70,18 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
     if (visivel) return
     pedidoDeSugestao.current = null
     setSemSugestao(false)
+    setSugerindo(false)
   }, [visivel])
   async function sugerir() {
     const pedido = {}
     pedidoDeSugestao.current = pedido
     setSemSugestao(false)
     setSugerindo(true)
+    // #4070: o botão desabilita ou some; sem o foco na nota, o que ela digitar vira atalho da conversa de trás.
+    campo.current.focus()
     const sugestao = await aoSugerir()
-    setSugerindo(false)
+    // #4070: a resposta velha não encerra a espera do pedido novo.
+    if (pedidoDeSugestao.current === pedido) setSugerindo(false)
     if (!montada.current || pedidoDeSugestao.current !== pedido || salvando.current) return
     if (!sugestao) return setSemSugestao(true)
     // O texto do campo agora, não o do clique: ela pode ter seguido digitando.

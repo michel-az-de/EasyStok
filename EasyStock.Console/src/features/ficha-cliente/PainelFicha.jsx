@@ -17,7 +17,7 @@ import { acoesDaConversa } from '../../dominio/acoesDaConversa'
 import { faltaDaCobranca, valorSugeridoParaBaixa } from '../../dominio/cobranca'
 import { faixaDoPedido } from '../../dominio/entrega'
 import { faixasDeDistancia, situacaoDoCep } from '../../dominio/areaEntrega'
-import { bannerDoEnderecoCapturado, leadSemCadastro } from '../../dominio/cadastroDoLead'
+import { bannerDoEnderecoCapturado, leadSemCadastro, temPosVenda } from '../../dominio/cadastroDoLead'
 import { ROTULOS, rotuloDoPedido } from '../../dominio/rotulos'
 import { comandaTravada, numeroDaComanda, pedidoEncerrado, totalDoPedido } from '../../dominio/pedido'
 import { faltaPagar } from '../../dominio/pagamento'
@@ -324,7 +324,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
           {editavel && pedidoCriado && <AcessoDaFicha icone="credit-card" titulo="Pagamento" resumo={resumoPagamento} aoAbrir={() => setSecao('pagamento')} />}
           {!semCompra && <AcessoDaFicha icone="historico" titulo="Histórico do cliente"
             resumo={cliente.pedidos != null ? `${cliente.pedidos} ${cliente.pedidos === 1 ? 'compra' : 'compras'}` : 'Notas e conversas'} aoAbrir={abrirFicha} />}
-          {editavel && pedidoCriado && (pedido.ocorrencia || posVenda || (fonteApi && !leadSemCadastro(selecionada))) && <AcessoDaFicha icone="undo-2" titulo="Pós-venda"
+          {editavel && pedidoCriado && temPosVenda(selecionada, { fonteApi }) && <AcessoDaFicha icone="undo-2" titulo="Pós-venda"
             resumo={pedido.ocorrencia ? 'Acompanhar problema relatado' : 'Ocorrências e devoluções'} aoAbrir={() => setSecao('pos-venda')} />}
         </nav>
         <div className={css.notasDaFicha}>

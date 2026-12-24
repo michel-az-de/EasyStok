@@ -81,6 +81,16 @@ try {
   }
   assert.doesNotMatch(await page.locator('body').innerText(), /Origem não informada|Cadastrar para salvar/)
 
+  // Recolher pela Ficha: o botão some, e o foco segue para o menu da nota.
+  await abrirConversa(page, 'c-cli')
+  const ficha = page.locator('[class*="notasDaFicha"]')
+  await ficha.getByRole('button', { name: 'Opções da nota' }).click()
+  await page.getByRole('menuitem', { name: 'Destacar nota' }).click()
+  await ficha.getByRole('button', { name: 'Recolher nota à ficha' }).press('Enter')
+  await ficha.getByRole('button', { name: 'Opções da nota' }).waitFor()
+  await page.waitForTimeout(300)
+  assert.ok(await page.evaluate(() => document.activeElement?.hasAttribute('data-foco-reserva') && Boolean(document.activeElement.closest('[class*="notasDaFicha"]'))), 'recolher pela Ficha mantém o foco nela')
+
   await abrirConversa(page, 'c-zap')
   await page.locator('[data-linha-passagem]').waitFor()
   assert.match(await page.locator('[data-linha-passagem]').innerText(), /passou para você/)
@@ -96,6 +106,19 @@ try {
   await page.waitForTimeout(500)
   assert.equal(mock.assumidas, 2, 'assume por A')
   await page.context().close()
+
+  // Sugestão que falha: o foco está na nota, e as letras não viram atalho.
+  const falha = await abrir(1596, (route) => route.fulfill({ status: route.request().postDataJSON().para === 'nota' ? 503 : 204 }))
+  await abrirConversa(falha.page, 'c-zap')
+  await falha.page.getByRole('button', { name: /nota interna/i }).first().click()
+  const notaDaFalha = falha.page.getByRole('dialog', { name: /Nota interna de/ })
+  await notaDaFalha.getByRole('button', { name: 'Sugerir' }).click()
+  await notaDaFalha.getByText('Sem sugestão agora.').waitFor()
+  await falha.page.keyboard.type('alergia')
+  await falha.page.waitForTimeout(500)
+  assert.equal(await notaDaFalha.getByRole('textbox').inputValue(), 'alergia', 'o texto vai para a nota')
+  assert.equal(falha.mock.assumidas, 0, 'letra digitada não assume')
+  await falha.page.context().close()
 
   // "Sugerir" soma ao que está no campo quando a resposta chega, descarta se a nota fechou e avisa sem resultado.
   const pedidos = []
@@ -129,8 +152,14 @@ try {
   await campo.press('Escape')
   await camada.waitFor({ state: 'hidden' })
   await abrirNota()
-  await soltar('Chegou depois de fechar')
+  // Reabre pronta para pedir de novo; a resposta velha não entra nem encerra a espera do pedido novo.
   await sugerir.waitFor()
+  await sugerir.click()
+  while (pedidos.length < 2) await nova.page.waitForTimeout(50)
+  await pedidos.shift().fulfill({ json: { data: { texto: 'Chegou depois de fechar' } } })
+  await nova.page.waitForTimeout(300)
+  await soltar(null)
+  await semSugestao.waitFor()
   assert.equal(await campo.inputValue(), somada, 'fechou na espera: descarta')
   await sugerir.click()
   await soltar(null)

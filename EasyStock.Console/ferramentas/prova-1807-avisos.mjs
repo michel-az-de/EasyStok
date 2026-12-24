@@ -171,6 +171,16 @@ await confere('C1b. #4068: cliente respondeu e voltou para a fila, sem outro mot
   assert.deepEqual(tipos(avisosDe(base, semFala)), [T.PASSOU_PARA_VOCE], 'sem mensagem nova, passar para a fila continua avisando')
 })
 
+await confere('C1c. #4068: link vencido não vira "Precisa de você" quando o cliente volta a escrever', () => {
+  const vencido = { etapa: 'aguardando', precisa: true, motivo: 'Pedido 1: Link vencido', motivoChave: 'cobranca' }
+  assert.deepEqual(tipos(avisosDe(base, retrato([['c1', linha({ ...vencido, ultimaMensagemClienteId: 'm2' })]]))), [T.MENSAGEM_NOVA])
+  assert.deepEqual(tipos(avisosDe(base, retrato([['c1', linha(vencido)]]))), [T.PASSOU_PARA_VOCE], 'sem mensagem nova segue como está')
+  for (const motivoChave of ['restricao', 'atraso-entrega', 'valor-diferente', 'pedido-atrasado']) {
+    const depois = retrato([['c1', linha({ ...vencido, motivoChave, ultimaMensagemClienteId: 'm2' })]])
+    assert.deepEqual(tipos(avisosDe(base, depois)), [T.PASSOU_PARA_VOCE], motivoChave)
+  }
+})
+
 await confere('C2. pedido que virou pago avisa como pagamento, não como etapa', () => {
   const depois = retrato([['c1', linha({ etapa: 'pago', pago: true })]])
   assert.ok(!tipos(avisosDe(base, depois)).includes(T.ETAPA_DO_PEDIDO))

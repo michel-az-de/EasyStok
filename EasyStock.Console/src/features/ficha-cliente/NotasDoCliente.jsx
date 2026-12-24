@@ -54,13 +54,18 @@ function NotaRegistrada({ mesa, conversaId, clienteId, clienteNome, nota }) {
   const solta = mesa.estaSolta(clienteId, nota.id)
   const idTexto = useId()
   const artigo = useRef(null)
+  // #4070: o botão some no clique; o foco segue para o menu da nota, que só volta depois que o React redesenha.
+  function recolher() {
+    mesa.recolher(clienteId, nota.id)
+    requestAnimationFrame(() => requestAnimationFrame(() => artigo.current?.querySelector('[data-foco-reserva]')?.focus({ preventScroll: true })))
+  }
   return <article ref={artigo} className={solta ? css.referencia : css.nota}>
     {solta ? <><Icone nome="nota" tamanho={20} /><span>Nota solta{nota.autor ? ` · ${nota.autor.trim().split(/\s+/)[0]}` : ''}</span></>
       : <><small>{rotuloDaNota(nota)}</small><p id={idTexto} className={css.texto}>{nota.texto}</p></>}
     {nota.id && !solta && <MenuDaNota idTexto={idTexto} data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)}
       aoDestacar={() => mesa.soltar({ conversaId, clienteId, clienteNome, nota }, { currentTarget: artigo.current })} />}
     {nota.id && solta && (
-      <BotaoIcone className={css.recolher} data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)} rotulo="Recolher nota à ficha" icone="arrow-left" onClick={() => mesa.recolher(clienteId, nota.id)} />
+      <BotaoIcone className={css.recolher} data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)} rotulo="Recolher nota à ficha" icone="arrow-left" onClick={recolher} />
     )}
   </article>
 }

@@ -2,6 +2,7 @@ import { SITUACOES } from './areaEntrega'
 import { telefoneNaTela } from './cadastros'
 import { ehVisitante } from './nomeDoContato'
 import { mascaraCep, partesDoEndereco, soDigitos } from './formato'
+import { pedidoEncerrado } from './pedido'
 
 // #3207 (S82): converter lead em cliente tem um caminho só. A lógica mora aqui, sem tela.
 
@@ -12,6 +13,15 @@ export const ROTULO_CONFERIR_IDENTIDADE = 'Conferir identidade'
 // Lead é a conversa de quem ainda não tem cadastro. Na demonstração o cliente antigo também não
 // traz clienteId, por isso a conta decide e o clienteId só confirma que não há cadastro ligado.
 export const leadSemCadastro = (conversa) => conversa?.conta === 'lead' && !conversa.clienteId
+
+// #4071: sem cadastro, pós-venda é só de quem comprou (entregue ou dinheiro recebido); cancelado sem pagar não.
+export function temPosVenda(conversa, { fonteApi = false } = {}) {
+  const { pedido } = conversa
+  if (!pedido) return false
+  if (pedido.ocorrencia) return true
+  if (leadSemCadastro(conversa)) return pedido.estado === 'entregue' || pedido.totalPagoApi > 0 || Boolean(pedido.cobranca?.pagaEm)
+  return fonteApi || pedidoEncerrado(pedido)
+}
 
 // Qual ação o cartão mostra. Lead: "Cadastrar cliente" é a principal e vincular a um cadastro que já
 // existe fica como ação discreta (só com o servidor, que é quem confere os candidatos). Cliente:
@@ -69,20 +79,33 @@ export const enderecoDoCep = (item) => [item?.logradouro, item?.bairro].filter(B
 
 export const usarEnderecoDoCep = (form, achado) => ({ ...form, enderecoSemCep: achado, peloCep: achado, cepDoTexto: form.cep })
 
+// O que a pessoa escreveu depois do texto do CEP (número, complemento), com o separador; null se o texto é dela.
+const restoDoCep = (texto, peloCep) => {
+  const resto = peloCep && texto.startsWith(peloCep) ? texto.slice(peloCep.length) : null
+  return resto === '' || /^[\s,-]/.test(resto ?? '') ? resto : null
+}
+const semSeparador = (resto) => resto.replace(/^[\s,-]+/, '')
+
 // Só escreve em campo vazio ou no que o próprio CEP escreveu antes (`peloCep`); o digitado fica.
-// Trocado o CEP e sem achado, a rua do anterior sai: não pode ser gravada com o CEP novo.
+// Trocado o CEP e sem achado, a rua do anterior sai: não pode ser gravada com o CEP novo. A sobra fica
+// (#4071) e é guardada para voltar no endereço seguinte: a busca fica sem achado enquanto o CEP é redigitado.
 export function preencherPeloCep(form, achado) {
-  const doCep = Boolean(form.peloCep) && form.enderecoSemCep === form.peloCep
-  if (!achado) return doCep && form.cep !== form.cepDoTexto ? { ...form, enderecoSemCep: '', peloCep: '' } : form
-  return form.enderecoSemCep.trim() && !doCep ? form : usarEnderecoDoCep(form, achado)
+  const guardado = !form.peloCep && Boolean(form.sobraDoCep) && form.enderecoSemCep === semSeparador(form.sobraDoCep)
+  const resto = guardado ? form.sobraDoCep : restoDoCep(form.enderecoSemCep, form.peloCep)
+  if (!achado) {
+    if (guardado || resto === null || form.cep === form.cepDoTexto) return form
+    return { ...form, enderecoSemCep: semSeparador(resto), peloCep: '', ...(resto && { sobraDoCep: resto }) }
+  }
+  if (resto === null) return form.enderecoSemCep.trim() ? form : usarEnderecoDoCep(form, achado)
+  if (achado === form.peloCep && form.cep === form.cepDoTexto) return form
+  return { ...usarEnderecoDoCep(form, achado), enderecoSemCep: achado + resto }
 }
 
 // O número é escrito no fim de "Rua, Bairro", e `partesDoEndereco` leria a última parte como bairro:
 // o que sobra depois do texto do CEP vai para entre a rua e o bairro.
 export function enderecoParaSalvar({ enderecoSemCep, peloCep }) {
   const texto = enderecoSemCep.trim()
-  const resto = peloCep && texto.startsWith(peloCep) ? texto.slice(peloCep.length) : ''
-  const sobra = /^[\s,-]/.test(resto) ? resto.replace(/^[\s,-]+/, '') : ''
+  const sobra = semSeparador(restoDoCep(texto, peloCep) ?? '')
   if (!sobra) return texto
   const [rua, ...bairro] = peloCep.split(', ')
   return [rua, sobra, ...bairro].join(', ')

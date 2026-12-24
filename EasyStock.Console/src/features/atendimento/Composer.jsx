@@ -38,6 +38,7 @@ import { CartaoSugestaoDaClaude } from './CartaoSugestaoDaClaude'
 import { useSugestaoDeResposta } from '../../aplicacao/useSugestaoDeResposta'
 import { perguntasQueFaltam } from '../../dominio/perguntasSugeridas'
 import { devolverFocoAoCartaoAberto } from './focoDaLista'
+import { devolverFocoAoCampoDeMensagem } from './focoDoComposer'
 import { primeiroNomeDaConversa } from '../../dominio/nomeDoContato'
 import css from './atendimento.module.css'
 import cssAnexos from './composerAnexos.module.css'
@@ -120,7 +121,7 @@ export function Composer({
   })
   const usarSugestao = () => { escreverNoCampo(sugestaoNaTela.texto); sugestaoNaTela.dispensar() }
   // O botão focado sai da tela junto com o cartão; sem levar o foco ao campo, as letras viram atalho.
-  const descartarSugestao = () => { textareaDoCampo()?.focus(); sugestaoNaTela.dispensar() }
+  const descartarSugestao = () => { devolverFocoAoCampoDeMensagem(); sugestaoNaTela.dispensar() }
   // #1424: modal de programar mensagem, guardada pelo id da conversa (trocar de conversa fecha).
   const [programarEm, setProgramarEm] = useState(null)
   const { ler } = useArquivoComoDataUrl()

@@ -8,7 +8,9 @@ const loja = criarSugestoes({ pedir: (conversaId, para = 'resposta') => sugerirR
 export function useSugestaoDeResposta({ conversaId, mensagens, pode, temRascunho, ativo }) {
   const chave = chaveDaSugestao({ conversaId, mensagens, pode, temRascunho, ativo })
   const estado = useSyncExternalStore(loja.assinar, () => loja.ver(chave))
-  useEffect(() => loja.observar(chave, conversaId), [chave, conversaId])
+  // #4070: assina a pausa do 503, para a conversa aberta durante ela ganhar sugestão quando a IA volta.
+  const ligada = useSyncExternalStore(loja.assinar, loja.ligada)
+  useEffect(() => loja.observar(chave, conversaId), [chave, conversaId, ligada])
   if (!estado || (!estado.pensando && !estado.texto)) return null
   return { ...estado, outra: () => loja.outra(chave, conversaId), dispensar: () => loja.dispensar(chave) }
 }

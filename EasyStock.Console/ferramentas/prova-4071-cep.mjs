@@ -16,7 +16,7 @@ registerHooks({
   },
 })
 
-const { enderecoDoCep, preencherPeloCep, ofertaDoCep, usarEnderecoDoCep, avisoDaBuscaDoCep, valoresIniciaisDoCadastro, enderecoParaSalvar } = await import('../src/dominio/cadastroDoLead.js')
+const { enderecoDoCep, preencherPeloCep, ofertaDoCep, usarEnderecoDoCep, avisoDaBuscaDoCep, valoresIniciaisDoCadastro, enderecoParaSalvar, temPosVenda } = await import('../src/dominio/cadastroDoLead.js')
 
 const nomeInicial = (nome) => valoresIniciaisDoCadastro({ nome, contato: 'visitante-59', canal: 'ChatSite', cliente: {} }).nome
 assert.equal(nomeInicial('visitante-59'), '', 'código do canal não é nome')
@@ -32,7 +32,10 @@ const preenchido = preencherPeloCep(vazio, 'Rua A, Centro')
 assert.equal(preenchido.enderecoSemCep, 'Rua A, Centro')
 assert.equal(preencherPeloCep(preenchido, 'Rua B').enderecoSemCep, 'Rua B', 'trocou o CEP, texto intocado: atualiza')
 const mexido = { ...preenchido, enderecoSemCep: 'Rua A, Centro, 10' }
-assert.equal(preencherPeloCep(mexido, 'Rua B'), mexido, 'a pessoa mexeu: não toca')
+assert.equal(preencherPeloCep(mexido, 'Rua B').enderecoSemCep, 'Rua B, 10', 'trocou a rua, o número fica')
+assert.equal(preencherPeloCep(mexido, 'Rua A, Centro'), mexido, 'mesmo CEP: não toca')
+const refeito = { ...preenchido, enderecoSemCep: 'Rua das Flores, 3' }
+assert.equal(preencherPeloCep(refeito, 'Rua B'), refeito, 'escrito do zero: não toca')
 assert.equal(preencherPeloCep(vazio, ''), vazio, 'sem achado não escreve')
 
 const digitado = { enderecoSemCep: 'Rua das Flores, 3' }
@@ -69,5 +72,27 @@ const trocado = { ...doCep, cep: '99999-999' }
 assert.deepEqual(preencherPeloCep(trocado, ''), { ...trocado, enderecoSemCep: '', peloCep: '' })
 assert.equal(preencherPeloCep(doCep, ''), doCep, 'mesmo CEP sem resposta: o texto fica')
 const completado = { ...trocado, enderecoSemCep: 'Avenida Paulista, Bela Vista, 1000' }
-assert.equal(preencherPeloCep(completado, ''), completado, 'a pessoa mexeu: não apaga')
+const semRua = preencherPeloCep(completado, '')
+assert.equal(semRua.enderecoSemCep, '1000', 'CEP novo sem resultado: sai a rua velha, fica a sobra')
+assert.equal(preencherPeloCep(semRua, ''), semRua)
+assert.equal(preencherPeloCep(semRua, 'Rua B, Moema').enderecoSemCep, 'Rua B, Moema, 1000', 'a sobra volta no endereço novo')
+const outraSobra = { ...semRua, enderecoSemCep: 'Rua C, 5' }
+assert.equal(preencherPeloCep(outraSobra, 'Rua B, Moema'), outraSobra, 'reescreveu: não toca')
+const vencidoPeloCep = { ...doCep, enderecoSemCep: 'Rua Outra, 3', cep: '99999-999' }
+assert.equal(preencherPeloCep(vencidoPeloCep, ''), vencidoPeloCep, 'texto do zero nunca se perde')
+
+// Pós-venda: sem cadastro, só quem comprou.
+const conversaCom = (pedido, extra = { conta: 'lead' }) => ({ ...extra, pedido })
+const posVenda = (pedido, extra, fonteApi = true) => temPosVenda(conversaCom(pedido, extra), { fonteApi })
+assert.equal(posVenda({ estado: 'cancelado' }), false, 'visitante que não comprou')
+assert.equal(posVenda({ estado: 'aguardando' }), false)
+assert.equal(posVenda({ estado: 'entregue' }), true)
+assert.equal(posVenda({ estado: 'cancelado', totalPagoApi: 50 }), true, 'dinheiro recebido')
+assert.equal(posVenda({ estado: 'cancelado', cobranca: { pagaEm: 1 } }, undefined, false), true)
+assert.equal(posVenda({ estado: 'cancelado', ocorrencia: {} }), true, 'problema relatado segue à mão')
+const cliente = { conta: 'cliente', clienteId: 'x' }
+assert.equal(posVenda({ estado: 'aguardando' }, cliente), true, 'cadastrado no modo API segue igual')
+assert.equal(posVenda({ estado: 'cancelado' }, cliente, false), true)
+assert.equal(posVenda({ estado: 'aguardando' }, cliente, false), false)
+assert.equal(posVenda(undefined, cliente), false)
 console.log('ok prova-4071-cep')

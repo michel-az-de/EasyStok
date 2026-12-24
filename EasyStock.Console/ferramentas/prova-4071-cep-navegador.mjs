@@ -34,6 +34,17 @@ await conferir('com texto digitado não sobrescreve; o botão usa o achado', asy
   assert.equal(await usar.count(), 0)
   await p.context().close()
 })
+await conferir('CEP corrigido com o número já escrito leva a rua nova e guarda o número', async () => {
+  const { p, endereco, cep } = await abrirCom([rua])
+  await cep.fill('01001000')
+  await p.waitForFunction(() => [...document.querySelectorAll('input, textarea')].some((n) => n.value === 'Praça da Sé, Sé'))
+  await endereco.fill('Praça da Sé, Sé, 123')
+  await p.context().route('**/api/enderecos/sugestoes**', (route) => route.fulfill({ json: { data: [{ ...rua, logradouro: 'Rua B', bairro: 'Moema', cep: '04077000' }] } }))
+  await cep.fill('04077000')
+  await p.waitForFunction(() => [...document.querySelectorAll('input, textarea')].some((n) => n.value === 'Rua B, Moema, 123'), null, { timeout: 5000 })
+  assert.equal(await endereco.inputValue(), 'Rua B, Moema, 123')
+  await p.context().close()
+})
 await conferir('CEP sem resposta mostra a dica', async () => {
   const { p, endereco, cep } = await abrirCom([])
   await cep.fill('99999999')

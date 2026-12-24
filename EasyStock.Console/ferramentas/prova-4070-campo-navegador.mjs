@@ -18,8 +18,9 @@ const SUGERIDA = 'Temos sim! Para quantas pessoas vai ser, e prefere entrega ou 
 
 const browser = await chromium.launch({ headless: true })
 const erros = []
-async function abrir(largura) {
-  const contexto = await browser.newContext({ viewport: { width: largura, height: 800 }, locale: 'pt-BR', reducedMotion: 'reduce' })
+async function abrir(largura, { opcoes = {}, ia, relogio = false } = {}) {
+  const contexto = await browser.newContext({ viewport: { width: largura, height: 800 }, locale: 'pt-BR', reducedMotion: 'reduce', ...opcoes })
+  if (relogio) await contexto.clock.install()
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
   const mock = { sugestoes: [], enviadas: 0 }
@@ -29,6 +30,7 @@ async function abrir(largura) {
     const ok = (data) => route.fulfill({ json: { data } })
     if (path === '/api/atendimento/ia/resposta') {
       mock.sugestoes.push(route.request().postDataJSON())
+      if (ia) return ia(route, mock.sugestoes.length)
       await new Promise((r) => setTimeout(r, 400))
       return route.fulfill({ json: { data: { texto: mock.sugestoes.length > 2 ? 'Outra resposta.' : SUGERIDA } } })
     }
@@ -139,7 +141,21 @@ try {
   assert.ok(await campo(outra.page).evaluate((el) => el === document.activeElement), 'descartar leva o foco ao campo')
   await outra.page.context().close()
 
-  const cel = await abrir(390)
+  // Aberta durante a pausa do 503, a conversa ganha a sugestão quando a IA volta; a fala que levou o 503 não é pedida de novo.
+  const pausa = await abrir(1596, { relogio: true, ia: (route, n) => (n === 1 ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { data: { texto: SUGERIDA } } })) })
+  await abrirConversa(pausa.page, 'c-zap')
+  while (!pausa.mock.sugestoes.length) await pausa.page.waitForTimeout(50)
+  await abrirConversa(pausa.page, 'c-site')
+  await pausa.page.waitForTimeout(1300)
+  assert.equal(pausa.mock.sugestoes.length, 1, '503 pausa os pedidos')
+  await pausa.page.clock.fastForward('05:01')
+  await cartao(pausa.page).getByText(SUGERIDA).waitFor()
+  await abrirConversa(pausa.page, 'c-zap')
+  await pausa.page.waitForTimeout(1300)
+  assert.deepEqual(pausa.mock.sugestoes.map((s) => s.conversaId), ['c-zap', 'c-site'], 'a fala do 503 não é pedida de novo')
+  await pausa.page.context().close()
+
+  const cel = await abrir(390, { opcoes: { hasTouch: true, isMobile: true } })
   await abrirConversa(cel.page, 'c-zap')
   await cartao(cel.page).getByText(SUGERIDA).waitFor()
   assert.ok(await cel.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'sem rolagem lateral')
@@ -148,6 +164,10 @@ try {
     assert.ok(b.x >= 0 && b.x + b.width <= 390 && b.width >= 44 && b.height >= 44, `${n} ${JSON.stringify(b)}`)
   }
   await cel.page.screenshot({ path: join(pasta, 'celular-390.png') })
+  // No toque o X não foca o campo: o teclado abriria sem ela pedir.
+  await cartao(cel.page).getByRole('button', { name: 'Descartar sugestão' }).tap()
+  await cartao(cel.page).waitFor({ state: 'detached' })
+  assert.ok(!(await campo(cel.page).evaluate((el) => el === document.activeElement)), 'no toque, descartar não abre o teclado')
   assert.deepEqual(erros, [])
   console.log('ok prova-4070-campo-navegador')
 } finally { await browser.close() }
