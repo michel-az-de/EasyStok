@@ -40,6 +40,9 @@ public sealed class QuitacaoPedido(
 
     public const string Marco = "quitacao_confirmada";
 
+    /// <summary>#4044: origem do marco quando a baixa da conta a receber quita o pedido.</summary>
+    public const string OrigemContaReceber = "conta_receber";
+
     public async Task<bool> PodeReceberSinalManualAsync(Pedido pedido, CancellationToken ct)
     {
         if (pedido.StatusEnum != StatusPedido.AguardandoPagamento
@@ -75,7 +78,7 @@ public sealed class QuitacaoPedido(
         pedido.StatusEnum == StatusPedido.Cancelado || pedido.QuitadoHistorico
             ? Task.FromResult<EfeitosQuitacao?>(null)
             : ConcluirAsync(pedido, new($"conta-{baixa.Id:N}", baixa.Valor, baixa.Metodo, baixa.DataPagamento,
-                "conta_receber", ImprimePelaConta(pedido)), ct);
+                OrigemContaReceber, ImprimePelaConta(pedido)), ct);
 
     // #4044: o entregue pago depois não imprime na cozinha; a cliente recebe o "Pago" e a equipe o aviso.
     private static bool ImprimePelaConta(Pedido pedido) => pedido.StatusEnum != StatusPedido.Entregue;

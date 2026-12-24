@@ -192,16 +192,29 @@ public class QuitacaoPelaBaixaDaContaTests
         await trocar.Should().NotThrowAsync("há 40 devidos");
     }
 
-    [Fact]
-    public async Task Pix_recusado_na_quitacao_descarta_o_que_ficou_rastreado()
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Falha_na_quitacao_nao_desfaz_a_baixa_e_descarta_o_que_ficou_rastreado(bool pix, bool regraDeDominio)
     {
+        // Revisão da PR 4088: a quitação falhar não pode desfazer o Pix (a Efí reenviaria sem fim) nem o recebimento.
         Montar();
+        Exception falha = regraDeDominio
+            ? new EasyStock.Domain.Exceptions.RegraDeDominioVioladaException("recusa")
+            : new InvalidOperationException("outbox fora");
         _f.ImpressaoRepo.When(r => r.AddAsync(Arg.Any<EasyStock.Domain.Entities.Operacao.ImpressaoPendente>(), Arg.Any<CancellationToken>()))
-            .Do(_ => throw new EasyStock.Domain.Exceptions.RegraDeDominioVioladaException("recusa"));
+            .Do(_ => throw falha);
 
-        (await Pix()).Reconciliado.Should().BeFalse();
+        if (pix) (await Pix()).Reconciliado.Should().BeTrue();
+        else (await Receber(25m)).Should().NotBeNull();
 
+        _gravadoNaConta.Should().Be(25m, "a baixa foi gravada antes da quitação");
+        // O outbox e o marco ficaram só no rastreador, que o descarte limpa; o aviso pós-commit não sai.
         _uow.Received(1).DescartarAlteracoesPendentes();
+        await _f.OperacaoEventos.DidNotReceive().PublicarAsync(EventosOperacao.PedidoPago, Arg.Any<Guid>(),
+            Arg.Any<PedidoPagoOperacao>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

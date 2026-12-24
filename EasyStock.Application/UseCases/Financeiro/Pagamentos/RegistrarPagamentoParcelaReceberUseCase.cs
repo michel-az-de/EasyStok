@@ -103,8 +103,7 @@ public class RegistrarPagamentoParcelaReceberUseCase(
 
                 await contaRepo.UpdateAsync(conta, ct);
                 await uow.CommitAsync();
-                quitado = await quitacao.QuitarPedidoDaContaAsync(pedidos, conta, pagamento, tx);
-                if (quitado is not null) await uow.CommitAsync();
+                quitado = await quitacao.QuitarSemDesfazerABaixaAsync(pedidos, conta, pagamento, uow, logger, tx);
 
                 logger.LogInformation("Recebimento {PagId} registrado em parcela {ParcId} (CR={ContaId}). Caixa={MovId}",
                     pagamento.Id, parcela.Id, conta.Id, mov.Id);

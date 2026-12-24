@@ -179,11 +179,28 @@ public class CanhotoPedidoClienteTests
         // #4044: o fiado é quitado depois da entrega; o "Pago" ainda chega à cliente.
         var c = new Cenario();
         c.Pedido.Status = StatusPedidoMapper.Entregue;
+        c.Quitado(QuitacaoPedido.OrigemContaReceber);
 
         (await c.EnviarAsync(GatilhoCanhoto.Pagamento)).Should().BeTrue();
 
         c.Desenhado!.Pago.Should().BeTrue();
         c.Eventos.Should().ContainSingle(e => e.Tipo == CanhotoPedidoCliente.Marco);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("manual")]
+    [InlineData("mercadopago")]
+    public async Task PedidoEntregue_PagoPorOutroCaminho_NaoEnvia(string? origem)
+    {
+        // Revisão da PR 4088: só a quitação pela baixa da conta (#4044) manda o "Pago" depois da entrega.
+        var c = new Cenario();
+        c.Pedido.Status = StatusPedidoMapper.Entregue;
+        if (origem is not null) c.Quitado(origem);
+
+        (await c.EnviarAsync(GatilhoCanhoto.Pagamento)).Should().BeFalse();
+
+        c.NadaSaiu();
     }
 
     [Fact]
@@ -421,6 +438,7 @@ public class CanhotoPedidoClienteTests
             pedidos.ExisteEventoAsync(EmpresaId, Pedido.Id, Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns(x => Eventos.Any(e => e.Tipo == x.ArgAt<string>(2)));
             pedidos.AddEventoAsync(Arg.Do<PedidoEvento>(Eventos.Add)).Returns(Task.CompletedTask);
+            pedidos.GetEventosAsync(Pedido.Id, Arg.Any<int>()).Returns(_ => Eventos.ToList());
             var clientes = Substitute.For<IClienteRepository>();
             clientes.GetByIdAsync(EmpresaId, Cliente.Id).Returns(Cliente);
             var conversas = Conversas;
@@ -480,9 +498,9 @@ public class CanhotoPedidoClienteTests
         public void ComCobrancaNaEntrega() =>
             _cobrancas.Add(CobrancaPedido.CriarNaEntrega(EmpresaId, Pedido.Id, Pedido.Total.Valor, Agora));
 
-        public void Quitado() => Eventos.Add(new PedidoEvento
+        public void Quitado(string? origem = null) => Eventos.Add(new PedidoEvento
         {
-            Id = Guid.NewGuid(), PedidoId = Pedido.Id, Tipo = QuitacaoPedido.Marco, OcorridoEm = Agora,
+            Id = Guid.NewGuid(), PedidoId = Pedido.Id, Tipo = QuitacaoPedido.Marco, OcorridoEm = Agora, Origem = origem,
         });
 
         public Task<bool> EnviarAsync(GatilhoCanhoto gatilho, CancellationToken ct = default) =>

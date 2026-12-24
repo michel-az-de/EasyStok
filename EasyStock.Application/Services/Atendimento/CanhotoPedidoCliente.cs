@@ -91,6 +91,7 @@ public sealed class CanhotoPedidoCliente(
 
         var pedido = await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId);
         if (pedido is null || pedido.EmpresaId != empresaId || !GatilhoValeParaOStatus(gatilho, pedido.StatusEnum)) return false;
+        if (pedido.StatusEnum == StatusPedido.Entregue && !await QuitadoPelaContaAsync(pedido.Id)) return false;
         if (await pedidos.ExisteEventoAsync(empresaId, pedidoId, Marco, ct)) return false;
         if (await PagoAsync(pedido, gatilho, ct) is not { } pago) return false;
 
@@ -206,13 +207,21 @@ public sealed class CanhotoPedidoCliente(
     }
 
     /// <summary>
-    /// #4044: o fiado é quitado pela baixa da conta depois da entrega, e o "Pago" ainda sai. Cancelado nunca recebe; o
-    /// preparo não vale para pedido já finalizado.
+    /// #4044: o fiado é quitado pela baixa da conta depois da entrega, e o "Pago" ainda sai (só por esse caminho, ver
+    /// <see cref="QuitadoPelaContaAsync"/>). Cancelado nunca recebe; o preparo não vale para pedido já finalizado.
     /// </summary>
     private static bool GatilhoValeParaOStatus(GatilhoCanhoto gatilho, StatusPedido status) =>
         gatilho == GatilhoCanhoto.Pagamento
             ? status != StatusPedido.Cancelado
             : !PedidoStateMachine.EstaFinalizado(status);
+
+    /// <summary>
+    /// #4044: no pedido entregue, o "Pago" só sai quando foi a baixa da conta a receber que o quitou. Pago na entrega,
+    /// pelo Mercado Pago ou à mão, a cliente já recebeu a comida e não recebe canhoto depois.
+    /// </summary>
+    private async Task<bool> QuitadoPelaContaAsync(Guid pedidoId) =>
+        (await pedidos.GetEventosAsync(pedidoId)).Any(e =>
+            e.Tipo == QuitacaoPedido.Marco && e.Origem == QuitacaoPedido.OrigemContaReceber);
 
     /// <summary>Nulo quando o gatilho não vale para o pedido; senão, se a imagem leva o selo "Pago".</summary>
     private async Task<bool?> PagoAsync(Pedido pedido, GatilhoCanhoto gatilho, CancellationToken ct)

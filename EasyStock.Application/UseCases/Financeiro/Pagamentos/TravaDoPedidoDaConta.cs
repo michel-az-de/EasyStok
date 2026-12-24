@@ -29,4 +29,28 @@ internal static class TravaDoPedidoDaConta
         if (pedido is null || pedido.EmpresaId != conta.EmpresaId) return null;
         return await quitacao.Value.ConcluirPelaContaAsync(pedido, baixa, ct);
     }
+
+    /// <summary>
+    /// Revisão da PR 4088: a quitação é efeito da baixa, nunca condição dela. Falhou, a baixa já commitada fica (o
+    /// SaveChanges dentro da transação volta ao próprio savepoint), o que a quitação rastreou é descartado e o erro vai
+    /// ao log para a equipe quitar o pedido à mão. Sem isto o Pix voltava atrás e a Efí reenviava sem fim.
+    /// </summary>
+    public static async Task<EfeitosQuitacao?> QuitarSemDesfazerABaixaAsync(this Lazy<QuitacaoPedido>? quitacao,
+        IPedidoRepository? pedidos, ContaReceber conta, PagamentoParcela baixa, IUnitOfWork uow, ILogger logger,
+        CancellationToken ct)
+    {
+        try
+        {
+            var quitado = await quitacao.QuitarPedidoDaContaAsync(pedidos, conta, baixa, ct);
+            if (quitado is not null) await uow.CommitAsync();
+            return quitado;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Baixa da conta {ContaId} gravada, mas o pedido {PedidoId} não foi quitado; quitar à mão",
+                conta.Id, conta.OrigemRefId);
+            uow.DescartarAlteracoesPendentes();
+            return null;
+        }
+    }
 }

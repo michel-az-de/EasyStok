@@ -86,9 +86,6 @@ public class ReconciliarPixParcelaReceberUseCase(
 
         // #4044: webhook e job não têm claim; sem o tenant, o filtro global zera pedido, cobranças e saldo. O override vale
         // para o escopo inteiro, então é redefinido a cada txid.
-
-        // #4044: webhook e job não têm claim; sem o tenant, o filtro global zera pedido, cobranças e saldo. O override vale
-        // para o escopo inteiro, então é redefinido a cada txid.
         tenant?.SetCurrentTenant(conta.EmpresaId);
 
         try
@@ -165,8 +162,7 @@ public class ReconciliarPixParcelaReceberUseCase(
 
                 await contaRepo.UpdateAsync(conta, ct);
                 await uow.CommitAsync();
-                quitado = await quitacao.QuitarPedidoDaContaAsync(pedidos, conta, pagamento, tx);
-                if (quitado is not null) await uow.CommitAsync();
+                quitado = await quitacao.QuitarSemDesfazerABaixaAsync(pedidos, conta, pagamento, uow, logger, tx);
 
                 logger.LogInformation("Pix reconciliado: parcela={ParcId} txid={Txid} valor={Valor}",
                     parcela.Id, cmd.Txid, aplicado);
