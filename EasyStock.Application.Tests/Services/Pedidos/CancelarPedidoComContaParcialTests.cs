@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EasyStock.Application.Tests.Services.Pedidos;
@@ -32,6 +33,11 @@ public class CancelarPedidoComContaParcialTests
             Repo.AddEventoAsync(Arg.Do<ContaFinanceiraEvento>(Eventos.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         }
 
+        public ILogger<EfeitosCancelamentoPedido> Log { get; } = Substitute.For<ILogger<EfeitosCancelamentoPedido>>();
+
+        public int AvisosDeFechamento => Log.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ILogger.Log)
+            && c.GetArguments()[2]!.ToString()!.Contains("fecha nesse valor"));
+
         public ParcelaReceber Parcela(int numero, decimal valor, decimal baixa = 0m)
         {
             var parcela = Conta.AdicionarParcela(numero, valor, DateTime.UtcNow.AddDays(numero));
@@ -50,8 +56,7 @@ public class CancelarPedidoComContaParcialTests
         public Task<EfeitosCancelamentoPedido.Resultado> CancelarAsync(string? motivo = "cliente desistiu")
         {
             Pedido.Cancelar();
-            var efeitos = new EfeitosCancelamentoPedido(Repo, Substitute.For<IVagaOcupadaRepository>(),
-                NullLogger<EfeitosCancelamentoPedido>.Instance);
+            var efeitos = new EfeitosCancelamentoPedido(Repo, Substitute.For<IVagaOcupadaRepository>(), Log);
             return efeitos.AplicarAsync(Pedido, motivo, Usuario);
         }
     }
@@ -145,6 +150,21 @@ public class CancelarPedidoComContaParcialTests
         parcela.EfiTxid.Should().BeNull();
         r.CobrancasPixARemover.Should().ContainSingle().Which.Should().Be(new EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta(c.EmpresaId, parcela.Id, "txid-resto"));
         c.Eventos.Should().Contain(e => e.TipoEvento == TipoEventoContaFinanceira.PixLimpado);
+    }
+
+    // #4032 (E): o log só afirma o fechamento quando a conta mudou e ficou Paga.
+    [Theory]
+    [InlineData(30, 1)]
+    [InlineData(100, 0)]
+    public async Task Log_de_fechamento_so_sai_quando_a_conta_fecha_agora(int baixa, int esperado)
+    {
+        var c = new Cenario();
+        c.Parcela(1, 100m, baixa);
+        c.Conta.AtualizarStatusPorParcelas(); // com 100 a conta já chega Paga e nada muda no cancelamento
+
+        await c.CancelarAsync();
+
+        c.AvisosDeFechamento.Should().Be(esperado);
     }
 
     [Fact]

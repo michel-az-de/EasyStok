@@ -58,7 +58,7 @@ const MOTIVOS = [
   [`${UC}ChatSite/ChatSiteUseCases.cs`, '"Telefone do formulário do site já tem cadastro:',
     'Telefone do formulário do site já tem cadastro: confira a pessoa antes de atender.', 'Conferir cadastro'],
   [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '"A alteração da comanda gerou um Pix novo',
-    'A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e mande ao cliente: o anterior cobra o valor antigo.', 'Enviar o Pix novo'],
+    'A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e envie ao cliente: o anterior cobra o valor antigo.', 'Enviar o Pix novo'],
   [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '$"A cobrança da alteração da comanda não saiu:',
     'A cobrança da alteração da comanda não saiu: faltam R$ 25,00. Use Link de pagamento na Ficha.', 'Cobrar a alteração'],
   [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '"A alteração da comanda foi aplicada, mas o pedido foi encerrado',

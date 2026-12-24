@@ -41,7 +41,7 @@ public sealed class SugerirReceitaUseCase(IPesquisaProducaoWeb pesquisa, IAgente
         { EmpresaId = empresaId, Finalidade = FinalidadeIa.SugestaoReceita }, ct);
         var usos = resposta.Conteudo.OfType<BlocoUsoFerramentaLlm>().ToArray();
         if (resposta.StopReason != RespostaLlm.StopToolUse || usos.Length != 1 || usos[0].Nome != "sugerir_receita")
-            throw new UseCaseValidationException("A IA não retornou uma receita completa para revisão. Tente novamente ou monte manualmente.");
+            throw new UseCaseValidationException("A IA não retornou uma receita completa para revisão. Tente de novo ou monte manualmente.");
         try
         {
             var dados = usos[0].Entrada;
@@ -56,7 +56,7 @@ public sealed class SugerirReceitaUseCase(IPesquisaProducaoWeb pesquisa, IAgente
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException)
         {
-            throw new UseCaseValidationException("A sugestão da IA veio incompleta ou inválida. Revise a receita manualmente ou tente novamente.");
+            throw new UseCaseValidationException("A sugestão da IA veio incompleta ou inválida. Revise a receita manualmente ou tente de novo.");
         }
     }
 
