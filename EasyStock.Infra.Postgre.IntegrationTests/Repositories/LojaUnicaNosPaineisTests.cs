@@ -104,9 +104,35 @@ public sealed class LojaUnicaNosPaineisTests(PostgreSqlDatabaseFixture fixture)
         Pedido(null, "entregue", 0m); // entregue sem venda
         Pedido(lojaA, "entregue", 0m);
 
+        SemearOutraEmpresa(db, agora);
+
         await db.SaveChangesAsync();
         return new Semente(empresaId, lojaA, lojaB, produtoSemLoja, produtoDaLoja, pendenteSemLoja, pendenteDaLoja,
             movimentoSemLoja, movimentoDaLoja);
+    }
+
+    /// <summary>Outra empresa com loja ativa e lote sem loja: não entra nas listas nem vira a segunda loja da primeira.</summary>
+    private static void SemearOutraEmpresa(EasyStockDbContext db, DateTime agora)
+    {
+        var empresaId = Guid.NewGuid();
+        db.Empresas.Add(new Empresa { Id = empresaId, Nome = "Outra empresa", Documento = empresaId.ToString("N")[..14] });
+        db.Lojas.Add(new Loja { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Loja C", Ativa = true });
+        var categoria = new Categoria { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Categoria", CriadoEm = agora, AlteradoEm = agora };
+        db.Categorias.Add(categoria);
+        var produto = new Produto
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, CategoriaId = categoria.Id, Nome = "Alheio",
+            Tipo = TipoProduto.Fisico, Status = StatusProduto.Ativo, CriadoEm = agora, AlteradoEm = agora
+        };
+        db.Produtos.Add(produto);
+        db.ItensEstoque.Add(new ItemEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produto.Id,
+            QuantidadeInicial = Quantidade.From(1), QuantidadeAtual = Quantidade.From(1), QuantidadeMinima = 1,
+            CustoUnitario = Dinheiro.FromDecimal(1m), PrecoVendaSugerido = Dinheiro.FromDecimal(2m), Status = StatusItemEstoque.Ok,
+            ValidadeEm = Validade.From(agora.AddDays(3)),
+            EntradaEm = agora.AddDays(-100), UltimaMovimentacaoEm = agora.AddDays(-100), CriadoEm = agora, AlteradoEm = agora
+        });
     }
 
     /// <summary>As consultas com filtro de loja opcional, conferidas contra quem deveria entrar.</summary>
@@ -125,6 +151,15 @@ public sealed class LojaUnicaNosPaineisTests(PostgreSqlDatabaseFixture fixture)
         resumo.AlertasItensParados.Should().Be((int)Soma(1, 0), porque);
         resumo.AlertasVencidos.Should().Be((int)Soma(1, 0), porque);
         resumo.MediaVendasDiaria.Should().Be(Soma(30, 60) / 30m, porque);
+
+        // Só o lote sem loja está a vencer e parado: as listas da tela acompanham os cards.
+        Guid[] nasListas = semLoja ? [s.ProdutoSemLoja] : [];
+        var (aVencer, totalAVencer) = await repo.GetAlertasValidadeAsync(s.EmpresaId, lojaId: lojaId);
+        aVencer.Select(i => i.ProdutoId).Should().Equal(nasListas, porque);
+        totalAVencer.Should().Be(nasListas.Length, porque);
+        var (parados, totalParados) = await repo.GetItensParadosDetalhadosAsync(s.EmpresaId, lojaId: lojaId);
+        parados.Select(i => i.ProdutoId).Should().Equal(nasListas, porque);
+        totalParados.Should().Be(nasListas.Length, porque);
 
         (await repo.GetPedidosPendentesAsync(s.EmpresaId, 30, lojaId)).Select(p => p.Id)
             .Should().BeEquivalentTo(Quem(s.PendenteSemLoja, s.PendenteDaLoja), porque);

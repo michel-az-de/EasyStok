@@ -53,12 +53,11 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
 
         var query = dbContext.ItensEstoque
             .AsNoTracking()
+            .DaLoja(dbContext, empresaId, lojaId)
             .Where(i => i.EmpresaId == empresaId &&
                 i.ValidadeEm != null &&
                 (DateTime?)i.ValidadeEm <= cutoff &&
                 (decimal)i.QuantidadeAtual > 0);
-        if (lojaId.HasValue)
-            query = query.Where(i => i.LojaId == lojaId.Value);
 
         var totalCount = await query.CountAsync();
 
@@ -106,11 +105,10 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
 
         var query = dbContext.ItensEstoque
             .AsNoTracking()
+            .DaLoja(dbContext, empresaId, lojaId)
             .Where(i => i.EmpresaId == empresaId &&
                 (decimal)i.QuantidadeAtual > 0 &&
                 (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoff);
-        if (lojaId.HasValue)
-            query = query.Where(i => i.LojaId == lojaId.Value);
 
         var totalCount = await query.CountAsync();
 
