@@ -1,5 +1,6 @@
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.ClienteCrm;
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.TestHelpers;
 
 namespace EasyStock.Application.Tests.UseCases.ClienteCrm;
@@ -119,6 +120,42 @@ public class ClienteCrmUseCasesTests
         await act.Should().ThrowAsync<NotaPedidoDeOutroClienteException>();
         await _crm.DidNotReceiveWithAnyArgs().AdicionarNotaAsync(default!, default);
         await _uow.DidNotReceive().CommitAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NotaDaConversaGravaOClienteSoQuandoAConversaTem(bool comCliente)
+    {
+        var conversas = Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IConversaRepository>();
+        var conversa = EasyStock.Domain.Entities.Atendimento.Conversa.Abrir(_empresaId, "+55 11 97777-6666", Agora.UtcDateTime, "Ana");
+        if (comCliente) conversa.VincularCliente(_cliente.Id);
+        // #4073: a nota lê a conversa travada, dentro de transação, para não correr com o cadastro.
+        conversas.ObterPorIdComLockAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        _uow.SetupExecuteInTransactionSemRetry<ClienteNotaResult>();
+        var useCase = new AdicionarNotaConversaUseCase(conversas, _crm, _uow, _relogio);
+
+        var nota = await useCase.ExecuteAsync(_empresaId, conversa.Id, "quer sem cebola", "Baba");
+
+        nota.Texto.Should().Be("quer sem cebola");
+        Guid? esperado = comCliente ? _cliente.Id : null;
+        await _crm.Received(1).AdicionarNotaAsync(
+            Arg.Is<ClienteNota>(n => n.ClienteId == esperado && n.ConversaId == conversa.Id && n.EmpresaId == _empresaId),
+            Arg.Any<CancellationToken>());
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task NotaEmConversaDeOutraEmpresaNaoGrava()
+    {
+        _uow.SetupExecuteInTransactionSemRetry<ClienteNotaResult>();
+        var useCase = new AdicionarNotaConversaUseCase(
+            Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IConversaRepository>(), _crm, _uow, _relogio);
+
+        var act = () => useCase.ExecuteAsync(_empresaId, Guid.NewGuid(), "texto", "Baba");
+
+        await act.Should().ThrowAsync<EasyStock.Application.UseCases.Atendimento.Inbox.ConversaNaoEncontradaException>();
+        await _crm.DidNotReceiveWithAnyArgs().AdicionarNotaAsync(default!, default);
     }
 
     [Fact]

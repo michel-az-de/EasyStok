@@ -196,12 +196,7 @@ public class ClientesCrmController(
         }
     }
 
-    // Identity.Name é o "sub" (id); o nome legível vem da claim "nome" (#1474).
-    private string Autor() =>
-        User.NomeExibicao()
-        ?? (!string.IsNullOrWhiteSpace(User.Identity?.Name)
-            ? User.Identity!.Name!
-            : $"console:{currentUser.UsuarioId:N}");
+    private string Autor() => User.AutorDaNota(currentUser.UsuarioId);
 }
 
 public sealed record AdicionarTagBody(string? Tag);

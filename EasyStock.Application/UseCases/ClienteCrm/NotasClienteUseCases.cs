@@ -1,3 +1,6 @@
+using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.UseCases.Atendimento.Inbox;
+
 namespace EasyStock.Application.UseCases.ClienteCrm;
 
 public sealed record PaginaNotasClienteResult(IReadOnlyList<ClienteNotaResult> Itens, bool TemMais, int? ProximaPagina);
@@ -68,5 +71,29 @@ public sealed class AdicionarNotaClienteUseCase(
         await crm.AdicionarNotaAsync(nota, ct);
         await unitOfWork.CommitAsync();
         return ClienteNotaResult.De(nota);
+    }
+}
+
+/// <summary>#4073: nota escrita na conversa, com ou sem cliente cadastrado.</summary>
+public sealed class AdicionarNotaConversaUseCase(
+    IConversaRepository conversas, IClienteCrmRepository crm, IUnitOfWork unitOfWork, TimeProvider relogio)
+{
+    public async Task<ClienteNotaResult> ExecuteAsync(
+        Guid empresaId, Guid conversaId, string texto, string autor, CancellationToken ct = default)
+    {
+        UseCaseGuards.EnsureEmpresaId(empresaId);
+        // Trava a conversa: o ClienteId não muda entre a leitura e a gravação (cadastro ou vínculo ao mesmo tempo).
+        return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            var conversa = await conversas.ObterPorIdComLockAsync(empresaId, conversaId, token)
+                ?? throw new ConversaNaoEncontradaException(conversaId);
+
+            var nota = ClienteNota.Criar(empresaId, conversa.ClienteId, texto, autor,
+                relogio.GetUtcNow().UtcDateTime, conversaId: conversa.Id);
+
+            await crm.AdicionarNotaAsync(nota, token);
+            await unitOfWork.CommitAsync();
+            return ClienteNotaResult.De(nota);
+        }, ct);
     }
 }

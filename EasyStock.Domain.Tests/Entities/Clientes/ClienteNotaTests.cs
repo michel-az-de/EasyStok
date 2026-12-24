@@ -27,6 +27,25 @@ public class ClienteNotaTests
         nota.CriadoEm.Should().Be(Agora);
     }
 
+    [Fact]
+    public void NotaDaConversaDispensaCliente()
+    {
+        var conversaId = Guid.NewGuid();
+
+        var nota = ClienteNota.Criar(Guid.NewGuid(), null, "quer sem cebola", "Baba", Agora, conversaId: conversaId);
+
+        nota.ClienteId.Should().BeNull();
+        nota.ConversaId.Should().Be(conversaId);
+    }
+
+    [Fact]
+    public void NotaSemClienteNemConversaEhRecusada()
+    {
+        var act = () => ClienteNota.Criar(Guid.NewGuid(), null, "texto", "Baba", Agora);
+
+        act.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

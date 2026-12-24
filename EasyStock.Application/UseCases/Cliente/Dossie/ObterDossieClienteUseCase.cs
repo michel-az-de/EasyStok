@@ -55,7 +55,8 @@ public sealed class ObterDossieClienteUseCase(
         var cliente = conversa.ClienteId is { } clienteId
             ? await clientes.GetByIdWithDetailsAsync(empresaId, clienteId)
             : null;
-        if (cliente is null) return Minimo(conversa);
+        if (cliente is null)
+            return Minimo(conversa, await crm.ListarNotasDaConversaAsync(empresaId, conversa.Id, MaximoNotas, ct));
 
         var recentes = await conversas.ListarPorClienteAsync(empresaId, cliente.Id, ConversasRecentes, ct);
         return await MontarAsync(empresaId, cliente, recentes, conversa.PedidoEmAndamentoId, ct);
@@ -99,13 +100,13 @@ public sealed class ObterDossieClienteUseCase(
             PrimeiraCompraEm: compras.Count == 0 ? null : compras.Min(p => p.CriadoEm));
     }
 
-    /// <summary>Lead sem cadastro: só o que o canal informou.</summary>
-    private static DossieClienteDto Minimo(Conversa conversa)
+    /// <summary>Lead sem cadastro: o que o canal informou e as notas que a equipe escreveu na conversa (#4073).</summary>
+    private static DossieClienteDto Minimo(Conversa conversa, IReadOnlyList<EasyStock.Domain.Entities.ClienteNota> notas)
     {
         var telefone = conversa.Canal is CanalConversa.WhatsApp or CanalConversa.Sms ? conversa.ContatoIdExterno : null;
         return new DossieClienteDto(
             new DossieClienteDados(null, conversa.ContatoNome, telefone, null, null, null),
-            [], [], [], [], null, null, 0, false, null, [], [Resumo(conversa)], null,
+            [], [], notas.Select(ClienteNotaResult.De).ToList(), [], null, null, 0, false, null, [], [Resumo(conversa)], null,
             conversa.ContatoInformado is { } informado
                 ? new ContatoInformadoDossie(conversa.ContatoNome, informado.Telefone, informado.Email, informado.InformadoEm)
                 : null);
