@@ -61,7 +61,11 @@ namespace EasyStock.Application.UseCases.RegistrarEntradaEstoque
             logger.LogInformation("Registrando entrada de estoque. ProdutoId: {ProdutoId}, Quantidade: {Quantidade}", command.ProdutoId, command.Quantidade);
 
             UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
-            command = command with { DataEntrada = DataUtc.ParaUtc(command.DataEntrada) };
+            command = command with
+            {
+                DataEntrada = DataUtc.ParaUtc(command.DataEntrada),
+                Validade = command.Validade is { } validade ? DataUtc.ParaDataCivilUtc(validade) : null
+            };
             if (command.Quantidade <= 0) throw new QuantidadeInvalidaException(command.Quantidade);
 
             var produto = await produtoRepository.GetByIdAsync(command.ProdutoId)
@@ -213,7 +217,8 @@ namespace EasyStock.Application.UseCases.RegistrarEntradaEstoque
             DateTime? expira = null;
             if (command.Validade is { } val)
             {
-                expira = val;
+                // ExpiraEm do lote é instante (as telas convertem para Brasília): início do dia civil de lá.
+                expira = HorarioBrasil.InicioRealDoDiaUtc(DateOnly.FromDateTime(val));
                 var dias = (val.Date - command.DataEntrada.Date).Days;
                 validadeDias = dias > 0 ? dias : null;
             }

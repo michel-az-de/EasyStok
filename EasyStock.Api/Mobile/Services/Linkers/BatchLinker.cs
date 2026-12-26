@@ -1,3 +1,4 @@
+using EasyStock.Application.Common;
 using EasyStock.Application.UseCases.Producao;
 using EasyStock.Domain.Defaults;
 using EasyStock.Domain.Entities.Mobile;
@@ -357,9 +358,10 @@ public sealed class BatchLinker(
                 var custoUnit = produto.CustoReferencia ?? Dinheiro.Zero;
                 var precoVenda = produto.PrecoReferencia;
                 // #2083 (A3): ExpiraEm é um instante UTC. A validade é o dia da etiqueta em Brasília; a data UTC
-                // somava um dia ao lote feito depois das 21h.
+                // somava um dia ao lote feito depois das 21h. #4053: o dia vai como meia-noite UTC (o Postgres
+                // recusa Kind=Unspecified).
                 Validade? validade = item.ExpiraEm.HasValue
-                    ? Validade.From(OperacionalFuso.DataOperacional(item.ExpiraEm.Value).ToDateTime(TimeOnly.MinValue))
+                    ? Validade.From(HorarioBrasil.CivilComoInstanteUtc(OperacionalFuso.DataOperacional(item.ExpiraEm.Value)))
                     : null;
                 var qtd = Quantidade.From(item.Quantidade);
                 // #2003 (estoque-20): o item de estoque leva o codigo do lote, como na entrada do console
