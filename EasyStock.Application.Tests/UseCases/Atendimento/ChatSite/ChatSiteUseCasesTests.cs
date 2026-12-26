@@ -328,6 +328,16 @@ public class ChatSiteUseCasesTests
         await botoes.Should().ThrowAsync<NotSupportedException>();
     }
 
+    // #4076: o áudio da loja é a mensagem gravada; o visitante toca o arquivo pela sessão, como faria com a foto.
+    [Fact]
+    public async Task CanalChatSite_DevolveIdExternoParaOAudio()
+    {
+        ICanalMensageria canal = new CanalChatSite();
+
+        var comAudio = canal.Should().BeAssignableTo<ICanalComAudio>().Subject;
+        (await comAudio.EnviarAudioAsync("sessao", "https://x/voz.ogg", notaDeVoz: true)).Should().StartWith(CanalChatSite.PrefixoIdExterno);
+    }
+
     [Fact]
     public async Task MensagemDoChat_DizOTipoESeTemMidia()
     {
@@ -336,13 +346,15 @@ public class ChatSiteUseCasesTests
         sessao.VincularConversa(conversaId);
         var foto = Mensagem.Saida(_loja.EmpresaId, conversaId, AutorMensagem.Dona, DateTime.UtcNow, TipoConteudoMensagem.Imagem, null, "chatsite:1");
         foto.AnexarMidia("atendimento/e/c/f.jpg", "image/jpeg");
+        var audio = Mensagem.Saida(_loja.EmpresaId, conversaId, AutorMensagem.Dona, DateTime.UtcNow, TipoConteudoMensagem.Audio, null, "chatsite:3");
+        audio.AnexarMidia("atendimento/e/c/voz.ogg", "audio/ogg");
         var texto = Mensagem.Saida(_loja.EmpresaId, conversaId, AutorMensagem.Dona, DateTime.UtcNow, TipoConteudoMensagem.Texto, "oi", "chatsite:2");
         _conversas.ListarMensagensDepoisAsync(_loja.EmpresaId, conversaId, null, Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns([foto, texto]);
+            .Returns([foto, texto, audio]);
 
         var lista = await new ListarMensagensChatSiteUseCase(_acesso, _sessoes, _conversas).ExecuteAsync(Slug, token, null);
 
-        lista.Select(m => (m.Tipo, m.TemMidia)).Should().Equal(("imagem", true), ("texto", false));
+        lista.Select(m => (m.Tipo, m.TemMidia)).Should().Equal(("imagem", true), ("texto", false), ("audio", true));
     }
 
     [Fact]
@@ -351,6 +363,16 @@ public class ChatSiteUseCasesTests
         // #1448: dependência do widget (repo casa-da-baba). Ligar só quando ele desenhar `tipo: imagem`.
         EasyStock.Domain.ValueObjects.CapacidadesCanal.Para(CanalConversa.ChatSite).AceitaImagem.Should().BeFalse();
     }
+
+    [Fact]
+    public void ChatSite_AceitaAudioESegueSemArquivo()
+    {
+        // #4076: o widget toca `tipo: audio`; arquivo continua fora.
+        var site = EasyStock.Domain.ValueObjects.CapacidadesCanal.Para(CanalConversa.ChatSite);
+        site.AceitaAudio.Should().BeTrue();
+        site.AceitaDocumento.Should().BeFalse();
+    }
+
     [Fact]
     public async Task MensagemNaConversaRecusaSessaoRevogadaEnquantoAguardavaLock()
     {

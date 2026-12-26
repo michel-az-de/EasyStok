@@ -447,7 +447,11 @@ try {
     const { ctx, p } = await abrir('inicial=insta')
     await esperarPainel(p)
     // #4070: o microfone fica à vista, apagado onde o canal não recebe áudio.
-    assert.equal(await p.getByRole('button', { name: 'Gravar áudio' }).isDisabled(), true, 'o Instagram não grava')
+    const apagado = p.getByRole('button', { name: 'Gravar áudio' })
+    assert.equal(await apagado.isDisabled(), true, 'o Instagram não grava')
+    await apagado.hover({ force: true })
+    await p.getByText('Instagram ainda não recebe áudio pelo EasyStok.').first().waitFor()
+    await p.mouse.move(0, 0)
     await p.evaluate(() => window.trocar('meu'))
     const gravar = p.getByRole('button', { name: 'Gravar áudio' })
     await gravar.waitFor()

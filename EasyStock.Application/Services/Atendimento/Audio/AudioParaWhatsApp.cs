@@ -28,7 +28,7 @@ public static class AudioParaWhatsApp
         }
         if (inicio.StartsWith("OggS"u8))
             return OggRecebido(conteudo);
-        if (inicio.Length >= 8 && inicio[4..8].SequenceEqual("ftyp"u8))
+        if (inicio.Length >= 8 && inicio[4..8].SequenceEqual("ftyp"u8) && !EhFotoOuVideo(inicio[8..]))
             return new AudioPreparado(conteudo, "audio/mp4", ".m4a", false);
         if (inicio.StartsWith("#!AMR"u8))
             return new AudioPreparado(conteudo, "audio/amr", ".amr", false);
@@ -42,8 +42,13 @@ public static class AudioParaWhatsApp
                 : new AudioPreparado(conteudo, "audio/mpeg", ".mp3", false);
         }
         throw new UseCaseValidationException(
-            "Esse formato de áudio não sai pelo WhatsApp. Aceitos: Ogg/Opus, WebM/Opus, MP4, MP3, AAC e AMR.");
+            "Esse formato de áudio não é aceito. Aceitos: Ogg/Opus, WebM/Opus, MP4, MP3, AAC e AMR.");
     }
+
+    /// <summary>A foto do iPhone (HEIC), o AVIF e o vídeo do QuickTime usam a mesma caixa do MP4; a marca vem logo depois do <c>ftyp</c>.</summary>
+    private static bool EhFotoOuVideo(ReadOnlySpan<byte> marca) =>
+        marca.StartsWith("hei"u8) || marca.StartsWith("hev"u8) || marca.StartsWith("mif1"u8) || marca.StartsWith("msf1"u8)
+        || marca.StartsWith("avi"u8) || marca.StartsWith("qt"u8);
 
     /// <summary>Ogg da Meta precisa ser Opus: o <c>OpusHead</c> abre o primeiro pacote da primeira página.</summary>
     private static AudioPreparado OggRecebido(byte[] conteudo)

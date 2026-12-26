@@ -1,4 +1,5 @@
 import * as acao from '../acoes'
+import { mandaAudioNaApi } from '../../dominio/canal'
 import {
   encerrar, enviarAudio, enviarImagem, enviarImagemCardapio, enviarTexto,
 } from '../../infra/api/conversasApi'
@@ -14,11 +15,10 @@ import { proximoInstante } from '../relogioDeLeitura'
 // e SMS do modo demonstração não têm endpoint: não viram registro local, e a tela nem mostra
 // avaliação e anotação (#1586).
 //
-// Mídia: foto e áudio no WhatsApp têm endpoint. A foto do computador vai em multipart (S02); a peça
+// Mídia: foto no WhatsApp e áudio no WhatsApp e no chat do site (#4076) têm endpoint. A foto do computador vai em multipart (S02); a peça
 // da galeria do cardápio, pelo id do item (#1437); o áudio gravado, em multipart (#1444). Arquivo,
 // figurinha e foto ou áudio em outro canal avisam e não aparecem como enviados.
 const CANAL_COM_FOTO = 'WhatsApp'
-const CANAL_COM_AUDIO = 'WhatsApp'
 
 const ROTULO_DA_MIDIA = {
   audio: 'Áudio', arquivo: 'Arquivo', figurinha: 'Figurinha', peca: 'Peça da galeria',
@@ -71,8 +71,8 @@ export function criarAcoesEncerramentoEMidiaApi({
   // EasyStok chega na sincronização.
   async function enviarAudioGravado(id, { arte, texto, ...extra }) {
     const canal = conversaDe(id)?.canal
-    if (canal !== CANAL_COM_AUDIO) {
-      avisar(`Áudio: ainda não ligado para ${canal ?? 'este canal'} nesta versão. Pelo EasyStok sai só no WhatsApp.`)
+    if (!mandaAudioNaApi(canal)) {
+      avisar(`Áudio: ainda não ligado para ${canal ?? 'este canal'} nesta versão. Pelo EasyStok sai só no WhatsApp e no chat do site.`)
       return false
     }
     if (!(await assumirParaEnviar(id))) return false
@@ -137,7 +137,7 @@ export function criarAcoesEncerramentoEMidiaApi({
     enviarMidia: async (id, { formato, arte, texto, ...extra }) => {
       if (formato === 'audio') return enviarAudioGravado(id, { arte, texto, ...extra })
       if (formato !== 'imagem' && formato !== 'peca') {
-        avisar(`${ROTULO_DA_MIDIA[formato] ?? 'Mídia'}: ainda não ligado nesta versão. Pelo EasyStok saem só foto e áudio no WhatsApp.`)
+        avisar(`${ROTULO_DA_MIDIA[formato] ?? 'Mídia'}: ainda não ligado nesta versão. Pelo EasyStok saem foto e áudio no WhatsApp, e áudio no chat do site.`)
         return false
       }
       const canal = conversaDe(id)?.canal

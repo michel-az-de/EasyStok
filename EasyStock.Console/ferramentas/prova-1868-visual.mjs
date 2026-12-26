@@ -180,7 +180,7 @@ confere('5  o motivo da restrição do canal continua junto do controle que ele 
   const composer = fonte('features/atendimento/Composer.jsx')
   assert.match(composer, /const restricao = restricoesDoCanal\(canal\)/)
   assert.match(composer, /motivo: !podeAnexar \? restricao : null/)
-  assert.match(composer, /const semAudio = podeAudio \? null : [^\n]*'O chat do site ainda não recebe áudio' : motivoDeAudio\(canal, \{ fonteApi \}\)/)
+  assert.match(composer, /const semAudio = motivoDeAudio\(canal, \{ fonteApi \}\)/)
   assert.match(composer, /dica=\{semAudio \?\? 'Gravar áudio'\}/)
 })
 confere('5  a janela continua no acesso "Pedido e entrega" do Resumo e o aviso da janela de 24 h no composer', () => {

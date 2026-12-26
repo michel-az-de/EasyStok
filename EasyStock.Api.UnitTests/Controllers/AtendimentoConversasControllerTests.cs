@@ -76,7 +76,7 @@ public partial class AtendimentoConversasControllerTests
         _unitOfWork.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<ConversaSituacaoResult>>>(), Arg.Any<CancellationToken>())
             .Returns(c => c.Arg<Func<CancellationToken, Task<ConversaSituacaoResult>>>()(c.Arg<CancellationToken>()));
 
-        var resolvedor = new ResolvedorCanal([_canal]);
+        var resolvedor = new ResolvedorCanal([_canal, new CanalChatSite()]);
         var uploads = new GerenciarUploadsUseCase(
             _fileStorage, _imageProcessor, Substitute.For<IProdutoRepository>(),
             Substitute.For<IUsuarioRepository>(), Substitute.For<ILojaRepository>(), _storefronts,

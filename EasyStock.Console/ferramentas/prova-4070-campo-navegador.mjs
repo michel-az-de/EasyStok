@@ -1,5 +1,5 @@
 // #4070: o campo de escrever no console real (HTTP controlado): sugestão da Claude (Tab usa e não envia, Esc descarta, Outra,
-// nada pula), perguntas prontas, microfone apagado no chat do site e a ordem dos botões, em 1596 e 390 px.
+// nada pula), perguntas prontas, áudio gravado no chat do site (#4076) e a ordem dos botões, em 1596 e 390 px.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -16,14 +16,14 @@ const conversa = (id, canal, texto, numeroComanda) => ({ id, canal, contatoNome:
 const conversas = [conversa('c-zap', 'WhatsApp', 'Vocês têm nhoque para hoje?', 61), conversa('c-site', 'ChatSite', 'Vocês entregam no domingo?', 62)]
 const SUGERIDA = 'Temos sim! Para quantas pessoas vai ser, e prefere entrega ou retirada?'
 
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 const erros = []
 async function abrir(largura, { opcoes = {}, ia, relogio = false } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: 800 }, locale: 'pt-BR', reducedMotion: 'reduce', ...opcoes })
   if (relogio) await contexto.clock.install()
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
-  const mock = { sugestoes: [], enviadas: 0, segurar: null }
+  const mock = { sugestoes: [], enviadas: 0, segurar: null, audios: [] }
   await contexto.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -33,6 +33,10 @@ async function abrir(largura, { opcoes = {}, ia, relogio = false } = {}) {
       if (ia) return ia(route, mock.sugestoes.length)
       await mock.segurar
       return route.fulfill({ json: { data: { texto: mock.sugestoes.length > 2 ? 'Outra resposta.' : SUGERIDA } } })
+    }
+    if (path.endsWith('/mensagens/audio')) {
+      mock.audios.push([path.split('/').at(-3), route.request().postDataBuffer().includes('Content-Type: audio/webm')])
+      return ok({ id: 'audio-1', direcao: 'Saida', texto: 'Áudio', enviadaEm: antes(0), tipoConteudo: 'Audio', autor: 'Dona', status: 'Enviada' })
     }
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
     if (path === '/api/atendimento/conversas') return ok(conversas)
@@ -104,10 +108,14 @@ try {
   await cartao(page).waitFor({ state: 'detached' })
   assert.equal(await campo(page).inputValue(), '')
 
+  // #4076: o chat do site recebe o áudio da loja, pela mesma rota do WhatsApp.
   const mic = page.getByRole('button', { name: 'Gravar áudio' })
-  assert.ok(await mic.isDisabled())
-  await mic.hover({ force: true })
-  await page.getByText('O chat do site ainda não recebe áudio').first().waitFor()
+  assert.ok(await mic.isEnabled(), 'o microfone grava no chat do site')
+  await mic.click()
+  await page.getByText(/0:01/).first().waitFor()
+  await page.getByRole('button', { name: 'Enviar áudio' }).click()
+  await page.locator('audio[aria-label="Mensagem de áudio"], audio[aria-label="Áudio"]').first().waitFor({ state: 'attached' })
+  assert.deepEqual(mock.audios, [['c-site', true]])
 
   // "+" com as quatro primeiras perguntas; escreve no campo e não envia.
   await page.getByRole('button', { name: 'Anexar ou programar' }).click()
