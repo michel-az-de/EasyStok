@@ -72,6 +72,45 @@ public class SugerirEnderecosUseCaseTests
     }
 
     [Fact]
+    public async Task Cep_nao_copia_coordenada_de_outra_rua()
+    {
+        AchaPorCep(new([DoCep]));
+        Acha(DaBusca with { Logradouro = "Rua Augusta" });
+
+        var r = Assert.Single(await Buscar("01310100"));
+
+        Assert.Null(r.Lat);
+        Assert.Null(r.Lng);
+    }
+
+    [Fact]
+    public async Task Cep_compara_o_logradouro_sem_acento_e_sem_caixa()
+    {
+        AchaPorCep(new([DoCep]));
+        Acha(DaBusca with { Logradouro = "AVENIDA PAULÍSTA" });
+
+        var r = Assert.Single(await Buscar("01310100"));
+
+        Assert.Equal((-23.56, -46.65), (r.Lat, r.Lng));
+    }
+
+    [Fact]
+    public async Task Cep_sem_coordenada_responde_so_com_o_viacep()
+    {
+        AchaPorCep(new([DoCep]));
+        Acha(DaBusca);
+
+        var resposta = await new SugerirEnderecosUseCase(_lojas, _busca)
+            .ExecuteAsync(new SugerirEnderecosInput(_empresaId, "01310-100", SemCoordenada: true));
+
+        var r = Assert.Single(resposta.Itens);
+        Assert.Null(r.Lat);
+        Assert.Null(r.Lng);
+        Assert.Single(_busca.ReceivedCalls());
+        Assert.Empty(_lojas.ReceivedCalls());
+    }
+
+    [Fact]
     public async Task Cep_nao_encontrado_e_lista_vazia()
     {
         Assert.Empty(await Buscar("99999-999"));

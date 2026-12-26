@@ -77,7 +77,7 @@ const AUGUSTAS = [
 ]
 // Cidade de CEP único: a API devolve logradouro nulo (item 5).
 const CIDADE_UNICA = { logradouro: null, numero: null, bairro: null, cidade: 'Cidade Única', estado: 'SP', cep: '01000000', lat: null, lng: null, origem: 'cep' }
-const porCep = { '01310100': [{ ...AVENIDA, origem: 'cep' }], '01305000': [{ ...AUGUSTA, origem: 'cep' }], '01000000': [CIDADE_UNICA] }
+const porCep = { '01304001': [{ ...AUGUSTA, cep: '01304001', origem: 'cep' }], '01310100': [{ ...AVENIDA, origem: 'cep' }], '01305000': [{ ...AUGUSTA, origem: 'cep' }], '01000000': [CIDADE_UNICA] }
 const buscar = (texto) => {
   const t = texto.toLowerCase()
   if (t.includes('paulista')) return PAULISTA
@@ -114,7 +114,7 @@ async function rodarVariante(variante) {
     if (!path.startsWith('/api/')) return route.continue()
     if (path === '/api/enderecos/sugestoes') {
       const texto = url.searchParams.get('texto')
-      consultas.push({ texto, empresaId: url.searchParams.get('empresaId') })
+      consultas.push({ texto, empresaId: url.searchParams.get('empresaId'), semCoordenada: url.searchParams.get('semCoordenada') })
       if (/^\d{8}$/.test(texto) && segurarCep) await new Promise(r => { soltarCep = r })
       if (texto && retencao && texto.toLowerCase().includes(retencao)) await new Promise(r => { retidas.push(r) })
       if (falharSugestoes) return route.fulfill({ status: 500, json: { error: { message: 'Fora do ar.' } } })
@@ -169,6 +169,7 @@ async function rodarVariante(variante) {
     await modal.getByRole('option', { name: /Avenida Paulista/ }).first().waitFor()
     assert.equal(consultas.at(-1).texto, 'Avenida Paulista 1000', 'consulta depois da digitação')
     assert.equal(consultas.at(-1).empresaId, 'empresa')
+    assert.equal(consultas.at(-1).semCoordenada, null, 'a busca digitada quer a coordenada')
     await print('sugestoes-abertas')
     await campoBusca(modal).press('ArrowDown')
     await campoBusca(modal).press('Escape')
@@ -183,6 +184,7 @@ async function rodarVariante(variante) {
     assert.equal(await numero.inputValue(), '', 'número não vem do texto digitado')
     await numero.fill('1000')
     await modal.getByText('CEP desta rua. Confira pelo número.').waitFor()
+    assert.equal(consultas.find(c => c.texto === '01310100')?.semCoordenada, 'true', 'a conferência do CEP dispensa a coordenada')
     assert.equal(await modal.getByRole('textbox', { name: 'CEP', exact: true }).inputValue(), '01310-100')
     assert.equal(await modal.locator('img[src*="tile.openstreetmap.org"]').count() > 0, true, 'azulejos do mapa')
     assert.equal(await modal.getByRole('group', { name: /Mapa de Avenida Paulista/ }).count(), 1, 'mapa no topo')
@@ -271,7 +273,7 @@ async function rodarVariante(variante) {
     falharSugestoes = false
     await pagina.keyboard.press('Enter')
     await modal.getByRole('option', { name: /Avenida Paulista/ }).first().waitFor()
-    await campoBusca(modal).focus()
+    assert.equal(await campoBusca(modal).evaluate(el => el === document.activeElement), true, 'Tentar de novo devolve o foco ao campo')
     await campoBusca(modal).press('Escape')
     assert.equal(await modal.getByRole('listbox').count(), 0, 'Esc fecha a lista')
     await campoBusca(modal).press('ArrowDown')
@@ -368,6 +370,100 @@ async function rodarVariante(variante) {
     await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
     await modal.getByRole('button', { name: 'Sair', exact: true }).click()
     await modal.waitFor({ state: 'detached' })
+    // #4091: rascunho esvaziado não prende o texto novo da busca.
+    const campo = (nome) => modal.getByRole('textbox', { name: nome, exact: true })
+    const botao = (nome) => modal.getByRole('button', { name: nome, exact: true })
+    const sair = async () => { await botao('Cancelar').click(); await botao('Sair').click(); await modal.waitFor({ state: 'detached' }) }
+    ;({ modal } = await abrirNovoEndereco())
+    await botao('Preencher à mão').click()
+    await campo('Complemento').fill('Sala 1')
+    await botao('Voltar à busca').click()
+    await campoBusca(modal).fill('Rua das Flores')
+    await botao('Preencher à mão').click()
+    assert.equal(await campo('Rua ou avenida').inputValue(), 'Rua das Flores', 'rascunho sem endereço não vale')
+    await sair()
+
+    // #4091: de "Editar campos", só o que a pessoa digitou vira rascunho.
+    ;({ modal } = await abrirNovoEndereco())
+    await campoBusca(modal).fill('Rua Augusta')
+    await modal.getByRole('option', { name: /Rua Augusta, 1200/ }).click()
+    await modal.getByText('CEP desta rua. Confira pelo número.').waitFor()
+    await botao('Editar campos').click()
+    await campo('Bairro').fill('Bairro Digitado')
+    await botao('Voltar à busca').click()
+    await botao('Preencher à mão').click()
+    assert.equal(await campo('Bairro').inputValue(), 'Bairro Digitado', 'o digitado fica')
+    for (const nome of ['CEP', 'Cidade', 'UF', 'Número']) assert.equal(await campo(nome).inputValue(), '', `${nome} da sugestão não entra`)
+    assert.equal(await campo('Rua ou avenida').inputValue(), 'Rua Augusta', 'a rua é o texto que a pessoa buscou')
+    // O rascunho de "Editar campos" é daquele endereço: texto novo na busca abre o formulário limpo.
+    await botao('Voltar à busca').click()
+    await botao('Preencher à mão').click()
+    assert.equal(await campo('Bairro').inputValue(), 'Bairro Digitado', 'para o mesmo endereço o rascunho fica')
+    // Formulário manual só olhado não vira rascunho manual: o texto novo da busca continua valendo.
+    await botao('Voltar à busca').click()
+    await campoBusca(modal).fill('Rua das Flores')
+    await botao('Preencher à mão').click()
+    assert.equal(await campo('Rua ou avenida').inputValue(), 'Rua das Flores', 'formulário só olhado não prende a busca')
+    assert.equal(await campo('Bairro').inputValue(), '', 'nem leva o bairro do outro endereço')
+    await sair()
+    ;({ modal } = await abrirNovoEndereco())
+    await campoBusca(modal).fill('Rua Augusta')
+    await modal.getByRole('option', { name: /Rua Augusta, 1200/ }).click()
+    await botao('Editar campos').click()
+    await campo('Bairro').fill('Bairro Digitado')
+    await botao('Voltar à busca').click()
+    await campoBusca(modal).fill('Rua das Flores')
+    await botao('Preencher à mão').click()
+    assert.equal(await campo('Rua ou avenida').inputValue(), 'Rua das Flores', 'texto novo vence o rascunho de outro endereço')
+    assert.equal(await campo('Bairro').inputValue(), '', 'o bairro do outro endereço não vem junto')
+    // E o rascunho manual completo não é trocado pelo parcial de "Editar campos".
+    await campo('Bairro').fill('Bairro Manual')
+    await campo('Cidade').fill('Cidade Manual')
+    await botao('Voltar à busca').click()
+    await campoBusca(modal).fill('Rua Augusta')
+    await modal.getByRole('option', { name: /Rua Augusta, 1200/ }).click()
+    await botao('Editar campos').click()
+    await campo('Bairro').fill('Outro')
+    await botao('Voltar à busca').click()
+    await botao('Preencher à mão').click()
+    assert.equal(await campo('Cidade').inputValue(), 'Cidade Manual', 'o rascunho manual fica inteiro')
+    assert.equal(await campo('Bairro').inputValue(), 'Bairro Manual', 'o parcial não troca o manual')
+    await sair()
+
+    // #4091: o aviso do CEP no formulário completo vale só para a rua da sugestão escolhida.
+    const aviso = () => modal.getByText('Não confirmei o CEP desta rua. Confira.')
+    ;({ modal } = await abrirNovoEndereco())
+    await campoBusca(modal).fill('Rua das Acacias')
+    await modal.getByRole('option', { name: /Rua das Acácias/ }).click()
+    await aviso().waitFor()
+    await botao('Editar campos').click()
+    assert.equal(await aviso().count(), 1, 'aviso no formulário completo')
+    await campo('Rua ou avenida').fill('Outra Rua')
+    assert.equal(await aviso().count(), 0, 'rua trocada não tem aviso')
+    await botao('Voltar à busca').click()
+    await botao('Preencher à mão').click()
+    assert.equal(await aviso().count(), 0, 'à mão não tem aviso')
+    await sair()
+
+    // #4091: o número digitado acompanha a troca só na mesma rua e cidade; o da sugestão anterior não.
+    const trocarPara = async (texto, opcao) => {
+      await botao('Trocar').click()
+      await campoBusca(modal).fill(texto)
+      await modal.getByRole('option').filter({ hasText: opcao }).click()
+      await campo('Número').waitFor()
+    }
+    ;({ modal } = await abrirNovoEndereco())
+    await campoBusca(modal).fill('Avenida Paulista')
+    await modal.getByRole('option').filter({ hasText: 'Avenida Paulista, 1578' }).click()
+    await trocarPara('Avenida Paulista', 'Cerqueira César')
+    assert.equal(await campo('Número').inputValue(), '', 'número da sugestão anterior não fica')
+    await campo('Número').fill('55')
+    await trocarPara('Avenida Paulista', 'Jardim Paulista')
+    assert.equal(await campo('Número').inputValue(), '55', 'mesma rua mantém o número digitado')
+    await trocarPara('Rua Augusta', 'Santa Cecília')
+    assert.equal(await campo('Número').inputValue(), '', 'outra rua não herda o número')
+    await sair()
+
     // 6f. Resposta atrasada de um termo antigo não aparece depois da resposta do termo novo (item 9).
     retencao = 'paulista'
     ;({ modal } = await abrirNovoEndereco())

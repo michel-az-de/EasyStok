@@ -42,7 +42,7 @@ public class EnderecosControllerTests
         _busca.PorTextoAsync("rua augusta", null, Arg.Any<CancellationToken>())
             .Returns(new SugestoesDeEndereco([new SugestaoEndereco("Rua Augusta", "1500", "Consolação", "São Paulo", "SP", "01304001", -23.55, -46.65)]));
 
-        var resposta = await Controller().Sugestoes("rua augusta", null, CancellationToken.None);
+        var resposta = await Controller().Sugestoes("rua augusta", null);
 
         var json = Json(resposta);
         json.GetProperty("meta").GetProperty("indisponivel").GetBoolean().Should().BeFalse();
@@ -58,7 +58,7 @@ public class EnderecosControllerTests
     {
         _busca.PorTextoAsync("rua augusta", null, Arg.Any<CancellationToken>()).Returns(SugestoesDeEndereco.ForaDoAr);
 
-        var json = Json(await Controller().Sugestoes("rua augusta", null, CancellationToken.None));
+        var json = Json(await Controller().Sugestoes("rua augusta", null));
 
         json.GetProperty("data").GetArrayLength().Should().Be(0);
         json.GetProperty("meta").GetProperty("indisponivel").GetBoolean().Should().BeTrue();
@@ -73,7 +73,7 @@ public class EnderecosControllerTests
     [Fact]
     public async Task Empresa_divergente_e_recusada_sem_consultar()
     {
-        var resposta = await Controller().Sugestoes("rua augusta", Guid.NewGuid(), CancellationToken.None);
+        var resposta = await Controller().Sugestoes("rua augusta", Guid.NewGuid());
 
         resposta.Should().BeOfType<ForbidResult>();
         _busca.ReceivedCalls().Should().BeEmpty();
@@ -98,9 +98,21 @@ public class EnderecosControllerTests
         using var cancelamento = new CancellationTokenSource();
         _busca.PorTextoAsync("rua augusta", null, cancelamento.Token).Returns(SugestoesDeEndereco.Nada);
 
-        await Controller().Sugestoes("rua augusta", null, cancelamento.Token);
+        await Controller().Sugestoes("rua augusta", null, ct: cancelamento.Token);
 
         await _busca.Received(1).PorTextoAsync("rua augusta", null, cancelamento.Token);
+    }
+
+    [Fact]
+    public async Task Sem_coordenada_chega_ao_use_case_e_o_cep_nao_consulta_a_rua()
+    {
+        _busca.PorCepAsync("01310100", Arg.Any<CancellationToken>()).Returns(new SugestoesDeEndereco(
+            [new SugestaoEndereco("Avenida Paulista", null, "Bela Vista", "São Paulo", "SP", "01310100", null, null)]));
+
+        await Controller().Sugestoes("01310100", null, semCoordenada: true);
+
+        _busca.ReceivedCalls().Should().ContainSingle()
+            .Which.GetMethodInfo().Name.Should().Be(nameof(ISugestaoEnderecoClient.PorCepAsync));
     }
 
     [Fact]
