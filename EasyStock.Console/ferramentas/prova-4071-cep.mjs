@@ -128,6 +128,14 @@ for (const [texto, lido] of [
 const conferido = (form) => validarCadastro({ campos: ['cep', 'numero'], cep: '', numero: erroDosNumeros(form) })
 assert.deepEqual(conferido(reescrito('Rua Nova, 45')), { erros: { numero: pergunta('45', '1000') }, primeiro: 'numero' }, 'segura o Salvar e leva o foco ao Número')
 assert.equal(conferido(reescrito('Rua Nova')).primeiro, null)
+// #4112: endereço escrito sem CEP pede o CEP no campo dele; no fim da linha também vale, e o parcial segue com a frase dele.
+const faltaDoCep = (cep, endereco) => validarCadastro({ campos: ['cep'], cep, endereco }).erros.cep
+assert.equal(faltaDoCep('', 'Rua Nova, 45, Centro'), 'Escreva o CEP')
+assert.equal(faltaDoCep('', 'Rua Nova, 45, Centro, 05400-000'), undefined)
+// CEP na linha sem vírgula não é lido: vale a recusa que ensina o formato, senão ele iria junto no bairro.
+assert.equal(faltaDoCep('', 'Rua Nova, 45, Pinheiros 05400-000'), undefined)
+assert.equal(faltaDoCep('', ''), undefined, 'sem endereço o CEP segue opcional')
+assert.equal(faltaDoCep('0540', 'Rua Nova, 45'), 'CEP precisa de 8 dígitos')
 // A ordem em que a pessoa mexeu não decide: acertar só a grafia da rua não desfaz o número corrigido no campo.
 const corrigido = escreverNumero(reescrito('Rua Novaa, 45, Centro'), '47')
 assert.equal(erroDosNumeros(corrigido), pergunta('45', '47'))

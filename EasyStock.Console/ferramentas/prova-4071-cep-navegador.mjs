@@ -16,6 +16,22 @@ async function abrirCom(data, largura) {
 }
 const texto = (p, t) => janela(p).getByText(t, { exact: true }).filter({ visible: true }).first().waitFor()
 const ouvido = (p) => janela(p).getByRole('status').allInnerTexts().then((t) => t.join(' '))
+const focado = (campo) => campo.evaluate((n) => n === document.activeElement)
+// Clique de gente: o que empurra o botão entre o apertar e o soltar come o clique.
+async function apertar(p, name) {
+  const botao = janela(p).getByRole('button', { name })
+  await botao.scrollIntoViewIfNeeded()
+  const caixa = await botao.boundingBox()
+  await p.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2)
+  await p.mouse.down()
+  await p.waitForTimeout(80)
+  await p.mouse.up()
+}
+const cadastros = (p) => {
+  const idas = []
+  p.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/conversas/v59/cliente')) idas.push(r.postDataJSON()) })
+  return idas
+}
 
 await conferir('CEP completo preenche o Endereço vazio, abre Número e Complemento e o foco fica no CEP', async () => {
   const { p, endereco, cep, numero, complemento, usar } = await abrirCom([rua])
@@ -156,11 +172,7 @@ await conferir('endereço reescrito à mão com outro número: a tela pergunta, 
   // Direto do endereço para o botão, sem Tab: a pergunta que chega não pode empurrar o botão e comer o clique.
   await endereco.fill('Rua Nova, 46, Centro')
   await janela(p).getByText(/Deixe só um/).waitFor({ state: 'detached' })
-  const salvar = await janela(p).getByRole('button', { name: 'Salvar cadastro' }).boundingBox()
-  await p.mouse.move(salvar.x + salvar.width / 2, salvar.y + salvar.height / 2)
-  await p.mouse.down()
-  await p.waitForTimeout(80)
-  await p.mouse.up()
+  await apertar(p, 'Salvar cadastro')
   await texto(p, 'O endereço diz 46 e o Número diz 123. Deixe só um')
   assert.ok(await numero.evaluate((n) => n === document.activeElement), 'o clique chega ao Salvar e leva ao Número')
   await endereco.fill('Rua Nova, 45, Centro')
@@ -206,6 +218,76 @@ await conferir('CEP sem resposta mostra a dica', async () => {
   await cep.fill('99999999')
   await texto(p, 'CEP não encontrado. Escreva o endereço')
   assert.equal(await endereco.inputValue(), '')
+  await p.context().close()
+})
+// Nome apagado no lápis, com o foco já fora do campo (que guarda o texto apagado) e ainda nele.
+async function semNomeNoLapis(p, botao) {
+  const idas = cadastros(p)
+  await janela(p).getByRole('button', { name: /editar Nome do cliente$/ }).click()
+  const nome = janela(p).getByRole('textbox', { name: 'Nome do cliente' })
+  await nome.fill('')
+  for (const [de, onde] of [['fora do nome', janela(p).getByRole('button', { name: 'Fechar', exact: true })], ['no nome', nome]]) {
+    await onde.focus()
+    await apertar(p, botao)
+    await p.waitForTimeout(400)
+    assert.deepEqual(idas.map((i) => i.nome), [], `${de}: sem nome não salva`)
+    assert.ok(await focado(nome), `${de}: foco no nome`)
+    assert.equal(await janela(p).getByText('Escreva o nome', { exact: true }).count(), 1, `${de}: uma frase só`)
+  }
+}
+await conferir('nome apagado no lápis: Salvar cadastro não salva e leva ao nome', async () => {
+  const p = await abrir(1596)
+  await janela(p).getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await p.getByRole('button', { name: /^Abrir ficha de/ }).click()
+  await janela(p).getByRole('textbox', { name: /celular/i }).fill('11987654321')
+  // Com nome antigo de gente: o que se apaga depois não pode ir por baixo.
+  await janela(p).getByRole('button', { name: /editar Nome do cliente$/ }).click()
+  const antigo = janela(p).getByRole('textbox', { name: 'Nome do cliente' })
+  await antigo.fill('Joana Lima'); await antigo.press('Enter')
+  await janela(p).getByRole('button', { name: 'Joana Lima, editar Nome do cliente' }).waitFor()
+  await semNomeNoLapis(p, 'Salvar cadastro')
+  await p.context().close()
+})
+await conferir('nome apagado no lápis: Confirmar cadastro do visitante não salva e leva ao nome', async () => {
+  const p = await abrir(1596, { informado: { nome: 'Joana Lima', telefone: '+5511987654321', email: null, informadoEm: new Date().toISOString() } })
+  await p.getByRole('button', { name: /^Abrir ficha de/ }).click()
+  await semNomeNoLapis(p, 'Confirmar cadastro')
+  await p.context().close()
+})
+await conferir('campo em erro: o primeiro clique em Ligar ao cadastro chega e leva ao campo', async () => {
+  const { p, campo, endereco, cep, numero } = await abrirCom([rua])
+  await p.context().route('**/conversas/v59/cliente', (route) => route.fulfill({ status: 409,
+    json: { error: { code: 'TELEFONE_JA_CADASTRADO', message: 'Esse telefone já é de Ana Lima.', details: { clienteId: 'c1', nome: 'Ana Lima' } } } }))
+  await campo('Nome').fill('Joana Lima')
+  await janela(p).getByRole('textbox', { name: /celular/i }).fill('11987654321')
+  await cep.fill('01001000'); await numero.fill('123')
+  await janela(p).getByRole('button', { name: 'Salvar cadastro' }).click()
+  await janela(p).getByRole('button', { name: 'Ligar ao cadastro de Ana Lima' }).waitFor()
+  await endereco.fill('Praça da Sé, 45, Sé')
+  await apertar(p, 'Ligar ao cadastro de Ana Lima')
+  await texto(p, 'O endereço diz 45 e o Número diz 123. Deixe só um')
+  assert.ok(await focado(numero), 'o clique chega ao Ligar e leva ao Número')
+  await p.context().close()
+})
+await conferir('endereço sem CEP: pede o CEP no campo dele e leva o foco; CEP no fim da linha vale', async () => {
+  const { p, campo, endereco, cep } = await abrirCom([rua])
+  const idas = cadastros(p)
+  const falta = janela(p).getByText('Escreva o CEP', { exact: true })
+  await campo('Nome').fill('Joana Lima')
+  await janela(p).getByRole('textbox', { name: /celular/i }).fill('11987654321')
+  await cep.focus()
+  await endereco.fill('Rua das Flores, 120, Pinheiros')
+  assert.equal(await falta.count(), 0, 'a falta do CEP espera a pessoa terminar o endereço')
+  await apertar(p, 'Salvar cadastro')
+  await falta.waitFor()
+  assert.ok(await focado(cep), 'foco no CEP')
+  assert.equal(await janela(p).getByText(/escreva o endereço separado/i).count(), 0, 'não manda reescrever o endereço')
+  assert.deepEqual(idas, [])
+  await endereco.fill('Rua das Flores, 120, Pinheiros, 05400-000')
+  await falta.waitFor({ state: 'detached' })
+  await apertar(p, 'Salvar cadastro')
+  await p.waitForTimeout(400)
+  assert.equal(idas.at(-1)?.endereco.cep, '05400000')
   await p.context().close()
 })
 await encerrar()

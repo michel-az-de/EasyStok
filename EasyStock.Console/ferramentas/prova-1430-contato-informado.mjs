@@ -360,9 +360,9 @@ await confere('telefone de outro cadastro: o cartão pergunta, "Não ligar" desi
 await confere('a Ficha entrega ao cartão a escolha da dona e o reinicia a cada conversa', () => {
   const fonte = readFileSync(new URL('features/ficha-cliente/BlocoCliente.jsx', src), 'utf8')
   assert.match(fonte, /<ContatoInformado\s+key=\{conversa\.id\}/)
-  assert.match(fonte, /aoConfirmar=\{\(opcoes, identidade\) => salvarCadastroRapido\(conversa\.id, \{[^}]*\.\.\.opcoes,?\s*\}, agora, identidade\)\}/)
-  // #4071: o nome corrigido no lápis vale sobre o que o visitante escreveu (a prova de navegador do CEP clica no cartão).
-  assert.match(fonte, /nome: nomeConhecidoDoLead\(conversa\) \?\? conversa\.nome, telefone: informado\.telefone/)
+  assert.match(fonte, /aoConfirmar=\{\(opcoes, identidade\) => \(nomeQueNaoGrava \? levarAoNome\(\) : salvarCadastroRapido\(conversa\.id, \{[^}]*\.\.\.opcoes,?\s*\}, agora, identidade\)\)\}/)
+  // #4071/#4112: o nome do lápis, gravado ou não, vale sobre o que o visitante escreveu (a prova de navegador do CEP clica no cartão).
+  assert.match(fonte, /nome: nomeNoLapis \?\? nomeConhecidoDoLead\(conversa\) \?\? conversa\.nome, telefone: informado\.telefone/)
 })
 
 // ── Lead que já abre selecionado (restaurado na carga) não passa por `selecionar` ──
