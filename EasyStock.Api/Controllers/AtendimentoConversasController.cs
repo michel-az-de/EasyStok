@@ -92,7 +92,7 @@ public class AtendimentoConversasController(
     }
 
     [SwaggerOperation(Summary = "Customer dossier beside the conversation (S25)",
-        Description = "Mesma projeção de GET api/clientes/{id}/dossie. Conversa sem cliente vinculado devolve o dossiê mínimo (nome do perfil e telefone).")]
+        Description = "Mesma projeção de GET api/clientes/{id}/dossie. Conversa sem cliente vinculado devolve o dossiê mínimo: nome do perfil, telefone e `notas` (as desta conversa e as sem cadastro das outras conversas do mesmo contato no mesmo canal).")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [HttpGet("{id:guid}/dossie")]
@@ -102,11 +102,12 @@ public class AtendimentoConversasController(
         return dossie is null ? DataNotFound("Conversa não encontrada.") : DataOk(dossie);
     }
 
-    /// <remarks>#4073: mesma policy, validação (400) e corpo de POST api/clientes/{id}/notas.</remarks>
+    /// <remarks>#4073: exige a permissão de atender conversas (403). Validação (400) e corpo iguais aos de POST api/clientes/{id}/notas.</remarks>
     [SwaggerOperation(Summary = "Add internal note to the conversation (#4073)",
         Description = "Com ou sem cliente cadastrado; a nota passa para o cliente quando a conversa é vinculada.")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [HttpPost("{id:guid}/notas")]
     public Task<IActionResult> AdicionarNota(
