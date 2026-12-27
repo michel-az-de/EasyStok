@@ -2,10 +2,12 @@ using System.Diagnostics;
 using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Integration;
+using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
+using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
@@ -69,7 +71,8 @@ public sealed class RecusarPedidoStorefrontUseCase(
     ILogger<RecusarPedidoStorefrontUseCase> logger,
     IOperacaoEventPublisher operacaoEventos,
     SaldoFinanceiroPedido? saldos = null,
-    Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>? remocaoPix = null)
+    Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>? remocaoPix = null,
+    INotificadorService? notificador = null)
 {
     private const int MensagemClienteMaxChars = 280;
     private const string Origem = "storefront";
@@ -108,6 +111,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
 
         // Conversa a avisar depois do commit; reatribuída a cada tentativa da transação.
         Guid? conversaAviso = null;
+        string? cliente = null; // #4106: primeiro nome para o alerta à equipe.
         var pixARemover = new List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta>(); // #4031: lista por tentativa
         var resultado = await unitOfWork.ExecuteInTransactionAsync(async innerCt =>
         {
@@ -146,6 +150,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
             var agora = DateTime.UtcNow;
             var estornadas = await EstornarCobrancasPagasAsync(pedido, motivoCanonical, agora, input.NivelSolicitante, innerCt);
             conversaAviso = estornadas.Select(c => c.ConversaId).FirstOrDefault(c => c is not null);
+            cliente = NomesDeContato.PrimeiroNome(pedido.ClienteNome);
 
             // 5. PEDIDO-02: cobrança pendente não fica viva num pedido cancelado.
             await CancelarCobrancasPendentesAsync(pedido, motivoCanonical, agora, innerCt);
@@ -179,6 +184,11 @@ public sealed class RecusarPedidoStorefrontUseCase(
                     pedido.Status, Origem, input.UsuarioId, input.UsuarioNome, agora),
                 correlationId: pedido.Id.ToString(),
                 ct: innerCt);
+
+            // #4106: valor devolvido sem conversa não tem aviso ao cliente: a equipe é chamada na mesma gravação.
+            if (estornadas.Count > 0 && conversaAviso is null && notificador is not null)
+                await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoAsync(pedido.EmpresaId, pedido.Id, cliente,
+                    "o pedido foi recusado e o valor devolvido, e não há conversa para avisar o cliente", $"recusa:{pedido.Id:N}", innerCt);
 
             // 9. Trilha por último: o flush dela grava cobrança, vaga e outbox juntos.
             await PedidoEventoRecusado(pedido, input, motivoCanonical, agora, innerCt);
@@ -214,6 +224,12 @@ public sealed class RecusarPedidoStorefrontUseCase(
                 var enviado = await aviso.EnviarAsync(input.EmpresaId, conversaId,
                     AvisoCobrancaConversa.TextoPedidoRecusadoEstornado(input.MensagemCliente), DateTime.UtcNow, CancellationToken.None, mesmoEncerrada: true);
                 resultado = resultado with { NotificacaoCliente = resultado.NotificacaoCliente with { Enfileirada = enviado } };
+                // #4106: o valor voltou e o cliente pode não saber; a equipe fala com ele.
+                if (!enviado && notificador is not null)
+                    await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoDepoisDoCommitAsync(unitOfWork, logger,
+                        input.EmpresaId, resultado.PedidoId, cliente,
+                        "o pedido foi recusado e o valor devolvido, mas não confirmamos que o cliente foi avisado",
+                        $"recusa:{resultado.PedidoId:N}");
             }
         }
         finally

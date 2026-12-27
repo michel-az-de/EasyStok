@@ -184,18 +184,16 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         // Aviso do estorno automático: só depois do commit; best-effort, não desfaz nada se falhar.
         // #4072: dinheiro devolvido sempre é avisado, mesmo com a conversa encerrada ou o provedor desistindo da chamada.
         // Se o aviso não sair (WhatsApp fora das 24 h, por exemplo), a equipe é chamada para falar com o cliente.
-        if (conversaEstorno is { } conversaId
+        if (conversaEstorno is (var conversaId, var cliente)
             && !await aviso.EnviarAsync(empresaId.Value, conversaId,
                 resultado.Situacao == SituacaoConfirmacaoPagamento.PagamentoDuplicado
                     ? AvisoCobrancaConversa.TextoPagamentoDuplicadoEstornado
                     : AvisoCobrancaConversa.TextoPagamentoTardioEstornado,
                 relogio.GetUtcNow().UtcDateTime, CancellationToken.None, mesmoEncerrada: true)
             && notificador is not null)
-        {
-            await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoAsync(empresaId.Value, input.PedidoId, cliente: null,
-                "o pagamento foi devolvido e o cliente não foi avisado", $"estorno-sem-aviso:{input.PagamentoExternoId}", CancellationToken.None);
-            await unitOfWork.CommitAsync();
-        }
+            await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoDepoisDoCommitAsync(unitOfWork, logger,
+                empresaId.Value, input.PedidoId, cliente, "o pagamento foi devolvido, mas não confirmamos que o cliente foi avisado",
+                $"estorno-sem-aviso:{input.PagamentoExternoId}");
 
         // Evento de UI: só depois do commit da transação, nunca para uma confirmação desfeita.
         if (pago is not null)
@@ -207,7 +205,7 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         return resultado;
     }
 
-    private async Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, Guid?)> ConfirmarNoLockAsync(
+    private async Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, (Guid Conversa, string? Cliente)?)> ConfirmarNoLockAsync(
         ConfirmarPagamentoPedidoInput input, Guid empresaId, CancellationToken ct)
     {
         var agora = relogio.GetUtcNow().UtcDateTime;
@@ -340,10 +338,11 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
     /// <summary>
     /// Pagamento aprovado de pedido já cancelado (ex.: Pix pago depois da expiração): estorna o valor recebido
     /// e grava o motivo. Roda dentro do lock do pedido, então a notificação repetida espera e acha a marca.
-    /// Devolve a conversa a avisar depois do commit, ou <c>null</c> quando já tinha sido estornado.
+    /// Devolve a conversa e o primeiro nome para avisar depois do commit, ou <c>null</c> quando já tinha sido estornado
+    /// ou não há conversa (aí a equipe já foi chamada).
     /// #1289: o mesmo caminho devolve o segundo pagamento de pedido já pago.
     /// </summary>
-    private async Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, Guid?)> EstornarPagamentoAutomaticoAsync(
+    private async Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, (Guid Conversa, string? Cliente)?)> EstornarPagamentoAutomaticoAsync(
         PedidoEntity pedido, CobrancaPedido alvo, IReadOnlyList<CobrancaPedido> cobrancas,
         ConfirmarPagamentoPedidoInput input, DateTime agora, string chaveIdempotencia, string descricao,
         SituacaoConfirmacaoPagamento situacao, CancellationToken ct)
@@ -420,8 +419,13 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         }
 
         var motivo = $"{marca} de {input.ValorPago.ToString("F2", Cultura.PtBr)} {descricao}; estorno {r.IdSolicitacao}";
+        var cliente = NomesDeContato.PrimeiroNome(pedido.ClienteNome);
+        // #4106: sem conversa não há aviso ao cliente; a equipe é chamada na mesma gravação da marca do estorno.
+        if (alvo.ConversaId is null && notificador is not null)
+            await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoAsync(pedido.EmpresaId, pedido.Id, cliente,
+                "o pagamento foi devolvido e não há conversa para avisar o cliente", $"estorno-sem-aviso:{input.PagamentoExternoId}", ct);
         var resultado = await RecusarAsync(pedido, alvo, motivo, situacao, agora, ct);
-        return (resultado, null, null, alvo.ConversaId);
+        return (resultado, null, null, alvo.ConversaId is { } conversa ? (conversa, cliente) : null);
     }
 
     /// <summary>

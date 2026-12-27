@@ -281,6 +281,8 @@ public class CobrancaPedidoJobTests
     {
         var (f, conversa, vencida) = SiteNaSegunda(OrigemPedido.Storefront);
         f.Canal = null;
+        f.Pedido.ClienteNome = "Marina Souza";
+        var passos = f.RegistrarGravacoes();
 
         var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
 
@@ -289,8 +291,22 @@ public class CobrancaPedidoJobTests
         // O cliente não soube: a equipe é chamada uma vez.
         await f.Notificador.ReceivedWithAnyArgs(1).EnfileirarEventoAsync(default, default, default!, default, default, default);
         await f.Notificador.Received(1).EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento, f.EmpresaId,
-            Arg.Is<string>(p => p.Contains("cancelado por falta de pagamento")), f.Pedido.Id, Arg.Any<CancellationToken>(),
-            $"aviso-equipe-pagamento:cancelado-sem-aviso:{vencida.Id:N}");
+            Arg.Is<string>(p => p.Contains("cancelado por falta de pagamento") && p.Contains("\"cliente\":\"Marina\"")), f.Pedido.Id,
+            Arg.Any<CancellationToken>(), $"aviso-equipe-pagamento:cancel:{vencida.Id:N}");
+        passos.TakeLast(2).Should().Equal(["enfileirar", "gravar"], "#4106: o alerta só existe depois de gravado");
+    }
+
+    [Fact]
+    public async Task SegundaExpiracao_AvisoNaoSaiuNemGravou_AindaChamaAEquipe()
+    {
+        var (f, _, vencida) = SiteNaSegunda(OrigemPedido.Storefront);
+        f.Canal = null;
+        var passos = f.RegistrarGravacoes(mensagemNaoGrava: true);
+
+        var r = await f.ProcessarVencida().ExecuteAsync(Item(f, vencida.Id));
+
+        r.Should().Be(ResultadoExpiracaoCobranca.PedidoCancelado);
+        passos.TakeLast(2).Should().Equal("enfileirar", "gravar");
     }
 
     /// <summary>#4072: sem conversa também: Pix em análise pode virar dinheiro, e o sistema não cancela.</summary>

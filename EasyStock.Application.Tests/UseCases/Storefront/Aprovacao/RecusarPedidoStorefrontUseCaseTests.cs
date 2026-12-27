@@ -3,6 +3,7 @@ using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Integration;
+using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
@@ -18,6 +19,7 @@ using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Financeiro;
+using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.Sales;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -61,6 +63,36 @@ public class RecusarPedidoStorefrontUseCaseTests
         public required ICreditoClienteComandaRepository Creditos { get; init; }
         public required IContaReceberRepository ContaReceber { get; init; }
         public required IPedidoRepository PedidoDominioRepo { get; init; }
+        public required INotificadorService Notificador { get; init; }
+
+        /// <summary>#4106: os passos "enfileirar", "gravar" e "transacao" (o commit dela), na ordem.</summary>
+        public List<string> RegistrarGravacoes(bool alertaNaoGrava = false)
+        {
+            var passos = new List<string>();
+            var alertaPendente = false;
+            UnitOfWork.ExecuteInTransactionAsync(
+                    Arg.Any<Func<CancellationToken, Task<RecusarPedidoStorefrontResult>>>(), Arg.Any<CancellationToken>())
+                .Returns(async c =>
+                {
+                    var r = await c.Arg<Func<CancellationToken, Task<RecusarPedidoStorefrontResult>>>()(c.Arg<CancellationToken>());
+                    passos.Add("transacao");
+                    alertaPendente = false;
+                    return r;
+                });
+            Notificador.When(n => n.EnfileirarEventoAsync(Arg.Any<TipoEventoNotificacao>(), Arg.Any<Guid>(), Arg.Any<string>(),
+                    Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>()))
+                .Do(_ => { passos.Add("enfileirar"); alertaPendente = true; });
+            UnitOfWork.When(u => u.CommitAsync()).Do(_ =>
+            {
+                if (alertaNaoGrava && alertaPendente) throw new InvalidOperationException("gravação recusada pelo banco");
+                passos.Add("gravar");
+            });
+            return passos;
+        }
+
+        public Task EquipeChamada(int vezes, string trecho = "") =>
+            Notificador.Received(vezes).EnfileirarEventoAsync(TipoEventoNotificacao.AvisoEquipeProblemaPagamento, EmpresaId,
+                Arg.Is<string>(p => p.Contains(trecho)), PedidoId, Arg.Any<CancellationToken>(), $"aviso-equipe-pagamento:recusa:{PedidoId:N}");
 
         /// <summary>Cobrança do Mercado Pago já paga (pedido RequerAprovacao pago, aguardando a dona).</summary>
         public CobrancaPedido AdicionarCobrancaPaga(string pagamentoId, decimal valor = 120m, Guid? conversaId = null)
@@ -110,13 +142,16 @@ public class RecusarPedidoStorefrontUseCaseTests
         var pedidoDominioRepo = Substitute.For<IPedidoRepository>();
         var saldos = new SaldoFinanceiroPedido(pedidoDominioRepo, Substitute.For<IEstornoOnlineRepository>(), creditos, Substitute.For<IContaReceberRepository>());
         var efeitos = new EfeitosCancelamentoPedido(contaReceber, vagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, saldos, creditos);
+        var notificador = Substitute.For<INotificadorService>();
         var useCase = new RecusarPedidoStorefrontUseCase(
             pedidoRepo, cobrancaRepo, estorno, efeitos, aviso, publicador, uow,
             NullLogger<RecusarPedidoStorefrontUseCase>.Instance, operacao, saldos,
-            remocaoPix: pix is null ? null : new Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>(() => RemocaoCobrancaPixTeste.Criar(pix)));
+            remocaoPix: pix is null ? null : new Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>(() => RemocaoCobrancaPixTeste.Criar(pix)),
+            notificador: notificador);
         return new Sut
         {
             UseCase = useCase,
+            Notificador = notificador,
             PedidoRepo = pedidoRepo,
             Publicador = publicador,
             UnitOfWork = uow,
@@ -414,6 +449,85 @@ public class RecusarPedidoStorefrontUseCaseTests
         var resultado = await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente), aba.Token);
 
         resultado.NotificacaoCliente.Enfileirada.Should().BeTrue();
+    }
+
+    // ── #4106: valor devolvido sem aviso confirmado ao cliente chama a equipe ──
+
+    private static EasyStock.Domain.Entities.Atendimento.Conversa ConversaAberta(Sut sut, EasyStock.Domain.Entities.Atendimento.Conversa? conversa = null)
+    {
+        conversa ??= ConversaRecente();
+        sut.ConversaRepo.ObterPorIdAsync(EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        return conversa;
+    }
+
+    private static EasyStock.Domain.Entities.Atendimento.Conversa ConversaRecente()
+    {
+        var conversa = EasyStock.Domain.Entities.Atendimento.Conversa.Abrir(EmpresaId, "5511999990001", DateTime.UtcNow.AddHours(-2));
+        conversa.RegistrarEntrada(DateTime.UtcNow.AddHours(-2));
+        return conversa;
+    }
+
+    private static Sut RecusaPagaDaMarina(ICanalMensageria? canal = null)
+    {
+        var pedido = PedidoAguardandoAprovacaoBaba();
+        pedido.ClienteNome = "Marina Souza";
+        return BuildSut(pedido, canal: canal);
+    }
+
+    [Fact]
+    public async Task Recusar_pedido_pago_com_o_aviso_que_nao_sai_chama_a_equipe_depois_do_commit()
+    {
+        var sut = RecusaPagaDaMarina(); // sem canal: o aviso não sai
+        sut.AdicionarCobrancaPaga("pay-1", conversaId: ConversaAberta(sut).Id);
+        var passos = sut.RegistrarGravacoes();
+
+        await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente));
+
+        await sut.EquipeChamada(1, "\"cliente\":\"Marina\"");
+        passos.First().Should().Be("transacao");
+        passos.TakeLast(2).Should().Equal("enfileirar", "gravar");
+    }
+
+    [Fact]
+    public async Task Recusar_pedido_pago_sem_conversa_chama_a_equipe_dentro_da_transacao()
+    {
+        var sut = RecusaPagaDaMarina();
+        sut.AdicionarCobrancaPaga("pay-1");
+        var passos = sut.RegistrarGravacoes();
+
+        await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente));
+
+        await sut.EquipeChamada(1, "o pedido foi recusado");
+        passos.Should().ContainInOrder("enfileirar", "transacao").And.NotContain("gravar");
+    }
+
+    [Fact]
+    public async Task Recusar_pedido_pago_com_o_alerta_que_nao_grava_ainda_recusa()
+    {
+        var sut = RecusaPagaDaMarina();
+        sut.AdicionarCobrancaPaga("pay-1", conversaId: ConversaAberta(sut).Id);
+        sut.RegistrarGravacoes(alertaNaoGrava: true);
+
+        var resultado = await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente));
+
+        resultado.Status.Should().Be(StatusPedidoMapper.Cancelado);
+    }
+
+    [Theory]
+    [InlineData(true)]  // o aviso saiu
+    [InlineData(false)] // não há valor devolvido
+    public async Task Recusar_sem_aviso_pendente_nao_chama_a_equipe(bool pago)
+    {
+        var conversa = ConversaRecente();
+        var canal = Substitute.For<ICanalMensageria>();
+        canal.Canal.Returns(conversa.Canal);
+        canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("wamid.recusa");
+        var sut = RecusaPagaDaMarina(canal);
+        if (pago) sut.AdicionarCobrancaPaga("pay-1", conversaId: ConversaAberta(sut, conversa).Id);
+
+        await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente));
+
+        await sut.Notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
     }
 
     [Fact]
