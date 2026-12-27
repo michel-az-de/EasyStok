@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Infra.Postgre.Repositories;
@@ -19,13 +20,24 @@ public sealed class ClienteCrmRepository(EasyStockDbContext db) : IClienteCrmRep
             .Take(maximo)
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<ClienteNota>> ListarNotasDaConversaAsync(Guid empresaId, Guid conversaId, int maximo, CancellationToken ct = default) =>
-        await db.ClienteNotas
+    public async Task<IReadOnlyList<ClienteNota>> ListarNotasDaConversaAsync(Guid empresaId, Guid conversaId, int maximo, CancellationToken ct = default)
+    {
+        // #4096: sem cadastro, o elo entre as conversas é o contato; as notas sem cliente das outras acompanham.
+        var conversas = db.Set<Conversa>();
+        var doMesmoContato =
+            from atual in conversas
+            join outra in conversas
+                on new { atual.EmpresaId, atual.Canal, atual.ContatoIdExterno } equals new { outra.EmpresaId, outra.Canal, outra.ContatoIdExterno }
+            where atual.EmpresaId == empresaId && atual.Id == conversaId
+            select (Guid?)outra.Id;
+
+        return await db.ClienteNotas
             .AsNoTracking()
-            .Where(n => n.EmpresaId == empresaId && n.ConversaId == conversaId)
+            .Where(n => n.EmpresaId == empresaId && (n.ConversaId == conversaId || n.ClienteId == null && doMesmoContato.Contains(n.ConversaId)))
             .OrderByDescending(n => n.CriadoEm)
             .Take(maximo)
             .ToListAsync(ct);
+    }
 
     public Task AdicionarNotaAsync(ClienteNota nota, CancellationToken ct = default) =>
         db.ClienteNotas.AddAsync(nota, ct).AsTask();
