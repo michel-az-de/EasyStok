@@ -62,6 +62,21 @@ public sealed class AvisoDeEstornoAEquipePostgresTests(PostgreSqlDatabaseFixture
     }
 
     [SkippableFact]
+    public async Task RecusaDePedidoPagoSemConversa_GravaOAlertaNaTransacaoDaRecusa()
+    {
+        // Aqui não há commit próprio: quem grava o alerta é a trilha, que precisa vir depois dele.
+        var c = await SemearAsync(StatusPedidoMapper.AguardandoAprovacaoBaba, paga: true, comConversa: false);
+        await using var provider = CriarProvider();
+        await using var scope = Escopo(provider, c.EmpresaId);
+
+        await scope.ServiceProvider.GetRequiredService<RecusarPedidoStorefrontUseCase>().ExecuteAsync(
+            new RecusarPedidoStorefrontInput(c.PedidoId, c.EmpresaId, Guid.NewGuid(), MotivoRecusa.EstoqueInsuficiente,
+                "Item esgotou.", NivelSolicitante: NivelAcesso.Gerente));
+
+        await DeveTerUmAlertaAsync(c.EmpresaId, $"aviso-equipe-pagamento:recusa:{c.PedidoId:N}");
+    }
+
+    [SkippableFact]
     public async Task CancelamentoPorFaltaDePagamento_MensagemBarrada_GravaOAlerta()
     {
         var c = await SemearAsync(StatusPedidoMapper.AguardandoPagamento, tentativa: 2, expiraEmMinutos: -1);
@@ -78,7 +93,8 @@ public sealed class AvisoDeEstornoAEquipePostgresTests(PostgreSqlDatabaseFixture
     private sealed record Cenario(Guid EmpresaId, Guid PedidoId, Guid CobrancaId);
 
     /// <summary>Pedido do site com conversa aberta e cobrança online; depois da semeadura, o banco recusa mensagem nova.</summary>
-    private async Task<Cenario> SemearAsync(string status, bool paga = false, int tentativa = 1, int expiraEmMinutos = 30)
+    private async Task<Cenario> SemearAsync(
+        string status, bool paga = false, int tentativa = 1, int expiraEmMinutos = 30, bool comConversa = true)
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         await fixture.ResetDatabaseAsync();
@@ -96,7 +112,7 @@ public sealed class AvisoDeEstornoAEquipePostgresTests(PostgreSqlDatabaseFixture
         pedido.Total = Dinheiro.FromDecimal(25m);
         db.Pedidos.Add(pedido);
         var cobranca = CobrancaPedido.CriarOnline(empresaId, pedido.Id, 25m, "pref-4106", "https://mp.test/pref-4106",
-            agora.AddMinutes(expiraEmMinutos), tentativa, agora.AddMinutes(-31), conversa.Id);
+            agora.AddMinutes(expiraEmMinutos), tentativa, agora.AddMinutes(-31), comConversa ? conversa.Id : null);
         if (paga) cobranca.MarcarPaga("pay-recusa", 25m, "pix", agora);
         db.CobrancasPedido.Add(cobranca);
         await db.SaveChangesAsync();
