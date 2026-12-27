@@ -372,6 +372,7 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         f.Canal!.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<string>(new TaskCanceledException()));
         f.AdicionarOnline(conversaId: conversa.Id);
+        var passos = f.RegistrarGravacoes();
 
         await f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
 
@@ -379,7 +380,58 @@ public class ConfirmarPagamentoPedidoUseCaseTests
             Arg.Is<EasyStock.Domain.Entities.Atendimento.Mensagem>(m => m.Status == EasyStock.Domain.Enums.Atendimento.StatusMensagem.Falhou),
             Arg.Any<CancellationToken>());
         await f.Notificador.Received(1).EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento, f.EmpresaId,
-            Arg.Is<string>(p => p.Contains("o pagamento foi devolvido e o cliente")), f.Pedido.Id, Arg.Any<CancellationToken>(),
+            Arg.Is<string>(p => p.Contains("o pagamento foi devolvido")), f.Pedido.Id, Arg.Any<CancellationToken>(),
+            "aviso-equipe-pagamento:estorno-sem-aviso:pay-9");
+        passos.TakeLast(2).Should().Equal(["enfileirar", "gravar"], "#4106: o alerta só existe depois de gravado");
+    }
+
+    /// <summary>#4106: a gravação do aviso falha e a mensagem segue pendente; sem descartá-la, o commit do alerta a reenviava.</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_AvisoNaoGrava_ChamaAEquipeSemDerrubarAConfirmacao()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        f.Pedido.ClienteNome = "Marina Souza";
+        f.AdicionarOnline(conversaId: ConversaComCanal(f).Id);
+        var passos = f.RegistrarGravacoes(mensagemNaoGrava: true);
+
+        var r = await f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+
+        r.Situacao.Should().Be(SituacaoConfirmacaoPagamento.PedidoCancelado);
+        passos.TakeLast(2).Should().Equal("enfileirar", "gravar");
+        await f.Notificador.Received(1).EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento, f.EmpresaId,
+            Arg.Is<string>(p => p.Contains("\"cliente\":\"Marina\"")), f.Pedido.Id, Arg.Any<CancellationToken>(),
+            "aviso-equipe-pagamento:estorno-sem-aviso:pay-9");
+    }
+
+    [Fact]
+    public async Task PagoDepoisDeCancelado_AlertaNaoGrava_NaoDerrubaAConfirmacao()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        var conversa = ConversaComCanal(f);
+        f.Canal!.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<string>(new HttpRequestException()));
+        f.AdicionarOnline(conversaId: conversa.Id);
+        f.RegistrarGravacoes(alertaNaoGrava: true);
+
+        var r = await f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+
+        r.Situacao.Should().Be(SituacaoConfirmacaoPagamento.PedidoCancelado);
+    }
+
+    /// <summary>#4106: sem conversa o cliente não recebe nada; a equipe é chamada na mesma gravação do estorno, uma vez só.</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_SemConversa_ChamaAEquipeNaMesmaGravacaoDoEstorno()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        f.AdicionarOnline();
+        var passos = f.RegistrarGravacoes();
+
+        await f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+
+        passos.Should().Equal("enfileirar", "gravar");
+        await f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id)); // já devolvido: não chama de novo
+        await f.Notificador.Received(1).EnfileirarEventoAsync(EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeProblemaPagamento, f.EmpresaId,
+            Arg.Is<string>(p => p.Contains("o pagamento foi devolvido")), f.Pedido.Id, Arg.Any<CancellationToken>(),
             "aviso-equipe-pagamento:estorno-sem-aviso:pay-9");
     }
 
@@ -602,12 +654,12 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         var ordem = new List<string>();
         ImpressaoPendente? enfileirada = null;
         f.Uow.ExecuteInTransactionSemRetryAsync(
-                Arg.Any<Func<CancellationToken, Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, Guid?)>>>(),
+                Arg.Any<Func<CancellationToken, Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, (Guid, string?)?)>>>(),
                 Arg.Any<CancellationToken>())
             .Returns(async ci =>
             {
                 ordem.Add("abre transacao");
-                var r = await ci.Arg<Func<CancellationToken, Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, Guid?)>>>()(ci.Arg<CancellationToken>());
+                var r = await ci.Arg<Func<CancellationToken, Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, (Guid, string?)?)>>>()(ci.Arg<CancellationToken>());
                 ordem.Add("fecha transacao");
                 return r;
             });

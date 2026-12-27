@@ -139,7 +139,7 @@ internal sealed class CobrancaPedidoFixture
         Estorno.EstornarAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(EstornoPedidoResult.Ok("estorno-1"));
 
-        Uow.SetupExecuteInTransactionSemRetry<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, Guid?)>();
+        Uow.SetupExecuteInTransactionSemRetry<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, (Guid, string?)?)>();
         Uow.SetupExecuteInTransactionSemRetry<(SituacaoAtualizacaoCobranca, Guid?, string?)>();
         Uow.SetupExecuteInTransactionSemRetry<CobrancaPedidoResult>();
         Uow.SetupExecuteInTransactionSemRetry<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>();
@@ -182,6 +182,31 @@ internal sealed class CobrancaPedidoFixture
 
     /// <summary>Sem canal, o aviso falha e fica gravado como não entregue; com ele, o aviso sai (#4072).</summary>
     public ICanalMensageria? Canal { get; set; }
+
+    /// <summary>
+    /// #4106: os passos "enfileirar" e "gravar", na ordem. Como no EF, o commit falha enquanto a entidade recusada
+    /// segue pendente, e só descartar a tira do caminho.
+    /// </summary>
+    public List<string> RegistrarGravacoes(bool mensagemNaoGrava = false, bool alertaNaoGrava = false)
+    {
+        var passos = new List<string>();
+        var mensagemPendente = false;
+        var alertaPendente = false;
+        ConversaRepo.When(r => r.AddMensagemAsync(Arg.Any<EasyStock.Domain.Entities.Atendimento.Mensagem>(), Arg.Any<CancellationToken>()))
+            .Do(_ => mensagemPendente = true);
+        Notificador.When(n => n.EnfileirarEventoAsync(Arg.Any<EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao>(), Arg.Any<Guid>(),
+                Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>()))
+            .Do(_ => { passos.Add("enfileirar"); alertaPendente = true; });
+        Uow.When(u => u.DescartarAlteracoesPendentes()).Do(_ => mensagemPendente = alertaPendente = false);
+        Uow.When(u => u.CommitAsync()).Do(_ =>
+        {
+            if ((mensagemNaoGrava && mensagemPendente) || (alertaNaoGrava && alertaPendente))
+                throw new InvalidOperationException("gravação recusada pelo banco");
+            mensagemPendente = alertaPendente = false;
+            passos.Add("gravar");
+        });
+        return passos;
+    }
 
     public AvisoCobrancaConversa Aviso() =>
         new(ConversaRepo, new ResolvedorCanal(Canal is null ? [] : [Canal]), Uow,

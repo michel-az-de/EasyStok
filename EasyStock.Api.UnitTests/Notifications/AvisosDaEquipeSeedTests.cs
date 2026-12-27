@@ -6,6 +6,7 @@ using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Infra.Notifications.Templating;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 
 namespace EasyStock.Api.UnitTests.Notifications;
 
@@ -164,5 +165,22 @@ public class AvisosDaEquipeSeedTests
 
         corpo.Should().Be("Pedido AB12CD34 na fila, a receber R$ 27,00: Marina Souza, R$ 27,00. O canhoto segue na imagem.");
         System.Text.RegularExpressions.Regex.IsMatch(corpo, @"\bpago\b").Should().BeFalse();
+    }
+
+    /// <summary>#4106: alerta sem o nome do cliente sai com "cliente", nunca com "()" nem com parâmetro vazio no WhatsApp.</summary>
+    [Fact]
+    public async Task ProblemaDoPagamentoSemNomeNaoDeixaTrechoVazio()
+    {
+        var notificador = Substitute.For<INotificadorService>();
+        await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoAsync(
+            Guid.NewGuid(), Guid.NewGuid(), cliente: null, "o pagamento foi recusado", "chave-1");
+        var vars = ConstrutorMensagemOutbox.LerVariaveis((string)notificador.ReceivedCalls().Single().GetArguments()[2]!);
+        var template = NotificacoesGlobaisSeed.BuildDefaultTemplates()
+            .Single(t => t.Codigo == AvisosDaEquipe.ProblemaNoPagamento.TemplateCodigo);
+        var metadados = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(template.MetadadosJson!)!;
+        IRendererTemplate renderer = new ScribanRenderer(NullLogger<ScribanRenderer>.Instance);
+
+        (await renderer.RenderizarAsync(template.CorpoTemplate, vars)).Should().Contain("(cliente)").And.NotContain("()");
+        (await renderer.RenderizarAsync(metadados["param2"], vars)).Should().Be("cliente");
     }
 }

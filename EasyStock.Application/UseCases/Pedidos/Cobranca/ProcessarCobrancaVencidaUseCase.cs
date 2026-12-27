@@ -122,8 +122,9 @@ public sealed class ProcessarCobrancaVencidaUseCase(
 
         // #3842: expirar o link e cancelar a corrida no provedor não se desfazem; só saem depois do commit definitivo.
         var aposCommit = new List<Func<Task>>();
+        string? cliente = null;
         var (resultado, conversaId, link, linkEm) = await unitOfWork.ExecuteInTransactionSemRetryAsync(
-            async token => await ProcessarNoLockAsync(item, pagamentoEmAberto, aposCommit, token), ct);
+            async token => await ProcessarNoLockAsync(item, pagamentoEmAberto, aposCommit, nome => cliente = nome, token), ct);
 
         foreach (var acao in aposCommit)
         {
@@ -151,7 +152,7 @@ public sealed class ProcessarCobrancaVencidaUseCase(
                 if (await aviso.EnviarAsync(item.EmpresaId, conversa, AvisoCobrancaConversa.TextoPedidoCancelado(item.PedidoId), agora, CancellationToken.None))
                     await encerramento.EncerrarPorPedidoCanceladoAsync(item.EmpresaId, conversa, linkEm, CancellationToken.None);
                 else
-                    await AvisarCancelamentoNaoEnviadoAsync(item);
+                    await AvisarCancelamentoNaoEnviadoAsync(item, cliente);
             }
             else if (resultado == ResultadoExpiracaoCobranca.AguardandoAtendente)
                 await aviso.EnviarAsync(item.EmpresaId, conversa, AvisoCobrancaConversa.TextoLinkVencidoAguardandoAtendente, agora, CancellationToken.None);
@@ -163,12 +164,10 @@ public sealed class ProcessarCobrancaVencidaUseCase(
     }
 
     /// <summary>#4072: o pedido saiu e o cliente não soube; chama a equipe uma vez (a chave é a cobrança).</summary>
-    private async Task AvisarCancelamentoNaoEnviadoAsync(CobrancaPedidoVencida item)
-    {
-        await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoAsync(item.EmpresaId, item.PedidoId, cliente: null,
-            "o pedido foi cancelado por falta de pagamento e o cliente não foi avisado", $"cancelado-sem-aviso:{item.CobrancaId:N}", CancellationToken.None);
-        await unitOfWork.CommitAsync();
-    }
+    private Task AvisarCancelamentoNaoEnviadoAsync(CobrancaPedidoVencida item, string? cliente) =>
+        new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoDepoisDoCommitAsync(unitOfWork, logger, item.EmpresaId,
+            item.PedidoId, cliente, "o pedido foi cancelado por falta de pagamento, mas não confirmamos que o cliente foi avisado",
+            $"cancel:{item.CobrancaId:N}");
 
     /// <summary>
     /// I3.2 (invariante 4): sem credencial, com credencial recusada ou com credencial de outra conta, a busca
@@ -196,8 +195,9 @@ public sealed class ProcessarCobrancaVencidaUseCase(
     private async Task<bool> ClienteDesistiuDoPedidoAsync(CobrancaPedidoVencida item, Guid conversaId, Guid pedidoId, CancellationToken ct) =>
         (await conversas.ObterPorIdAsync(item.EmpresaId, conversaId, ct))?.ClienteDesistiuDoPedido(pedidoId) == true;
 
+    /// <param name="aoCancelar">#4106: recebe o primeiro nome lido sob o lock, para o alerta de aviso que não saiu.</param>
     private async Task<(ResultadoExpiracaoCobranca, Guid?, string?, DateTime LinkEm)> ProcessarNoLockAsync(
-        CobrancaPedidoVencida item, bool pagamentoEmAberto, ICollection<Func<Task>> aposCommit, CancellationToken ct)
+        CobrancaPedidoVencida item, bool pagamentoEmAberto, ICollection<Func<Task>> aposCommit, Action<string?> aoCancelar, CancellationToken ct)
     {
         var agora = relogio.GetUtcNow().UtcDateTime;
         var pedido = await pedidoRepository.GetForUpdateAsync(item.EmpresaId, item.PedidoId, ct);
@@ -254,6 +254,7 @@ public sealed class ProcessarCobrancaVencidaUseCase(
             SoSeAguardandoPagamento: true),
             publicarOperacao: false, // O evento de UI espera o commit da transação externa.
             aposCommitExterno: aposCommit);
+        aoCancelar(NomesDeContato.PrimeiroNome(pedido.ClienteNome));
         return (ResultadoExpiracaoCobranca.PedidoCancelado, cobranca.ConversaId, null, PrimeiroLink(cobrancas));
     }
 

@@ -128,6 +128,26 @@ public sealed class PublicadorAvisoEquipe(INotificadorService notificador)
             ["problema"] = SemPontoFinal(problema),
         }, chave: $"aviso-equipe-pagamento:{chave}", ct);
 
+    /// <summary>
+    /// #4106: alerta sobre o que já está gravado. Descarta antes o que o envio ao cliente deixou pendente no contexto,
+    /// senão este commit tentaria gravá-lo de novo. Falha do alerta vira log: não há o que desfazer.
+    /// </summary>
+    public async Task ProblemaNoPagamentoDepoisDoCommitAsync(
+        IUnitOfWork unitOfWork, ILogger logger, Guid empresaId, Guid pedidoId, string? cliente, string problema, string chave)
+    {
+        unitOfWork.DescartarAlteracoesPendentes();
+        try
+        {
+            await ProblemaNoPagamentoAsync(empresaId, pedidoId, cliente, problema, chave, CancellationToken.None);
+            await unitOfWork.CommitAsync();
+        }
+        catch (Exception ex)
+        {
+            unitOfWork.DescartarAlteracoesPendentes();
+            logger.LogError(ex, "Alerta à equipe não gravado pedidoId={PedidoId} chave={Chave}", pedidoId, chave);
+        }
+    }
+
     /// <summary>#2917: o template já fecha a frase com ponto; texto livre com ponto final sairia com "..".</summary>
     private static string SemPontoFinal(string texto) => texto.Trim().TrimEnd('.').TrimEnd();
 
@@ -135,6 +155,12 @@ public sealed class PublicadorAvisoEquipe(INotificadorService notificador)
         AvisoDaEquipe aviso, Guid empresaId, Guid entidadeId, Dictionary<string, string?> payload, string? chave,
         CancellationToken ct)
     {
+        // A chave vira o CorrelationId do evento, coluna varchar(64): maior que isso, o banco recusa o alerta (#4106).
+        if (chave?.Length > 64)
+            throw new ArgumentException($"Chave de aviso com {chave.Length} caracteres; o limite é 64.", nameof(chave));
+        // Nulo vira texto vazio no modelo e o "??" não troca: sem o campo, o modelo usa o substituto (#4106).
+        foreach (var campo in payload.Where(p => string.IsNullOrWhiteSpace(p.Value)).Select(p => p.Key).ToList())
+            payload.Remove(campo);
         payload[AlertaOperacaoEvento.ChaveAviso] = aviso.Chave;
         if (chave is not null) payload[NotificadorService.ChaveIdempotenciaPayload] = chave;
         await notificador.EnfileirarEventoAsync(aviso.Tipo, empresaId, JsonSerializer.Serialize(payload), entidadeId, ct, chave);
