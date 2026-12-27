@@ -2,7 +2,7 @@
 // campo, para a tela mostrar o erro no próprio campo em vez de deixar o botão mudo.
 
 import { LIMITE_DO_NOME_DO_CLIENTE, partesDoTelefone } from './cadastros.js'
-import { partesDoEndereco, soDigitos } from './formato.js'
+import { soDigitos } from './formato.js'
 
 // #2734 (A11): o mesmo limite (e a mesma frase) de Cadastros: a coluna do servidor tem 150.
 export const LIMITE_DO_NOME = LIMITE_DO_NOME_DO_CLIENTE
@@ -53,8 +53,10 @@ export function erroDoCep(cep) {
   return quantos > 0 && quantos < 8 ? 'CEP precisa de 8 dígitos' : null
 }
 
-// #4112: endereço escrito sem CEP nenhum, nem no campo nem no fim da linha: quem falta é o CEP.
-const cepQueFalta = (cep, endereco) => (endereco && !soDigitos(cep) && !partesDoEndereco(endereco).cep ? 'Escreva o CEP' : null)
+// #4112: endereço escrito sem CEP nenhum, nem no campo nem na linha: quem falta é o CEP. CEP na linha mas fora do
+// lugar fica com a recusa que ensina o formato; cobrar o campo o repetiria no bairro.
+const CEP_NA_LINHA = /(?<!\d)\d{5}-?\d{3}(?!\d)/
+const cepQueFalta = (cep, endereco) => (endereco && !soDigitos(cep) && !CEP_NA_LINHA.test(endereco) ? 'Escreva o CEP' : null)
 
 // #4071: `numero` já chega conferido contra o texto do endereço (`erroDosNumeros`, em cadastroDoLead).
 const REGRAS = {

@@ -132,6 +132,8 @@ assert.equal(conferido(reescrito('Rua Nova')).primeiro, null)
 const faltaDoCep = (cep, endereco) => validarCadastro({ campos: ['cep'], cep, endereco }).erros.cep
 assert.equal(faltaDoCep('', 'Rua Nova, 45, Centro'), 'Escreva o CEP')
 assert.equal(faltaDoCep('', 'Rua Nova, 45, Centro, 05400-000'), undefined)
+// CEP na linha sem vírgula não é lido: vale a recusa que ensina o formato, senão ele iria junto no bairro.
+assert.equal(faltaDoCep('', 'Rua Nova, 45, Pinheiros 05400-000'), undefined)
 assert.equal(faltaDoCep('', ''), undefined, 'sem endereço o CEP segue opcional')
 assert.equal(faltaDoCep('0540', 'Rua Nova, 45'), 'CEP precisa de 8 dígitos')
 // A ordem em que a pessoa mexeu não decide: acertar só a grafia da rua não desfaz o número corrigido no campo.
