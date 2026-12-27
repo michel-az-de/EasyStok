@@ -11,7 +11,7 @@ import { MenuDeAcoes } from '../../componentes/MenuDeAcoes'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcaoDisponivel } from '../../aplicacao/useAcaoDisponivel'
 import { useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
-import { identidadeDaEdicao } from '../../dominio/identidadeDaEdicao'
+import { identidadeDaEdicao, mesmaIdentidadeDaEdicao } from '../../dominio/identidadeDaEdicao'
 import {
   bloqueioDe, conversasDoCadastro, ehLead, estaBloqueada, resumoDoBloqueio,
 } from '../../dominio/conversa'
@@ -79,6 +79,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const [rascunhoRapido, guardarRapido] = useRascunhoDoAjuste(`${chaveCadastro}:rapido`)
   const [edicaoTelefone] = useRascunhoDoAjuste(`${chaveCadastro}:telefone`)
   const [edicaoEndereco] = useRascunhoDoAjuste(`${chaveCadastro}:endereco`)
+  const [edicaoNome] = useRascunhoDoAjuste(`${chaveCadastro}:nome`)
   const form = rascunhoRapido?.form ?? baseForm
   const identidadeForm = rascunhoRapido ? rascunhoRapido.identidade : identidadeInicial
   const setForm = mudar => guardarRapido({ form: typeof mudar === 'function' ? mudar(form) : mudar, identidade: identidadeForm })
@@ -168,9 +169,14 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   // #2258 (T12, T14): as regras são do domínio; o botão nunca fica mudo, o erro aparece no próprio campo.
   // #4071: no formulário curto o nome é um campo como os outros. "visitante-59" não é nome.
   const nomeDigitado = form.nome ?? ''
-  const nomeDoCadastro = cadastroForcado ? nomeDigitado.trim() : conversa.nome
-  const camposDoCadastro = ['nome', ...(cliente.telefone && !cadastroForcado ? [] : ['telefone']), ...(cliente.endereco && !cadastroForcado ? [] : ['cep', 'numero'])]
-  const { erros: errosConferidos, primeiro: primeiroComErro } = validarCadastro({ campos: camposDoCadastro, nome: nomeDoCadastro, telefone: form.telefone, cep: form.cep, numero: erroDosNumeros(form) })
+  // #4112: o que está no lápis vale ao salvar, mesmo sem o campo ter gravado; só com o destino conferido, como em CampoEmLinha.
+  const nomeNoLapis = edicaoNome && (!fonteApi || mesmaIdentidadeDaEdicao(edicaoNome.identidade, conversa)) ? edicaoNome.valor.trim() : null
+  const nomeQueNaoGrava = nomeNoLapis !== null && Boolean(erroDoNome(nomeNoLapis))
+  const nomeDoCadastro = cadastroForcado ? nomeDigitado.trim() : nomeNoLapis ?? conversa.nome
+  const camposDoCadastro = ['nome', ...(cliente.telefone && !cadastroForcado ? [] : ['telefone']), ...(mostraEndereco ? ['cep', 'numero'] : [])]
+  const { erros: errosConferidos, primeiro: primeiroComErro } = validarCadastro({ campos: camposDoCadastro, nome: nomeDoCadastro, telefone: form.telefone, cep: form.cep, numero: erroDosNumeros(form),
+    // #4112: só o modo API recusa endereço sem CEP; a falta se cobra no campo CEP, com o endereço na janela.
+    endereco: fonteApi && mostraEndereco ? enderecoParaSalvar(form) : '' })
   const errosDoCadastro = Object.fromEntries(Object.entries(errosConferidos).filter(([campo]) => tocados[campo]))
   // Um só mecanismo de "texto digitado e não salvo" (#2185 F16, #2258 T17): o formulário e os campos em linha
   // (nome, telefone, endereço) avisam a janela, que pergunta antes de fechar por Esc, X, fundo ou Fechar do rodapé
@@ -230,6 +236,8 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   const validarTelefone = (v) => erroDoTelefone(v)
   const idDoCampo = (campo) => idDoCadastro + '-' + campo
   const marcarTocado = (campo) => setTocados((t) => ({ ...t, [campo]: true }))
+  // O nome edita em linha: o primeiro botão abre a edição ou confirma a aberta, e os dois devolvem o foco ao campo.
+  const levarAoNome = () => nomeRef.current?.querySelector('button')?.click()
 
   // #4071: com a busca do CEP no ar e sem endereço escrito, o cadastro sairia sem a rua; o campo do CEP diz "Buscando o endereço".
   const esperaParaSalvar = cadastro.salvando || (buscaDoCep.carregando && !escritoAMao)
@@ -238,14 +246,14 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     if (esperaParaSalvar) return
     setTocados({ nome: true, telefone: true, cep: true, numero: true })
     if (!primeiroComErro) { aoSalvarCadastro(); return }
-    // O nome edita em linha: abrir a edição já devolve o foco ao campo.
-    if (primeiroComErro === 'nome' && !cadastroForcado) nomeRef.current?.querySelector('button')?.click()
+    if (primeiroComErro === 'nome' && !cadastroForcado) levarAoNome()
     else document.getElementById(idDoCampo(primeiroComErro))?.focus()
   }
   // Sem tirar o foco do campo ao apertar: a frase de erro que chega na saída empurra o botão e o clique se perde. O nome
-  // no lápis é a exceção: ele só grava quando perde o foco.
+  // no lápis é a exceção: ele só grava quando perde o foco (o que não passa na regra não grava, então o foco fica).
+  const segurarFoco = (e) => { if (nomeQueNaoGrava || !nomeRef.current?.contains(document.activeElement)) e.preventDefault() }
   const botaoSalvarCadastro = (
-    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar} onMouseDown={(e) => { if (!nomeRef.current?.contains(document.activeElement)) e.preventDefault() }}>
+    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={esperaParaSalvar} onClick={aoPedirSalvar} onMouseDown={segurarFoco}>
       {salvandoCadastro ? 'Salvando…' : 'Salvar cadastro'}
     </Botao>
   )
@@ -277,7 +285,8 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
       value={form.enderecoSemCep}
       onChange={(e) => {
         setForm((f) => ({ ...f, enderecoSemCep: e.target.value }))
-        setTocados((t) => ({ ...t, numero: false })) // a pergunta sobre o número espera a pessoa terminar o endereço
+        // A pergunta sobre o número e a falta do CEP esperam a pessoa terminar o endereço.
+        setTocados((t) => ({ ...t, numero: false, cep: form.cep ? t.cep : false }))
       }}
       placeholder={form.peloCep ? 'Rua e bairro' : 'Rua, número, complemento e bairro'}
       dica={dicaDaRua}
@@ -346,7 +355,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
         {erroCadastro && <p ref={erroRef} className={css.erroEmLinha} role="alert">{erroCadastro}</p>}
         {donoDoTelefone && (
           <div ref={vinculoRef}>
-            <Botao largo disabled={esperaParaSalvar} onClick={() => (primeiroComErro ? aoPedirSalvar() : aoSalvarCadastro({ confirmarVinculoExistente: true }))}>
+            <Botao largo disabled={esperaParaSalvar} onClick={() => (primeiroComErro ? aoPedirSalvar() : aoSalvarCadastro({ confirmarVinculoExistente: true }))} onMouseDown={segurarFoco}>
               {salvandoCadastro ? 'Ligando…' : donoDoTelefone.nome ? `Ligar ao cadastro de ${donoDoTelefone.nome}` : 'Ligar ao cadastro'}
             </Botao>
           </div>
@@ -372,7 +381,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
               <CampoEmLinha key={chaveCadastro} chaveRascunho={`${chaveCadastro}:nome`} conversa={fonteApi ? conversa : undefined} rotulo="Nome do cliente" aoMudarSujo={sujoEmLinha.nome} valor={conversa.nome} validar={validarNome} dica="Nome e sobrenome" limite={LIMITE_DO_NOME}
                 aoSalvar={(v, identidade) => editarDadoCliente(conversa.id, 'nome', v.trim(), agora, identidade)} />
              
-              {errosDoCadastro.nome && <p className={css.erroEmLinha} role="alert">{errosDoCadastro.nome}</p>}
+              {errosDoCadastro.nome && !edicaoNome?.erro && <p className={css.erroEmLinha} role="alert">{errosDoCadastro.nome}</p>}
             </div>
             {lead ? (
               <span className={css.situacao}>Contato · {chegouQuando(conversa, agora)}</span>
@@ -433,9 +442,10 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
             key={conversa.id}
             conversa={fonteApi ? conversa : undefined}
             contato={informado}
-            aoConfirmar={(opcoes, identidade) => salvarCadastroRapido(conversa.id, {
-              nome: nomeConhecidoDoLead(conversa) ?? conversa.nome, telefone: informado.telefone, email: informado.email, endereco: null, ...opcoes,
-            }, agora, identidade)}
+            aoApertar={nomeQueNaoGrava ? (e) => e.preventDefault() : undefined}
+            aoConfirmar={(opcoes, identidade) => (nomeQueNaoGrava ? levarAoNome() : salvarCadastroRapido(conversa.id, {
+              nome: nomeNoLapis ?? nomeConhecidoDoLead(conversa) ?? conversa.nome, telefone: informado.telefone, email: informado.email, endereco: null, ...opcoes,
+            }, agora, identidade))}
           />
           </div>
         )}

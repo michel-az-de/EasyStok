@@ -16,7 +16,7 @@ export const SELO_INFORMADO = 'Informado pelo visitante'
 // `aoConfirmar(opcoes)` devolve o que a ação devolveu: nada no sucesso, `{ erro }` na recusa e
 // `{ erro, jaCadastrado: { nome } }` quando o telefone já é de um cadastro. A Ficha remonta o
 // cartão a cada conversa (`key`), então a espera e a pergunta não passam de uma para a outra.
-export function ContatoInformado({ contato, aoConfirmar, conversa }) {
+export function ContatoInformado({ contato, aoConfirmar, aoApertar, conversa }) {
   const [identidade, guardarIdentidade] = useState(() => conversa ? identidadeDaEdicao(conversa) : null)
   // #1586: espera a resposta, trava o segundo toque e mostra a recusa junto do botão.
   const [salvando, setSalvando] = useState(false)
@@ -70,7 +70,7 @@ export function ContatoInformado({ contato, aoConfirmar, conversa }) {
         <>
           <p className={css.perguntaInformado} role="alert">{dono.pergunta}</p>
           {erro && <p className={css.erroEmLinha} role="alert">{erro}</p>}
-          <Botao largo variante="primario" disabled={salvando} onClick={() => confirmar({ confirmarVinculoExistente: true })}>
+          <Botao largo variante="primario" disabled={salvando} onClick={() => confirmar({ confirmarVinculoExistente: true })} onMouseDown={aoApertar}>
             {salvando ? 'Ligando…' : dono.nome ? `Ligar ao cadastro de ${dono.nome}` : 'Ligar ao cadastro'}
           </Botao>
           <Botao largo disabled={salvando} onClick={naoLigar}>Não ligar</Botao>
@@ -81,7 +81,7 @@ export function ContatoInformado({ contato, aoConfirmar, conversa }) {
             Ainda não é cadastro. Se o telefone já for de um cliente, você decide se liga a conversa a ele.
           </p>
           {erro && <p className={css.erroEmLinha} role="alert">{erro}</p>}
-          <Botao largo variante="primario" icone="check" disabled={salvando} onClick={() => confirmar()}>
+          <Botao largo variante="primario" icone="check" disabled={salvando} onClick={() => confirmar()} onMouseDown={aoApertar}>
             {salvando ? 'Salvando…' : 'Confirmar cadastro'}
           </Botao>
         </>

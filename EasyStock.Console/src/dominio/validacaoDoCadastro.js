@@ -2,7 +2,7 @@
 // campo, para a tela mostrar o erro no próprio campo em vez de deixar o botão mudo.
 
 import { LIMITE_DO_NOME_DO_CLIENTE, partesDoTelefone } from './cadastros.js'
-import { soDigitos } from './formato.js'
+import { partesDoEndereco, soDigitos } from './formato.js'
 
 // #2734 (A11): o mesmo limite (e a mesma frase) de Cadastros: a coluna do servidor tem 150.
 export const LIMITE_DO_NOME = LIMITE_DO_NOME_DO_CLIENTE
@@ -53,8 +53,16 @@ export function erroDoCep(cep) {
   return quantos > 0 && quantos < 8 ? 'CEP precisa de 8 dígitos' : null
 }
 
+// #4112: endereço escrito sem CEP nenhum, nem no campo nem no fim da linha: quem falta é o CEP.
+const cepQueFalta = (cep, endereco) => (endereco && !soDigitos(cep) && !partesDoEndereco(endereco).cep ? 'Escreva o CEP' : null)
+
 // #4071: `numero` já chega conferido contra o texto do endereço (`erroDosNumeros`, em cadastroDoLead).
-const REGRAS = { nome: erroDoNome, telefone: erroDoTelefone, cep: erroDoCep, numero: (erro) => erro }
+const REGRAS = {
+  nome: ({ nome }) => erroDoNome(nome),
+  telefone: ({ telefone }) => erroDoTelefone(telefone),
+  cep: ({ cep, endereco }) => erroDoCep(cep) ?? cepQueFalta(cep, endereco),
+  numero: ({ numero }) => numero,
+}
 // Ordem em que os campos aparecem na tela: o primeiro com erro é o que recebe o foco.
 const ORDEM = ['nome', 'telefone', 'cep', 'numero']
 
@@ -63,7 +71,7 @@ export function validarCadastro({ campos = ORDEM, ...valores }) {
   const erros = {}
   for (const campo of ORDEM) {
     if (!campos.includes(campo) || !(campo in valores)) continue
-    const erro = REGRAS[campo](valores[campo])
+    const erro = REGRAS[campo](valores)
     if (erro) erros[campo] = erro
   }
   return { erros, primeiro: ORDEM.find((campo) => campo in erros) ?? null }
