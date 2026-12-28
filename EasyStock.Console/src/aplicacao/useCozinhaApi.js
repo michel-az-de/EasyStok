@@ -238,7 +238,7 @@ export function useCozinhaApi({ data = null } = {}) {
   const confirmar = useCallback((impressaoId) => {
     return confirmarImpressao(impressaoId)
       .then(() => setImpressoes((lista) => lista.filter((i) => i.id !== impressaoId)))
-      .catch((e) => { setErro(`O canhoto saiu, mas a fila não soube: ${e.message}`); throw e })
+      .catch((e) => { setErro(`A via da cozinha saiu, mas a fila não soube: ${e.message}`); throw e })
       .finally(() => recarregarImpressoes())
   }, [recarregarImpressoes])
 

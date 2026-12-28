@@ -302,7 +302,7 @@ function OperacaoDoAtendimento() {
           <h4 className={css.grupoTitulo}>Imagem do pedido e entrega</h4>
           <ComAjuda id="gestao-atend-fecho" rotulo="Sobre a frase de fecho" texto="Fecha a imagem do pedido que a cliente recebe quando paga, por exemplo Boa massa! Em branco, a imagem sai sem fecho.">
             <CampoTexto
-              rotulo="Frase de fecho do canhoto"
+              rotulo="Frase de fecho da imagem do pedido"
               aria-describedby="gestao-atend-fecho"
               value={form.fraseFechoCanhoto ?? ''}
               limite={TAMANHO_FECHO_CANHOTO}

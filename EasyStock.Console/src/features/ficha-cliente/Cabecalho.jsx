@@ -4,7 +4,7 @@ import { apresentacaoDoNome } from '../../dominio/nomeDoContato'
 import css from './comanda.module.css'
 
 // Cabeçalho da comanda, reusado pelo canhoto (mesmo desenho, seção 7): o
-// título muda de contexto por fora (Modal "Canhoto NNNN"), aqui dentro é
+// título muda de contexto por fora (Modal "Via da cozinha NNNN"), aqui dentro é
 // sempre "Comanda" + número.
 //
 // #1474: `numero` nulo é a comanda do modo API antes de o pedido existir (sem número

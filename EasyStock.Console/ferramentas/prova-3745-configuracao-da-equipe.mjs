@@ -114,7 +114,7 @@ await provar('os seis campos da equipe aparecem, nos três grupos, com o valor g
   assert.match(texto(tela.arvore), /Operação do atendimento/)
   for (const grupo of ['Imagem do pedido e entrega', 'Equipe', 'Horários e preparo']) assert.ok(texto(tela.arvore).includes(grupo), grupo)
   const esperado = {
-    'Frase de fecho do canhoto': 'Boa massa!', 'Mensagem para endereço fora da área': 'Fora da área', 'Modelo de retomada (WhatsApp)': '',
+    'Frase de fecho da imagem do pedido': 'Boa massa!', 'Mensagem para endereço fora da área': 'Fora da área', 'Modelo de retomada (WhatsApp)': '',
     'Prazo de primeira resposta (min)': 5, 'Tempo extra de preparo (min)': 40, 'Preparo padrão (min)': 60,
   }
   for (const [rotulo, valor] of Object.entries(esperado)) assert.equal(campo(tela, rotulo)?.props.value, valor, rotulo)

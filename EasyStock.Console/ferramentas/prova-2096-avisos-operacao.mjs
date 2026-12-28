@@ -189,8 +189,8 @@ confere('impressão automática: preferência por aparelho, trocar o papel não 
 confere('contagem do dia: soma, zera na troca de dia e sobrevive a storage que nega', () => {
   assert.deepEqual(somarImpressa(somarImpressa(null, '2026-10-27'), '2026-10-27'), { dia: '2026-10-27', total: 2 })
   assert.deepEqual(contagemDoDia({ dia: '2026-10-26', total: 9 }, '2026-10-27'), { dia: '2026-10-27', total: 0 })
-  assert.equal(textoDaContagem(1), '1 canhoto hoje')
-  assert.equal(textoDaContagem(3), '3 canhotos hoje')
+  assert.equal(textoDaContagem(1), '1 via hoje')
+  assert.equal(textoDaContagem(3), '3 vias hoje')
   const dados = new Map()
   const armazenamento = { getItem: (k) => dados.get(k) ?? null, setItem: (k, v) => dados.set(k, String(v)) }
   gravarContagemAutomatica({ dia: '2026-10-27', total: 4 }, armazenamento)

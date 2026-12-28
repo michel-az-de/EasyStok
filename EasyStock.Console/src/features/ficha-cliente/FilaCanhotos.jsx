@@ -6,6 +6,7 @@ import { Botao } from '../../componentes/Botao'
 import { FolhaImpressao } from '../../componentes/FolhaImpressao'
 import { Icone } from '../../componentes/Icone'
 import { ImprimirPedido } from '../../componentes/ImprimirPedido'
+import { Tooltip } from '../../componentes/Tooltip'
 import { impressaoDaGaveta } from '../../aplicacao/impressos'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { faixaDoPedido } from '../../dominio/entrega'
@@ -47,7 +48,7 @@ function pedidosRecemPagos(conversas, vistosRef, primeiraRodadaRef) {
 // modais na cara de quem cozinha. Agora é gaveta NÃO bloqueante: pílula fixa
 // com contador e um botão "Imprimir" que já dispara a impressão (o portal
 // `FolhaImpressao` fica sempre montado com o canhoto do topo da fila mesmo
-// sem nenhuma modal aberta). Modal bloqueante só nasce do "Ver canhoto"
+// sem nenhuma modal aberta). Modal bloqueante só nasce do "Ver via da cozinha"
 // manual, em `BlocoPedido.jsx` — este arquivo nunca abre uma.
 export function FilaCanhotos() {
   const { conversas, fonteApi } = useAtendimento()
@@ -120,19 +121,21 @@ export function FilaCanhotos() {
       <span className={css.gavetaTexto}>
         <Icone nome="printer" tamanho={20} />
         <span className={css.gavetaLabel}>
-          {fila.length === 1 ? '1 canhoto na fila' : `${fila.length} canhotos na fila`}
+          {fila.length === 1 ? '1 via na fila' : `${fila.length} vias na fila`}
         </span>
         {semImpressora && <span>{AVISO_APP_NAO_IMPRIME}</span>}
       </span>
       {/* #1761 (L5): o primário da coluna é o próximo passo do pedido; imprimir é apoio.
           #1839: com o pedido no EasyStok, um botão só, o impresso da API no canhoto de cozinha.
           #3473: a fila só anda depois do "Sim, saiu" do canhoto. */}
-      <Botao
-        variante="secundario" icone="printer" className={css.botaoImprimir} disabled={semImpressora}
-        onClick={pedidoIdApi ? () => setImprimindo({ numero: numeroAtual, pedidoId: pedidoIdApi }) : imprimir}
-      >
-        Imprimir
-      </Botao>
+      <Tooltip texto="Imprimir via da cozinha">
+        <Botao
+          variante="secundario" icone="printer" className={css.botaoImprimir} disabled={semImpressora}
+          onClick={pedidoIdApi ? () => setImprimindo({ numero: numeroAtual, pedidoId: pedidoIdApi }) : imprimir}
+        >
+          Imprimir via
+        </Botao>
+      </Tooltip>
     </output>
   )
 

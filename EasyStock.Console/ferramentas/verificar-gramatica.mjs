@@ -59,7 +59,7 @@ import { fileURLToPath } from 'node:url'
 const TETOS = {
   chaveForaDoDicionario: 0,
   botaoCru: 7,
-  termoProibido: 8,
+  termoProibido: 3,
   tentarNovamenteOuMandar: 0,
   movimentoLiteral: 14,
   menuForaDoComponente: 0,

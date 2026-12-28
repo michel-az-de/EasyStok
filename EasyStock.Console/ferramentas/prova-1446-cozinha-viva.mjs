@@ -68,8 +68,8 @@ const textos = (documento) => documento.paginas[0].desenhos.filter((d) => d.tipo
 confere('canhoto: cartão do KDS vira o canhoto de 80 mm do protótipo', () => {
   const doc = documentoDoCanhoto(canhotoDoKds(pedido(), LINHAS))
   const t = textos(doc)
-  assert.equal(doc.nomeArquivo, 'canhoto-A1B2C3D4.pdf')
-  assert.ok(t.includes('CANHOTO DE PEDIDO, NÃO É CUPOM FISCAL'))
+  assert.equal(doc.nomeArquivo, 'via-da-cozinha-A1B2C3D4.pdf')
+  assert.ok(t.includes('VIA DA COZINHA, NÃO É CUPOM FISCAL'))
   assert.ok(t.includes('Nº A1B2C3D4'))
   assert.ok(t.some((x) => x.startsWith('Ana Souza · Apto 12') && x.includes('11h-12h')), t.join('|'))
   assert.ok(t.includes('Rua das Flores, 10'))

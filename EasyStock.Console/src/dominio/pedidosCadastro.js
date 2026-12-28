@@ -202,6 +202,11 @@ export function situacaoDoPagamento(pedido) {
 
 const comDetalhe = (frase, detalhes) => (detalhes ? `${frase}: ${detalhes}` : frase)
 
+// #4104: a imagem que a cliente recebe do pedido. O texto guardado no evento vem da API e ainda diz "canhoto".
+const daImagemDoPedido = (e) => (e.detalhes || 'Imagem do pedido')
+  .replace(/^Canhoto (?:em imagem )?(enviad|abert)o/, 'Imagem do pedido $1a')
+  .replace(/^Canhoto em imagem/, 'Imagem do pedido')
+
 // Texto de cada evento do pedido (tipos de `PedidoEvento`). O desconhecido vira legível, nunca cru.
 const TEXTO_DO_EVENTO = {
   criado: (e) => comDetalhe('Pedido criado', e.statusNovo ? rotuloDaSituacao(e.statusNovo) : e.detalhes),
@@ -227,6 +232,8 @@ const TEXTO_DO_EVENTO = {
   recusado_storefront: (e) => comDetalhe('Recusado no site', e.detalhes),
   cancelamento_com_recebido: (e) => comDetalhe('Cancelado com valor recebido', e.detalhes),
   celular: (e) => comDetalhe('Alterado no celular', e.detalhes),
+  canhoto_enviado: daImagemDoPedido,
+  canhoto_aberto_para_compartilhar: daImagemDoPedido,
   texto: (e) => e.detalhes || 'Anotação',
 }
 

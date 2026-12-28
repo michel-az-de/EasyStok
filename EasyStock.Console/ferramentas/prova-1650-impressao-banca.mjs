@@ -240,7 +240,7 @@ await provar('perfil do aparelho por documento escolhe o papel, filtra os papéi
   assert.deepEqual([preparadas[0].documento, preparadas[0].modelo, preparadas[0].perfil], ['pedido', 'cupom-58', 'Térmica · bobina 58 mm'])
   t.encerrar()
 })
-await provar('sem gatilho abre direto no documento pedido e o Fechar devolve à tela que chamou (Ver canhoto)', async () => {
+await provar('sem gatilho abre direto no documento pedido e o Fechar devolve à tela que chamou (Ver via da cozinha)', async () => {
   let fechou = 0
   const t = new Tela(props({ semGatilho: true, documentoInicial: 'cozinha', papelPadrao: d => d === 'cozinha' ? 'cupom-58' : 'a4', aoFechar: () => { fechou++ } }))
   await t.estabilizar()

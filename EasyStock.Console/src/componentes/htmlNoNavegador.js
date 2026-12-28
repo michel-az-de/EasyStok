@@ -44,7 +44,7 @@ export function imprimirHtml(html, { sinal, semAbaNova = false } = {}) {
     // A aba do plano B leva a cópia já medida, quando houver.
     let paraImprimir = html
     const planoB = () => {
-      if (semAbaNova) { falhar(new Error('O canhoto não abriu para imprimir neste aparelho.')); return }
+      if (semAbaNova) { falhar(new Error('A via da cozinha não abriu para imprimir neste aparelho.')); return }
       try { abortado(); abrirEmAba(paraImprimir); concluir('aba') } catch (erro) { falhar(erro) }
     }
     if (quadroAnterior) removerQuadro(quadroAnterior)
