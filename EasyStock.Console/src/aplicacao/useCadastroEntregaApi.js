@@ -14,6 +14,8 @@ export function useCadastroEntregaApi() {
   const [bloqueios, setBloqueios] = useState([])
   const [freteRaio, setFreteRaio] = useState(null)
   const [erro, setErro] = useState(null)
+  // #3637: 403 é falta de permissão (o perfil mudou com a tela aberta); tentar de novo não resolve.
+  const [semPermissao, setSemPermissao] = useState(false)
   // #1510: um envio por vez; toque duplo em "Criar janela" duplicava a janela (overbooking).
   const [enviando, setEnviando] = useState(false)
   const enviandoRef = useRef(false)
@@ -30,8 +32,13 @@ export function useCadastroEntregaApi() {
         setZonas(z ?? [])
         setBloqueios(b ?? [])
         setErro(null)
+        setSemPermissao(false)
       })
-      .catch((e) => setErro(`O cadastro não carregou: ${e.message}`))
+      .catch((e) => {
+        const negado = e.status === 403
+        setSemPermissao(negado)
+        setErro(negado ? null : `O cadastro não carregou: ${e.message}`)
+      })
   }, [])
 
   useEffect(() => { recarregar() }, [recarregar])
@@ -77,5 +84,5 @@ export function useCadastroEntregaApi() {
     testarFreteRaio: (corpo) => api.testarFreteRaio(corpo),
   }
 
-  return { janelas, zonas, bloqueios, freteRaio, erro, enviando, acoes, recarregar, limparErro: () => setErro(null) }
+  return { janelas, zonas, bloqueios, freteRaio, erro, semPermissao, enviando, acoes, recarregar, limparErro: () => setErro(null) }
 }

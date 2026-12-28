@@ -66,7 +66,8 @@ export const MODULOS = [
       { id: 'itens', rotulo: 'Itens do cardápio', apoio: 'Pratos, preços e fotos', tipo: TELA_AJUSTE, aba: 'cardapio', soApi: true, palavras: ['loja online', 'vitrine'] },
       // M1.3 (#1483): as categorias (seções) que o cliente vê.
       { id: 'categorias', rotulo: 'Categorias', apoio: 'A ordem dos pratos no site e no pedido', tipo: TELA_AJUSTE, aba: 'categorias', soApi: true },
-      { id: 'imagens', rotulo: 'Banco de imagens', apoio: 'Fotos dos pratos e artes da loja', tipo: TELA_AJUSTE, aba: 'acervo', soApi: true },
+      // #3637: a API do acervo é da policy Gerente; o Operador via o link e levava 403.
+      { id: 'imagens', rotulo: 'Banco de imagens', apoio: 'Fotos dos pratos e artes da loja', tipo: TELA_AJUSTE, aba: 'acervo', soApi: true, acao: 'editarCardapio' },
     ],
   },
   {
@@ -173,6 +174,7 @@ export const hashDoModulo = (moduloId, telaId) => `#/m/${moduloId}${telaId ? '/'
 // (`acoes` ausente: demonstração, catálogo do guia) a tela fica.
 const verContas = (acoes) => acoes?.visualizarContasPagar === true || acoes?.visualizarContasReceber === true
 const PODE_NA_TELA = {
+  editarCardapio: (acoes) => acoes?.editarCardapio === true,
   verCadastrosProdutos: (acoes) => acoes?.verCadastrosProdutos === true,
   verCadastrosFornecedores: (acoes) => acoes?.verCadastrosFornecedores === true,
   verCadastrosFinanceiros: (acoes) => acoes?.verCadastrosFinanceiros === true,

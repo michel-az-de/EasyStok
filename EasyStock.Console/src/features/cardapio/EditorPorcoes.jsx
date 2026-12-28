@@ -5,7 +5,7 @@ import { centavosDoTexto, lerMoeda, textoDosCentavos } from '../../dominio/forma
 import { erroDoLimite } from '../../componentes/limiteDoCampo'
 import { AnuncioDoLimite } from '../../componentes/Campo'
 import { LIMITE_NOME, LIMITE_PESO } from './limitesDaPorcao'
-import { comPadrao, porcaoNova } from '../../dominio/porcoes'
+import { comPadrao, comPorcaoNova } from '../../dominio/porcoes'
 import css from './editorItem.module.css'
 
 // Campo da linha com rótulo fora do controle e a frase do limite ligada por aria-describedby.
@@ -25,7 +25,8 @@ function CampoDaPorcao({ id, rotulo, limite, valor, ...resto }) {
 // vem escolhida); "tem" desligado marca a porção como esgotada sem tirar o prato do cardápio.
 // M1.4e (#1552): cada porção pode ter a sua embalagem (bandeja de 300 g), que desce do estoque a cada
 // porção produzida. `embalagens` vem vazio para quem não lê Insumos, e a escolha então não aparece.
-export function EditorPorcoes({ linhas, aoMudar, desabilitado = false, embalagens = [] }) {
+// `unica` ({ porcao, centavos }) é o tamanho único do prato, que vira a primeira linha (#3637).
+export function EditorPorcoes({ linhas, aoMudar, desabilitado = false, embalagens = [], unica = null }) {
   const base = useId()
   const mudar = (chave, campo, valor) => aoMudar(linhas.map((l) => (l.chave === chave ? { ...l, [campo]: valor } : l)))
   // A embalagem já escolhida continua na lista mesmo que tenha saído de Insumos.
@@ -65,7 +66,7 @@ export function EditorPorcoes({ linhas, aoMudar, desabilitado = false, embalagen
           <Botao variante="texto" aria-label={`Remover porção ${l.rotulo || 'sem nome'}`} onClick={() => aoMudar(linhas.filter((x) => x.chave !== l.chave))}>Remover</Botao>
         </div>
       ))}
-      <Botao icone="mais" onClick={() => aoMudar([...linhas, porcaoNova()])}>Adicionar porção</Botao>
+      <Botao icone="mais" onClick={() => aoMudar(comPorcaoNova(linhas, unica))}>Adicionar porção</Botao>
     </fieldset>
   )
 }

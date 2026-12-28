@@ -74,7 +74,14 @@ export function textoDoProgresso({ comReceita, total }) {
 const numero = numeroDaReceita
 
 export function erroDaReceita({ rendimento, unidadeRendimento, linhas }) {
-  if (!(numero(rendimento) > 0)) return 'Diga quanto a receita rende (maior que zero).'
+  const lido = numero(rendimento)
+  // #3637: acima de 1.000.000, ou com ponto de milhar, o número não é lido; "maior que zero" mandava conferir a coisa errada.
+  if (Number.isNaN(lido)) {
+    const semPontos = String(rendimento ?? '').replace(/\./g, '')
+    if (numero(semPontos) > 0) return 'Escreva o rendimento sem ponto de milhar.'
+    if (parseInt(semPontos, 10) >= 1000000) return 'O rendimento passa de 1.000.000. Confira o número.'
+  }
+  if (!(lido > 0)) return 'Diga quanto a receita rende (maior que zero).'
   if (unidadeRendimento != null && !UNIDADES_RECEITA.includes(unidadeRendimento)) return 'Confira a unidade do rendimento da receita.'
   if (linhas.some((l) => !l.insumoId)) return 'Escolha o insumo de cada linha.'
   if (linhas.some((l) => !(numero(l.quantidade) > 0))) return 'Quantidade de cada insumo maior que zero.'
