@@ -97,7 +97,7 @@ await confere('3  a camada da conta é popover (camada de topo) quando o navegad
   assert.match(jsx, /camada\.matches\(':popover-open'\)\) return\s*camada\.showPopover\(\)/)
   const css = fonte('componentes/MenuDaConta.module.css')
   assert.match(css, /position: fixed;/, 'o fixed de reserva fica')
-  assert.match(css, /inset: auto; margin: 0; overflow: visible;/, 'o popover não centraliza nem rola a camada')
+  assert.match(css, /inset: auto; margin: 0; overflow: auto; overscroll-behavior: contain;/, 'o popover não centraliza a camada, que só rola quando passa da altura da tela')
 })
 
 // --- 4. Na tela real (opcional) ----------------------------------------------------------------

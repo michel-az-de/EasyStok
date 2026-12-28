@@ -8,8 +8,8 @@
 .gatilho:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .camada {
   position: fixed; z-index: 60; display: grid; gap: var(--e-3);
-  /* #1872: como popover o navegador põe `inset: 0`, `margin: auto` e `overflow: auto`; a posição vem do JS. */
-  inset: auto; margin: 0; overflow: visible; color: inherit;
+  /* #1872: como popover o navegador põe `inset: 0` e `margin: auto`; a posição e a altura máxima vêm do JS. */
+  inset: auto; margin: 0; overflow: auto; overscroll-behavior: contain; color: inherit;
   min-width: 220px; max-width: min(320px, calc(100vw - 24px)); padding: var(--e-3);
   border: 0; border-radius: var(--r-2);
   /* #2762 (VB16): fundo elevado e sombra alta separam a camada da lista de conversas e do avatar atrás. */

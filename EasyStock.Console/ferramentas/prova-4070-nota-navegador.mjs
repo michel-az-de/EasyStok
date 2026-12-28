@@ -90,8 +90,10 @@ try {
   await page.waitForFunction(() => document.activeElement?.closest('[data-postit-solto]'))
   await ficha.getByRole('button', { name: 'Recolher nota à ficha' }).press('Enter')
   await ficha.getByRole('button', { name: 'Opções da nota' }).waitFor()
+  const focoNaFicha = () => Boolean(document.activeElement?.hasAttribute('data-foco-reserva') && document.activeElement.closest('[class*="notasDaFicha"]'))
+  await page.waitForFunction(focoNaFicha, null, { timeout: 5000 }).catch(() => assert.fail('recolher pela Ficha devolve o foco a ela'))
   await page.waitForTimeout(300)
-  assert.ok(await page.evaluate(() => document.activeElement?.hasAttribute('data-foco-reserva') && Boolean(document.activeElement.closest('[class*="notasDaFicha"]'))), 'recolher pela Ficha mantém o foco nela')
+  assert.ok(await page.evaluate(focoNaFicha), 'recolher pela Ficha mantém o foco nela')
 
   await abrirConversa(page, 'c-zap')
   await page.locator('[data-linha-passagem]').waitFor()

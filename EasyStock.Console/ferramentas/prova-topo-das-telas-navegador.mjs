@@ -51,12 +51,13 @@ const tituloDe = (m, t) => comAbas(m) ? `${m.nome}: ${t.rotulo}` : t.tipo === TE
 const browser = await chromium.launch({ headless: true })
 const falhas = []
 const LARGURAS = { mesa: [[1596, 760], [1366, 760], [1180, 760], [901, 760], [768, 1024], [683, 700], [641, 900]], toque: [[390, 844], [360, 740]] }
-const sessao = JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { id: 'dona', nome: 'Dona de teste' } })
+// O celular fica conectado, como o da loja: a conta mostra um aviso a mais.
+const sessao = (persistente) => JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, persistente, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { id: 'dona', nome: 'Dona de teste' } })
 const contextos = new Map()
 for (const [aparelho, [[largura, altura]]] of Object.entries(LARGURAS)) {
   const movel = largura <= 640
   const contexto = await browser.newContext({ viewport: { width: largura, height: altura }, isMobile: movel, hasTouch: movel, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', serviceWorkers: 'block' })
-  await contexto.addInitScript((s) => sessionStorage.setItem('easystok.sessao', s), sessao)
+  await contexto.addInitScript((s) => sessionStorage.setItem('easystok.sessao', s), sessao(movel))
   await contexto.route('**/api/**', (route) => {
     const caminho = new URL(route.request().url()).pathname
     if (!caminho.startsWith('/api/')) return route.continue()
@@ -239,23 +240,28 @@ for (const [aparelho, larguras] of Object.entries(LARGURAS)) {
 }
 {
   const page = await contextos.get('toque').newPage()
-  // 568 x 320 é o celular deitado: ali a camada cabe ao lado do avatar, e não em cima dele.
-  for (const [largura, altura] of [[390, 844], [360, 740], [320, 640], [568, 320]]) {
-    try {
-      await page.setViewportSize({ width: largura, height: altura })
-      await page.goto(`${URL_CONSOLE}/${hashDoModulo('cardapio', 'categorias')}`)
-      await page.reload()
-      await page.getByRole('button', { name: /^Menu de / }).click()
-      await page.locator('dialog').getByRole('button', { name: /^Conta de / }).click()
-      const camada = page.locator('dialog').getByRole('group', { name: 'Conta', exact: true })
-      await camada.getByRole('button', { name: 'Ajuda' }).waitFor({ timeout: 3000 })
-      const m = await page.evaluate(() => {
+  // Deitado, o celular tem menos altura que a conta: ela rola por dentro, e o Sair segue ao alcance.
+  for (const [largura, altura] of [[390, 844], [360, 740], [320, 640], [844, 340], [640, 280], [568, 320]]) {
+    for (const [onde, hash] of [['Menu', hashDoModulo('cardapio', 'categorias')], ['Início', '#/']]) {
+      try {
+        await page.setViewportSize({ width: largura, height: altura })
+        await page.goto(`${URL_CONSOLE}/${hash}`)
+        await page.reload()
+        if (onde === 'Menu') await page.getByRole('button', { name: /^Menu de / }).click()
+        const avatar = (onde === 'Menu' ? page.locator('dialog') : page.locator('header')).getByRole('button', { name: /^Conta de / })
+        await avatar.click()
+        const camada = page.getByRole('group', { name: 'Conta', exact: true })
+        const sair = camada.getByRole('button', { name: 'Sair deste aparelho', exact: true })
+        await sair.waitFor({ timeout: 3000 })
         const caixa = (el) => { const r = el.getBoundingClientRect(); return { esquerda: Math.round(r.left), topo: Math.round(r.top), direita: Math.round(r.right), baixo: Math.round(r.bottom) } }
-        return { avatar: caixa([...document.querySelectorAll('dialog button')].find((b) => /Conta de /.test(b.textContent))), camada: caixa(document.querySelector('dialog [aria-label="Conta"]')) }
-      })
-      if (m.camada.esquerda < 8 || m.camada.direita > largura - 8 || m.camada.topo < 8 || m.camada.baixo > altura - 8) falhas.push(`Menu a ${largura}: a conta abre inteira na tela (${JSON.stringify(m.camada)})`)
-      if (m.camada.baixo > m.avatar.topo && m.camada.esquerda < m.avatar.direita) falhas.push(`Menu a ${largura}: a conta não cobre o avatar (${JSON.stringify(m)})`)
-    } catch (e) { falhas.push(`Menu a ${largura}: ${e.message.split('\n')[0]}`) }
+        const daConta = await camada.evaluate(caixa), doAvatar = await avatar.evaluate(caixa)
+        if (daConta.esquerda < 8 || daConta.direita > largura - 8 || daConta.topo < 8 || daConta.baixo > altura - 8) falhas.push(`${onde} a ${largura}: a conta abre inteira na tela (${JSON.stringify(daConta)})`)
+        if (daConta.topo < doAvatar.baixo && daConta.baixo > doAvatar.topo && daConta.esquerda < doAvatar.direita) falhas.push(`${onde} a ${largura}: a conta não cobre o avatar (${JSON.stringify({ daConta, doAvatar })})`)
+        await sair.scrollIntoViewIfNeeded()
+        const doSair = await sair.evaluate(caixa)
+        if (doSair.topo < daConta.topo || doSair.baixo > daConta.baixo) falhas.push(`${onde} a ${largura}: o Sair fica ao alcance (${JSON.stringify({ daConta, doSair })})`)
+      } catch (e) { falhas.push(`${onde} a ${largura}: ${e.message.split('\n')[0]}`) }
+    }
   }
   await page.close()
 }

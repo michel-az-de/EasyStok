@@ -20,12 +20,14 @@ const COM_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLE
 // A mesma largura máxima da `.camada` no CSS.
 const LARGURA_DA_CAMADA = 320
 
+// `maxHeight` é o que sobra da tela a partir do avatar, com 8 px de folga: com o celular deitado a conta rola por dentro.
 function posicaoDaCamada(gatilho, lado) {
   const r = gatilho.getBoundingClientRect()
-  if (lado === 'abaixo') return { top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) }
+  if (lado === 'abaixo') return { top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right), maxHeight: window.innerHeight - r.bottom - 16 }
   // Sem lugar ao lado (Menu do celular em pé): abre em cima do avatar, até 12 px da borda da tela.
-  if (window.innerWidth - r.right < 10 + LARGURA_DA_CAMADA + 12) return { left: r.left, bottom: window.innerHeight - r.top + 8, maxWidth: window.innerWidth - r.left - 12 }
-  return { left: r.right + 10, bottom: Math.max(8, window.innerHeight - r.bottom) }
+  if (window.innerWidth - r.right < 10 + LARGURA_DA_CAMADA + 12) return { left: r.left, bottom: window.innerHeight - r.top + 8, maxWidth: window.innerWidth - r.left - 12, maxHeight: r.top - 16 }
+  const bottom = Math.max(8, window.innerHeight - r.bottom)
+  return { left: r.right + 10, bottom, maxHeight: window.innerHeight - bottom - 8 }
 }
 
 // #1870: o "Sair" mora num lugar só, atrás do avatar de quem está logado: no pé do trilho do
