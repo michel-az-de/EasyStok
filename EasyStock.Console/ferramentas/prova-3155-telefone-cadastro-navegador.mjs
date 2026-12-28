@@ -57,7 +57,7 @@ const pagina = await contexto.newPage()
 pagina.setDefaultTimeout(10000)
 pagina.on('pageerror', e => erros.push(e.message))
 const base = `${process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'}/.build/3155/telefone-cadastro/index.html`
-const AVISO = 'Este número não recebe Novo pedido'
+const AVISO = 'Este número não abre pedido'
 const semRolagemLateral = async (largura) => assert.ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `Sem rolagem lateral a ${largura}`)
 const novoCliente = async () => {
   await pagina.getByRole('button', { name: 'Novo cliente', exact: true }).click()
@@ -110,7 +110,7 @@ try {
   await pagina.setViewportSize({ width: 1440, height: 1200 })
   await pagina.getByRole('button', { name: 'Abrir ficha de Legado Souza', exact: true }).click()
   let ficha = pagina.getByRole('dialog', { name: 'Ficha do cliente', exact: true }); await ficha.waitFor()
-  await ficha.getByText('Sem Novo pedido', { exact: true }).waitFor()
+  await ficha.getByText('Não abre pedido', { exact: true }).waitFor()
   await ficha.getByRole('button', { name: 'Editar dados', exact: true }).click()
   await ficha.getByText(AVISO).first().waitFor()
   assert.equal(await ficha.getByRole('textbox', { name: 'Telefone', exact: true }).getAttribute('aria-invalid'), null, 'O gravado avisa sem erro')
@@ -125,7 +125,7 @@ try {
   // 4. A Ficha marca o principal fixo com selo e motivo; contorno ou selo, nunca borda colorida de um lado só.
   await pagina.getByRole('button', { name: 'Abrir ficha de Fixo Silva', exact: true }).click()
   ficha = pagina.getByRole('dialog', { name: 'Ficha do cliente', exact: true }); await ficha.waitFor()
-  const selo = ficha.getByText('Sem Novo pedido', { exact: true }); await selo.waitFor()
+  const selo = ficha.getByText('Não abre pedido', { exact: true }); await selo.waitFor()
   // #3249: cada parte da ficha é uma aba; o selo fica no cartão e também no item da aba Telefones.
   await ficha.getByRole('tab', { name: /^Telefones/ }).click()
   await ficha.getByLabel('Telefones').getByText(AVISO).waitFor()

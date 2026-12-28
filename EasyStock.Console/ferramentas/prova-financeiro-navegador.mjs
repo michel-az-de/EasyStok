@@ -456,7 +456,7 @@ try {
   await page.getByRole('dialog', { name: 'Relatório de fluxo de caixa', exact: true }).waitFor()
   await page.keyboard.press('Escape')
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Exportar CSV', exact: true }).click()
+  await page.getByRole('button', { name: 'Exportar planilha', exact: true }).click()
   assert.match((await downloadPromise).suggestedFilename(), /^financeiro-.*\.csv$/)
   // #3331 (impeccable): cada relatório tem o seu título à vista e só o "Gerar relatório" é primário na tela.
   assert.equal(await page.getByRole('heading', { name: 'Fluxo de caixa', exact: true }).count(), 1, '#3331: o fluxo de caixa tem título visível')

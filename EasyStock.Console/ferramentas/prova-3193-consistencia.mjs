@@ -16,9 +16,9 @@ for (const lado of ['pagar', 'receber']) {
 }
 
 const lead = situacaoDaLinha('clientes', { orderCount: 0, ativo: true }, false)
-assert.equal(lead.texto, 'Lead', 'o texto segue "Lead" (outras telas e provas o usam)')
+assert.equal(lead.texto, 'Sem pedido', 'o mesmo termo da aba (#4124)')
 assert.equal(lead.rotulo, 'Sem pedido ainda', 'o selo visível diz o que a pessoa é, sem jargão')
-assert.match(lead.titulo, /ainda não fez nenhum pedido/i, 'o selo explica o que é Lead')
+assert.match(lead.titulo, /ainda não fez nenhum pedido/i, 'o selo explica quem é a pessoa')
 assert.equal(situacaoDaLinha('clientes', { orderCount: 3, ativo: true }, false).titulo, undefined, 'cliente com pedido não precisa de explicação')
 assert.equal(situacaoDaLinha('clientes', { ativo: true }, false).titulo, undefined, 'histórico não informado não é lead')
 console.log('ok prova-3193-consistencia')

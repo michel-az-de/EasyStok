@@ -24,12 +24,14 @@ const contexto = await browser.newContext({ viewport: { width: 390, height: 844 
 await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', empresa: { id: 'empresa' }, usuario: { id: 'operador' }, expiraEm: Date.now() + 600000 })))
 const contas = new Map(['A', 'B'].map(id => [id, { id, nome: `Regressão R4 Conta ${id}`, instituicao: 'Original', tipo: 'corrente', ativo: true, revisao: 0 }]))
 const patches = [], erros = []
+let semResposta = false
 await contexto.route('**/api/**', async route => {
   const req = route.request(), path = new URL(req.url()).pathname
   if (!path.startsWith('/api/')) return route.continue()
   assert.ok(path.startsWith('/api/cadastros/contas-bancarias'), `Requisição inesperada: ${path}`)
   if (req.method() === 'GET') return route.fulfill({ json: { data: [...contas.values()] } })
   assert.equal(req.method(), 'PATCH')
+  if (semResposta) return route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Erro interno do servidor' } } })
   const dados = req.postDataJSON(), id = path.split('/').at(-1), anterior = contas.get(id)
   patches.push({ id, dados })
   if (dados.revisao !== anterior.revisao) return route.fulfill({ status: 409, json: { message: 'Esta conta mudou.' } })
@@ -50,6 +52,15 @@ try {
   await Promise.all([a.goto(url), b.goto(url)])
   await editar(a, 'A', 'Edição A')
   await editar(b, 'B', 'Edição B posterior')
+  // #4124: o aviso da falha não oferece "Tentar de novo" (recarregava a lista e parecia ter desfeito); quem repete é o próprio Desfazer.
+  semResposta = true
+  await a.getByRole('button', { name: 'Desfazer edição desta conta', exact: true }).tap()
+  const falhou = a.getByRole('alert').filter({ hasText: 'Não deu para saber se a edição foi desfeita. Confira antes de repetir.' })
+  await falhou.waitFor()
+  assert.equal(await falhou.getByRole('button', { name: 'Tentar de novo', exact: true }).count(), 0)
+  await falhou.getByRole('button', { name: 'Entendi', exact: true }).tap()
+  await falhou.waitFor({ state: 'detached' })
+  semResposta = false
   await a.getByRole('button', { name: 'Desfazer edição desta conta', exact: true }).tap()
   await a.getByRole('status').filter({ hasText: 'Edição desfeita somente' }).waitFor()
   assert.equal(contas.get('A').instituicao, 'Original')

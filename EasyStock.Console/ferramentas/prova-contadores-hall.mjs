@@ -70,13 +70,13 @@ const inbox = (itens, extra = {}) => ({ atendimento: { estado: 'ok', dados: { it
   assert.equal(rostosDoAtendimento({}), null)
   assert.equal(rostos.precisa.resto, '+1')
   assert.equal(rostos.precisa.totalTexto, '5')
-  assert.equal(rostos.leadsTexto, '2 leads sem cadastro')
-  assert.equal(rostosDoAtendimento(inbox([conversa('u', { clienteId: null })])).leadsTexto, '1 lead sem cadastro')
+  assert.equal(rostos.leadsTexto, '2 contatos sem cadastro')
+  assert.equal(rostosDoAtendimento(inbox([conversa('u', { clienteId: null })])).leadsTexto, '1 contato sem cadastro')
   // Leitura parcial (mais de 1000 conversas): nenhum total dos rostos se diz exato, como a linha "N+ conversas".
   const parcial = rostosDoAtendimento(inbox(itens, { parcial: true }))
   assert.equal(parcial.precisa.resto, '1+', 'parcial: "1 ou mais" além dos rostos')
   assert.equal(parcial.precisa.totalTexto, '5+')
-  assert.equal(parcial.leadsTexto, '2+ leads sem cadastro')
+  assert.equal(parcial.leadsTexto, '2+ contatos sem cadastro')
   // Identidade em revisão (o vínculo com o cadastro não está confirmado): o rosto não mostra a inicial do nome.
   const revisao = rostosDoAtendimento(inbox([conversa('r', { aguardaResposta: true, clienteId: null, vinculoEmRevisao: true, contatoNome: 'Nome Provável' })]))
   assert.equal(revisao.precisa.rostos[0].nome, '')

@@ -91,8 +91,8 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
     // Ticket e cliente desde dentro das células de gasto e última compra.
     if (largo) {
       const tres = await linha(page, 3).innerText()
-      assert.match(tres, /ticket R\$ 85/i, 'ticket junto do gasto')
-      assert.match(tres, /desde junho de 2025/i, 'cliente desde junto da última compra')
+      assert.match(tres, /valor médio R\$ 85/i, 'ticket junto do gasto')
+      assert.match(tres, /cadastro em 06\/2025/i, 'cliente desde junto da última compra')
       assert.match(tres, /cliente vip/, 'tag na coluna Sinais')
     }
     // Legenda em texto, não só em title.
@@ -102,8 +102,8 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
     const ajuda = page.getByRole('button', { name: 'Como ler o estágio e o gasto' })
     await ajuda.scrollIntoViewIfNeeded() // o painel do "?" fecha se a página rolar no próprio clique
     await ajuda.click()
-    assert.match(await page.getByText(/Fiel: 5 compras ou mais/).first().innerText(), /Recorrente: 2 a 4/, 'legenda do estágio')
-    assert.match(await page.getByText(/A barra do gasto/).first().innerText(), /da carteira/, 'legenda do percentual da carteira')
+    assert.match(await page.getByText(/Fiel: 5 ou mais/).first().innerText(), /Recorrente: 2 a 4/, 'legenda do estágio')
+    assert.match(await page.getByText(/A barra é a parte dela/).first().innerText(), /gasto de todos os clientes/, 'legenda da barra do gasto')
     await page.keyboard.press('Escape')
     const alvo = await linha(page, 2).getByRole('button', { name: `Novo pedido de ${nomeDe(2)}` }).boundingBox()
     assert.ok(alvo.height >= (largo ? 36 : 48) - 0.5, `alvo da ação ${alvo.height}px`)

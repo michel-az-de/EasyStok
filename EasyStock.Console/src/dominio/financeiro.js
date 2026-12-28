@@ -1,5 +1,5 @@
 import { ehTrocaDeGaveta, tituloDaLinhaExtra } from './caixa.js'
-import { dataIsoNoFuso, somarDiasIso } from './formato.js'
+import { dataIsoNoFuso, listaEmPortugues, somarDiasIso } from './formato.js'
 
 export const STATUS_CONTAS = ['Rascunho', 'Aberta', 'ParcialmentePaga', 'Paga', 'Vencida', 'Cancelada']
 // #2095 (C10): conta a receber fala de receber.
@@ -172,14 +172,16 @@ export function chipDaHash(hash) {
 }
 
 // Motivo de Salvar desabilitado na conta nova (#2095, C8). Nulo: pode salvar.
-export function motivoContaInvalida({ descricao, categoria, centavos, quantidade, emissao, vencimento }) {
-  if (!String(descricao ?? '').trim()) return 'Escreva a descrição da conta.'
-  if (!categoria) return 'Escolha a categoria financeira.'
-  if (!(centavos > 0)) return 'Informe o valor total.'
+// #4124: o que falta sai de uma vez. Cada item é o nome do campo ou `false`.
+export function oQueFalta(faltas) {
+  const nomes = faltas.filter(Boolean)
+  return nomes.length ? `Falta: ${listaEmPortugues(nomes)}.` : null
+}
+export function motivoContaInvalida({ descricao, categoria, centavos, quantidade, emissao, vencimento, outrasFaltas = [] }) {
+  const falta = oQueFalta([!String(descricao ?? '').trim() && 'descrição', !categoria && 'categoria', !(centavos > 0) && 'valor', !emissao && 'data de emissão', !vencimento && 'primeiro vencimento', ...outrasFaltas])
+  if (falta) return falta
   if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 60) return 'Use de 1 a 60 parcelas.'
   if (centavos < quantidade) return 'Cada parcela precisa de pelo menos R$ 0,01.'
-  if (!emissao) return 'Informe a data de emissão.'
-  if (!vencimento) return 'Informe o primeiro vencimento.'
   if (vencimento < emissao) return 'O primeiro vencimento não pode ser antes da emissão.'
   return null
 }
@@ -202,14 +204,57 @@ export const motivoDaNovaCategoria = (nome) => (String(nome ?? '').trim() ? null
 const TECNICA = /Cannot write|Kind=|Npgsql|Exception|System\.|PostgreSQL|SQLSTATE|stack trace|\bat [A-Z][\w.]+\(|Object reference/i
 const TRADUCOES = [
   [/^S[oó] [eé] poss[ií]vel atualizar conta em Rascunho\.?$/i, 'Só dá para editar uma conta em rascunho.'],
-  [/^Conta a (pagar|receber) nao encontrada\.?$/i, 'Esta conta não foi encontrada. Atualize a lista.'],
+  // #4124: pelo começo, porque a API acrescenta o status e o complemento varia.
+  [/^Ja existe centro de custo com este codigo/i, 'Já existe um centro de custo com este código.'],
+  [/^Categoria financeira nao encontrada/i, 'A categoria não foi encontrada. Atualize a lista.'],
+  [/^Categoria financeira esta inativa/i, 'Esta categoria está inativa. Escolha outra.'],
+  [/^Categoria financeira e obrigatoria/i, 'Escolha a categoria.'],
+  [/^Categoria pai nao encontrada/i, 'A categoria principal não foi encontrada. Atualize a lista.'],
+  [/^Centro de custo invalido ou inativo/i, 'Este centro de custo está inativo. Escolha outro.'],
+  [/^Categoria de receita nao pode ser usada/i, 'Esta categoria é de receita. Escolha uma de despesa.'],
+  [/^Categoria de despesa nao pode ser usada/i, 'Esta categoria é de despesa. Escolha uma de receita.'],
+  [/^Tipo da sub-categoria deve coincidir/i, 'A subcategoria precisa ser do mesmo tipo da principal.'],
+  [/^Tipo do destino incompativel/i, 'O destino é de outro tipo. Escolha uma categoria do mesmo tipo.'],
+  [/^(Mover criaria ciclo|Categoria nao pode ser pai de si mesma)/i, 'Uma categoria não pode ficar dentro dela mesma.'],
+  [/^Categoria possui contas abertas/i, 'Há contas abertas nesta categoria. Pague ou cancele essas contas antes de inativar.'],
+  [/^Centro de custo possui contas abertas/i, 'Há contas abertas neste centro de custo. Pague ou cancele essas contas antes de inativar.'],
+  [/^Soma dos pagamentos confirmados nao pode exceder/i, 'O valor passa do que falta nesta parcela.'],
+  [/^Valor do pagamento deve ser positivo/i, 'Informe um valor maior que zero.'],
+  [/^Valor da parcela deve ser maior que o ja recebido/i, 'O valor da parcela precisa ser maior que o já recebido.'],
+  [/^Parcela ja paga/i, 'Esta parcela já foi paga. Para desfazer, estorne o pagamento.'],
+  [/^Parcela nao encontrada/i, 'Esta parcela não foi encontrada. Atualize a lista.'],
+  [/^Nao e possivel registrar pagamento em parcela cancelada/i, 'Esta parcela foi cancelada e não recebe pagamento.'],
+  [/^Nao e possivel cancelar parcela com pagamento confirmado/i, 'Esta parcela já tem pagamento. Estorne o pagamento antes de cancelar.'],
+  [/^Conta paga e imutavel/i, 'Conta paga não pode ser alterada. Estorne o pagamento antes.'],
+  [/^Conta paga nao pode ser cancelada/i, 'Esta conta já foi paga. Estorne os pagamentos antes de cancelar.'],
+  [/^Estorno concorrente/i, 'Outra pessoa mexeu neste pagamento agora. Atualize e confira.'],
+  [/^(Nome e obrigatorio|Nome da categoria nao pode ser vazio|Nome do centro de custo nao pode ser vazio)/i, 'Informe o nome.'],
+  [/^(Codigo e obrigatorio|Codigo do centro de custo nao pode ser vazio)/i, 'Informe o código.'],
+  [/^Loja nao encontrada nesta empresa/i, 'Esta loja não foi encontrada. Recarregue a página.'],
+  [/^So e possivel adicionar parcelas em conta Rascunho/i, 'Só conta em rascunho aceita parcela nova.'],
+  [/^So e possivel remover parcelas em conta Rascunho/i, 'Só dá para remover parcela de conta em rascunho.'],
+  [/^Ja existe parcela com numero (\d+)/i, 'Já existe a parcela $1.'],
+  [/^So Rascunho pode ser emitida/i, 'Só conta em rascunho pode ser emitida.'],
+  [/^Conta sem parcelas nao pode ser emitida/i, 'Adicione uma parcela antes de emitir.'],
+  [/^Conta cancelada e imutavel/i, 'Conta cancelada não pode ser alterada.'],
+  [/^So confirmado pode ser estornado/i, 'Este pagamento não pode ser estornado: ele já foi estornado ou ainda não foi confirmado.'],
+  [/^Motivo do cancelamento e obrigatorio/i, 'Escreva o motivo.'],
+  [/^Descricao da conta a (pagar|receber) nao pode ser vazia/i, 'Escreva a descrição da conta.'],
+  [/^Metodo do pagamento e obrigatorio/i, 'Escolha a forma de pagamento.'],
+  [/^So a parcela aberta pode ter o valor ajustado/i, 'Só dá para ajustar o valor de parcela aberta.'],
+  [/^Conta a (pagar|receber) nao encontrada/i, 'A conta não foi encontrada.'],
 ]
 export function mensagemFinanceira(texto) {
   if (!texto) return texto
   const mensagem = String(texto)
   if (TECNICA.test(mensagem)) return 'O servidor não conseguiu atender a este pedido. Revise os filtros e tente de novo; se continuar, avise o suporte.'
-  return TRADUCOES.find(([padrao]) => padrao.test(mensagem.trim()))?.[1] ?? mensagem
+  const limpa = mensagem.trim()
+  const achada = TRADUCOES.find(([padrao]) => padrao.test(limpa))
+  // `$1` é o número da parcela.
+  return achada ? achada[1].replace('$1', limpa.match(achada[0])[1]) : mensagem
 }
+// #4124: o erro da chamada com o motivo já traduzido, para as frases de falha.js.
+export const falhaFinanceira = (erro) => erro && { status: erro.status, codigo: erro.codigo, message: mensagemFinanceira(erro.message) }
 
 // Divide em centavos; o dia 31 cai no último dia dos meses menores.
 export function parcelasFinanceiras(centavos, quantidade, primeiroDia) {

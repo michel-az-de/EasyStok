@@ -85,9 +85,9 @@ caso('#3389 (4): confirmações destrutivas usam a variante perigo, por chamada'
   assert.match(modais, /variante=\{varianteSalvar\}/)
   assert.match(modais, /fechar = 'Cancelar', variante = 'primario' \}/)
   assert.match(painel, /salvar: 'Cancelar a conta', fechar: 'Voltar', variante: 'perigo'/)
-  assert.match(painel, /confirmar\('Estornar registro'[^\n]*\{ variante: 'perigo' \}\)/)
+  assert.match(painel, /confirmar\('Estornar registro'[^\n]*variante: 'perigo' \}\)/)
   assert.match(painel, /variante="perigo"/)
-  assert.match(painel, /confirmar\('Emitir conta'(?:(?!variante: 'perigo')[^\n])*\)\)\}>Emitir conta/)
+  assert.match(painel, /confirmar\('Emitir conta'(?:(?!variante: 'perigo')[^\n])*\)\}>Emitir conta/)
 })
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)

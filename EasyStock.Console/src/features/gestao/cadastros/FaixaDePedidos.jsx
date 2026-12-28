@@ -15,13 +15,15 @@ const FOLGADA = '(min-width: 1101px) and (min-height: 761px)'
 
 // Abaixo de 1100 px e em tela baixa (#3490) a faixa começa recolhida numa linha (vendido, a receber, atrasados) para a lista
 // aparecer sem rolar; com folga fica aberta. Quem abre ou fecha manda até a tela cruzar um desses limites.
-export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, situacao, aoFiltrar, aoTentar }) {
+export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, situacao, aoFiltrar, aoTentar, listaFalhou, atrasadosLigado, aoVerAtrasados }) {
   const folgada = useMidia(FOLGADA, true)
   const [escolha, escolher] = useState({ folgada, aberta: folgada })
   const aberta = escolha.folgada === folgada ? escolha.aberta : folgada
   if (!resumo) {
+    // #4124: com a lista também fora, o aviso dela basta e o botão dela recarrega os dois.
+    if (erro && listaFalhou) return null
     return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
-      {erro ? <div className={css.falha} role="alert"><p>Os indicadores não carregaram. A lista abaixo continua valendo.</p><Botao onClick={aoTentar}>Tentar de novo</Botao></div>
+      {erro ? <div className={css.falha} role="alert"><p>Os números dos pedidos não carregaram. A lista abaixo continua valendo.</p><Botao onClick={aoTentar}>Tentar de novo</Botao></div>
         : <p className={css.recorte}>Calculando os indicadores…</p>}
     </section>
   }
@@ -35,7 +37,7 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
   const doRecorte = <>{recorte} · <strong>{plural(resumo.pedidos, 'pedido', 'pedidos')}</strong></>
   return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
     {aberta && <div className={css.recorte}><span>{doRecorte}</span>
-      <Explicacao rotulo="Como estes números são contados" alinhamento="esquerda"><p>Vendido e ticket contam só compras: sem cancelado, rascunho e aguardando pagamento.</p><p>A receber é o saldo das compras ainda não quitadas; o Financeiro conta pelo vencimento.</p><p>Estes números não mudam com o filtro de situação.</p></Explicacao></div>}
+      <Explicacao rotulo="Como estes números são contados" alinhamento="esquerda"><p>Vendido e valor médio contam só compras: sem cancelado, rascunho e aguardando pagamento.</p><p>A receber é o saldo das compras ainda não quitadas; o Financeiro conta pelo vencimento.</p><p>Estes números não mudam com o filtro de situação.</p></Explicacao></div>}
     <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ folgada, aberta: e.currentTarget.open }) }}>
     <summary className={css.resumoMovel}>
       <span><span className="sr">Indicadores: </span>{moeda(resumo.vendido)} vendido · {moeda(aReceber.valor)} a receber</span>
@@ -47,7 +49,7 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
       <div className={css.grupo}>
         <h3>Vendido</h3>
         <strong className={css.numero}>{moeda(resumo.vendido)}</strong>
-        <small>{resumo.vendas ? `${plural(resumo.vendas, 'venda', 'vendas')} · ticket médio ${moeda(resumo.ticketMedio)}` : 'Nenhuma venda neste recorte'}</small>
+        <small>{resumo.vendas ? `${plural(resumo.vendas, 'venda', 'vendas')} · valor médio ${moeda(resumo.ticketMedio)}` : 'Nenhuma venda neste recorte'}</small>
         {variacao && <small className={css[variacao.tom]}>{variacao.texto}</small>}
       </div>
       <div className={css.grupo}>
@@ -63,7 +65,7 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
         <ul className={css.acao}>
           <li><Filtro {...filtro} valor="aguardando_pagamento" quantidade={resumo.aguardandoPagamento} tom="atencao">aguardando pagamento</Filtro></li>
           <li><Filtro {...filtro} valor="aguardando_aprovacao_baba" quantidade={resumo.aguardandoAprovacao} tom="atencao">aguardando aprovação</Filtro></li>
-          <li className={resumo.atrasados > 0 ? css.perigo : css.zero}><span className={css.n}>{resumo.atrasados}</span> {resumo.atrasados === 1 ? 'atrasado' : 'atrasados'}</li>
+          <li><Filtro ligado={atrasadosLigado} aoClicar={() => aoVerAtrasados(!atrasadosLigado)} dica="Mostrar os mais atrasados primeiro" quantidade={resumo.atrasados} tom="perigo">{resumo.atrasados === 1 ? 'atrasado' : 'atrasados'}</Filtro></li>
           <li className={resumo.emAndamento > 0 ? undefined : css.zero}><span className={css.n}>{resumo.emAndamento}</span> na cozinha ou na rua</li>
         </ul>
       </div>
@@ -81,11 +83,10 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
 }
 
 // Número que é situação: filtra a lista. Zero não filtra (a lista viria vazia), salvo para tirar o filtro já ligado.
-function Filtro({ valor, situacao, aoFiltrar, quantidade = 0, tom, children }) {
-  const ligado = situacao === valor
+function Filtro({ valor, situacao, aoFiltrar, quantidade = 0, tom, children, ligado = situacao === valor, aoClicar = () => aoFiltrar(ligado ? '' : valor), dica = 'Mostrar só estes na lista' }) {
   const classes = [css.filtro, quantidade > 0 && tom ? css[tom] : '', quantidade > 0 ? '' : css.zero].filter(Boolean).join(' ')
   return <button type="button" className={classes} aria-pressed={ligado} disabled={!quantidade && !ligado}
-    title={ligado ? 'Mostrar todas as situações' : 'Mostrar só estes na lista'} onClick={() => aoFiltrar(ligado ? '' : valor)}>
+    title={ligado ? 'Mostrar todas as situações' : dica} onClick={aoClicar}>
     <span className={css.n}>{quantidade}</span> {children}
   </button>
 }

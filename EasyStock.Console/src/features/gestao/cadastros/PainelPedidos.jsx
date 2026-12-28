@@ -7,6 +7,7 @@ import { useNovoPedidoDoCliente } from '../../../aplicacao/novoPedidoDoCliente'
 import { cancelarPedido, obterPedido, todosOsPedidos, useListaPedidos, useResumoPedidos } from '../../../aplicacao/pedidosCadastro'
 import { useAcaoDisponivel } from '../../../aplicacao/useAcaoDisponivel'
 import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
+import { useAviso } from '../../../componentes/Aviso'
 import { Botao } from '../../../componentes/Botao'
 import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { CampoTexto } from '../../../componentes/Campo'
@@ -20,6 +21,7 @@ import { Vazio } from '../../../componentes/Vazio'
 import { useMidia } from '../../../hooks/useMidia'
 import { telefoneNaTela } from '../../../dominio/cadastros'
 import { complementoNaTela, horaCurta, moeda } from '../../../dominio/formato'
+import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, saidaDaFalha, semConfirmacao } from '../../../dominio/falha'
 import { hashDoModulo } from '../../../dominio/modulos'
 import { planilhaDePedidos } from '../../../dominio/planilhaDePedidos'
 import {
@@ -74,6 +76,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const [abrindo, abrir] = useState(null)
   const [erro, falhar] = useState(null)
   const [aviso, avisar] = useState(null)
+  const { mostrar: confirmarNaTela } = useAviso()
   const [cancelando, cancelar] = useState(null)
   const disponivel = useAcaoDisponivel()
   const { acoes: capacidades } = useAcessoModulos()
@@ -91,6 +94,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   useRolagemDaLista(tabela, { posicao: memoria.posicao, aoRolar: posicao => definir({ posicao }), pronto: consulta.carregado && !consulta.carregando, comLista: consulta.itens.length > 0 })
   // Filtro que encolhe a lista (outra pessoa cancelou, o período virou o dia) não deixa a página vazia além do fim.
   useEffect(() => { if (consulta.carregado && !consulta.carregando && !consulta.erro && pagina > paginas) definir({ pagina: paginas, posicao: 0 }) }, [consulta.carregando])
+  useEffect(() => { if (consulta.falha) falhar(null) }, [consulta.falha])
 
   async function verPedido(item) {
     if (abrindo) return
@@ -99,7 +103,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
     try {
       const dados = await obterPedido(item.id, contexto, controle.signal)
       if (!controle.signal.aborted) mostrar(dados)
-    } catch (e) { if (!controle.signal.aborted) falhar(e.message) }
+    } catch (e) { if (!controle.signal.aborted) falhar({ item, falha: e }) }
     finally { if (!controle.signal.aborted) abrir(null) }
   }
 
@@ -114,7 +118,11 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
       cancelar(null); consulta.recarregar(); globalThis.dispatchEvent(new Event('easystok:sincronizar-agora'))
       // #3800: cancelado, mas sobrou valor recebido na conta; o aviso do servidor não é erro e tem faixa própria.
       avisar(resposta?.avisos?.[0] ?? null)
-    } catch (e) { cancelar({ ...cancelando, ocupado: false, erro: e.message || 'Não foi possível cancelar o pedido. Tente de novo.' }) }
+      if (!resposta?.avisos?.[0]) confirmarNaTela({ texto: 'Pedido cancelado.', tom: 'sucesso' })
+    } catch (e) {
+      cancelar({ ...cancelando, ocupado: false, erro: falhaDeEscrita('O pedido não foi cancelado.', e, { fica: CONTINUA_AQUI, onde: 'na lista' }) })
+      if (semConfirmacao(e)) consulta.recarregar()
+    }
   }
 
   // #3130: só a conversa DESTE pedido, já carregada no Atendimento. A conversa da cliente sem este pedido abriria a
@@ -124,6 +132,13 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
     const conversa = lista.find((c) => c.pedido?.pedidoId === pedido.id)
     if (!conversa) return null
     return () => { selecionar(conversa.id); window.location.hash = hashDoModulo('atendimento', 'balcao'); anunciarAberturaDeConversa(conversa.id); aoAbrirConversa?.(conversa.id) }
+  }
+  // #4124: uma falha, um aviso: vale a mais recente, a do pedido que não abriu ou a da lista.
+  const falhaDaTela = erro?.falha ?? consulta.falha
+  const saida = falhaDaTela && saidaDaFalha(falhaDaTela)
+  const sairDaFalha = () => {
+    if (erro && saida === 'repetir') return verPedido(erro.item)
+    falhar(null); consulta.recarregar()
   }
   const lista = consulta.itens
   const primeiraCarga = consulta.carregando && !consulta.carregado
@@ -136,18 +151,21 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
       {novoPedido.disponivel && <Botao variante="primario" icone="mais" disabled={Boolean(novoPedido.motivo)} motivo={novoPedido.motivo ?? undefined} onClick={() => novoPedido.abrirSemCliente()}>Novo pedido</Botao>}
     </TopoDaTela>
     {aviso && <output className={base.avisoDuplicado}><p>{aviso}</p><Botao onClick={() => avisar(null)}>Entendi</Botao></output>}
-    {(erro || consulta.erro) && <div className={base.erro} role="alert"><p>{erro || consulta.erro}</p>
-      <Botao onClick={() => { falhar(null); if (consulta.erro) consulta.recarregar() }}>{consulta.erro ? 'Tentar de novo' : 'Entendi'}</Botao></div>}
+    {falhaDaTela && <div className={base.erro} role="alert"><p>{falhaDeLeitura(erro ? 'O pedido não abriu.' : 'Os pedidos não carregaram.', falhaDaTela)}</p>
+      {saida ? <Botao onClick={sairDaFalha}>{saida === 'atualizar' ? 'Atualizar a lista' : 'Tentar de novo'}</Botao>
+        : erro && <Botao onClick={() => falhar(null)}>Entendi</Botao>}</div>}
     <div className={`${base.superficie} ${css.superficie}`}>
       <BarraDeFiltros>
         <CampoTexto rotulo="Buscar pedido" tipo="search" data-lupa placeholder="Nº, nome ou telefone" value={busca} onChange={(e) => filtrar({ busca: e.target.value })} />
         <Combobox rotulo="Feito em" valor={periodo} opcoes={PERIODOS_PEDIDO} aoMudar={(valor) => filtrar({ periodo: valor })} />
         <Combobox rotulo="Entrega" valor={entrega} opcoes={ENTREGAS_PEDIDO} aoMudar={(valor) => filtrar({ entrega: valor })} />
         <Combobox rotulo="Situação" valor={situacao} opcoes={SITUACOES} aoMudar={(valor) => filtrar({ situacao: valor })} />
-        <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO} aoMudar={(valor) => filtrar({ ordem: valor })} />
+        <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO.filter((o) => o.valor !== 'urgencia' || ordem === o.valor)} aoMudar={(valor) => filtrar({ ordem: valor })} />
       </BarraDeFiltros>
       <FaixaDePedidos {...resumo} recorte={rotuloDoRecorte({ periodo, entrega, busca })} periodo={periodo} situacao={situacao}
-        aoFiltrar={(valor) => filtrar({ situacao: valor })} aoTentar={consulta.recarregar} />
+        aoFiltrar={(valor) => filtrar({ situacao: valor })} aoTentar={consulta.recarregar} listaFalhou={Boolean(consulta.erro)}
+        atrasadosLigado={situacao === SITUACAO_EM_ABERTO.valor && ordem === 'urgencia'}
+        aoVerAtrasados={(ligar) => filtrar(ligar ? { situacao: SITUACAO_EM_ABERTO.valor, ordem: 'urgencia' } : { situacao: '', ordem: INICIAL.ordem })} />
       {primeiraCarga ? <Vazio titulo="Carregando pedidos">Aguarde um instante.</Vazio>
         : lista.length === 0 && !consulta.erro ? <Vazio titulo={comFiltro ? 'Nenhum pedido com estes filtros' : 'Nenhum pedido ainda'}
           acao={comFiltro ? <Botao onClick={() => filtrar({ busca: '', situacao: '', periodo: 'tudo', entrega: 'tudo', ordem: 'mais-recentes' })}>Limpar filtros</Botao> : <Botao onClick={() => { window.location.hash = hashDoModulo('atendimento', 'balcao') }}>Abrir Conversas</Botao>}>
@@ -199,7 +217,8 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         </div>}
       </footer>
     </div>
-    {cancelando && <Modal titulo={`Cancelar ${tituloDoPedido(cancelando.item)}?`} descricao="O pedido sai da fila e a cliente deixa de esperar por ele." focarCampo
+    {cancelando && <Modal titulo={`Cancelar ${tituloDoPedido(cancelando.item)}?`} descricao={['O pedido sai da fila e o que já saiu do estoque volta. Não dá para desfazer.',
+      cancelando.item.totalPago > 0 && String(cancelando.item.origem).toLowerCase() !== 'ifood' && `Já entrou ${moeda(cancelando.item.totalPago)}. O dinheiro não volta sozinho: depois de cancelar, registre a devolução.`].filter(Boolean).join(' ')} focarCampo
       aoFechar={cancelando.ocupado ? undefined : () => cancelar(null)} segurarFechamento={cancelando.ocupado}
       rodape={<>
         <Botao variante="perigo" disabled={cancelando.ocupado || !motivoDoCancelamentoValido(cancelando.motivo)} motivo={cancelando.ocupado ? 'Cancelando…' : 'Informe o motivo (3 a 500 caracteres)'} onClick={confirmarCancelamento}>{cancelando.ocupado ? 'Cancelando…' : 'Cancelar pedido'}</Botao>

@@ -68,7 +68,7 @@ caso('F1: cadastro financeiro diz por que o Salvar está desligado', () => {
   const src = fonte('features/gestao/financeiro/ModaisFinanceiras.jsx')
   const bloco = src.slice(src.indexOf('export function ModalCadastroFinanceiro'), src.indexOf('export function ModalParcelaFinanceira'))
   assert.match(bloco, /motivo=\{/, 'sem motivo no FormularioFinanceiro')
-  assert.match(bloco, /código do centro de custo/i, 'motivo não fala do código')
+  assert.match(bloco, /!codigo\.trim\(\) && 'código'/, 'motivo não fala do código')
 })
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nprova-2687 ok')

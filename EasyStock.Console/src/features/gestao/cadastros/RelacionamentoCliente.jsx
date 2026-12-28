@@ -7,7 +7,9 @@ import { Icone } from '../../../componentes/Icone'
 import { Modal } from '../../../componentes/Modal'
 import { Vazio } from '../../../componentes/Vazio'
 import { ehRestricao, ordenarTags, ROTULO_RESTRICAO, rotuloDaTag } from '../../../dominio/cliente'
+import { semConfirmacao } from '../../../dominio/falha'
 import { previaDasNotas } from '../../../dominio/ficha'
+import { AvisoDeFalha } from './AvisoDeFalha'
 import { avisoDasNotas, erroDaNota, erroDaTag, LIMITE_DA_NOTA, LIMITE_DA_TAG, mensagemDaFicha } from '../../../dominio/fichaCliente'
 import { plural } from '../../../dominio/formato'
 import css from './cadastros.module.css'
@@ -25,7 +27,7 @@ const pedirFechamento = (evento) => evento.currentTarget.closest('dialog')?.disp
 // `restricoes` chega por propriedade (o bloco também abre fora do Atendimento): a restrição vem primeiro e com alerta.
 export function RelacionamentoCliente({ clienteId, relacionamento, contexto, podeEditar, aoGravar, aoRascunhar, restricoes = [] }) {
   const ids = { notas: useId(), tags: useId(), form: useId() }
-  const { dados, erro: erroDeLeitura, recarregar, aplicar } = relacionamento
+  const { dados, erro: erroDeLeitura, conferindo, desatualizado, recarregar, conferir, aplicar } = relacionamento
   const [abertas, abrirNotas] = useState(false)
   const [intencao, escolher] = useState(null)
   const [valor, definirValor] = useState('')
@@ -52,7 +54,7 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
   if (!dados) {
     return <div className={css.relacionamento}>
       {erroDeLeitura
-        ? <div className={css.erro} role="alert"><p>{erroDeLeitura.message || 'As notas e as tags não carregaram.'}</p><Botao onClick={recarregar}>Tentar de novo</Botao></div>
+        ? <AvisoDeFalha oQue="As notas e as tags não carregaram." erro={erroDeLeitura} aoRepetir={recarregar} />
         : <p className={css.legenda}>Carregando notas e tags…</p>}
     </div>
   }
@@ -79,7 +81,7 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
       const gravado = acao === 'nota' ? await adicionarNotaCadastro(clienteId, valor.trim(), contexto)
         : acao === 'tag' ? await adicionarTagCadastro(clienteId, valor.trim(), contexto)
         : await removerTagCadastro(clienteId, alvo, contexto)
-      // A Ficha do Atendimento relê a pessoa mesmo que este editor já tenha fechado.
+      // A Ficha do Atendimento relê a pessoa mesmo que este editor já tenha fechado, e também sem resposta: pode ter entrado.
       aoGravar?.()
       if (!montado.current) return
       // O que o servidor devolveu entra na lista na hora; a releitura do dossiê só confirma.
@@ -88,16 +90,19 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
       if (acao === 'tirarTag') { aplicar(atual => ({ ...atual, tags: atual.tags.filter(t => t !== alvo) })); focoPendente.current = true }
       escolher(null); avisar(SUCESSO[acao]); recarregar()
     } catch (e) {
+      if (semConfirmacao(e)) aoGravar?.()
       if (!montado.current) return
       // A tag que outra pessoa acabou de pôr volta como 409: o motivo fica no campo e a lista é relida.
-      if (acao === 'tag' && e.status === 409) { recusar(TAG_REPETIDA); recarregar(); focarCampo() } else falhar(mensagemDaFicha(e))
+      if (acao === 'tag' && e.status === 409) { recusar(TAG_REPETIDA); recarregar(); focarCampo() }
+      else { falhar(mensagemDaFicha(acao, e)); if (semConfirmacao(e)) conferir() }
     } finally { emVoo.current = false; if (montado.current) ocupar(false) }
   }
 
   const digitando = intencao && intencao.acao !== 'tirarTag'
   return <div className={css.relacionamento}>
     {/* #2734: a região de aviso fica sempre na tela; o leitor de tela só anuncia o que muda dentro dela. */}
-    <div role="status" className={css.vivo}>{sucesso && <p className={css.sucesso}>{sucesso}</p>}</div>
+    <div role="status" className={css.vivo}>{sucesso && <p className={css.sucesso}>{sucesso}</p>}{!intencao && conferindo && <p className={css.legenda}>Conferindo as notas e as tags…</p>}</div>
+    {!intencao && desatualizado && <AvisoDeFalha oQue="Não deu para atualizar as notas e as tags." erro={desatualizado} aoRepetir={conferir} />}
     {bloqueio && <div className={css.avisoBloqueio}>
       <p className={css.tituloBloqueio}><Icone nome="bloqueio" tamanho={20} /><strong>Cadastro bloqueado</strong><span>vale em todos os canais</span></p>
       <p>{bloqueio.motivo}</p>

@@ -29,11 +29,10 @@ import css from './abaCaixa.module.css'
 // (`consultarDevolucoes`), o modal avisa o que falta devolver de pedidos cancelados, sem travar.
 //
 // #2078: o foco abre no campo do contado e, com valor digitado, Esc e clique fora não fecham (B11/E4).
-// Três avisos diferentes (B12): `aviso` é da releitura antes de fechar e vai como veio; `erro` é a API
-// que recusou; `erroSemResposta` é a rede que caiu, quando ninguém sabe se o fechamento gravou. Nenhum
-// deles culpa o valor contado: a API nem recebe o contado como número.
+// Dois avisos (B12): `aviso` é da releitura antes de fechar; `erro` é a frase pronta da gravação que falhou.
+// Nenhum deles culpa o valor contado: a API nem recebe o contado como número.
 export function ModalFecharCaixa({
-  resumo, gaveta = null, aoFechar, aoConfirmar, enviando = false, erro = null, erroSemResposta = false, aviso = null, consultarDevolucoes = false,
+  resumo, gaveta = null, aoFechar, aoConfirmar, enviando = false, erro = null, aviso = null, consultarDevolucoes = false,
 }) {
   const esperado = gaveta ? gaveta.naGaveta : resumo.saldoEsperado
   const [centavosContado, setCentavosContado] = useState(null)
@@ -45,9 +44,7 @@ export function ModalFecharCaixa({
   const conferencia = conferenciaDoFechamento(centavosContado, esperado, esquecido)
   const devolucoes = useDevolucoesPendentes(consultarDevolucoes)
   const avisoDevolucoes = avisoDeDevolucoesPendentes(devolucoes)
-  const falha = aviso ?? (erro && (erroSemResposta
-    ? `${erro} Não deu para saber se o fechamento foi gravado. Ao tentar de novo, o caixa é relido antes e não fecha duas vezes.`
-    : `O caixa não foi fechado. ${erro}`))
+  const falha = aviso ?? erro
 
   return (
     <Modal
@@ -64,6 +61,7 @@ export function ModalFecharCaixa({
             variante="primario"
             icone="lock"
             disabled={enviando || !conferencia.pronta || moedaAltaDemais(centavosContado)}
+            motivo={conferencia.pronta ? undefined : 'Conte o dinheiro e digite o valor.'}
             onClick={() => aoConfirmar(centavosContado / 100)}
           >
             {enviando ? 'Fechando o caixa…' : 'Fechar o caixa'}

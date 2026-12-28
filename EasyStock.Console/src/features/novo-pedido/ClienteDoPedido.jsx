@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useBuscaDeClientes, useCadastroComSelo } from '../../aplicacao/clienteDoNovoPedido'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
+import { Botao } from '../../componentes/Botao'
 import { BuscaComSugestoes } from '../../componentes/BuscaComSugestoes'
 import { CampoTexto } from '../../componentes/Campo'
 import { nomeExibido } from '../../dominio/nomeDoContato'
+import { falhaDeLeitura, saidaDaFalha } from '../../dominio/falha'
 import { seloDoCadastro, textoDoEnderecoSalvo } from '../../dominio/novoPedido'
 import css from './clienteDoPedido.module.css'
 
@@ -13,6 +15,13 @@ const CAMPOS = [
   { campo: 'email', rotulo: 'E-mail', type: 'email' },
   { campo: 'documento', rotulo: 'CPF ou CNPJ' },
 ]
+
+const FalhaDeLeitura = ({ oQue, erro, repetir }) => (
+  <div className={css.falhou} role="alert">
+    <p className={css.erro}>{falhaDeLeitura(oQue, erro)}</p>
+    {saidaDaFalha(erro) === 'repetir' && <Botao onClick={repetir}>Tentar de novo</Botao>}
+  </div>
+)
 
 // #3537: topo do Novo pedido. À esquerda o combo que escolhe (ou troca) o cliente, com selo LD ou CL; ao lado, o
 // cadastro e os endereços dele. `campoDoCelular` vem de quem compõe a janela: cadastro sem telefone pede o celular.
@@ -41,7 +50,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
           opcoes={busca.opcoes} carregando={busca.carregando} aoEscolher={escolher} />
         {busca.curta && (!clienteId || termo) && <p className={css.apoio}>Digite ao menos 3 letras do nome ou números do telefone.</p>}
         {busca.vazia && <p className={css.apoio} role="status">Nenhum cliente ativo com esta busca.</p>}
-        {busca.erro && <p className={css.erro} role="alert">{busca.erro}</p>}
+        {busca.erro && <FalhaDeLeitura oQue="Os clientes não carregaram." erro={busca.falha} repetir={busca.repetir} />}
         {!semCliente && <p className={css.atual}><>{temSelo && <span className={css.selo}>{seloDoCadastro(doSelo)}</span>}{nome}</></p>}
         {semCelular && (
           <div className={css.semCelular}>
@@ -49,11 +58,14 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
             {campoDoCelular(semCelular.id, novoPedido)}
           </div>
         )}
-        {novoPedido.erro && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.erro}</p>}
+        {novoPedido.falha && <div ref={novoPedido.refDoErro} tabIndex={-1} className={css.falhou} role="alert">
+          <p className={css.erro}>{novoPedido.falha}</p>
+          {novoPedido.repetir && <Botao onClick={novoPedido.repetir}>Tentar de novo</Botao>}
+        </div>}
       </div>
       {/* #3537 F10: sem cliente o cadastro e o endereço aparecem, desabilitados; o motivo é um só, ao lado do combo. */}
       <div className={css.dados}>
-        {cadastro.erro && <p className={css.erro} role="alert">{cadastro.erro}</p>}
+        {cadastro.erro && <FalhaDeLeitura oQue="O cadastro do cliente não carregou." erro={cadastro.falha} repetir={cadastro.recarregar} />}
         {clienteId && !tela && !cadastro.erro && <p className={css.soLeitor} role="status">Carregando o cadastro…</p>}
         {CAMPOS.map(({ campo, rotulo, ...entrada }) => (
           <CampoTexto key={campo} {...entrada} rotulo={rotulo} autoComplete="off" value={clienteId && tela ? tela[campo] : ''} disabled={ocupado || !clienteId || !tela}

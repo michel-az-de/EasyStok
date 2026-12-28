@@ -119,6 +119,8 @@ export const ORDENS_PEDIDO = [
   { valor: 'cliente', rotulo: 'Cliente (A a Z)', sort: 'cliente', order: 'asc' },
   // #3076 (E4, L2): pelo dia da entrega (agendado ou, sem agendamento, o dia em que foi feito), a mais cedo primeiro.
   { valor: 'entrega', rotulo: 'Entrega (mais cedo)', sort: 'entrega', order: 'asc' },
+  // #4124: ligada pelo número de atrasados da faixa; a API já põe os atrasados primeiro.
+  { valor: 'urgencia', rotulo: 'Mais atrasados primeiro', sort: 'urgencia', order: 'asc' },
 ]
 
 // #3076 (E4, L2): "Entrega hoje" é o pedido cuja entrega cai hoje no dia da loja, inclusive o pedido para agora feito hoje.
@@ -267,7 +269,7 @@ export const MOTIVOS_SEM_BAIXA_NO_DETALHE = {
   aguardando_aprovacao_baba: 'Aprove o pedido em Entregas, no dia da entrega, antes de registrar o pagamento.',
   aguardando_pagamento: 'Este pedido espera o pagamento do link ou o sinal combinado.',
 }
-export const COMPLEMENTO_COM_CONVERSA = 'Registre pela conversa do pedido.'
+export const COMPLEMENTO_COM_CONVERSA = 'Para receber de outro jeito, use Abrir conversa.'
 
 // #3076 (E4, L1): o pagamento no cabeçalho do detalhe e o botão. O saldo vem de `aReceber` da API (cupom, estorno e
 // quitado do histórico já contados); sem ele (API antiga), total menos pago. Cancelado não lê `aReceber`: saldo zero

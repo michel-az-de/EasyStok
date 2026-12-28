@@ -67,10 +67,13 @@ const detalhe = { ...visto, revisao: 9, email: 'maria@exemplo.com', observacoes:
 // 7. Cadastro que não salvou barra o pedido, e o 409 de versão diz o que fazer.
 {
   const conflito = regras.motivoDoCadastroNaoSalvo({ status: 409, codigo: 'CLIENTE_ALTERADO', message: 'x' })
-  assert.match(conflito, /mudou/); assert.match(conflito, /pedido não foi gerado/)
+  assert.equal(conflito, 'O cadastro mudou em outro lugar. Confira os dados e registre de novo.')
   const outro = regras.motivoDoCadastroNaoSalvo({ status: 400, message: 'E-mail inválido.' })
-  assert.match(outro, /E-mail inválido\./); assert.match(outro, /pedido não foi gerado/)
-  assert.match(regras.motivoDoCadastroNaoSalvo(undefined), /pedido não foi gerado/); testes++
+  assert.equal(outro, 'O cadastro não foi salvo. E-mail inválido.')
+  assert.equal(regras.motivoDoCadastroNaoSalvo(undefined), 'O cadastro não foi salvo.')
+  // #4124: gravação sem resposta pode ter sido feita; a leitura que falhou antes dela não gravou nada.
+  assert.equal(regras.motivoDoCadastroNaoSalvo({ status: 500, message: 'Não deu certo. Confira antes de repetir.' }), 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.')
+  assert.equal(regras.motivoDoCadastroNaoSalvo({ status: 0, message: 'O EasyStok demorou a responder.' }, false), 'O cadastro não foi salvo. O EasyStok demorou a responder.'); testes++
 }
 // 8. A data do campo é a filtrada; sem filtro, a da janela escolhida. O id da janela segue `janelaId|data`.
 {

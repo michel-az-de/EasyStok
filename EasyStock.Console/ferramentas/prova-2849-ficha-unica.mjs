@@ -18,9 +18,9 @@ const semEspacoDuro = (texto) => texto.replace(/ /g, ' ')
 // Sem o dossiê lido não há número: nada de "0" ou "R$ 0,00" inventado.
 assert.deepEqual(quadroDoCliente(null), [])
 
-// Os rótulos são os da Ficha do Atendimento: compras válidas, total comprado e Ticket médio.
+// Os rótulos são os da Ficha do Atendimento: compras válidas, total comprado e Valor médio.
 const quadro = quadroDoCliente({ pedidos: 4, totalGasto: 200 })
-assert.deepEqual(quadro.map(n => n.rotulo), ['compras válidas', 'total comprado', 'Ticket médio'])
+assert.deepEqual(quadro.map(n => n.rotulo), ['compras válidas', 'total comprado', 'Valor médio'])
 assert.equal(quadro[0].valor, '4')
 assert.equal(semEspacoDuro(quadro[1].valor), 'R$ 200,00')
 assert.equal(semEspacoDuro(quadro[2].valor), 'R$ 50,00')

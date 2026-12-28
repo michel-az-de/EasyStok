@@ -45,17 +45,20 @@ export function useCategoriasCadastro(contexto) {
 }
 
 // #2734: relacionamento do cliente no editor (notas, tags, bloqueio e conversas do dossiê). Sem cliente, não lê.
-// Reler mantém o que está na tela; a releitura que falha depois de uma gravação não apaga a lista local nem vira alerta.
+// Reler mantém o que está na tela; a releitura que falha depois de uma gravação confirmada não apaga a lista local nem vira
+// alerta. #4124: sem resposta, `conferir` relê e, se também falhar, `desatualizado` traz o erro até uma leitura chegar.
 export function useRelacionamentoCliente(clienteId, contexto) {
   const { empresaId, identidade } = contexto
   const chave = `${clienteId}:${empresaId}:${identidade}`
   const [estado, definir] = useState({ chave: null, dados: null, erro: null, lida: -1 })
   const [revisao, reler] = useState(0)
+  // #4124: a gravação sem resposta deixa estas notas em dúvida até uma releitura valer. Guarda a chave: a dúvida é desta pessoa.
+  const [duvida, duvidar] = useState(null)
   useEffect(() => {
     if (!clienteId) return undefined
     const abortar = new AbortController()
     api.obterRelacionamentoCliente(clienteId, { empresaId, identidade }, abortar.signal).then(
-      dados => { if (!abortar.signal.aborted) definir({ chave, dados, erro: null, lida: revisao }) },
+      dados => { if (abortar.signal.aborted) return; duvidar(null); definir({ chave, dados, erro: null, lida: revisao }) },
       e => { if (!abortar.signal.aborted) definir(atual => ({ chave, dados: atual.chave === chave ? atual.dados : null, erro: e, lida: revisao })) },
     )
     return () => abortar.abort()
@@ -63,9 +66,12 @@ export function useRelacionamentoCliente(clienteId, contexto) {
   const atual = estado.chave === chave
   const dados = atual ? estado.dados : null
   const lida = atual && estado.lida === revisao
+  const emDuvida = Boolean(dados) && duvida === chave
   return {
     dados, carregando: Boolean(clienteId) && !lida, erro: lida && !dados ? estado.erro : null,
+    conferindo: emDuvida && !lida, desatualizado: emDuvida && lida ? estado.erro : null,
     recarregar: () => reler(r => r + 1),
+    conferir: () => { duvidar(chave); reler(r => r + 1) },
     aplicar: mudanca => definir(a => (a.chave === chave && a.dados ? { ...a, dados: mudanca(a.dados) } : a)),
   }
 }
@@ -78,10 +84,10 @@ export function useListaCadastros(tela, filtros, contexto, habilitada = true) {
     if (!habilitada) { definir({ itens: [], total: 0, carregando: false, erro: null }); return undefined }
     const abortar = new AbortController()
     // #2734 (A12): a lista que está na tela fica até a nova chegar; zerar a cada busca fazia a tabela piscar.
-    definir(r => ({ ...r, carregando: true, erro: null }))
+    definir(r => ({ ...r, carregando: true, erro: null, falha: null }))
     const timer = setTimeout(() => api.listarCadastro(tela, { busca, pagina, filtro, relacionamento, ordem, atencao }, contexto, abortar.signal).then(
       r => { if (!abortar.signal.aborted) definir({ ...r, carregando: false, erro: null }) },
-      e => { if (!abortar.signal.aborted) definir({ itens: [], total: 0, carregando: false, erro: e.message }) },
+      e => { if (!abortar.signal.aborted) definir({ itens: [], total: 0, carregando: false, erro: e.message, falha: e }) },
     ), busca ? 250 : 0)
     return () => { clearTimeout(timer); abortar.abort() }
   }, [tela, busca, pagina, filtro, relacionamento, ordem, atencao, contexto.empresaId, contexto.identidade, revisao, habilitada])

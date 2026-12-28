@@ -85,13 +85,13 @@ const visto = { id: 'cli1', revisao: 3, nome: 'Ana', telefone: '11988887777', em
 {
   const tela = { ...dadosNaTela(visto), email: 'nova@exemplo.test' }
   const conflito = Object.assign(new Error('conflito'), { status: 409, codigo: 'CLIENTE_ALTERADO' })
-  for (const api of [
-    { ler: async () => visto, salvar: async () => { throw conflito } },
-    { ler: async () => { throw new Error('sem rede') }, salvar: async () => assert.fail('sem leitura não grava') },
+  for (const { motivo, ...api } of [
+    { ler: async () => visto, salvar: async () => { throw conflito }, motivo: 'O cadastro mudou em outro lugar. Confira os dados e registre de novo.' },
+    { ler: async () => { throw Object.assign(new Error('Sem rede.'), { status: 0 }) }, salvar: async () => assert.fail('sem leitura não grava'), motivo: 'O cadastro não foi salvo. Sem rede.' },
   ]) {
     const a = gravador()
     const r = await registrarDaJanela({ acoes: a.acoes, janela, meio: 'pix', antesDeGerar: () => salvarCadastroDoNovoPedido({ visto, tela, contexto: {}, ...api }) })
-    assert.match(r.erro, /pedido não foi gerado/)
+    assert.equal(r.erro, motivo)
     assert.equal(a.chamadas.length, 0, 'pedido não gerado')
   }
   const a = gravador()

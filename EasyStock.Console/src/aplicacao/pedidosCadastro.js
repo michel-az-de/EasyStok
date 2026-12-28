@@ -17,10 +17,10 @@ export function useListaPedidos(filtros, contexto) {
   const { busca, pagina, situacao, periodo, ordem, entrega } = filtros
   useEffect(() => {
     const abortar = new AbortController()
-    definir((r) => ({ ...r, carregando: true, erro: null }))
+    definir((r) => ({ ...r, carregando: true, erro: null, falha: null }))
     const timer = setTimeout(() => api.listarPedidos({ busca, pagina, situacao, periodo, ordem, entrega }, contexto, abortar.signal).then(
-      (r) => { if (!abortar.signal.aborted) definir({ ...r, carregando: false, erro: null, carregado: true }) },
-      (e) => { if (!abortar.signal.aborted) definir({ itens: [], total: 0, carregando: false, erro: e.message, carregado: true }) },
+      (r) => { if (!abortar.signal.aborted) definir({ ...r, carregando: false, erro: null, falha: null, carregado: true }) },
+      (e) => { if (!abortar.signal.aborted) definir({ itens: [], total: 0, carregando: false, erro: e.message, falha: e, carregado: true }) },
     ), busca ? 250 : 0)
     return () => { clearTimeout(timer); abortar.abort() }
   }, [busca, pagina, situacao, periodo, ordem, entrega, contexto.empresaId, contexto.identidade, revisao])

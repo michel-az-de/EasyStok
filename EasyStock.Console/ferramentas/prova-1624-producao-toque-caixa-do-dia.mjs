@@ -952,8 +952,10 @@ await confere('Caixa do dia: erro ao estornar fica junto dos lançamentos, não 
   await doTipo(t.renderizar(), 'PromptEstorno')[0].props.aoConfirmar('lancei errado')
   t.renderizar()
   const movimentacao = andar(t.arvore, (n) => n.props?.['aria-label'] === 'Movimentação do caixa')[0]
-  assert.match(texto(andar(movimentacao, (n) => n.props?.role === 'alert')[0]), /Movimento de outro dia\./)
-  assert.equal(andar(t.arvore, (n) => n.props?.role === 'alert').length, 1, 'o erro aparece uma vez só')
+  // #4124: o erro vai para dentro do quadro do estorno (PromptEstorno desenha o que recebe em `erro`).
+  const quadro = doTipo(movimentacao, 'PromptEstorno')[0]
+  assert.match(texto(quadro.props.erro), /Movimento de outro dia\./)
+  assert.equal(andar(t.arvore, (n) => n.props?.role === 'alert').length, 0, 'o erro aparece uma vez só: no quadro do estorno')
   assert.ok(doTipo(t.arvore, 'Botao').some((b) => texto(b) === 'Abrir o caixa'), 'o botão de abrir não diz que está abrindo')
 })
 
@@ -1132,7 +1134,7 @@ await confere('#2078 B12: sem conexão no fechamento não culpa o valor e a nova
   andar(modal(), (n) => n.type === 'CampoReais')[0].props.aoMudar(26210)
   await confirmar()
   assert.equal(fechamentos, 1)
-  assert.match(alerta(), /^Sem conexão com o EasyStok\. Não deu para saber se o fechamento foi gravado\./)
+  assert.equal(alerta(), 'Não deu para saber se o caixa foi fechado. Pode tentar de novo: não vai duplicar.')
   assert.doesNotMatch(alerta(), /Confira o valor/)
   // A releitura falha agora: o aviso dela aparece sozinho, sem o erro da tentativa anterior.
   c.recarregar = async () => null
@@ -1158,7 +1160,7 @@ await confere('#2078 B12: recusa da API diz que o caixa não fechou, sem culpar 
   const confirmar = () => doTipo(modal().props.rodape, 'Botao').find((b) => texto(b) === 'Fechar o caixa').props.onClick()
   andar(modal(), (n) => n.type === 'CampoReais')[0].props.aoMudar(26210)
   await confirmar()
-  assert.equal(alerta(), 'O caixa não foi fechado. O caixa de hoje já foi fechado.')
+  assert.equal(alerta(), 'O caixa não foi fechado. O caixa de hoje já foi fechado. O que você digitou continua aqui.')
   await confirmar()
   assert.match(alerta(), /^Entrou ou saiu dinheiro enquanto você contava\. O esperado na gaveta agora é R\$ 272,10\. Confira a contagem e feche de novo\.$/)
 })

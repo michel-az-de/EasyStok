@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { enderecoDeEntregaDoCadastro, erroDoEnderecoDoCadastro, erroDoTelefoneExtra, gravaEnderecoDoCadastro } from '../../../dominio/fichaCliente'
+import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, semConfirmacao as semResposta } from '../../../dominio/falha'
 import { avisoDeCelularBr, avisoDoDocumentoDoCadastro, erroDoDocumentoDoCadastro, erroDoEmailDoCadastro } from '../../../dominio/validacaoDoCadastro'
 import { adicionarEnderecoCliente, alternarAtividadeCadastro, buscarClientesParecidos, listarCategoriasCadastro, obterCadastro, salvarCadastro, useRelacionamentoCliente } from '../../../aplicacao/cadastros'
 import { useSugestaoCadastro } from '../../../aplicacao/useSugestaoCadastro'
@@ -16,7 +17,7 @@ import { RelacionamentoCliente } from './RelacionamentoCliente'
 import { LeituraDoCliente } from './LeituraDoCliente'
 import { lerMoeda } from '../../../dominio/formato'
 import { avisoDeDuplicado, duplicadosDoCliente, termoDeDuplicado } from '../../../dominio/clienteDuplicado'
-import { bloqueiaRepeticaoDoCadastro, CAMPOS_CLIENTE, categoriasRaiz, subcategoriasDe, confirmacaoDeAtividade, emAtividadeCadastro, mensagemDeAtividade, temAtividadeNoEditor, errosDoFormularioCadastro, MENSAGEM_CADASTRO_REPETIDO, motivoDoCadastroVazio, mudarDadosCadastro, OBRIGATORIOS_CADASTRO, reconferirCadastroCliente, documentoNaTela, telefoneNaTela } from '../../../dominio/cadastros'
+import { bloqueiaRepeticaoDoCadastro, CAMPOS_CLIENTE, categoriasRaiz, subcategoriasDe, confirmacaoDeAtividade, emAtividadeCadastro, mensagemDeAtividade, temAtividadeNoEditor, errosDoFormularioCadastro, MENSAGEM_CADASTRO_REPETIDO, mensagemDoQueJaExiste, motivoDoCadastroVazio, mudarDadosCadastro, OBRIGATORIOS_CADASTRO, reconferirCadastroCliente, documentoNaTela, telefoneNaTela } from '../../../dominio/cadastros'
 import css from './cadastros.module.css'
 import perfil from './perfilDoCliente.module.css'
 
@@ -145,13 +146,13 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     try {
       const atual = await obterCadastro('clientes', id, contexto, controlador.signal)
       if (!controlador.signal.aborted) definirVersaoAtual(atual)
-    } catch (e) { if (!controlador.signal.aborted) falhar(e.message) }
+    } catch (e) { if (!controlador.signal.aborted) falhar(`${falhaDeLeitura('O cadastro não foi salvo.', e)} ${CONTINUA_AQUI}`) }
     finally { if (!controlador.signal.aborted) conferirVersao(false) }
   }
   function reconferir() {
     try {
       aoMudar(reconferirCadastroCliente(editor, versaoAtual)); definirVersaoAtual(null); falhar(null); revisarFormulario(r => r + 1)
-    } catch (e) { falhar(e.message) }
+    } catch (e) { falhar(`${falhaDeLeitura('O cadastro não foi salvo.', e)} ${CONTINUA_AQUI}`) }
   }
 
   async function salvar(evento) {
@@ -176,7 +177,10 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
           const enderecos = inicial?.id ? (await obterCadastro('clientes', atual.id, contexto)).detalhe?.enderecos : []
           const entrega = enderecoDeEntregaDoCadastro(dados, { empresaId: contexto.empresaId, inicial, enderecos })
           if (entrega) await adicionarEnderecoCliente(atual.id, entrega, contexto)
-        } catch (e) { aviso = `Cadastro salvo, mas o endereço de entrega não foi gravado: ${e.message} Adicione em Endereços, na ficha.` }
+        } catch (e) {
+          aviso = semResposta(e) ? 'Cadastro salvo. Não deu para saber se o endereço de entrega foi gravado. Confira em Endereços, na ficha.'
+            : `${falhaDeLeitura('Cadastro salvo. O endereço de entrega não foi gravado.', e)} Adicione em Endereços, na ficha.`
+        }
       }
       if (montado.current) aoSalvo({ anterior: inicial, atual, aviso })
     } catch (e) {
@@ -186,7 +190,14 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       // #2457 (B5): erro de validação da API vai para baixo do campo; o aviso geral só diz para conferir.
       const camposComErro = e.campos ?? {}
       if (Object.keys(camposComErro).length) { definirErros(camposComErro); focarPrimeiroErro() }
-      falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO : e.status === 409 ? conflitoCliente ? 'Este cadastro mudou. O que você digitou continua aqui. Confira a versão atual antes de salvar novamente.' : 'Este cadastro mudou. Feche e abra novamente para conferir a versão atual. O que você digitou continua aqui.' : Object.keys(camposComErro).length ? `Confira os campos destacados: ${Object.values(camposComErro).join(' ')}` : e.message)
+      const repetido = !id && e.codigo === 'DUPLICATE_RESOURCE'
+      const motivo = Object.keys(camposComErro).length ? `Confira os campos destacados: ${Object.values(camposComErro).join(' ')}`
+        : repetido ? mensagemDoQueJaExiste(tela) : e.message
+      // #4124: sem confirmação num cadastro novo sem chave, o aviso próprio abaixo já conta a falha.
+      falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO
+        : semConfirmacao ? null
+        : e.status === 409 && id ? conflitoCliente ? 'Este cadastro mudou. O que você digitou continua aqui. Confira a versão atual antes de salvar novamente.' : 'Este cadastro mudou. Feche e abra novamente para conferir a versão atual. O que você digitou continua aqui.'
+        : falhaDeEscrita('O cadastro não foi salvo.', { status: e.status, codigo: e.codigo, message: motivo }, { fica: CONTINUA_AQUI, comChave: true }))
       if (conflitoCliente) { aoMudar({ ...editor, conflito: true, reconferido: false }); definirVersaoAtual(null) }
       if (semConfirmacao) aoMudar({ ...editor, semConfirmacao: true })
     } finally { concluir() }
@@ -214,7 +225,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     {podeEditar && formularioAberto && <Botao tipo="submit" form={idForm} variante="primario" disabled={salvando || editor.semConfirmacao || editor.conflito || !alterado || Boolean(erroDoEmailNaTela || erroDoDocumentoNaTela)} motivo={editor.conflito ? 'Confira a versão atual antes de salvar novamente.' : editor.semConfirmacao ? 'Confira a lista antes de repetir um cadastro sem confirmação.' : erroDoEmailNaTela ? 'Corrija o e-mail para salvar.' : erroDoDocumentoNaTela ? 'Corrija o documento para salvar.' : !alterado ? id ? 'Nada mudou para salvar.' : motivoDoCadastroVazio(tela) : undefined}>{salvando ? 'Salvando…' : 'Salvar cadastro'}</Botao>}
   </>}>
     {erro && <p className={css.erro} role="alert">{erro}</p>}
-    {novoPedido?.erro && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.erro}</p>}
+    {novoPedido?.falha && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.falha}</p>}
     {tela === 'clientes' && editor.conflito && <section className={css.areaIa} aria-label="Conferir versão do cadastro">
       <p>Outra edição foi salva para esta pessoa. Conferir a versão atual não grava nem descarta o que você digitou.</p>
       <Botao disabled={conferindo} onClick={carregarVersaoAtual}>{conferindo ? 'Carregando versão…' : 'Conferir versão atual'}</Botao>
@@ -238,7 +249,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     {ehFicha && complemento}
     {/* `key`: o atalho por endereço troca a pessoa sem desmontar o editor; modal, aviso e notas abertas não passam adiante. */}
     {/* #3344: leitura e o que oferecer abrem a coluna; a linha da lista (editor.relacao) dá estágio e risco. */}
-    {comRelacionamento && !formularioAberto && <LeituraDoCliente key={`leitura:${id}`} cliente={dados} relacao={editor.relacao} relacionamento={relacionamento.dados} contexto={contexto} restricoes={restricoes} />}
+    {comRelacionamento && !formularioAberto && <LeituraDoCliente key={`leitura:${id}`} cliente={dados} relacao={editor.relacao} relacionamento={relacionamento.dados} semDossie={Boolean(relacionamento.erro)} contexto={contexto} restricoes={restricoes} />}
     {comRelacionamento && <RelacionamentoCliente key={id} clienteId={id} relacionamento={relacionamento} contexto={contexto} podeEditar={podeEditar} aoGravar={aoGravarRelacionamento} aoRascunhar={aoRascunharRelacionamento} restricoes={restricoes} />}
     {conversa && podeEditar && formularioAberto && <section className={css.areaIa} aria-label="Assistência ao cadastro">
       <div className={css.barra}><strong>Conferir dados da conversa</strong><Botao icone="conversa" disabled={salvando || sugestao.carregando} onClick={sugestao.consultar}>{sugestao.carregando ? 'Consultando…' : 'Consultar com IA'}</Botao></div>

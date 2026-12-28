@@ -1,5 +1,6 @@
 // #2495 (S6, I4): regras da ficha do cliente no editor de Cadastros. A API só adiciona e remove endereço e
 // telefone extra (`POST` e `DELETE` em /api/clientes/{id}/enderecos e /telefones): não há edição de item gravado.
+import { CONTINUA_AQUI, falhaDeEscrita } from './falha.js'
 import { chaveDaTag, recusaDoEndereco } from './cliente'
 import { dataHora, moeda, partesDoEndereco, plural, soDigitos } from './formato'
 import { erroDoCep, erroDoTelefone } from './validacaoDoCadastro'
@@ -61,9 +62,19 @@ export function resumoDePedidos(cliente) {
   }
 }
 
-export function mensagemDaFicha(erro) {
-  if (erro?.status === 403) return 'Seu acesso não permite mudar este cadastro. Peça a quem administra a loja.'
-  return erro?.message || 'Não deu para concluir agora. Tente de novo.'
+// #4124: uma frase por ação; onde há campo aberto, o digitado continua.
+const FALHA_DA_ACAO = {
+  nota: ['A nota não foi salva.', CONTINUA_AQUI],
+  tag: ['A tag não foi salva.', CONTINUA_AQUI],
+  tirarTag: ['A tag não foi removida.'],
+  telefone: ['O telefone não foi salvo.', CONTINUA_AQUI],
+  removerTelefone: ['O telefone não foi removido.'],
+  endereco: ['O endereço não foi salvo.', CONTINUA_AQUI],
+  removerEndereco: ['O endereço não foi removido.'],
+}
+export function mensagemDaFicha(acao, erro) {
+  const [oQue, fica] = FALHA_DA_ACAO[acao]
+  return falhaDeEscrita(oQue, erro, { fica, onde: 'na ficha' })
 }
 
 // #2734: o cadastro mostra o mesmo relacionamento da Ficha do Atendimento (notas, tags, bloqueio e conversas).
@@ -110,7 +121,7 @@ export function quadroDoCliente(relacionamento) {
   const compras = Number(relacionamento.pedidos ?? 0)
   const total = Number(relacionamento.totalGasto ?? 0)
   const quadro = [{ rotulo: compras === 1 ? 'compra válida' : 'compras válidas', valor: String(compras) }]
-  if (compras > 0 && total > 0) quadro.push({ rotulo: 'total comprado', valor: moeda(total) }, { rotulo: 'Ticket médio', valor: moeda(total / compras) })
+  if (compras > 0 && total > 0) quadro.push({ rotulo: 'total comprado', valor: moeda(total) }, { rotulo: 'Valor médio', valor: moeda(total / compras) })
   return quadro
 }
 

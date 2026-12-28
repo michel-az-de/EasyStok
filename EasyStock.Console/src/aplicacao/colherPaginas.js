@@ -1,13 +1,18 @@
+import { falhaDeLeitura } from '../dominio/falha.js'
+
 // #3627: junta todas as páginas de uma lista paginada no servidor, para exportar o filtro inteiro e não só a
 // página da tela. `buscarPagina(pagina, tamanho)` devolve `{ itens, total }`. O limite protege a aba de uma
 // carteira enorme; `cortado` avisa quem exporta que a planilha não leva tudo.
 export const LIMITE_DA_PLANILHA = 5000
 
+// Defeito do próprio Console (TypeError) segue cru: quem mostra troca pela frase de recarregar a página.
+const naoGerou = (erro) => { throw erro instanceof TypeError ? erro : new Error(falhaDeLeitura('A planilha não foi gerada.', erro)) }
+
 export async function colherPaginas(buscarPagina, { tamanhoPagina = 200, limite = LIMITE_DA_PLANILHA } = {}) {
   const itens = []
   let total = 0
   for (let pagina = 1; itens.length < limite; pagina++) {
-    const resposta = await buscarPagina(pagina, tamanhoPagina)
+    const resposta = await buscarPagina(pagina, tamanhoPagina).catch(naoGerou)
     const lote = resposta?.itens ?? []
     total = Number.isFinite(resposta?.total) ? resposta.total : itens.length + lote.length
     itens.push(...lote)

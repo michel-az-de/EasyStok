@@ -5,6 +5,7 @@ import { NoMenuDoTopo } from '../MenuDeAcoes'
 import { Tooltip } from '../Tooltip'
 import css from './BotaoExcel.module.css'
 import botaoIcone from '../BotaoIcone.module.css'
+import { falhaDaPlanilha } from './falhaDaPlanilha'
 
 // #3627: marca do Excel (folha verde com o X), nas cores do aplicativo para quem procura por ela na barra.
 export const IconeExcel = ({ tamanho = 20 }) => (
@@ -44,8 +45,7 @@ export function BotaoExcel({ planilha, rotulo = 'Exportar para Excel', disabled,
       baixarPlanilha(await planilha())
       if (naTela.current) menu?.fechar()
     } catch (e) {
-      // TypeError é falha técnica (o gerador não baixou): a mensagem dele não diz nada a quem usa.
-      const falha = e instanceof TypeError || !e?.message ? 'Não foi possível gerar a planilha. Recarregue a página e tente de novo.' : e.message
+      const falha = falhaDaPlanilha(e)
       if (naTela.current) setErro(falha); else menu?.avisar(falha)
     } finally {
       setGerando(false)

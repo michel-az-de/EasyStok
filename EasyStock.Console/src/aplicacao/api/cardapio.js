@@ -1,4 +1,5 @@
 import * as acao from '../acoes'
+import { avisoDoCardapio } from '../planoDeSincronizacao'
 import { estaRemovido, itemPorSku, semControleDeSaldo, disponivelHoje } from '../../dominio/cardapio'
 import { listarCardapio } from '../../infra/api/comandaApi'
 import {
@@ -42,7 +43,7 @@ export function criarAcoesCardapioApi({ despachar, estadoRef, comItensForaRef = 
     try {
       despachar({ tipo: acao.SINCRONIZAR_CARDAPIO, cardapio: await lerCardapio({ incluirFora: comItensForaRef?.current ?? true }) })
     } catch (erro) {
-      avisar(`Cardápio: ${erro.message}`)
+      avisar(avisoDoCardapio(erro))
     }
   }
 

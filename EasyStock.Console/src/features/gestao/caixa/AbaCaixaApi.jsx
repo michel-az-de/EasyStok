@@ -24,12 +24,13 @@ import {
   observacaoDaConfirmacao, retificacaoDoSaldo, situacaoDoCaixaParaAbrirLoja,
 } from '../../../dominio/aberturaDaLoja'
 import {
-  CATEGORIAS_ENTRADA_SUGERIDAS, CATEGORIAS_SAIDA_SUGERIDAS, METODOS_CAIXA, TIPOS_MOVIMENTO, avisoDeDevolucoesNasTelas, avisoForaDoFechamento, categoriaAoTrocarTipo, conferenciaDaGaveta, gavetaDoDia, lancamentosEmOrdem, linhasDoFluxo,
+  CATEGORIAS_ENTRADA_SUGERIDAS, CATEGORIAS_SAIDA_SUGERIDAS, EXPLICACAO_DAS_CATEGORIAS, METODOS_CAIXA, TIPOS_MOVIMENTO, avisoDeDevolucoesNasTelas, avisoForaDoFechamento, categoriaAoTrocarTipo, conferenciaDaGaveta, gavetaDoDia, lancamentosEmOrdem, linhasDoFluxo,
   diasComMovimento, linhaDoFluxo, nomeDoMetodoCaixa, observacaoDoFechamento, quandoNoCaixa, resumoEmDuasContas, temMovimentoNoDia, tituloDaLinhaExtra, tomDoCaixa, totaisDoFluxo,
 } from '../../../dominio/caixa'
 import {
-  horaCurta, lerMoeda, moeda, moedaAltaDemais, plural,
+  horaCurta, lerMoeda, listaEmPortugues, moeda, moedaAltaDemais, plural,
 } from '../../../dominio/formato'
+import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, saidaDaFalha, semConfirmacao } from '../../../dominio/falha'
 import {
   comparacaoDoDia, contagemPorTipo, escolherFiltro, filtrarLancamentos, filtroDoDia, filtroSemTipoOrfao, formasDeEntrada, maiorSaida, mediaDoFluxo,
   pagamentosDoDia, ritmoPorHora, rotuloDaForma, semanaTemMovimento,
@@ -49,30 +50,42 @@ import cssPainel from './painelDoCaixa.module.css'
 
 const OPCOES_METODO = METODOS_CAIXA.map((id) => ({ valor: id, rotulo: nomeDoMetodoCaixa(id) }))
 
+// #4124: o que a tela diz quando a ação de cada origem falha. A chave do lançamento vence em 2 minutos
+// (chaveDeEnvio.js): repetir depois pode duplicar, então a tela diz onde conferir em vez de prometer.
+const FALHAS_DA_ACAO = {
+  abertura: ['O caixa não foi aberto.', { fica: CONTINUA_AQUI }],
+  confirmacao: ['A abertura não foi confirmada.', { fica: CONTINUA_AQUI }],
+  lancamento: ['O lançamento não foi salvo.', { fica: CONTINUA_AQUI, onde: 'em Lançamentos' }],
+  estorno: ['O lançamento não foi estornado.', { comChave: true }],
+  // Sem chave na rota: quem evita fechar duas vezes é a releitura antes de cada tentativa (#2078, `confirmarFechamento`).
+  fechamento: ['O caixa não foi fechado.', { fica: CONTINUA_AQUI, comChave: true }],
+}
+
 // Uma ação por vez, com o erro da API ao lado do botão; depois de gravar, relê o dia.
 // #1627: `origem` diz quem pediu a ação ('abertura', 'estorno'). Sem ela, estornar um lançamento no
 // dia sem abertura fazia o botão dizer "Abrindo o caixa…" e punha o erro no bloco de abrir.
-// #2078 (B12): `semResposta` é a rede que caiu (status 0 do cliente da API): ninguém sabe se gravou.
 function useAcaoComRecarga(recarregar) {
-  const [situacao, setSituacao] = useState({ enviando: false, erro: null, origem: null, semResposta: false })
+  const [situacao, setSituacao] = useState({ enviando: false, falha: null, origem: null })
   const emCurso = useRef(false)
-  const executar = async (fn, origem = null) => {
+  const executar = async (fn, origem) => {
     if (emCurso.current) return false
     emCurso.current = true
-    setSituacao({ enviando: true, erro: null, origem, semResposta: false })
+    setSituacao({ enviando: true, falha: null, origem })
     try {
       await fn()
       await recarregar()
-      setSituacao({ enviando: false, erro: null, origem: null, semResposta: false })
+      setSituacao({ enviando: false, falha: null, origem: null })
       return true
     } catch (erro) {
-      setSituacao({ enviando: false, erro: erro.message, origem, semResposta: erro?.status === 0 })
+      setSituacao({ enviando: false, falha: erro, origem })
+      // Mandou conferir: a tela de trás precisa mostrar o dia de agora.
+      if (semConfirmacao(erro) && !FALHAS_DA_ACAO[origem]?.[1].comChave) recarregar()
       return false
     } finally {
       emCurso.current = false
     }
   }
-  return [situacao, executar, () => setSituacao((atual) => ({ ...atual, erro: null, semResposta: false }))]
+  return [situacao, executar, () => setSituacao((atual) => ({ ...atual, falha: null }))]
 }
 
 // J2 (#1990): dinheiro do caixa se digita em reais ("100" é R$ 100,00); campo vazio vale zero.
@@ -152,7 +165,7 @@ function ConfirmarAbertura({ dia, gaveta, ultimo, podeGerenciar, executar, envia
   const conferencia = conferenciaDaGaveta(centavos, gaveta.naGaveta)
   const confirmar = () => {
     const contado = centavos / 100
-    executar(() => abrirCaixa(agora, contado, observacaoDaConfirmacao(contado, gaveta.naGaveta)), 'abertura')
+    executar(() => abrirCaixa(agora, contado, observacaoDaConfirmacao(contado, gaveta.naGaveta)), 'confirmacao')
   }
   return (
     <div className={`${css.painel} ${css.abertura}`}>
@@ -197,12 +210,12 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
   // #1584: a categoria sugerida do tipo anterior não acompanha a troca.
   const trocarTipo = (novo) => { setTipo(novo); setCategoria((atual) => categoriaAoTrocarTipo(atual, novo)) }
   // Saída pela web exige descrição (FIN-003): é o rastro da auditoria.
-  const incompleto = !categoria.trim() || centavos <= 0 || moedaAltaDemais(centavos) || (saida && !descricao.trim())
+  const faltam = [!categoria.trim() && 'categoria', centavos <= 0 && 'valor', saida && !descricao.trim() && 'descrição'].filter(Boolean)
+  const incompleto = faltam.length > 0 || moedaAltaDemais(centavos)
   const digitado = Boolean(categoria.trim() || centavos > 0 || descricao.trim())
 
   return (
     <Modal titulo="Lançar entrada ou saída" aoFechar={enviando ? undefined : aoFechar} focarCampo segurarFechamento={enviando} confirmarDescarte={digitado}>
-      {erro}
       <form
         className={css.formLancamento}
         onSubmit={async (e) => {
@@ -210,10 +223,11 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
           if (enviando || incompleto) return
           const ok = await executar(() => lancarMovimentoCaixa(agora, {
             tipoMovimento: tipo, categoria, valor: centavos / 100, meio: metodo, descricao,
-          }))
+          }), 'lancamento')
           if (ok) { setCategoria(''); setCentavos(0); setDescricao(''); aoFechar() }
         }}
       >
+        {erro}
         <div className={css.tiposLancamento} role="radiogroup" aria-label="Tipo de lançamento">
           <Chip papel="escolha" disabled={enviando} ativo={!saida} onClick={() => trocarTipo(TIPOS_MOVIMENTO.ENTRADA)}>Entrada</Chip>
           <Chip papel="escolha" disabled={enviando} ativo={saida} onClick={() => trocarTipo(TIPOS_MOVIMENTO.SAIDA)}>Saída</Chip>
@@ -224,6 +238,7 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
             <Chip key={sugestao} papel="filtro" disabled={enviando} ativo={categoria === sugestao} onClick={() => setCategoria(sugestao)}>{sugestao}</Chip>
           ))}
         </div>
+        <p className={css.corpoBloco}>{EXPLICACAO_DAS_CATEGORIAS[tipo]}</p>
         <div className={css.formGrade}>
           <CampoTexto disabled={enviando} rotulo="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} />
           <CampoSelecao disabled={enviando} rotulo="Forma de pagamento" opcoes={OPCOES_METODO} value={metodo} onChange={(e) => setMetodo(e.target.value)} />
@@ -235,7 +250,7 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
           disabled={enviando}
           onChange={(e) => setDescricao(e.target.value)}
         />
-        <Botao tipo="submit" variante="primario" icone={saida ? 'menos' : 'mais'} disabled={enviando || incompleto}>
+        <Botao tipo="submit" variante="primario" icone={saida ? 'menos' : 'mais'} largo disabled={enviando || incompleto} motivo={faltam.length > 0 ? `Falta: ${listaEmPortugues(faltam)}.` : undefined}>
           {enviando ? 'Registrando…' : `Lançar ${saida ? 'saída' : 'entrada'}`}
         </Botao>
       </form>
@@ -258,7 +273,7 @@ function nomeDoMovimento(m) {
 }
 
 // #3574: a lista filtra por tipo (abas com contagem) e pelo que se escolheu no gráfico (hora, forma).
-function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar }) {
+function Lancamentos({ dia, executar, podeGerenciar, enviando, erro, limparErro, filtro, aoFiltrar }) {
   const { agora } = useAtendimento()
   const { estornarMovimentoCaixa } = useAcoes()
   const [estornando, setEstornando] = useState(null)
@@ -300,7 +315,8 @@ function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar
               <PromptEstorno
                 rotulo={nomeDoMovimento(m).titulo}
                 enviando={enviando}
-                aoCancelar={() => setEstornando(null)}
+                erro={erro}
+                aoCancelar={() => { limparErro(); setEstornando(null) }}
                 aoConfirmar={async (motivo) => {
                   if (await executar(() => estornarMovimentoCaixa(agora, m.id, motivo), 'estorno')) setEstornando(null)
                 }}
@@ -326,7 +342,7 @@ function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar
                 {podeEstornar(m) && (
                   <MenuDeAcoes
                     rotulo={`Mais opções de ${nomeDoMovimento(m).titulo}`}
-                    itens={[{ chave: 'estornar', rotulo: 'Estornar', icone: 'undo-2', tom: 'perigo', desabilitado: enviando, aoEscolher: () => setEstornando(m.id) }]}
+                    itens={[{ chave: 'estornar', rotulo: 'Estornar', icone: 'undo-2', tom: 'perigo', desabilitado: enviando, aoEscolher: () => { limparErro(); setEstornando(m.id) } }]}
                   />
                 )}
               </span>
@@ -462,7 +478,7 @@ function FluxoDaSemana({ hoje, anteriores }) {
       {anteriores.estado === 'carregando' && <output className={css.corpoBloco}>Carregando os dias anteriores…</output>}
       {anteriores.estado === 'erro' && (
         <p className={css.avisoFechado} role="alert">
-          Os dias anteriores não carregaram. {anteriores.erro}
+          {falhaDeLeitura('Os dias anteriores não carregaram.', anteriores.erro)}
           {' '}<Botao variante="texto" icone="refresh-cw" onClick={anteriores.recarregar}>Tentar de novo</Botao>
         </p>
       )}
@@ -566,21 +582,24 @@ export function AbaCaixaApi() {
     </div>
   )
   if (caixa.estado === 'erro' && !caixa.dia) {
+    const falha = caixa.falha ?? caixa.erro
+    const saida = saidaDaFalha(falha)
     return (
-      <Vazio icone="alerta" role="alert" titulo="O caixa não carregou"
-        acao={<Botao icone="refresh-cw" onClick={caixa.recarregar}>Tentar de novo</Botao>}>
-        {caixa.erro}
+      <Vazio icone="alerta" role="alert" titulo="O caixa não carregou."
+        acao={saida && <Botao icone="refresh-cw" onClick={caixa.recarregar}>{saida === 'atualizar' ? 'Atualizar a lista' : 'Tentar de novo'}</Botao>}>
+        {falhaDeLeitura('', falha)}
       </Vazio>
     )
   }
 
   const { dia, fechamentos } = caixa
-  const aviso = acao.erro && <p className={css.avisoFechado} role="alert">{acao.erro}</p>
-  // O erro aparece junto de quem pediu: o do estorno, na lista; os outros, no bloco de cima.
+  const frase = acao.falha && falhaDeEscrita(FALHAS_DA_ACAO[acao.origem][0], acao.falha, FALHAS_DA_ACAO[acao.origem][1])
+  const aviso = frase && <p className={css.avisoFechado} role="alert">{frase}</p>
+  // O erro aparece junto de quem pediu: o do estorno, no quadro dele; o do fechamento, no modal; os outros, no bloco de cima.
   const erroDoEstorno = acao.origem === 'estorno' && aviso
-  const erro = acao.origem !== 'estorno' && aviso
+  const erro = acao.origem !== 'estorno' && !(acao.origem === 'fechamento' && fecharAberto) && aviso
   const erroDaConsulta = caixa.estado === 'erro' && <p className={css.avisoFechado} role="alert">
-    O caixa não foi atualizado. Os valores abaixo podem estar desatualizados. {caixa.erro}
+    {falhaDeLeitura('O caixa não foi atualizado. Os valores abaixo podem estar desatualizados.', caixa.falha ?? caixa.erro)}
     {' '}<Botao variante="texto" icone="refresh-cw" disabled={acao.enviando} onClick={caixa.recarregar}>Recarregar caixa</Botao>
   </p>
   const avisoDePermissao = !podeGerenciar && <p className={css.corpoBloco}>Somente a gerência pode fechar o caixa e estornar lançamentos.</p>
@@ -632,7 +651,7 @@ export function AbaCaixaApi() {
       const lido = await relerParaFechar(caixa.recarregar, { esperadoVisto: gaveta.naGaveta })
       if (lido.dia?.fechado) { setFecharAberto(false); return }
       if (lido.erro) { setAvisoDoFechamento(lido.erro); return }
-      if (await executar(() => fecharCaixa(agora, contado, lido.gaveta.naGaveta))) setFecharAberto(false)
+      if (await executar(() => fecharCaixa(agora, contado, lido.gaveta.naGaveta), 'fechamento')) setFecharAberto(false)
     } finally { setConferindo(false) }
   }
 
@@ -710,8 +729,8 @@ export function AbaCaixaApi() {
           {dia.aberturaAConfirmar && !dia.fechado && !dia.esquecidoAberto && (
             <ConfirmarAbertura
               dia={dia} gaveta={gaveta} ultimo={fechamentos[0] ?? null} podeGerenciar={podeGerenciar}
-              executar={executar} enviando={acao.enviando} confirmando={acao.enviando && acao.origem === 'abertura'}
-              erro={acao.origem === 'abertura' ? erro : null}
+              executar={executar} enviando={acao.enviando} confirmando={acao.enviando && acao.origem === 'confirmacao'}
+              erro={acao.origem === 'confirmacao' ? erro : null}
             />
           )}
 
@@ -719,7 +738,7 @@ export function AbaCaixaApi() {
           <ResumoDoDia dia={dia} gaveta={gaveta} />
           {devolucoesPendentes}
           {!fecharAberto && avisoDoFechamento && <p className={css.avisoFechado} role="alert">{avisoDoFechamento}</p>}
-          {!(podeLancar && lancamentoAberto) && acao.origem !== 'abertura' && erro}
+          {!(podeLancar && lancamentoAberto) && acao.origem !== 'abertura' && acao.origem !== 'confirmacao' && erro}
           {avisoDePermissao}
         </>
       )}
@@ -727,8 +746,7 @@ export function AbaCaixaApi() {
       <section className={css.extrato} aria-label="Movimentação do caixa">
         {(!semAbertura || comMovimento) && (
           <div className={css.grupoRegistros}>
-            {erroDoEstorno}
-            <Lancamentos dia={dia} executar={executar} podeGerenciar={podeGerenciar} enviando={acao.enviando} filtro={filtro} aoFiltrar={setFiltro} />
+            <Lancamentos dia={dia} executar={executar} podeGerenciar={podeGerenciar} enviando={acao.enviando} erro={erroDoEstorno} limparErro={limparErro} filtro={filtro} aoFiltrar={setFiltro} />
           </div>
         )}
         <FluxoDaSemana hoje={dia} anteriores={anteriores} />
@@ -738,7 +756,7 @@ export function AbaCaixaApi() {
       </section>
 
       {podeLancar && lancamentoAberto && (
-        <ModalLancamento executar={executar} enviando={acao.enviando} erro={erro} aoFechar={fecharLancamento} />
+        <ModalLancamento executar={executar} enviando={acao.enviando} erro={acao.origem === 'lancamento' ? aviso : null} aoFechar={fecharLancamento} />
       )}
 
       {podeGerenciar && fecharAberto && (
@@ -747,10 +765,9 @@ export function AbaCaixaApi() {
           resumo={dia}
           gaveta={gaveta}
           enviando={acao.enviando || conferindo}
-          erro={acao.erro}
-          erroSemResposta={acao.semResposta}
+          erro={acao.origem === 'fechamento' ? frase : null}
           aviso={avisoDoFechamento}
-          aoFechar={() => setFecharAberto(false)}
+          aoFechar={() => { limparErro(); setFecharAberto(false) }}
           aoConfirmar={confirmarFechamento}
         />
       )}

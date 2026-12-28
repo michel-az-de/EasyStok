@@ -60,7 +60,7 @@ assert.equal(enderecoVaiComoPadrao([{ id: 'E1', padrao: false }]), true)
 assert.equal(enderecoVaiComoPadrao(listas.enderecos), false)
 
 // Mensagens.
-assert.equal(mensagemDaFicha(Object.assign(new Error('x'), { status: 403 })), 'Seu acesso não permite mudar este cadastro. Peça a quem administra a loja.')
-assert.equal(mensagemDaFicha(Object.assign(new Error('Cliente não encontrado.'), { status: 404 })), 'Cliente não encontrado.')
-assert.equal(mensagemDaFicha(null), 'Não deu para concluir agora. Tente de novo.')
+assert.equal(mensagemDaFicha('nota', Object.assign(new Error('x'), { status: 403 })), 'A nota não foi salva. x. Peça a quem administra a loja.')
+assert.equal(mensagemDaFicha('removerTelefone', Object.assign(new Error('Cliente não encontrado.'), { status: 404 })), 'O telefone não foi removido. Cliente não encontrado.')
+assert.equal(mensagemDaFicha('tag', { status: 500 }), 'Não deu para saber se a tag foi salva. Confira na ficha antes de repetir.')
 console.log('#2495 S6 domínio: endereço com bairro e CEP, telefone com DDD, primeiro endereço padrão e resumo de pedidos.')

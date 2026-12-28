@@ -7,6 +7,8 @@ import { dataIsoNoFuso, somarDiasIso } from '../../dominio/formato'
 import { janelaRecolhidaDePadrao, resumoDaJanela } from '../../dominio/ficha'
 import { dataLimpaAJanela, dataNoCampo, janelaSaiuDaLista } from '../../dominio/novoPedido'
 import { useAcoes } from '../../aplicacao/contextos'
+import { useAcessoModulos } from '../../aplicacao/acessoModulos'
+import { podeAjustarEntrega } from '../../dominio/acessoModulos'
 import { useReagendamentoPedido } from '../../aplicacao/useReagendamentoPedido'
 import { EscolhaJanelaPedido } from '../../componentes/EscolhaJanelaPedido'
 import css from './ficha.module.css'
@@ -28,6 +30,7 @@ function ReagendamentoPedido({ pedidoId, aoEscolher }) {
 
 function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanelas, compacto }) {
   const { carregarJanelasComanda } = useAcoes()
+  const abreJanelas = podeAjustarEntrega(useAcessoModulos().acoes)
   const [janelas, setJanelas] = useState(null)
   // F10d4: na recarga a lista antiga fica no lugar (aria-busy) para o foco não cair no corpo da página.
   const [lendo, setLendo] = useState(true)
@@ -104,7 +107,10 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
       {janelaSaiu && !lendo && <output className={css.corpoBloco}>A janela escolhida saiu do prazo dos itens. Escolha outra.</output>}
       {(janelas === null || lendo) && !erro && <p className={css.corpoBloco}>Carregando janelas…</p>}
       {janelas?.length === 0 && !erro && !lendo && (
-        <p className={css.corpoBloco}>Nenhuma janela com vaga no prazo dos itens. Escolha outro dia.</p>
+        <p className={css.corpoBloco}>
+          {dataBusca ? 'Nenhuma janela com vaga neste dia para estes itens. Tente outra data.' : 'Nenhuma janela com vaga nos próximos dias para estes itens.'}
+          {abreJanelas && ' Para abrir vagas: Entregas, Janelas de entrega.'}
+        </p>
       )}
       {!compacto && janelas?.length > 0 && (
         <ul className={css.janelas} data-foco-preferido aria-busy={lendo}>

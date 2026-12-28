@@ -39,7 +39,7 @@ export function FaixaDoCaixa({ linha, comparacao, pagamentos, saida, depoisDoFec
           rotulo="Resultado do dia"
           valor={moeda(linha.saldo)}
           tom={linha.saldo < 0 ? 'perigo' : linha.saldo > 0 ? 'sucesso' : undefined}
-          apoio={linha.entrou > 0 ? `${pct(Math.max(0, linha.saldo) / linha.entrou)} do que entrou ficou` : 'Entrou menos saiu'}
+          apoio={linha.saldo < 0 ? 'Saiu mais do que entrou' : linha.entrou > 0 ? `${pct(linha.saldo / linha.entrou)} do que entrou ficou` : 'Entrou menos saiu'}
         />
         <Numero
           rotulo="Pagamentos"

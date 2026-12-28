@@ -205,12 +205,12 @@ try {
   const cadastro = await ler(`/api/clientes/${fixture.clienteId}?empresaId=${fixture.empresaId}`)
   assert.ok(cadastro.cliente.orderCount > 0)
   await page.goto(`${origem}/#/m/cadastros`)
-  await page.getByRole('tab', { name: 'Clientes', exact: true }).click()
+  await page.getByRole('tab', { name: 'Com pedido', exact: true }).click()
   const linhaComprador = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Abrir ficha de Ana Pereira', exact: true }) })
   await linhaComprador.getByText('Cliente', { exact: true }).waitFor()
   await respostaDaAcao('/api/clientes', 'GET', () => page.getByRole('tab', { name: 'Sem pedido', exact: true }).click())
   await page.getByRole('button', { name: 'Abrir ficha de Ana Pereira', exact: true }).waitFor({ state: 'hidden' })
-  registrar('Após reload, comprador aparece em Clientes e deixa a lista de Leads')
+  registrar('Após reload, comprador aparece em Com pedido e deixa a aba Sem pedido')
   assert.deepEqual(erros, [])
   delete prova.falha
 } catch (erro) {

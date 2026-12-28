@@ -28,6 +28,10 @@ export const TIPOS_MOVIMENTO = {
 export const CATEGORIAS_SAIDA_SUGERIDAS = ['Sangria', 'Despesa']
 // #1683: a venda de balcão recebida na hora não tinha atalho; a única entrada sugerida era o troco.
 export const CATEGORIAS_ENTRADA_SUGERIDAS = ['Venda no balcão', 'Suprimento']
+export const EXPLICACAO_DAS_CATEGORIAS = {
+  [TIPOS_MOVIMENTO.SAIDA]: 'Sangria: tirar dinheiro para guardar. Despesa: pagar um gasto.',
+  [TIPOS_MOVIMENTO.ENTRADA]: 'Suprimento: pôr troco.',
+}
 
 // #1683: fechar o caixa também decide a loja. O caixa do dia não reabre e a loja só abre com ele
 // aberto (`aberturaDaLoja.js`, situação `fechadoHoje`).

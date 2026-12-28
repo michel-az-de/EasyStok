@@ -11,6 +11,7 @@
 // #1576: "mudou" é o status do pedido quando o resumo o traz (`pedidoStatus`);
 // na API que ainda não manda o campo, é qualquer mensagem nova da conversa.
 import { instante } from '../infra/api/traducaoConversas'
+import { falhaDeLeitura } from '../dominio/falha'
 import { ROTA_PRINCIPAL, rotaDaHash } from '../dominio/rota'
 
 export const STATUS_FINAIS_DO_PEDIDO = new Set(['entregue', 'cancelado'])
@@ -122,7 +123,7 @@ export function avisoDoCardapio(erro) {
   if (lojaDesligada(erro)) {
     return AVISO_LOJA_DESLIGADA
   }
-  return `Cardápio: ${erro?.message ?? 'não carregou.'}`
+  return falhaDeLeitura('O cardápio não carregou.', erro)
 }
 
 // #1241: só falta de rede vira queda de conexão (faixa do papel). Erro do EasyStok (500,

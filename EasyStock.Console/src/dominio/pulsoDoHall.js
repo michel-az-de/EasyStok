@@ -91,7 +91,7 @@ export function rostosDoAtendimento(fontes) {
     rotulo: ROTULO_PRECISA_DE_VOCE,
     precisa: fila(itens.filter(precisaDeResposta), mais),
     leads,
-    leadsTexto: leads ? `${leads}${mais} ${leads === 1 && !mais ? 'lead' : 'leads'} sem cadastro` : '',
+    leadsTexto: leads ? `${leads}${mais} ${leads === 1 && !mais ? 'contato' : 'contatos'} sem cadastro` : '',
     parcial: Boolean(fonte.dados.parcial),
   }
 }
