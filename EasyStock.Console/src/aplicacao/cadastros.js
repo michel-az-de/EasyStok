@@ -45,18 +45,20 @@ export function useCategoriasCadastro(contexto) {
 }
 
 // #2734: relacionamento do cliente no editor (notas, tags, bloqueio e conversas do dossiê). Sem cliente, não lê.
-// Reler mantém o que está na tela; a releitura que falha depois de uma gravação não apaga a lista local nem vira alerta.
+// Reler mantém o que está na tela; a releitura que falha depois de uma gravação confirmada não apaga a lista local nem vira
+// alerta. #4124: sem resposta, `conferir` relê e, se também falhar, `desatualizado` traz o erro até uma leitura chegar.
 export function useRelacionamentoCliente(clienteId, contexto) {
   const { empresaId, identidade } = contexto
   const chave = `${clienteId}:${empresaId}:${identidade}`
   const [estado, definir] = useState({ chave: null, dados: null, erro: null, lida: -1 })
   const [revisao, reler] = useState(0)
+  const emDuvida = useRef(false)
   useEffect(() => {
     if (!clienteId) return undefined
     const abortar = new AbortController()
     api.obterRelacionamentoCliente(clienteId, { empresaId, identidade }, abortar.signal).then(
-      dados => { if (!abortar.signal.aborted) definir({ chave, dados, erro: null, lida: revisao }) },
-      e => { if (!abortar.signal.aborted) definir(atual => ({ chave, dados: atual.chave === chave ? atual.dados : null, erro: e, lida: revisao })) },
+      dados => { if (abortar.signal.aborted) return; emDuvida.current = false; definir({ chave, dados, erro: null, lida: revisao }) },
+      e => { if (!abortar.signal.aborted) definir(atual => ({ chave, dados: atual.chave === chave ? atual.dados : null, erro: e, emDuvida: emDuvida.current, lida: revisao })) },
     )
     return () => abortar.abort()
   }, [chave, clienteId, empresaId, identidade, revisao])
@@ -65,7 +67,9 @@ export function useRelacionamentoCliente(clienteId, contexto) {
   const lida = atual && estado.lida === revisao
   return {
     dados, carregando: Boolean(clienteId) && !lida, erro: lida && !dados ? estado.erro : null,
+    desatualizado: lida && dados && estado.emDuvida ? estado.erro : null,
     recarregar: () => reler(r => r + 1),
+    conferir: () => { emDuvida.current = true; reler(r => r + 1) },
     aplicar: mudanca => definir(a => (a.chave === chave && a.dados ? { ...a, dados: mudanca(a.dados) } : a)),
   }
 }

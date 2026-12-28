@@ -27,7 +27,7 @@ const pedirFechamento = (evento) => evento.currentTarget.closest('dialog')?.disp
 // `restricoes` chega por propriedade (o bloco também abre fora do Atendimento): a restrição vem primeiro e com alerta.
 export function RelacionamentoCliente({ clienteId, relacionamento, contexto, podeEditar, aoGravar, aoRascunhar, restricoes = [] }) {
   const ids = { notas: useId(), tags: useId(), form: useId() }
-  const { dados, erro: erroDeLeitura, recarregar, aplicar } = relacionamento
+  const { dados, erro: erroDeLeitura, desatualizado, recarregar, conferir, aplicar } = relacionamento
   const [abertas, abrirNotas] = useState(false)
   const [intencao, escolher] = useState(null)
   const [valor, definirValor] = useState('')
@@ -93,7 +93,7 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
       if (!montado.current) return
       // A tag que outra pessoa acabou de pôr volta como 409: o motivo fica no campo e a lista é relida.
       if (acao === 'tag' && e.status === 409) { recusar(TAG_REPETIDA); recarregar(); focarCampo() }
-      else { falhar(mensagemDaFicha(acao, e)); if (semConfirmacao(e)) recarregar() }
+      else { falhar(mensagemDaFicha(acao, e)); if (semConfirmacao(e)) conferir() }
     } finally { emVoo.current = false; if (montado.current) ocupar(false) }
   }
 
@@ -101,6 +101,7 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
   return <div className={css.relacionamento}>
     {/* #2734: a região de aviso fica sempre na tela; o leitor de tela só anuncia o que muda dentro dela. */}
     <div role="status" className={css.vivo}>{sucesso && <p className={css.sucesso}>{sucesso}</p>}</div>
+    {desatualizado && <AvisoDeFalha oQue="Não deu para atualizar as notas e as tags." erro={desatualizado} aoRepetir={conferir} />}
     {bloqueio && <div className={css.avisoBloqueio}>
       <p className={css.tituloBloqueio}><Icone nome="bloqueio" tamanho={20} /><strong>Cadastro bloqueado</strong><span>vale em todos os canais</span></p>
       <p>{bloqueio.motivo}</p>

@@ -37,7 +37,7 @@ async function novaPagina(largura) {
     if (chave) return route.fulfill(mock.falha[chave])
     if (metodo !== 'GET') return ok(mock.conta)
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['financeiro'].map((id) => ({ id, liberado: true })), acoes })
-    if (path === '/api/financeiro/categorias') return ok([{ id: 'cat', nome: 'Operação', tipo: 'Ambas', ativa: !mock.inativos }])
+    if (path === '/api/financeiro/categorias') return ok([{ id: 'cat', nome: 'Operação', tipo: 'Ambas', ativa: !mock.inativos }, ...mock.novas])
     if (path === '/api/financeiro/centros-custo') return ok([{ id: 'cc', nome: 'Cozinha', codigo: 'COZ', ativo: !mock.inativos }])
     if (path === '/api/financeiro/dashboard') return ok({ totalAVencer30dPagar: 100, totalAVencer30dReceber: 100, totalVencidoPagar: 0, totalVencidoReceber: 0, totalPagoMes: 100, totalRecebidoMes: 200, qtdContasPagarAVencer30d: 1, qtdContasReceberAVencer30d: 1 })
     if (path === '/api/financeiro/fluxo-caixa') return ok([{ inicioBucket: agora, fimBucket: agora, rotulo: 'Mês de teste', previstoPagar: 100, previstoReceber: 200, realizadoPagar: 50, realizadoReceber: 200 }])
@@ -57,7 +57,7 @@ const paginas = {}
 const descartar = async (largura) => { await paginas[largura]?.contexto.close(); delete paginas[largura] }
 async function abrir(largura, tela, { falha = {}, conta = CONTA, vazio = false, inativos = false } = {}) {
   const cena = paginas[largura] ??= await novaPagina(largura)
-  Object.assign(cena.mock, { falha: { ...falha }, conta: structuredClone(conta), vazio, inativos })
+  Object.assign(cena.mock, { falha: { ...falha }, conta: structuredClone(conta), vazio, inativos, novas: [] })
   // A tela vizinha no meio faz a da vez montar e ler de novo.
   await cena.page.goto(`${URL_CONSOLE}/#/m/financeiro/fechamentos-legados`, { timeout: 60000 })
   await cena.page.getByText('Nenhum fechamento do aparelho', { exact: true }).waitFor({ timeout: 60000 })
@@ -237,6 +237,30 @@ try {
     mock.falha['POST /parcelas'] = INTERNO
     await botao(modal, 'Salvar').click()
     await alerta(page, 'Não deu para saber se a parcela foi salva. Confira nas parcelas da conta antes de repetir.')
+    // A recusa que vem depois da dúvida não prova que nada foi gravado: fechar relê a conta mesmo assim.
+    mock.falha['POST /parcelas'] = recusa('Ja existe parcela com numero 2.', 409)
+    await botao(modal, 'Salvar').click()
+    await alerta(page, `A parcela não foi salva. Já existe a parcela 2. ${AQUI}`)
+    const relida = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/contas-a-pagar/conta')
+    await botao(modal, 'Cancelar').click()
+    await relida
+  })
+  // A categoria criada dentro da conta: a que já está na lista entra na escolha, sem a pessoa sair do formulário.
+  for (const largura of [1440, 390]) await caso('F03 categoria criada na conta', largura, 'pagar', { falha: { 'POST /financeiro/categorias': INTERNO } }, async ({ page, mock }) => {
+    await botao(page, 'Nova conta a pagar').click()
+    const modal = page.getByRole('dialog', { name: 'Nova conta a pagar' })
+    await botao(modal, '+ Nova categoria').click()
+    await modal.getByRole('textbox', { name: /^Nome da nova categoria/ }).fill('Gás')
+    await botao(modal, 'Criar categoria').click()
+    await modal.getByText('Não deu para saber se a categoria foi salva. Pode tentar de novo: não vai duplicar.', { exact: true }).waitFor()
+    const repetida = 'Já existe categoria ativa com este nome no mesmo nível.'
+    mock.falha['POST /financeiro/categorias'] = recusa(repetida)
+    await botao(modal, 'Criar categoria').click()
+    await modal.getByText(`A categoria não foi salva. ${repetida} ${AQUI}`, { exact: true }).waitFor()
+    mock.novas = [{ id: 'gas', nome: 'Gás', tipo: 'Despesa', ativa: true }]
+    await botao(modal, 'Criar categoria').click()
+    await modal.locator('option[value="gas"]').waitFor({ state: 'attached' })
+    assert.equal(await modal.getByRole('combobox', { name: 'Categoria financeira' }).inputValue(), 'gas')
   })
   for (const [tela, abrirNovo, texto, rota, falta] of [
     ['categorias', 'Nova categoria', 'A categoria não foi salva.', 'POST /financeiro/categorias', 'Falta: nome.'],

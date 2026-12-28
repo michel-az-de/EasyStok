@@ -18,7 +18,7 @@ import { Pilula } from '../../../componentes/Pilula'
 import { Vazio } from '../../../componentes/Vazio'
 import { dicaDasVariaveis } from '../../../dominio/variaveisDoModelo'
 import { EVENTOS_MODELO, MENSAGEM_CADASTRO_REPETIDO, NOMES_CANAIS_MODELO, novoModeloCadastro, temProximaPagina } from '../../../dominio/cadastros'
-import { CONTINUA_AQUI, falhaDeEscrita } from '../../../dominio/falha'
+import { CONTINUA_AQUI, falhaDeEscrita, semConfirmacao } from '../../../dominio/falha'
 import css from './cadastros.module.css'
 
 // Limite do nome no servidor; o editor avisa enquanto se digita e explica o botão parado.
@@ -97,7 +97,7 @@ function ListaModelos({ contexto }) {
         apoio={<><span className={css.amostra}>{NOMES_CANAIS_MODELO[m.canal] ?? m.canal} · versão {m.versao} · {m.assuntoTemplate || m.corpoTemplate}</span>{m.aprovado ? <span className={css.situacao}>Aprovado na loja</span> : <Pilula tom="aviso">Aguardando revisão</Pilula>}</>}
         acoes={<>{!m.aprovado && <Botao disabled={ocupado} onClick={() => aprovar(m)}>Aprovar na loja</Botao>}<BotaoIcone rotulo="Editar" icone="lapis" disabled={ocupado} onClick={() => abrir(m)} /></>} />)}</Linhas>}
     {(memoria.pagina > 1 || temProximaPagina(memoria.pagina, consulta.total)) && <div className={css.acoes}><Botao disabled={memoria.pagina <= 1 || consulta.carregando} onClick={() => mudar({ pagina: memoria.pagina - 1 })}>Anterior</Botao><span>Página {memoria.pagina}</span><Botao disabled={!temProximaPagina(memoria.pagina, consulta.total) || consulta.carregando} onClick={() => mudar({ pagina: memoria.pagina + 1 })}>Próxima</Botao></div>}
-    {memoria.editor && <EditorModelo contexto={contexto} editor={memoria.editor} aoMudar={editor => mudar({ editor })} aoFechar={() => mudar({ editor: null })} aoSalvo={() => { mudar({ editor: null }); avisar('Modelo salvo para revisão.'); consulta.recarregar() }} />}
+    {memoria.editor && <EditorModelo contexto={contexto} editor={memoria.editor} aoMudar={editor => mudar({ editor })} aoFechar={(conferir) => { mudar({ editor: null }); if (conferir) consulta.recarregar() }} aoSalvo={() => { mudar({ editor: null }); avisar('Modelo salvo para revisão.'); consulta.recarregar() }} />}
   </Secao>
 }
 
@@ -110,6 +110,8 @@ function EditorModelo({ contexto, editor, aoMudar, aoFechar, aoSalvo }) {
   const [catalogo, catalogar] = useState([])
   const formulario = useRef(null)
   const emVoo = useRef(false)
+  // #4124: sem resposta, o modelo pode já ter ganhado versão: fechar relê a lista.
+  const emDuvida = useRef(false)
   const problemas = problemasDoModelo(dados)
   // #2792: as variáveis {{ x }} do evento viram dica da Mensagem; erro ou 403 só deixam o campo sem dica.
   const { empresaId, identidade } = contexto
@@ -128,6 +130,7 @@ function EditorModelo({ contexto, editor, aoMudar, aoFechar, aoSalvo }) {
       if (salvar) { await salvarCadastro('modelos', dados, contexto); aoSalvo() }
       else mostrarPrevia(await previaModeloCadastro(dados, contexto))
     } catch (e) {
+      if (salvar && semConfirmacao(e)) emDuvida.current = true
       falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO
         : salvar ? falhaDeEscrita('O cadastro não foi salvo.', e, { fica: CONTINUA_AQUI, comChave: true }) : e.message)
     } finally { emVoo.current = false; ocupar(false) }
@@ -138,7 +141,7 @@ function EditorModelo({ contexto, editor, aoMudar, aoFechar, aoSalvo }) {
     if (Object.values(problemas).some(Boolean)) { requestAnimationFrame(() => formulario.current?.querySelector('[aria-invalid="true"]')?.focus()); return }
     executar(true)
   }
-  return <Modal titulo={dados.id ? 'Editar modelo' : 'Novo modelo'} largura="lg" focarCampo aoFechar={ocupado ? undefined : aoFechar} segurarFechamento={ocupado} confirmarDescarte={JSON.stringify(dados) !== JSON.stringify(inicial)}
+  return <Modal titulo={dados.id ? 'Editar modelo' : 'Novo modelo'} largura="lg" focarCampo aoFechar={ocupado ? undefined : () => aoFechar(emDuvida.current)} segurarFechamento={ocupado} confirmarDescarte={JSON.stringify(dados) !== JSON.stringify(inicial)}
     rodape={<><Botao disabled={ocupado} onClick={e => e.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))}>Cancelar</Botao><Botao disabled={ocupado || !dados.corpoTemplate?.trim()} onClick={() => executar(false)}>Ver prévia</Botao><Botao variante="primario" tipo="submit" form={id} disabled={ocupado || nomeLongo} motivo={nomeLongo ? `Use até ${LIMITE_NOME} caracteres no nome do modelo.` : undefined}>{ocupado ? 'Aguarde…' : 'Salvar modelo'}</Botao></>}>
     {erro && <p className={css.erro} role="alert">{erro}</p>}
     <form id={id} ref={formulario} noValidate onSubmit={enviar}><fieldset disabled={ocupado} className={css.formulario}>

@@ -82,9 +82,11 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   const [pedidoAberto, abrirPedido] = useState(null)
   const [abrindo, marcarAbrindo] = useState(null)
   const [naoAbriu, anotarNaoAbriu] = useState(null)
+  const [desatualizada, marcarDesatualizada] = useState(null)
   const emVoo = useRef(false)
   const formRef = useRef(null)
   const leitura = useRef(0)
+  const emDuvida = useRef(false)
   const montado = useRef(true)
   useEffect(() => { montado.current = true; return () => { montado.current = false } }, [])
   // #2734: removido o endereço ou o telefone, o botão que tinha o foco sai da tela. O foco vai para o controle da
@@ -147,23 +149,26 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
     } catch (e) {
       if (!montado.current) return
       falhar(mensagemDaFicha(acao, e))
-      if (semConfirmacao(e)) sincronizar()
+      if (semConfirmacao(e)) { emDuvida.current = true; sincronizar() }
     }
     finally { emVoo.current = false; if (montado.current) ocupar(false) }
   }
 
-  // A gravação já valeu: a recarga só traz o que o servidor guardou. Se falhar, a lista local fica; vale a última leitura.
+  // Gravação confirmada: a recarga só traz o que o servidor guardou e, se falhar, a lista local fica. Sem resposta (#4124),
+  // a recarga é o que a pessoa vai conferir: se falhar, a ficha diz. Vale a última leitura.
   async function sincronizar() {
     const minha = ++leitura.current
     try {
       const atual = await obterCadastro('clientes', cliente.id, contexto)
-      if (montado.current && minha === leitura.current) definirListas({ enderecos: atual.detalhe?.enderecos ?? [], telefones: atual.detalhe?.telefones ?? [] })
-    } catch { /* a lista local já reflete a gravação */ }
+      if (!montado.current || minha !== leitura.current) return
+      definirListas({ enderecos: atual.detalhe?.enderecos ?? [], telefones: atual.detalhe?.telefones ?? [] })
+      emDuvida.current = false; marcarDesatualizada(null)
+    } catch (e) { if (emDuvida.current && montado.current && minha === leitura.current) marcarDesatualizada(e) }
   }
 
   async function verPedido(item) {
     if (abrindo) return
-    marcarAbrindo(item.id); falhar(null); anotarNaoAbriu(null)
+    marcarAbrindo(item.id); anotarNaoAbriu(null)
     try { const dados = await obterPedido(item.id, contexto); if (montado.current) abrirPedido(dados) }
     catch (e) { if (montado.current) { avisar(null); anotarNaoAbriu({ item, e }) } }
     finally { if (montado.current) marcarAbrindo(null) }
@@ -172,8 +177,8 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   return <div className={css.ficha}>
     {/* #2734: a região de aviso fica sempre na tela; o leitor de tela só anuncia o que muda dentro dela. */}
     <div role="status" className={css.vivo}>{sucesso && <p className={css.sucesso}>{sucesso}</p>}</div>
-    {!intencao && erro && <p className={css.erro} role="alert">{erro}</p>}
     {!intencao && naoAbriu && <AvisoDeFalha oQue="O pedido não abriu." erro={naoAbriu.e} aoRepetir={() => verPedido(naoAbriu.item)} aoAtualizar={() => { anotarNaoAbriu(null); pedidos.recarregar() }} aoFechar={() => anotarNaoAbriu(null)} />}
+    {!intencao && desatualizada && <AvisoDeFalha oQue="Não deu para atualizar os endereços e os telefones." erro={desatualizada} aoRepetir={() => { marcarDesatualizada(null); sincronizar() }} />}
     <BarraDeAbas abas={abas} ativa={ativa} aoTrocar={escolherAba} idPainel={idPainel} prefixoId={prefixoAba} rotulo="Partes da ficha" rolavel className={perfil.abas} />
     <div role="tabpanel" id={idPainel} aria-labelledby={`${prefixoAba}-${ativa}`} tabIndex={0} className={perfil.painelDaAba}>
     {ativa === 'pedidos' && <section aria-labelledby={ids.pedidos}>

@@ -34,8 +34,7 @@ const fraseDaFalha = (operacao, oQue, opcoes) => (!operacao.erro || operacao.fal
 function FormularioFinanceiro({ oQue, fica = CONTINUA_AQUI, comChave = false, onde = '', titulo, aoFechar, operacao, aoEnviar, children, salvar = 'Salvar', fechar = 'Cancelar', valido = true, motivo = null, digitado = false, varianteSalvar = 'primario' }) {
   const id = useId()
   const falhou = fraseDaFalha(operacao, oQue, { fica, comChave, onde })
-  // Sem resposta, a gravação pode ter valido: ao fechar, a tela de trás mostra como ficou.
-  const sair = () => { aoFechar(); if (semConfirmacao(operacao.falha)) operacao.reler?.() }
+  const sair = () => { aoFechar(); operacao.aoSair() }
   // #2258: com algo digitado, Esc, fundo e X perguntam antes de descartar; durante o envio nada fecha.
   return <Modal titulo={titulo} aoFechar={operacao.ocupado ? undefined : sair} segurarFechamento={operacao.ocupado} confirmarDescarte={digitado && !operacao.ocupado} largura="min(720px, calc(100vw - 24px))" rodape={<>{/* #3389: o erro da API fica no rodapé, junto do Salvar, sempre à vista; no fim do formulário ele caía fora da vista. */}{falhou && <div className={css.erroRodape}><ErroFinanceiro erro={falhou} /></div>}<Botao disabled={operacao.ocupado} onClick={pedirFechamento}>{fechar}</Botao><Botao tipo="submit" form={id} variante={varianteSalvar} motivo={!valido && !operacao.ocupado ? motivo : undefined} disabled={!valido || operacao.ocupado}>{operacao.ocupado ? 'Salvando…' : salvar}</Botao></>}>
     <form id={id} className={css.formulario} onSubmit={(evento) => { evento.preventDefault(); if (valido && !operacao.ocupado) aoEnviar() }}>
@@ -91,9 +90,15 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
     if (motivoDaNovaCategoria(nomeNovaCategoria) || algumPassaDoLimite([nomeNovaCategoria, 100]) || criacao.ocupado) return
     const corpo = corpoDaNovaCategoria(nomeNovaCategoria, lado)
     let nova = null
+    const naLista = async () => (await listarCategoriasFinanceiras()).find((item) => item.ativa && item.nome === corpo.nome && item.tipo === corpo.tipo)
     const ok = await criacao.executar(async () => {
-      const resposta = await salvarCadastroFinanceiro('categorias', corpo)
-      nova = resposta?.id ? resposta : (await listarCategoriasFinanceiras()).find((item) => item.nome === corpo.nome && item.tipo === corpo.tipo)
+      // #4124: sem resposta, ou recusada porque já existe, a categoria pode estar na lista: achada, é ela que entra na escolha.
+      const resposta = await salvarCadastroFinanceiro('categorias', corpo).catch(async (erro) => {
+        const existente = await naLista().catch(() => null)
+        if (!existente) throw erro
+        return existente
+      })
+      nova = resposta?.id ? resposta : await naLista()
       if (!nova) throw Object.assign(new Error('A categoria foi criada, mas não apareceu na lista. Feche e abra a conta de novo.'), { propria: true })
     })
     // Na falha o botão estava desligado e o foco pode ter caído no body: volta ao nome, onde o erro aparece.
@@ -153,7 +158,7 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
       <CampoSelecao rotulo="Centro de custo" value={centro} dica="Ex.: Cozinha, Entregas" onChange={(e) => setCentro(e.target.value)} opcoes={[...(!conta?.centroCustoId ? [{ valor: '', rotulo: 'Sem centro de custo' }] : []), ...cadastros.centros.filter((item) => item.ativo || item.id === centro).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
     </div>
     {podeCriarCategoria && criandoCategoria && <fieldset className={css.novaCategoria}><legend className="sr">Nova categoria</legend>
-      <CampoTexto ref={campoNovaCategoria} rotulo={`Nome da nova categoria de ${tipo.toLowerCase()}`} limite={100} erro={fraseDaFalha(criacao, 'A categoria não foi salva.', { fica: CONTINUA_AQUI })} value={nomeNovaCategoria} onChange={(e) => setNomeNovaCategoria(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criarCategoria() } }} />
+      <CampoTexto ref={campoNovaCategoria} rotulo={`Nome da nova categoria de ${tipo.toLowerCase()}`} limite={100} erro={fraseDaFalha(criacao, 'A categoria não foi salva.', { fica: CONTINUA_AQUI, comChave: true })} value={nomeNovaCategoria} onChange={(e) => setNomeNovaCategoria(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criarCategoria() } }} />
       <Botao variante="primario" disabled={Boolean(motivoDaNovaCategoria(nomeNovaCategoria)) || algumPassaDoLimite([nomeNovaCategoria, 100]) || criacao.ocupado} onClick={criarCategoria}>{criacao.ocupado ? 'Criando…' : 'Criar categoria'}</Botao>
       <Botao variante="texto" disabled={criacao.ocupado} onClick={() => { voltarPara.current = botaoNovaCategoria; setCriandoCategoria(false); setNomeNovaCategoria('') }}>Não criar categoria</Botao>
     </fieldset>}

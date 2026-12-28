@@ -41,10 +41,10 @@ async function abrir(largura, tela) {
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros', 'cardapio', 'financeiro', 'pedidos'].map((id) => ({ id, liberado: true })), acoes: ACOES })
     if (path === '/api/clientes') return ler('clientes', [ANA, BRUNO], { meta: { total: 2, totalCount: 2, page: 1, limit: 20, gastoTotalDaCarteira: 10000 } })
     if (path === '/api/produtos' || path === '/api/fornecedores' || path === '/api/cadastros/contas-bancarias') return ler(path.split('/').at(-1), [], { meta: { total: 0, totalCount: 0 } })
-    if (/^\/api\/clientes\/(ana|bruno)$/.test(path)) { const c = path.endsWith('ana') ? ANA : BRUNO; return ler('ficha', { cliente: c, enderecos: [], telefones: c === BRUNO ? [{ id: 'tel-bruno', numero: BRUNO.telefone, principal: true }] : [], documentos: [], alteracoes: [] }) }
+    if (/^\/api\/clientes\/(ana|bruno)$/.test(path)) { const c = path.endsWith('ana') ? ANA : BRUNO; return ler('ficha', { cliente: c, enderecos: [], telefones: c === BRUNO ? [{ id: 'tel-bruno', numero: BRUNO.telefone, principal: true }] : mock.telefones ?? [], documentos: [], alteracoes: [] }) }
     if (path.endsWith('/dossie')) {
       const c = path.includes('/ana/') ? ANA : BRUNO
-      return ler('dossie', { cliente: { id: c.id, nome: c.nome, telefone: c.telefone, email: null, observacoes: null, motivoBloqueio: null, fotoUrl: null }, enderecos: [], tags: [{ tag: 'vizinha' }], notas: [], ultimosPedidos: [], itemFavorito: null, ultimaCompraEm: null, totalPedidos: 3, bloqueado: false, conversasRecentes: [], pedidoEmAndamento: null, contatoInformado: null, totalGasto: 300 })
+      return ler('dossie', { cliente: { id: c.id, nome: c.nome, telefone: c.telefone, email: null, observacoes: null, motivoBloqueio: null, fotoUrl: null }, enderecos: [], tags: [{ tag: 'vizinha' }], notas: mock.notas ?? [], ultimosPedidos: [], itemFavorito: null, ultimaCompraEm: null, totalPedidos: 3, bloqueado: false, conversasRecentes: [], pedidoEmAndamento: null, contatoInformado: null, totalGasto: 300 })
     }
     if (path === `/api/pedidos/${PEDIDO.id}`) return ler('pedido', { pedido: PEDIDO, itens: [], eventos: [], pagamentos: [] })
     if (path === '/api/pedidos') return ler('pedidos', [PEDIDO], { meta: { total: 1, totalCount: 1 } })
@@ -164,13 +164,22 @@ await caso('L09 sem permissão para o pedido da ficha, o aviso diz a quem pedir 
   await a.waitFor({ state: 'detached' })
 })
 // A API recusa a edição de um modelo que já ganhou versão: repetir não cria outra.
-await caso('L04 modelo sem resposta pode repetir', 1440, async ({ page }) => {
+await caso('L04 modelo sem resposta pode repetir', 1440, async ({ page, mock }) => {
   await page.getByRole('tab', { name: 'E-mail e SMS', exact: true }).click()
   await botao(page, 'Editar').click()
   const d = page.getByRole('dialog').last()
   await d.getByLabel(/^Mensagem/).fill('Seu pedido saiu agora')
   await botao(d, 'Salvar modelo').click()
   await alerta(d, 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.')
+  // Se a primeira valeu, a segunda é recusada pela versão nova: fechar relê a lista.
+  const versaoNova = 'Este modelo possui uma versão mais recente. Atualize a lista antes de editar.'
+  mock.escrita = recusa(409, versaoNova)
+  await botao(d, 'Salvar modelo').click()
+  await alerta(d, `O cadastro não foi salvo. ${versaoNova} ${CONTINUA}`)
+  const relida = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/notificacoes/templates')
+  await botao(d, 'Cancelar').click()
+  await botao(page, 'Sair').click()
+  await relida
 }, { tela: 'modelos', antes: (mock) => { mock.escrita = INTERNO } })
 await caso('L04 edição recusada e sem resposta', 1440, async ({ page, mock }) => {
   const d = await ficha(page)
@@ -253,6 +262,49 @@ await caso('L05 telefone e inativar', 1440, async ({ page, mock }) => {
   const confirma = page.getByRole('dialog').last()
   await botao(confirma, 'Inativar cliente').click()
   await alerta(confirma, `O cliente não foi inativado. ${MOTIVO}`)
+})
+// "Confira na ficha" só vale com ela de agora: se a releitura também cai, a ficha diz e deixa ler de novo.
+for (const largura of [1440, 390]) await caso('L05 a releitura que também cai', largura, async ({ page, mock }) => {
+  const d = await ficha(page)
+  mock.escrita = INTERNO; Object.assign(mock.falha, { dossie: INTERNO, ficha: INTERNO })
+  const semResposta = async (abrirPor, campo, valor, gravar, frase) => {
+    await botao(d, abrirPor).click()
+    const modal = page.getByRole('dialog').last()
+    await modal.getByLabel(campo).fill(valor)
+    await botao(modal, gravar).click()
+    await alerta(modal, `Não deu para saber se ${frase}. Confira na ficha antes de repetir.`)
+    await botao(modal, 'Cancelar').click()
+    await botao(page, 'Sair').click()
+  }
+  await semResposta('Adicionar nota', 'Texto da nota', 'Prefere sem cebola.', 'Fixar nota', 'a nota foi salva')
+  const notas = await alerta(d, 'Não deu para atualizar as notas e as tags.')
+  delete mock.falha.dossie; mock.notas = [{ id: 'n1', texto: 'Prefere sem cebola.', autor: 'Pessoa de teste', criadoEm: agora }]
+  await botao(notas, 'Tentar de novo').click()
+  await d.getByText('Prefere sem cebola.', { exact: true }).waitFor()
+  assert.equal(await d.getByRole('alert').count(), 0, 'com a ficha em dia, nenhum aviso sobra')
+  await d.getByRole('tab', { name: /Telefones/ }).click()
+  await semResposta('Adicionar telefone', /^Telefone/, '11988887777', 'Adicionar telefone', 'o telefone foi salvo')
+  const contatos = await alerta(d, 'Não deu para atualizar os endereços e os telefones.')
+  delete mock.falha.ficha; mock.telefones = [{ id: 't2', numero: '+5511988887777', principal: false }]
+  await botao(contatos, 'Tentar de novo').click()
+  await d.getByText('(11) 98888-7777').first().waitFor()
+  assert.equal(await d.getByRole('alert').count(), 0, 'com a ficha em dia, nenhum aviso sobra')
+  // Gravação confirmada com releitura que cai: a lista já mostra o que entrou, sem aviso.
+  const confirmada = async (leitura, id, abrirPor, campo, valor, gravar, naTela) => {
+    mock.escrita = { status: 200, json: { data: { id, texto: valor, autor: 'Pessoa de teste', criadoEm: agora } } }; mock.falha[leitura] = INTERNO
+    const lidas = mock.lidos[leitura]
+    await botao(d, abrirPor).click()
+    const modal = page.getByRole('dialog').last()
+    await modal.getByLabel(campo).fill(valor)
+    await botao(modal, gravar).click()
+    await d.getByText(naTela, { exact: true }).waitFor()
+    for (let i = 0; i < 40 && mock.lidos[leitura] === lidas; i += 1) await page.waitForTimeout(50)
+    assert.ok(mock.lidos[leitura] > lidas, 'a ficha releu')
+    await page.waitForTimeout(150)
+    assert.equal(await d.getByRole('alert').count(), 0, 'gravação confirmada não vira alerta')
+  }
+  await confirmada('ficha', 't3', 'Adicionar telefone', /^Telefone/, '11977776666', 'Adicionar telefone', '(11) 97777-6666')
+  await confirmada('dossie', 'n2', 'Adicionar nota', 'Texto da nota', 'Mora no fundo.', 'Fixar nota', 'Mora no fundo.')
 })
 await caso('L07 PDF e foto', 390, async ({ page }) => {
   const d = await ficha(page)
