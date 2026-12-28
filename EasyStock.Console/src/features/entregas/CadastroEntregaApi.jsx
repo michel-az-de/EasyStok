@@ -107,7 +107,7 @@ function LinhaZona({ zona, zonas, acoes, ocupado, focoAlternativo }) {
 }
 
 export function CadastroEntregaApi({ naGaveta } = {}) {
-  const { janelas, zonas, bloqueios, freteRaio, erro, enviando, acoes, recarregar, limparErro } = useCadastroEntregaApi()
+  const { janelas, zonas, bloqueios, freteRaio, erro, semPermissao, enviando, acoes, recarregar, limparErro } = useCadastroEntregaApi()
   const b = useFormulario(BLOQUEIO_VAZIO, enviando)
   // O dia de abertura basta para o calendário; a API confere o dia certo na gravação.
   const [agora] = useState(() => Date.now())
@@ -125,6 +125,7 @@ export function CadastroEntregaApi({ naGaveta } = {}) {
     acao(corpo(f.form)).then((ok) => { if (ok) { f.limpar(); aoConcluir() } })
   }
 
+  if (semPermissao) return <p className={css.vazio}>Seu perfil não abre o cadastro de entregas. Peça à administração da loja para revisar seu acesso.</p>
   if (janelas === null && !erro) return <p className={css.vazio}>Carregando o cadastro…</p>
   const aviso = erro && (
     <div className={`${css.faixa} ${css.faixaFixa}`} role="alert">

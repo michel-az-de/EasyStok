@@ -12,6 +12,7 @@ import { ORDEM_DAS_LINHAS, nomeDoPedido } from '../../dominio/pedido'
 import { estaNaFila } from '../../dominio/pedidoDoLink'
 import { HASH_COZINHA } from '../../dominio/rota'
 import { useCozinhaApi } from '../../aplicacao/useCozinhaApi'
+import { guardarAmanhaDesde, lerAmanhaDesde } from '../../aplicacao/diaDaCozinha'
 import { METODOS_NA_PORTA, metodoSugeridoNaPorta } from '../../aplicacao/recebimentoNaEntrega'
 import { trocoDaPorta } from '../../dominio/roteiroDoDia'
 import { CampoSelecao } from '../../componentes/Campo'
@@ -76,7 +77,9 @@ export function TelaCozinhaApi({ linhas, pedidoDoLinkId = null, renderizarPedido
   // #1474: o pedido pago para amanhã não aparecia em lugar nenhum. Hoje ou Amanhã, como em
   // Entregas do dia; a API recebe a data só quando não é hoje.
   // #1584: guarda o dia em que "Amanhã" foi escolhido; na virada a fila volta sozinha para Hoje.
-  const [amanhaDesde, setAmanhaDesde] = useState(null)
+  // #3637: recarregar mantém o Amanhã; sair da Cozinha volta para Hoje. O link de um pedido abre na fila de hoje.
+  const [amanhaDesde, setAmanhaDesde] = useState(() => (pedidoDoLinkId ? null : lerAmanhaDesde()))
+  useEffect(() => { guardarAmanhaDesde(amanhaDesde); return () => guardarAmanhaDesde(null) }, [amanhaDesde])
   const { amanha, data: dataDaFila } = diaDaFilaDaCozinha(amanhaDesde, agora)
   const {
     pedidos, erro, aoVivo, movendo, novos, mudaram, saindo, impressoes, saldoPendente, descartarSaldoPendente,

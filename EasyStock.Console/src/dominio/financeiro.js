@@ -1,4 +1,4 @@
-import { tituloDaLinhaExtra } from './caixa.js'
+import { ehTrocaDeGaveta, tituloDaLinhaExtra } from './caixa.js'
 import { dataIsoNoFuso, listaEmPortugues, somarDiasIso } from './formato.js'
 
 export const STATUS_CONTAS = ['Rascunho', 'Aberta', 'ParcialmentePaga', 'Paga', 'Vencida', 'Cancelada']
@@ -290,7 +290,7 @@ export function extratoFinanceiro(contas, movimentos, inicio, fim, linhasDoCaixa
   })))
   for (const movimento of movimentos) {
     if (vinculados.has(movimento.id) || ['abertura', 'fechamento'].includes(movimento.tipo.toLowerCase())) continue
-    linhas.push({ id: movimento.id, em: movimento.dataMovimento, descricao: movimento.descricao || movimento.categoria || movimento.tipo, lado: movimento.tipo.toLowerCase() === 'saida' ? 'pagar' : 'receber', valor: movimento.valor, metodo: movimento.metodo, estornado: Boolean(movimento.estornadoEm), contaId: null })
+    linhas.push({ id: movimento.id, em: movimento.dataMovimento, descricao: movimento.descricao || movimento.categoria || movimento.tipo, lado: movimento.tipo.toLowerCase() === 'saida' ? 'pagar' : 'receber', valor: movimento.valor, metodo: movimento.metodo, estornado: Boolean(movimento.estornadoEm), contaId: null, trocaDeGaveta: ehTrocaDeGaveta(movimento) })
   }
   linhasDoCaixa.forEach((linha, indice) => linhas.push({
     id: `caixa:${linha.tipo}:${linha.hora}:${indice}`, em: linha.hora, descricao: tituloDaLinhaExtra(linha),

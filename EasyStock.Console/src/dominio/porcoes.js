@@ -14,6 +14,18 @@ const textoDoPreco = (preco) => (preco == null ? '' : textoDosCentavos(Math.roun
 
 export const porcaoNova = () => ({ chave: chaveNova(), id: null, rotulo: '', peso: '', preco: '', disponivel: true, padrao: false, sku: null })
 
+// #3637: ao adicionar a segunda porção, a única do prato vira a primeira linha; se só ela sobrar, o prato volta ao tamanho único.
+// Só a linha com esta chave volta sozinha: porção já gravada tem saldo próprio no estoque.
+const CHAVE_DA_UNICA = 'unica'
+export function comPorcaoNova(linhas, unica = null) {
+  const preco = unica?.centavos > 0 ? textoDosCentavos(unica.centavos) : ''
+  if (linhas.length > 0 || !(unica?.porcao?.trim() || preco)) return [...linhas, porcaoNova()]
+  return [{ ...porcaoNova(), chave: CHAVE_DA_UNICA, rotulo: unica.porcao, preco, padrao: true }, porcaoNova()]
+}
+// O tamanho único não tem peso, embalagem nem "esgotada": com um deles preenchido, a linha fica.
+export const soAUnica = ([linha, outra]) =>
+  (linha?.chave === CHAVE_DA_UNICA && !outra && !linha.peso?.trim() && !linha.embalagemId && linha.disponivel ? linha : null)
+
 // M1.4e (#1552): `embalagemId` só existe na linha quando o EasyStok mandou ou quando ela escolheu.
 // Sem a chave, a embalagem não vai no corpo e o EasyStok não mexe nela.
 export const rascunhoDasPorcoes = (porcoes) => (porcoes ?? []).map((p) => ({

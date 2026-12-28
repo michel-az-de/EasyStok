@@ -21,11 +21,12 @@ import chave from './gestaoCardapio.module.css'
 
 // M1 › Categorias (M1.3, #1483). As categorias que o cliente vê no site e que agrupam a comanda,
 // na ordem que ela define. Renomear, esconder (sem apagar os pratos), subir/descer e excluir só a
-// vazia (#2656: o Excluir parado diz o motivo e o Ocultar nomeia a categoria). "Converter as categorias antigas" cria uma categoria por texto livre que os pratos já
+// vazia, depois de confirmar (#2656: o Excluir parado diz o motivo e o Ocultar nomeia a categoria). "Converter as categorias antigas" cria uma categoria por texto livre que os pratos já
 // tinham e liga cada prato a ela; pode rodar de novo sem duplicar. #1803: enquanto houver prato só
 // com o texto antigo, a tela diz quais categorias são e o que a conversão faz (prévia do servidor).
 export function LinhaCategoria({ secao, primeira, ultima, gestao }) {
   const [editando, setEditando] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
   const [nome, setNome] = useState(secao.nome)
   const [ocupado, setOcupado] = useState(false)
   const celular = useMidia('(max-width: 759px)')
@@ -67,7 +68,7 @@ export function LinhaCategoria({ secao, primeira, ultima, gestao }) {
           chave: 'excluir', rotulo: `Excluir ${secao.nome}`, icone: 'lixeira', tom: 'perigo',
           desabilitado: ocupado || secao.itens > 0,
           motivo: secao.itens > 0 ? 'Mude os pratos de categoria antes de excluir' : undefined,
-          aoEscolher: () => fazer(() => gestao.excluir(secao.id)),
+          aoEscolher: () => { gestao.fecharAviso(); setExcluindo(true) },
         }]} />
       </>}
     >
@@ -84,6 +85,14 @@ export function LinhaCategoria({ secao, primeira, ultima, gestao }) {
           {gestao.aviso && <p role="alert" className={css.aviso}>{gestao.aviso}</p>}
           <div className={css.acoes}><Botao disabled={ocupado} onClick={() => setEditando(false)}>Cancelar</Botao><Botao tipo="submit" variante="primario" disabled={ocupado || !nome.trim() || algumPassaDoLimite([nome, 100])}>Salvar nome</Botao></div>
         </form>
+      </Modal>}
+      {/* #3637: um toque no menu apagava a categoria. */}
+      {excluindo && <Modal titulo={`Excluir ${secao.nome}?`} aoFechar={ocupado ? undefined : () => setExcluindo(false)} segurarFechamento={ocupado}
+        rodape={<><Botao disabled={ocupado} onClick={() => setExcluindo(false)}>Cancelar</Botao><Botao variante="perigo" disabled={ocupado || secao.itens > 0}
+          onClick={() => { gestao.fecharAviso(); fazer(() => gestao.excluir(secao.id)).then((ok) => { if (ok !== false) setExcluindo(false) }) }}>{ocupado ? 'Excluindo…' : 'Excluir'}</Botao></>}>
+        {gestao.aviso
+          ? <p role="alert" className={css.aviso}>{gestao.aviso}</p>
+          : <p>{secao.itens > 0 ? 'Mude os pratos de categoria antes de excluir.' : 'A categoria sai do cardápio. Nenhum prato está nela.'}</p>}
       </Modal>}
     </Linha>
   )

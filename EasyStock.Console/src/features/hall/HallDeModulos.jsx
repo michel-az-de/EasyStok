@@ -159,6 +159,12 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
   const favoritos = favoritosDoHall(permitidosDaGrade, preferencia)
   const buscando = Boolean(busca.trim())
   const destinos = buscarDestinosDoConsole(todos, busca)
+  // #3637: Enter abre o primeiro resultado, menos o Enter que só fecha a composição de um acento.
+  const abrirPrimeiro = (evento) => {
+    if (evento.key !== 'Enter' || evento.nativeEvent?.isComposing || evento.keyCode === 229 || !destinos.length) return
+    evento.preventDefault()
+    window.location.hash = destinos[0].href
+  }
   const foco = FOCOS_DO_HALL.find((item) => item.id === preferencia.foco)
   const idsDoPulso = ordenarPaineisDoHall(preferencia, modulosPermitidos.map((modulo) => modulo.id))
   const podeOrganizar = organizar && !buscando
@@ -242,7 +248,7 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
         <div className={css.campoBusca}>
           <CampoTexto ref={buscaRef} rotulo="Buscar módulo ou tela" rotuloOculto tipo="search" className={css.entradaBusca}
             placeholder="Buscar módulo ou tela" value={busca}
-            onChange={(evento) => setBusca(evento.target.value)} />
+            onChange={(evento) => setBusca(evento.target.value)} onKeyDown={abrirPrimeiro} />
           <MarcaIcone nome="buscar" tamanho={20} className={css.lupa} />
         </div>
         {/* #3013: no celular os módulos ficam logo abaixo da busca, com a linha de estado do cartão. */}

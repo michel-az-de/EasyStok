@@ -8,7 +8,7 @@ import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Icone } from '../../../componentes/Icone'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { useEstoqueDoDiaApi } from '../../../aplicacao/useEstoqueDoDiaApi'
-import { contagemInicial, detalheDoLote, podeRegistrarPerda, podeReimprimir, motivoDaContagem, porcaoQueNaoRepete, porcaoSugerida, porcoesParaAjuste, resumoDoEstoque, situacaoDoPrato, validadeDoLote, vencidasNaContagem } from '../../../aplicacao/estoqueDoDia'
+import { contagemForaDoComum, contagemInicial, detalheDoLote, podeRegistrarPerda, podeReimprimir, motivoDaContagem, porcaoQueNaoRepete, porcaoSugerida, porcoesParaAjuste, resumoDoEstoque, situacaoDoPrato, validadeDoLote, vencidasNaContagem } from '../../../aplicacao/estoqueDoDia'
 import { producaoDoDia } from '../../../aplicacao/producaoDoDia'
 import { hashDoModulo } from '../../../dominio/modulos'
 import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
@@ -23,6 +23,7 @@ import tabela from './tabelaProducao.module.css'
 const porcoes = (n) => (n === 1 ? '1 porção' : `${Number(n).toLocaleString('pt-BR')} porções`)
 // #2439: o tom da situação vira só a cor do texto, no número do topo e na tabela.
 const TOM = { perigo: tabela.tomPerigo, atencao: tabela.tomAtencao, ok: tabela.tomOk, neutro: tabela.tomNeutro }
+const focar = (no) => no?.focus()
 const saldoDaPorcao = (s) => `${s.rotulo}: ${s.saldo}${s.descoberto > 0 ? ` (${s.descoberto} sem saldo)` : ''}`
 
 function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) {
@@ -36,6 +37,9 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
   const [digitada, setDigitada] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [salvando, setSalvando] = useState(false)
+  // #3637: contagem muito acima do guardado pergunta antes de gravar. Mudar o número ou a porção desfaz a pergunta.
+  const [perguntando, setPerguntando] = useState(false)
+  const campoDaContagem = useRef(null)
   const vencidas = vencidasNaContagem(contado)
   // #2258 (auditoria P6): parado, o botão diz o que falta em vez de ficar apagado sem explicação.
   // #2792: o motivo passa do limite de 500 (espelha o servidor): o aviso fica no campo e o botão trava.
@@ -45,15 +49,20 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
   const trocarPorcao = (evento) => {
     const chave = evento.target.value
     setPorcao(chave)
+    setPerguntando(false)
     if (!digitada) setContagem(String(contagemInicial(opcoes.find((s) => s.chave === chave) ?? null)))
   }
 
+  const gravar = () => {
+    setSalvando(true)
+    Promise.resolve(aoSalvar(contagem, motivo, { porcoes: opcoes, porcao }))
+      .then((ok) => { if (ok !== false) aoCancelar() }).finally(() => { setSalvando(false); setPerguntando(false) })
+  }
   const salvar = (evento) => {
     evento.preventDefault()
     if (salvando || algumPassaDoLimite([motivo, 500])) return
-    setSalvando(true)
-    Promise.resolve(aoSalvar(contagem, motivo, { porcoes: opcoes, porcao }))
-      .then((ok) => { if (ok !== false) aoCancelar() }).finally(() => setSalvando(false))
+    if (contagemForaDoComum(contado, contagem)) setPerguntando(true)
+    else gravar()
   }
 
   return (
@@ -67,13 +76,14 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
         </div>
       )}
       <CampoTexto
+        ref={campoDaContagem}
         rotulo="Porções contadas"
         inputMode="numeric"
         aria-label={`Quantas porções de ${alvo.nome} você contou`}
         value={contagem}
         disabled={salvando}
         dica="Informe o total que você contou, não a diferença em relação ao saldo."
-        onChange={(e) => { setDigitada(true); setContagem(e.target.value) }}
+        onChange={(e) => { setDigitada(true); setContagem(e.target.value); setPerguntando(false) }}
       />
       <CampoTexto
         rotulo="Motivo do ajuste"
@@ -91,10 +101,19 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
         Não foi possível salvar a contagem. {aviso}
         {' '}<Botao variante="texto" onClick={aoFecharAviso}>Fechar aviso</Botao>
       </p>}
-      <div className={css.rodapeForm}>
-        <Botao variante="texto" disabled={salvando} onClick={aoCancelar}>Cancelar</Botao>
-        <Botao tipo="submit" variante="primario" icone="check" disabled={salvando || Boolean(parado)} motivo={parado ?? undefined}>{salvando ? 'Salvando…' : 'Salvar contagem'}</Botao>
-      </div>
+      {/* As chaves separam os botões: sem elas "Corrigir" vira "Salvar contagem" no meio do toque e envia o formulário. */}
+      {perguntando ? (
+        <div key="pergunta" className={`${css.acoes} ${css.linhaCompleta}`} role="group" aria-label={`Confirmar a contagem de ${alvo.nome}`}>
+          <span className={css.descricao}>Você contou {porcoes(Number(contagem))} e o saldo guardado é de {porcoes(Number(contagemInicial(contado)) || 0)}. Confirma a contagem?</span>
+          <Botao ref={focar} variante="texto" disabled={salvando} onClick={() => { setPerguntando(false); campoDaContagem.current?.focus() }}>Corrigir o número</Botao>
+          <Botao variante="primario" icone="check" disabled={salvando || Boolean(parado)} motivo={parado ?? undefined} onClick={gravar}>{salvando ? 'Salvando…' : 'Confirmar contagem'}</Botao>
+        </div>
+      ) : (
+        <div key="rodape" className={css.rodapeForm}>
+          <Botao variante="texto" disabled={salvando} onClick={aoCancelar}>Cancelar</Botao>
+          <Botao tipo="submit" variante="primario" icone="check" disabled={salvando || Boolean(parado)} motivo={parado ?? undefined}>{salvando ? 'Salvando…' : 'Salvar contagem'}</Botao>
+        </div>
+      )}
     </form>
   )
 }

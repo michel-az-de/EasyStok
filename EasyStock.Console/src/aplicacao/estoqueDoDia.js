@@ -154,6 +154,9 @@ export function porcaoSugerida(opcoes) {
 // O saldo da tela não conta vencido, então o formulário começa pelo guardado e diz quantas são.
 export const contagemInicial = (alvo) => (alvo ? alvo.fisico ?? alvo.saldo ?? '' : '')
 export const vencidasNaContagem = (alvo) => Math.max((alvo?.fisico ?? 0) - (alvo?.saldo ?? 0), 0)
+// #3637: 30 onde havia 3 costuma ser dedo a mais. Pergunta com 10 ou mais porções e o triplo do guardado.
+export const contagemForaDoComum = (alvo, contagem) =>
+  Number(contagem) >= 10 && Number(contagem) >= 3 * (Number(contagemInicial(alvo)) || 0)
 
 export function criarEstoqueDoDia({ recarregar, aoErro, aoFeito = () => {}, gerarChave, agora }) {
   // A perda do lote vencido sai pelo mesmo caminho da tela de Perdas (chave de envio, aviso do Gerente).

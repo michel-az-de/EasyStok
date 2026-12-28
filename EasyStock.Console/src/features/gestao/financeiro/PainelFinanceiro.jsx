@@ -34,7 +34,8 @@ const MODULO_FINANCEIRO = { id: 'financeiro', icone: 'dollar-sign' }
 const dataCurta = (valor) => diaFinanceiro(valor).split('-').reverse().join('/')
 // Extrato: os movimentos por dia, na ordem em que a API devolve.
 const agruparPorDia = (linhas) => [...linhas.reduce((dias, item) => dias.set(diaFinanceiro(item.em), [...(dias.get(diaFinanceiro(item.em)) ?? []), item]), new Map())]
-const somaDosLados = (linhas, lado) => linhas.filter((item) => !item.estornado && item.lado === lado).reduce((soma, item) => soma + Math.round(item.valor * 100), 0) / 100
+// #3637: suprimento e sangria só trocam o dinheiro de lugar: ficam na lista e fora dos totais, como no Fluxo dos dias (#1627).
+const somaDosLados = (linhas, lado) => linhas.filter((item) => !item.estornado && !item.trocaDeGaveta && item.lado === lado).reduce((soma, item) => soma + Math.round(item.valor * 100), 0) / 100
 const nomeDoDia = (dia) => (dia === diaFinanceiro() ? 'Hoje' : dia.split('-').reverse().join('/'))
 // #4124: "Previsto" separa o que vence no período do "em aberto" da Visão geral.
 const COLUNAS_DO_FLUXO = ['Período', 'Previsto a pagar', 'Previsto a receber', 'Pago', 'Recebido', 'Saldo realizado']
@@ -111,6 +112,9 @@ function ListaDoDia({ titulo, lado, chip, itens, podeGerenciar, aoPagar, vazio }
   </section>
 }
 
+// O servidor ainda soma os dois na Visão geral e nos Relatórios (#4125); até lá, a tela diz por que difere do Extrato.
+const TROCA_DE_GAVETA_SOMADA = 'somam também suprimento e sangria do Caixa. O Extrato mostra os dois e não soma.'
+
 function ResumoFinanceiro() {
   const { acoes } = useAcessoModulos()
   const verPagar = podeVer(acoes, 'pagar'), verReceber = podeVer(acoes, 'receber')
@@ -134,6 +138,7 @@ function ResumoFinanceiro() {
       </BlocoDoLado>}
       {verPagar && <BlocoDoLado nome="A pagar" total={aPagarAte30d(resumo)} vencido={resumo.totalVencidoPagar ?? 0} proximos={resumo.totalAVencer30dPagar} contas={resumo.qtdContasPagarAVencer30d} rotuloDoMes="Pago no mês" noMes={resumo.totalPagoMes} />}
     </Numeros>
+    <p className={css.aviso}>Os valores do mês {TROCA_DE_GAVETA_SOMADA}</p>
     <div className={css.dia}>{Object.entries(consulta.dados.porLado).map(([lado, listas]) => {
       const vencido = somaSaldos(listas.vencida)
       return <section key={lado} className={css.ladoDia} aria-label={`Contas a ${lado}`}>
@@ -356,7 +361,7 @@ function ExtratoFinanceiro() {
   const avisoDevolucoes = avisoDeDevolucoesNoExtrato(useDevolucoesPendentes(true))
   const total = (lado) => somaDosLados(linhas, lado)
   return <div className={css.painel}>
-    <TopoDaTela titulo="Extrato"><Explicacao rotulo="O que entra no extrato">Tudo que entrou e saiu no período: Caixa, pedidos, vendas e as contas que o seu perfil pode ver. O que veio do Caixa aparece uma vez só, e os estornos continuam no histórico.</Explicacao></TopoDaTela>
+    <TopoDaTela titulo="Extrato"><Explicacao rotulo="O que entra no extrato">Tudo que entrou e saiu no período: Caixa, pedidos, vendas e as contas que o seu perfil pode ver. O que veio do Caixa aparece uma vez só, e os estornos continuam no histórico. Suprimento e sangria só trocam o dinheiro de lugar: aparecem na lista e não contam nos totais.</Explicacao></TopoDaTela>
     <form onSubmit={(e) => { e.preventDefault(); setPeriodo(rascunho) }}><BarraDeFiltros><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} /><Botao tipo="submit" variante="primario">Consultar extrato</Botao></BarraDeFiltros></form>
     <EstadoFinanceiro oQue="O extrato não carregou." consulta={consulta}><div className={css.painel}>
       <Numeros className={css.indicadoresTres}><Indicador nome="Entradas" valor={total('receber')} /><Indicador nome="Saídas" valor={total('pagar')} /><Indicador nome="Resultado" valor={total('receber') - total('pagar')} sinal /></Numeros>
@@ -367,7 +372,7 @@ function ExtratoFinanceiro() {
         return <Secao key={dia} titulo={nomeDoDia(dia)} acoes={<span className={`${css.valor} ${tomDoSaldo(doResultado)}`}><small>Resultado do dia</small> {comSinal(doResultado)}</span>}>
           <Linhas>{doDia.map((item) => {
             const { nome, parcela } = descricaoDoMovimento(item.descricao)
-            return <Linha key={item.id} nivel="h3" titulo={nome} apoio={[parcela, nomeDoMetodoCaixa(item.metodo), item.estornado && 'Estornado'].filter(Boolean).join(' · ')}
+            return <Linha key={item.id} nivel="h3" titulo={nome} apoio={[parcela, nomeDoMetodoCaixa(item.metodo), item.estornado ? 'Estornado' : item.trocaDeGaveta && 'Não conta nos totais'].filter(Boolean).join(' · ')}
               acoes={<><span className={`${css.valor} ${item.estornado ? css.estornado : item.lado === 'pagar' ? css.valorSaida : css.valorEntrada}`}>{item.lado === 'pagar' ? '−' : '+'} {moeda(item.valor)}</span><BotaoIcone rotulo={`Detalhes de ${nome}${parcela ? `, ${parcela}` : ''}`} icone="chevron-right" aria-haspopup="dialog" onClick={() => setLinha(item)} /></>} />
           })}</Linhas>
         </Secao>
@@ -411,7 +416,7 @@ function RelatoriosFinanceiros() {
   return <div className={css.painel}>
     <TopoDaTela titulo="Relatórios" />
     <Secao titulo="Fluxo de caixa" acoes={<>
-      <Explicacao rotulo="Como ler o fluxo de caixa">Previsto por vencimento; o período já vem até o fim do mês. Soma o que vence no período, inclusive o que já foi pago. {semRecorte ? 'Pago e Recebido somam contas, pedidos, vendas e movimentos do Caixa, como o Extrato.' : 'Com categoria ou centro de custo, Pago e Recebido são só das contas.'}</Explicacao>
+      <Explicacao rotulo="Como ler o fluxo de caixa">Previsto por vencimento; o período já vem até o fim do mês. Soma o que vence no período, inclusive o que já foi pago. {semRecorte ? 'Pago e Recebido somam contas, pedidos, vendas e movimentos do Caixa.' : 'Com categoria ou centro de custo, Pago e Recebido são só das contas.'}</Explicacao>
       <BotaoIcone rotulo="Ampliar relatório" icone="ampliar" disabled={!consulta.dados?.length} aria-haspopup="dialog" onClick={() => setAberto(true)} />
       <Botao icone="download" disabled={!consulta.dados?.length || exportando} onClick={exportar}>Exportar planilha</Botao>
     </>}>
@@ -421,7 +426,7 @@ function RelatoriosFinanceiros() {
         <CampoSelecao rotulo="Centro de custo" value={rascunho.centroCustoId} onChange={(e) => campo('centroCustoId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todos' }, ...(cadastros.dados?.centros ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
         <Botao tipo="submit" variante="primario">Gerar relatório</Botao>
       </BarraDeFiltros></form>{cadastros.erro && <FalhaFinanceira oQue='As categorias e os centros de custo não carregaram.' consulta={cadastros} />}
-      <EstadoFinanceiro oQue="O relatório não carregou." consulta={consulta}><div className={css.painel}>{!semRecorte && <p className={css.aviso}>Previsto por vencimento; Pago e Recebido só das contas, porque pedidos e vendas não têm categoria nem centro de custo.</p>}{erroExportacao && <div ref={trazerParaATela}><ErroFinanceiro erro={erroExportacao} /></div>}{consulta.dados?.every((i) => !i.previstoPagar && !i.previstoReceber && !i.realizadoPagar && !i.realizadoReceber) && <p className={css.aviso}>Sem movimentos neste período. Cadastre contas ou registre vendas para ver o fluxo.</p>}{grafico}{tabela}</div></EstadoFinanceiro>
+      <EstadoFinanceiro oQue="O relatório não carregou." consulta={consulta}><div className={css.painel}><p className={css.aviso}>{semRecorte ? `Pago e Recebido ${TROCA_DE_GAVETA_SOMADA}` : 'Previsto por vencimento; Pago e Recebido só das contas, porque pedidos e vendas não têm categoria nem centro de custo.'}</p>{erroExportacao && <div ref={trazerParaATela}><ErroFinanceiro erro={erroExportacao} /></div>}{consulta.dados?.every((i) => !i.previstoPagar && !i.previstoReceber && !i.realizadoPagar && !i.realizadoReceber) && <p className={css.aviso}>Sem movimentos neste período. Cadastre contas ou registre vendas para ver o fluxo.</p>}{grafico}{tabela}</div></EstadoFinanceiro>
     </Secao>
     {aberto && <Modal titulo="Relatório de fluxo de caixa" aoFechar={() => setAberto(false)} largura="min(1100px, calc(100vw - 24px))">{tabela}</Modal>}
   </div>
