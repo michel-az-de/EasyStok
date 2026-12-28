@@ -454,6 +454,25 @@ await confere('03. a conversa que não está aberta e não releu fica quieta', a
   assert.deepEqual(despachados, [], 'e a falha dela não vira aviso')
 })
 
+// #3076: a janela "Novo pedido" abre sem selecionar a conversa e lê a ficha dela (endereço Padrão e celular).
+await confere('03. a ficha que não carregou na janela Novo pedido avisa e tenta de novo', async () => {
+  ligarRelogio()
+  const { criarAcoesClienteApi } = await import('../src/aplicacao/api/cliente.js')
+  const conversa = { id: 'c1', clienteId: CLIENTE_DA_FICHA, canal: 'WhatsApp', cliente: { tags: [], notas: [] } }
+  const estado = { conversas: [conversa], selecionadaId: null, janelaDoPedido: { conversaId: 'c1' } }
+  const avisos = []
+  let leituras = 0
+  globalThis.fetch = async () => { leituras += 1; return erroHttp(503, 'Fora do ar') }
+  const acoes = criarAcoesClienteApi({ estadoRef: { current: estado }, despachar: (a) => { if (a.tipo === acao.AVISO_API) avisos.push(a.mensagem) } })
+  await acoes.relerClienteDaConversa('c1')
+  assert.match(avisos[0] ?? '', /ficha do cliente não carregou/, 'a falha precisa aparecer')
+  andar(8000); await umInstante(); await umInstante()
+  assert.equal(leituras, 2, 'a nova tentativa prometida acontece')
+  estado.janelaDoPedido = null
+  andar(8000); await umInstante(); await umInstante()
+  assert.equal(leituras, 2, 'janela fechada: sem mais tentativas')
+})
+
 // ================================================================================================
 // 05. Emissão de cobrança
 // ================================================================================================

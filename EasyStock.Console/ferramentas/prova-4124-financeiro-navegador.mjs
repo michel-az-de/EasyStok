@@ -406,12 +406,16 @@ try {
     await modal.waitFor({ state: 'hidden' })
     await ficha.locator('dd').getByText('Gás', { exact: true }).waitFor()
   })
-  await caso('F20 Atualizar traz de volta as categorias que não carregaram', 1440, 'pagar', { falha: { '/financeiro/categorias': INTERNO } }, async ({ page, mock }) => {
+  // As categorias que caíram voltam pela saída que a pessoa usar, e enquanto não chegam o detalhe não diz que faltam.
+  for (const saida of ['Atualizar', 'Tentar de novo']) await caso(`F20 ${saida} traz de volta as categorias que não carregaram`, 1440, 'pagar', { falha: { '/financeiro/categorias': INTERNO } }, async ({ page, mock }) => {
     await (await detalhe(page)).getByText('Não carregou', { exact: true }).first().waitFor()
     await page.keyboard.press('Escape')
-    mock.falha['/financeiro/categorias'] = null
-    await botao(page, 'Atualizar').click()
-    await (await detalhe(page)).locator('dd').getByText('Operação', { exact: true }).waitFor()
+    if (saida === 'Tentar de novo') { mock.falha['/api/contas-a-pagar'] = INTERNO; await botao(page, 'Atualizar').click(); await botao(page, saida).waitFor() }
+    Object.assign(mock.falha, { '/financeiro/categorias': null, '/api/contas-a-pagar': null }); mock.demora['/api/financeiro/categorias'] = 1500
+    await botao(page, saida).click()
+    const conta = await detalhe(page)
+    await conta.locator('dd').getByText('Carregando…', { exact: true }).first().waitFor()
+    await conta.locator('dd').getByText('Operação', { exact: true }).waitFor()
   })
   await caso('F20 detalhe sem os cadastros diz que não carregou', 1440, 'pagar', { falha: { '/financeiro/categorias': INTERNO } }, async ({ page }) => {
     const conta = await detalhe(page)

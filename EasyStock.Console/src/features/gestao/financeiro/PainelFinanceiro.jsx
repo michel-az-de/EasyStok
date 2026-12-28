@@ -228,11 +228,12 @@ function ContasFinanceiras({ lado }) {
   const doPrazo = FAIXA_DO_CHIP[chipLigado] ? somaDoPrazo(consulta.dados?.itens ?? [], chipLigado) : null
   const vencidoNaLista = somaDoPrazo(consulta.dados?.itens ?? [], 'vencidas')
   const onde = total > TAMANHO_PAGINA ? 'nesta página' : 'nesta lista'
+  const atualizar = () => { consulta.recarregar(); if (cadastros.erro) cadastros.recarregar() }
   const nomeDaCategoria = (conta) => cadastros.dados?.categorias?.find((item) => item.id === conta.categoriaFinanceiraId)?.nome
   const nomeDoChip = CHIPS_CONTAS.find((item) => item.id === chip)?.rotulo
   return <div className={css.painel}>
     <TopoDaTela titulo={`Contas a ${lado}`}>
-      <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={() => { consulta.recarregar(); if (cadastros.erro) cadastros.recarregar() }} />
+      <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={atualizar} />
       {podeGerenciar && <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Nova conta a {lado}</Botao>}
     </TopoDaTela>
     <BarraDeFiltros>
@@ -261,7 +262,7 @@ function ContasFinanceiras({ lado }) {
         : faltaNaLista > 0 && <Numero rotulo={`Falta ${lado} ${onde}`} valor={moeda(faltaNaLista)} apoio="com todas as parcelas" />}
       {doPrazo === null && vencidoNaLista > 0 && <Numero rotulo={`Já vencido ${onde}`} valor={moeda(vencidoNaLista)} tom="perigo" />}
     </Numeros>}
-    <EstadoFinanceiro oQue={`As contas a ${lado} não carregaram.`} consulta={consulta}>
+    <EstadoFinanceiro oQue={`As contas a ${lado} não carregaram.`} consulta={{ ...consulta, recarregar: atualizar }}>
       <div className={selecionada ? css.comContexto : css.painel}>
         <div className={css.painel}>
           {consulta.dados?.itens.length === 0 && <Vazio icone={lado === 'receber' ? 'entrada' : 'recibo'} acao={buscaAplicada || comAvancado ? <Botao onClick={limparBuscaEFiltros}>Limpar busca e filtros</Botao> : chip !== 'todas' ? <Botao onClick={() => escolherChip('todas')}>Ver todas</Botao> : podeGerenciar ? <Botao icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Cadastrar a primeira conta</Botao> : undefined} titulo={buscaAplicada || comAvancado ? 'Nenhuma conta encontrada' : chip === 'todas' ? `Nenhuma conta a ${lado} ainda` : 'Nenhuma conta nesta lista'}>{buscaAplicada || comAvancado ? 'Limpe a busca ou os filtros para ver mais contas.' : chip === 'todas' ? `Use Nova conta a ${lado}, no topo, para acompanhar vencimentos e pagamentos.` : 'Escolha Todas para ver as demais ou cadastre uma conta nova.'}</Vazio>}
@@ -318,6 +319,7 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
   const consulta = useConsultaFinanceira(carregar)
   const conta = consulta.dados
   const contaDaJanela = useUltimaLeitura(conta)
+  const semNome = (vazio) => (cadastros.carregando ? 'Carregando…' : cadastros.erro ? 'Não carregou' : vazio)
   const palavras = palavrasDoLado(lado)
   const [modal, setModal] = useState(null)
   const atualizado = async () => { await Promise.all([consulta.recarregar(), aoGravar()]) }
@@ -334,7 +336,7 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
       <dl className={css.detalhes}>{cancelada
         ? <><div><dt>Valor lançado</dt><dd>{moeda(valorLancado(conta))}</dd></div><div><dt>Situação</dt><dd>Cancelada: nada mais a {lado}</dd></div></>
         : <><div><dt>Valor total</dt><dd>{moeda(conta.valorTotal)}</dd></div><div><dt>Falta {lado}</dt><dd>{moeda(conta.pendente)}</dd></div></>}
-        <div><dt>Categoria</dt><dd>{cadastros.dados?.categorias?.find((item) => item.id === conta.categoriaFinanceiraId)?.nome ?? (cadastros.erro ? 'Não carregou' : 'Categoria indisponível')}</dd></div><div><dt>Centro de custo</dt><dd>{cadastros.dados?.centros.find((item) => item.id === conta.centroCustoId)?.nome ?? (cadastros.erro ? 'Não carregou' : 'Sem centro de custo')}</dd></div></dl>
+        <div><dt>Categoria</dt><dd>{cadastros.dados?.categorias?.find((item) => item.id === conta.categoriaFinanceiraId)?.nome ?? semNome('Categoria indisponível')}</dd></div><div><dt>Centro de custo</dt><dd>{cadastros.dados?.centros.find((item) => item.id === conta.centroCustoId)?.nome ?? semNome('Sem centro de custo')}</dd></div></dl>
       {conta.observacoes && <p>{conta.observacoes}</p>}
       {conta.parcelas.map((parcela) => {
         const parcelaCancelada = cancelada || parcela.status === 'Cancelada'

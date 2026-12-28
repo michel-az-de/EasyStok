@@ -108,21 +108,24 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
       })
   }
 
+  // A ficha está à vista na conversa selecionada e na janela Novo pedido, que abre sem selecionar (#3076).
+  const fichaAVista = (id) => [estadoRef.current.selecionadaId, estadoRef.current.janelaDoPedido?.conversaId].includes(id)
+
   // #1474: o clique em `selecionar` e o efeito da conversa restaurada podem pedir o mesmo
   // dossiê juntos; com um em voo, o segundo recebe a mesma promessa.
   function carregarClienteDaConversa(id, retentativas = RETENTATIVAS_DO_DOSSIE, revisao = undefined) {
     if (!lendoDossie.has(id)) {
       lendoDossie.set(id, carregar(id, revisao).then(() => true, () => {
         // Releitura de uma Ficha que já está na tela (SSE) que falha fica quieta, como antes: nada a avisar.
-        // #4124: a de uma conversa que não está aberta também: não há ficha na tela nem nova tentativa para anunciar.
-        if (estadoRef.current.selecionadaId !== id || !precisaLerFicha(conversaDe(id))) return false
+        // #4124: a de uma conversa que ninguém tem à vista também: quem grava em Clientes pede essa releitura.
+        if (!fichaAVista(id) || !precisaLerFicha(conversaDe(id))) return false
         const vaiTentar = retentativas > 0
         avisar(vaiTentar
           ? 'A ficha do cliente não carregou. O EasyStok tenta de novo em instantes.'
           : 'A ficha do cliente não carregou. Abra a conversa de novo para tentar.')
         if (vaiTentar) {
           setTimeout(() => {
-            if (estadoRef.current.selecionadaId === id && precisaLerFicha(conversaDe(id))) {
+            if (fichaAVista(id) && precisaLerFicha(conversaDe(id))) {
               carregarClienteDaConversa(id, retentativas - 1)
             }
           }, ESPERA_DO_DOSSIE_MS)
