@@ -91,7 +91,7 @@ try {
       const certa = esperado ? novas.length === 1 && Object.entries(esperado).every(([k, v]) => (consulta.get(k) ?? '') === v) : novas.length === 0
       cobrar(certa, `${onde}: ${novas.length} busca(s) ${novas.map(String).join(' | ')}`)
     }
-    const filtro = (titulo) => pagina.locator('label', { hasText: titulo }).locator('select')
+    const filtro = (titulo) => pagina.getByLabel(titulo, { exact: true }) // o rótulo passou a ser irmão do campo (barra de filtros)
     const campo = pagina.getByLabel('Buscar em todo o acervo')
     const botao = (nome) => pagina.getByRole('button', { name: nome, exact: true })
     // Digitação cronometrada dentro da página: a pausa de 40 ms vence sempre antes dos 300 ms da aba, mesmo em

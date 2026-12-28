@@ -102,8 +102,10 @@ try {
   await conferir('menu mostra contexto no celular e não anuncia recurso em preparação', async () => {
     await page.setViewportSize({ width: 320, height: 740 })
     const menu = page.getByRole('button', { name: 'Menu de Configurações' })
-    assert.match(await menu.innerText(), /Configurações/)
+    // O botão é o ícone, com o módulo no nome; à vista ficam o nome da tela na barra e o do módulo no menu aberto.
+    assert.equal((await page.getByRole('heading', { level: 1, name: 'Impressão', exact: true }).innerText()).trim(), 'Impressão')
     await menu.click()
+    await page.getByRole('dialog').getByRole('heading', { name: 'Menu de Configurações', exact: true }).waitFor()
     // #2437: "Integrações de entrega" saiu do menu quando as chaves por loja ganharam tela (#1304) e as telas marcadas
     // "Em preparação" estão congeladas (#1891), então nenhum menu mostra o aviso hoje. A prova confere que o menu do celular
     // lista a tela real, sem o aviso.
@@ -153,7 +155,8 @@ try {
     estado.falhar = false
     await page.getByRole('button', { name: 'Salvar mensagem', exact: true }).click()
     await page.getByText('Salvo no EasyStok.', { exact: true }).waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Salvar mensagem', exact: true }).isDisabled(), true)
+    // Polimento das telas: sem alteração pendente o botão sai da tela, em vez de ficar desligado.
+    await page.getByRole('button', { name: 'Salvar mensagem', exact: true }).waitFor({ state: 'detached' })
   })
   await conferir('horários abrem aqui e fecham devolvendo o foco', async () => {
     const abrir = page.getByRole('button', { name: 'Ajustar horários da semana' })
@@ -265,11 +268,14 @@ try {
   })
   await conferir('celular, tema escuro e fonte a 200% mantêm os controles acessíveis', async () => {
     await page.setViewportSize({ width: 390, height: 844 })
-    // #2437: o tema mora no menu da conta desde a #2258.
-    if (!(await page.getByRole('radio', { name: 'Escuro', exact: true }).isVisible())) await page.getByRole('button', { name: /^Conta de / }).first().click()
+    // #2437: o tema mora no menu da conta desde a #2258; no celular a conta fica no pé do Menu do módulo.
+    await page.getByRole('button', { name: 'Menu de Atendimento', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Conta de / }).click()
     await page.getByRole('radio', { name: 'Escuro', exact: true }).click()
     await page.keyboard.press('Escape')
-    await page.getByRole('heading', { name: 'Horários e mensagens', exact: true }).scrollIntoViewIfNeeded()
+    if (await page.getByRole('dialog').count()) await page.getByRole('button', { name: 'Fechar janela', exact: true }).first().click()
+    // Polimento das telas: o título saiu da folha; quem nomeia a tela é o da barra.
+    await page.getByRole('heading', { name: /^Atendimento ?: Horários e mensagens$/ }).scrollIntoViewIfNeeded()
     await foto(page, 'configuracoes-celular-escuro')
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -288,7 +294,7 @@ try {
     await restrito.page.getByLabel('Buscar módulo ou tela').fill('impressao')
     assert.equal(await restrito.page.getByRole('region', { name: 'Resultados da busca' }).getByRole('link').count(), 0)
     await restrito.page.evaluate(() => { window.location.hash = '#/m/atendimento/horarios' })
-    await restrito.page.getByRole('heading', { name: 'Horários e mensagens', exact: true }).waitFor()
+    await restrito.page.getByRole('heading', { name: /^Atendimento ?: Horários e mensagens$/ }).waitFor()
     assert.equal(await restrito.page.getByRole('button', { name: 'Ajustar horários da semana' }).count(), 0)
     assert.equal(await restrito.page.getByRole('button', { name: 'Salvar configuração', exact: true }).count(), 0)
     assert.deepEqual(restrito.estado.escritas, [])

@@ -133,11 +133,13 @@ caso('F7: cada atalho da Visão geral usa o ícone da própria tela, sem repetir
 
 // ---- F8: grade 2x2 e mesmo formato
 caso('F8: indicadores em grade 2x2 fixa e os quatro com detalhe', () => {
-  const grade = regra(estilo, '.indicadores')
+  // Polimento: os quatro números viraram dois blocos fixos, um por lado, com o mês de cada um em apoio.
+  const grade = regra(estilo, 'dl.lados')
   assert.match(grade, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/)
   assert.doesNotMatch(grade, /auto-fit/)
-  assert.match(painel, /nome="Pago no mês"[^>]*detalhe=/)
-  assert.match(painel, /nome="Recebido no mês"[^>]*detalhe=/)
+  assert.match(painel, /rotuloDoMes="Pago no mês" noMes=\{resumo\.totalPagoMes\}/)
+  assert.match(painel, /rotuloDoMes="Recebido no mês" noMes=\{resumo\.totalRecebidoMes\}/)
+  assert.match(painel, /<span>\{rotuloDoMes\}<\/span> <small>contas, pedidos e Caixa<\/small>/)
 })
 
 // ---- F9: um caminho só
@@ -145,7 +147,8 @@ caso('F9: bloco inteiro leva à lista por "Ver lista ›", sem "toque" nem segun
   assert.doesNotMatch(painel, /Toque num bloco/)
   assert.doesNotMatch(painel, /Abrir a lista/)
   assert.doesNotMatch(painel, /Ver na lista/)
-  assert.match(painel, /Ver lista ›/)
+  // Polimento: a seta virou o ícone de link do Console.
+  assert.match(painel, />Ver lista<Icone nome="chevron-right"/)
   assert.match(regra(estilo, '.verLista::after'), /position:\s*absolute;\s*inset:\s*0/)
   assert.match(regra(estilo, '.blocoDia'), /position:\s*relative/)
 })
@@ -156,6 +159,8 @@ caso('F10: chips quebram linha, sem barra de rolagem, e o ativo é de marca com 
   assert.match(chips, /flex-wrap:\s*wrap/)
   assert.doesNotMatch(chips, /overflow-x/)
   assert.doesNotMatch(chips, /scrollbar/)
+  // No celular também: uma linha que rola até o "Em aberto" escondia as Vencidas à esquerda.
+  assert.doesNotMatch(estilo, /\.(?:chips|faixa)[^{}]*\{[^}]*(?:nowrap|overflow-x)/)
   assert.match(painel, /aria-pressed=\{chip === item\.id && !comAvancado\}/)
   const ativo = regra(estilo, ".chip[aria-pressed='true']")
   // #3389: o ativo deixou o fundo cheio da marca (repetia o laranja do primário): fundo tingido, contorno uniforme de 1px e o ✓.

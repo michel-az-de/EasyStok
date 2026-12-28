@@ -233,7 +233,7 @@ try {
     // Teto de 20 da prova-premium-hall medido com o radar aceso: o Início inteiro (topo e conteúdo), sem o trilho
     // (igual em toda rota) e sem a faixa de atalhos do celular, só o que aparece.
     const nomesNoInicio = await page.evaluate(() => {
-      const hall = document.querySelector('h1').closest('main').parentElement
+      const hall = document.querySelector('main').parentElement
       return [...hall.querySelectorAll('a, button, input, select, textarea, summary')]
         .filter((el) => !el.closest('nav[aria-label="Navegação"], nav[aria-label="Atalhos dos módulos"]') && el.getClientRects().length > 0)
         .map((el) => (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 40))

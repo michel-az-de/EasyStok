@@ -64,7 +64,9 @@ confere('quem abre e quem reconhece a janela usam o mesmo nome', () => {
 
 confere('na janela avulsa a barra do módulo troca os links por "Voltar às conversas"', () => {
   const moldura = fonte('features/hall/MolduraDoModulo.jsx')
-  const contexto = moldura.slice(moldura.indexOf('<div className={css.contexto}>'), moldura.indexOf('<span className={css.modulo}>'))
+  const [inicio, fim] = ['<div className={css.contexto}>', '<div className={css.nomes}>'].map((marca) => moldura.indexOf(marca))
+  assert.ok(inicio > 0 && fim > inicio, 'os links da barra ficam entre o contexto e o nome da tela')
+  const contexto = moldura.slice(inicio, fim)
   const [ramoAvulsa, ramoComum] = contexto.split(') : (')
   assert.match(ramoAvulsa, /\{avulsa \? \(/)
   assert.match(ramoAvulsa, /onClick=\{\(\) => voltarAoBalcao\(fonteApi\)\}/)

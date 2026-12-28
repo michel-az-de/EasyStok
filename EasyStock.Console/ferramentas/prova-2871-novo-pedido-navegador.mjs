@@ -155,7 +155,7 @@ try {
     await page.getByRole('row').filter({ hasText: 'Ana Paula' }).waitFor()
     assert.equal(await page.getByRole('button', { name: /^Novo pedido/ }).count(), 0)
     await page.evaluate(() => { window.location.hash = '#/m/cadastros/pedidos' })
-    await page.getByRole('heading', { name: 'Pedidos', exact: true, level: 2 }).waitFor()
+    await page.getByRole('heading', { name: 'Pedidos', exact: true, level: 1 }).waitFor() // o título da tela é o h1 da barra
     assert.equal(await page.getByRole('button', { name: /^Novo pedido/ }).count(), 0)
     await contexto.close()
   }

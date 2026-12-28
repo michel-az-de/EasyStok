@@ -90,13 +90,20 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
     if (largo) {
       const tres = await linha(page, 3).innerText()
       assert.match(tres, /ticket R\$ 85/i, 'ticket junto do gasto')
-      assert.match(tres, /desde junho de 2025/i, 'cliente desde junto da última compra')
+      // "Cliente desde" virou a dica (title) da célula de última compra.
+      assert.match(await linha(page, 3).locator('td:nth-child(4) [title^="Cliente desde"]').getAttribute('title'), /desde junho de 2025/i, 'cliente desde junto da última compra')
       assert.match(tres, /cliente vip/, 'tag na coluna Sinais')
     }
     // Legenda em texto, não só em title.
-    const legenda = await page.getByText(/Fiel: 5 compras ou mais/).first().innerText()
-    assert.match(legenda, /Recorrente: 2 a 4/, 'legenda do estágio')
-    assert.match(legenda, /da carteira/, 'legenda do percentual da carteira')
+    // O "?" subiu para o topo da tela; no celular ele mora em "Mais opções da tela".
+    const mais = page.getByRole('button', { name: 'Mais opções da tela' })
+    if (await mais.count()) await mais.click()
+    const ajuda = page.getByRole('button', { name: 'Como ler o estágio e o gasto' })
+    await ajuda.scrollIntoViewIfNeeded() // o painel do "?" fecha se a página rolar no próprio clique
+    await ajuda.click()
+    assert.match(await page.getByText(/Fiel: 5 compras ou mais/).first().innerText(), /Recorrente: 2 a 4/, 'legenda do estágio')
+    assert.match(await page.getByText(/A barra do gasto/).first().innerText(), /da carteira/, 'legenda do percentual da carteira')
+    await page.keyboard.press('Escape')
     const alvo = await linha(page, 2).getByRole('button', { name: `Novo pedido de ${nomeDe(2)}` }).boundingBox()
     assert.ok(alvo.height >= (largo ? 36 : 48) - 0.5, `alvo da ação ${alvo.height}px`)
     const m = await rolagem(page)
@@ -125,6 +132,14 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
     await contexto.close()
   })
 }))
+await item('1024: reclamação aberta aparece junto do nome quando Sinais some', async () => {
+  const { contexto, page } = await preparar(1024)
+  await linha(page, 2).waitFor()
+  assert.equal(await linha(page, 2).locator('td:first-child').getByText('Reclamação', { exact: true }).isVisible(), true, 'pílula no nome')
+  for (const texto of ['3 notas', 'whatsapp']) assert.equal(await linha(page, 2).locator('td:first-child').getByText(texto, { exact: true }).isVisible(), true, `${texto} no nome`)
+  assert.deepEqual(await transbordo(page), [], 'texto de cada célula cabe nela')
+  await contexto.close()
+})
 await browser.close()
 if (erros.length) falhas.push(`erros de página: ${erros.slice(0, 3).join(' | ')}`)
 if (falhas.length) { console.log(`\n${falhas.length} falha(s)`); process.exit(1) }

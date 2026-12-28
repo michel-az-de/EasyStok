@@ -322,5 +322,33 @@ await confere('cartão: toque rápido soma 1 e não abre o campo', async () => {
   assert.equal(noLote(t, 'Talharim 500 g'), 1)
 })
 
+// Revisão do polimento: com "Ver o prato" (só o que vence) ligado, a busca e a categoria só procuravam
+// entre esses, e "Ver todos os pratos" no vazio não desligava o filtro.
+await confere('vencimento: buscar, escolher categoria e "Ver todos os pratos" desligam o "só a vencer"', async () => {
+  zerarProducao()
+  const vencendo = { pratos: [{ ...ESTOQUE.pratos[0], lotes: [{ quantidade: 2, diasParaVencer: 0, vencendo: true, vencido: false, porcao: null }] }, ESTOQUE.pratos[1]], alertas: [] }
+  montarFetch([[LER_ESTOQUE, { data: vencendo }], [LER_SUGESTAO, { data: { ate: '2026-10-12', pratos: [] } }]])
+  const t = montar(AbaProducaoDoDiaApi)
+  await t.assentar()
+  const total = cartoesDaTela(t.arvore).length
+  const botaoDe = (rotulo) => doTipo(t.renderizar(), 'Botao').find((b) => texto(b) === rotulo)
+  const ligar = () => { botaoDe('Ver o prato').props.onClick(); assert.equal(cartoesDaTela(t.renderizar()).length, 1, 'o filtro liga') }
+  const buscar = (valor) => { andar(t.renderizar(), (n) => n.type === 'CampoTexto' && n.props.rotulo === 'Buscar prato')[0].props.onChange(digitar(valor)); return t.renderizar() }
+  ligar()
+  assert.equal(cartoesDaTela(buscar('Molho')).length, 1, 'a busca acha o prato que não vence')
+  buscar('')
+  assert.equal(cartoesDaTela(t.arvore).length, total, 'o filtro ficou desligado')
+  ligar()
+  andar(t.arvore, (n) => n.type === 'CampoSelecao' && n.props.rotulo === 'Categoria')[0].props.onChange(digitar('Molhos'))
+  assert.equal(cartoesDaTela(t.renderizar()).length, 1, 'a categoria acha o prato que não vence')
+  buscar('')
+  andar(t.arvore, (n) => n.type === 'CampoSelecao' && n.props.rotulo === 'Categoria')[0].props.onChange(digitar(''))
+  ligar()
+  // Vazio com o filtro ligado: a busca já o desliga, então o botão é o que fecha o caso.
+  buscar('nada disso')
+  botaoDe('Ver todos os pratos').props.onClick()
+  assert.equal(cartoesDaTela(t.renderizar()).length, total, 'o vazio volta à grade inteira')
+})
+
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)
 if (falhas.length > 0) process.exit(1)

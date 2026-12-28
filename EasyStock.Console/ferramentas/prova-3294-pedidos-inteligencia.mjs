@@ -126,7 +126,11 @@ for (const largura of [1920, 1440, 390]) {
       await faixa.getByText('R$ 312,50', { exact: true }).waitFor()
       await faixa.getByText('74%').waitFor()
       await faixa.getByText(/Mais pedidos: 41× Quiche de alho-poró, 33× Torta de limão, 2,5× Brownie/).waitFor()
-      await faixa.getByText(/Vendido e ticket contam só compras/).waitFor()
+      const regra = page.getByText(/Vendido e ticket contam só compras/)
+      assert.equal(await regra.count(), 0, 'a regra fica atrás do "?"')
+      await faixa.getByRole('button', { name: 'Como estes números são contados' }).click()
+      await regra.waitFor()
+      await page.keyboard.press('Escape')
       assert.equal(await faixa.getByText(/sobre os 7 dias anteriores/).count(), 0, 'sem período fechado não compara')
     })
     await item(`${largura}: o resumo segue os filtros da lista`, async () => {
@@ -149,7 +153,7 @@ for (const largura of [1920, 1440, 390]) {
       await item('cancelar mora no menu do pedido, com o motivo só ao abrir', async () => {
         assert.equal(await page.getByText('Já foi entregue').count(), 0, 'motivo não se repete nas linhas')
         await page.getByRole('button', { name: /^Mais opções do Pedido Nº 007/ }).click()
-        const cancelar = page.getByRole('menuitem', { name: 'Cancelar pedido', exact: true })
+        const cancelar = page.getByRole('menuitem', { name: /^Cancelar pedido/ })
         assert.equal(await cancelar.isDisabled(), true)
         await page.getByText('Já foi entregue').click()
         await page.waitForTimeout(300)

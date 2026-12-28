@@ -13,7 +13,7 @@ const blocos = ['Loja agora', 'Quando a loja não atende']
 const posicoes = blocos.map((bloco) => jsx.indexOf(`>${bloco}<`))
 posicoes.forEach((p, i) => assert.ok(p > 0, `bloco ausente: ${blocos[i]}`))
 assert.ok(posicoes[0] < posicoes[1], 'Loja agora vem antes das mensagens')
-assert.match(jsx, /<LojaAgora horariosAtendimento=\{horariosAtendimento\} \/>\s*\{acoes\.editarAtendimento === true \? <>\s*<MensagemDeLojaFechada \/>\s*<OperacaoDoAtendimento \/>/, 'a aba monta Loja agora e, para quem edita, a mensagem e a operação')
+assert.match(jsx, /<LojaAgora horariosAtendimento=\{horariosAtendimento\} [^>]*\/>\s*\{acoes\.editarAtendimento === true \? <>\s*<MensagemDeLojaFechada [^>]*\/>\s*<OperacaoDoAtendimento \/>/, 'a aba monta Loja agora e, para quem edita, a mensagem e a operação')
 
 // Loja agora: estado em uma palavra, o motivo (manual ou pelo horário) e as ações por permissão.
 assert.match(jsx, /\{aberta \? 'Aberta' : 'Fechada'\}/, 'a pílula diz Aberta ou Fechada')
@@ -21,7 +21,8 @@ assert.match(jsx, /'Segue os horários da semana\.'/, 'falta dizer quando a loja
 assert.match(jsx, /manualmente, sem seguir os horários da semana/, 'falta dizer quando a loja foi mexida à mão')
 assert.match(jsx, /acoes\.controlarLoja === true && <Botao/, 'abrir ou fechar a loja exige controlarLoja')
 assert.match(jsx, /\{aberta \? 'Fechar loja agora' : 'Abrir loja agora'\}/)
-assert.match(jsx, /disabled=\{lojaAberta == null\}[^>]*>\s*Voltar a seguir o horário/, 'voltar ao horário só vale com a loja mexida à mão')
+// Polimento das telas: o botão deixou de ficar desligado e só existe com a loja mexida à mão.
+assert.match(jsx, /acoes\.editarAtendimento === true && lojaAberta != null && <Botao[^>]*onClick=\{voltarAoHorario\}>\s*Voltar a seguir o horário/, 'voltar ao horário só vale com a loja mexida à mão')
 assert.match(jsx, /Peça à administração da loja para alterar horários e mensagem\./, 'quem não edita lê o motivo')
 
 // Quando a loja não atende: só a mensagem que o site mostra com a loja fechada à mão, com limite.

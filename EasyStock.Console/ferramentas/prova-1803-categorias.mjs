@@ -93,6 +93,11 @@ await confere('com prévia, a tela não diz "nenhuma categoria" e explica o bot�
   assert.match(tela, /!antigas\s*&&/, 'o "Nenhuma categoria ainda" só aparece sem categoria antiga')
 })
 
+await confere('a conversão pelo menu mostra a espera no gatilho', () => {
+  const tela = fonte('../src/features/gestao/cardapio/AbaCategoriasApi.jsx')
+  assert.match(tela, /<MenuDeAcoes[^>]*ocupado=\{convertendo\}[^>]*disabled=\{convertendo\}/)
+})
+
 await confere('#3563: o editor do prato lê o aviso e converte por POST, sem categoria criada', async () => {
   const edicao = await import('../src/aplicacao/edicaoCardapio.js')
   const chamadas = []

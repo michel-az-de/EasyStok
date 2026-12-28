@@ -34,7 +34,7 @@ registerHooks({
   resolve(spec, ctx, proximo) {
     if (spec === 'react') return { url: codigo('const h=globalThis.__provaEntrada;export const useState=h.useState,useRef=h.useRef,useCallback=h.useCallback'), shortCircuit: true }
     if (spec === 'react/jsx-runtime') return { url: codigo('export const jsx=(type,props)=>({type,props});export const jsxs=jsx'), shortCircuit: true }
-    for (const nome of ['Botao', 'CampoTexto', 'Marca', 'InterruptorTema', 'BotaoGoogle']) {
+    for (const nome of ['Botao', 'BotaoIcone', 'CampoTexto', 'Marca', 'InterruptorTema', 'BotaoGoogle']) {
       if (spec.endsWith('/' + (nome === 'CampoTexto' ? 'Campo' : nome))) return { url: codigo(`export const ${nome}='${nome}'`), shortCircuit: true }
     }
     if (spec.endsWith('.css')) return { url: codigo('export default {}'), shortCircuit: true }

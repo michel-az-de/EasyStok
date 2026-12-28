@@ -117,7 +117,8 @@ try {
   assert.equal(await pagina.locator('ul li').count(), 0, 'sem lista vazia')
   metodos = [{ codigo: 'pix', nome: 'Pix', ativo: false }]
   await pagina.getByRole('button', { name: 'Atualizar', exact: true }).click()
-  await pagina.getByRole('button', { name: 'Ativar Pix', exact: true }).click()
+  // A forma de pagamento liga pela chave; a confirmação segue a mesma.
+  await pagina.getByRole('switch', { name: 'Ativa Pix', exact: true }).click()
   await pagina.getByRole('dialog').getByRole('button', { name: 'Ativar Pix', exact: true }).click()
   await pagina.getByRole('status').filter({ hasText: 'Pix: ativo.' }).waitFor()
   assert.equal(escritas.length, 1)

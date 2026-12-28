@@ -56,7 +56,9 @@ async function avancar(nome, status) {
   await agir(`/api/kds/pedidos/${prova.pedidoId}/status`, 'PATCH', () => card.getByRole('button', { name: nome, exact: true }).click())
   prova.status = status; salvar()
 }
-async function entregas() { await navegar('#/m/entregas'); await page.getByRole('tab', { name: 'Painel do dia', exact: true }).click(); await page.getByRole('radio', { name: 'Amanhã', exact: true }).click() }
+// Sem abas internas na janela própria: o painel abre direto e "Entregadores" é um botão na barra.
+async function painelDoDia() { const voltar = page.getByRole('button', { name: 'Voltar ao painel', exact: true }); if (await voltar.count()) await voltar.click(); await page.getByRole('region', { name: 'Painel do dia', exact: true }).waitFor() }
+async function entregas() { await navegar('#/m/entregas'); await painelDoDia(); await page.getByRole('radio', { name: 'Amanhã', exact: true }).click() }
 const cartaoDia = () => page.getByRole('listitem').filter({ hasText: new RegExp(`Comanda ${prova.numeroComanda}(?=nº|\\s|$)`) }).filter({ has: page.getByRole('button', { name: 'Alterar agendamento', exact: true }) })
 try {
   await page.goto(origem + '/#/m/atendimento/balcao'); await page.getByLabel('E-mail', { exact: true }).fill(pessoa.email)
@@ -107,7 +109,7 @@ try {
   etapa = 'responsavel-viagem'
   await entregas()
   if (!prova.entregadorId) {
-    await page.getByRole('tab', { name: 'Entregadores', exact: true }).click()
+    await page.getByRole('button', { name: 'Entregadores', exact: true }).click()
     await page.getByLabel('Nome', { exact: true }).fill('Responsável fictício R4'); await page.getByLabel('Veículo', { exact: true }).fill('Moto de teste')
     const e = await agir('/api/atendimento/entregadores', 'POST', () => page.getByRole('button', { name: 'Cadastrar entregador', exact: true }).click())
     prova.entregadorId = e.id; assert.ok(prova.entregadorId); salvar(); await entregas()
@@ -139,11 +141,11 @@ try {
     await page.setViewportSize({ width, height: width === 320 ? 844 : 900 }); await page.reload()
     await page.getByRole('radio', { name: 'Amanhã', exact: true }).click()
     await page.getByRole('region', { name: /Janela.*Tarde/ }).waitFor()
-    const tab = page.getByRole('tab', { name: 'Painel do dia', exact: true }); await tab.waitFor(); await tab.focus(); await page.keyboard.press('ArrowRight')
-    await page.getByRole('tab', { name: 'Entregadores', exact: true }).waitFor()
-    const estado = await page.evaluate(() => ({ largura: innerWidth, scroll: document.documentElement.scrollWidth, foco: document.activeElement?.textContent, selecionado: document.activeElement?.getAttribute('aria-selected') }))
-    assert.ok(estado.scroll <= width); assert.equal(estado.foco, 'Entregadores'); assert.equal(estado.selecionado, 'true')
-    await page.keyboard.press('ArrowLeft'); await page.getByRole('region', { name: /Janela.*Tarde/ }).waitFor()
+    const botao = page.getByRole('button', { name: 'Entregadores', exact: true }); await botao.focus(); await page.keyboard.press('Enter')
+    await page.getByRole('region', { name: 'Entregadores', exact: true }).waitFor()
+    const estado = await page.evaluate(() => ({ largura: innerWidth, scroll: document.documentElement.scrollWidth, foco: document.activeElement?.textContent }))
+    assert.ok(estado.scroll <= width); assert.equal(estado.foco, 'Voltar ao painel')
+    await page.keyboard.press('Enter'); await page.getByRole('region', { name: /Janela.*Tarde/ }).waitFor()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await page.screenshot({ path: resolve(pasta, `entregas-${width}-teclado.png`), fullPage: true }); prova.viewports.push(estado)
   }

@@ -150,7 +150,7 @@ async function janelaDeReceita(navegador, largura, altura) {
   const linhaDe = (n) => pagina.locator(LINHAS).filter({ hasText: n })
   cobrar(await s.botao(`Copiar de 500 g para ${L250}`).count() === 1 && await linhaDe(NHOQUE).getByRole('button', { name: /^Copiar de/ }).count() === 0, `${nome}: oferta de cópia só no tamanho com irmão`)
   const oferta = await s.botao(`Copiar de 500 g para ${L250}`).evaluate((b) => {
-    const celula = b.closest('td'), montar = [...celula.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Montar receita')
+    const celula = b.closest('td'), montar = [...celula.querySelectorAll('button')].find((x) => x.getAttribute('aria-label')?.startsWith('Montar receita de ')) /* o botão diz "Montar"; o nome completo é o rótulo */
     const o = b.getBoundingClientRect(), m = montar?.getBoundingClientRect()
     return { coluna: celula.cellIndex, esquerda: Boolean(m) && o.right <= m.left + 0.5, vao: m ? Math.round(m.left - o.right) : null, desvio: m ? Math.round(Math.abs(o.top + o.bottom - m.top - m.bottom) / 2) : null }
   })

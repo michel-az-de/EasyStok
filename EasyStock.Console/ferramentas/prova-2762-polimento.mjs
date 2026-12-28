@@ -233,22 +233,24 @@ confere('ListaDados: a coluna do rótulo é da lista e mede a palavra mais larga
 
 // ---------- regressões que a segunda revisão achou no próprio polimento ----------
 
-confere('módulo: a folha só ganha borda no escuro, e o ícone de 32 px não sai da margem no título nem na barra', () => {
+confere('módulo: a folha só ganha borda no escuro, e o ícone de 32 px não sai da margem do menu; a barra não tem ícone', () => {
   const css = semComentario(fonte('features/hall/moldura.module.css'))
   const celular = css.slice(css.indexOf('@media (max-width: 759px)'), css.indexOf('@media (max-width: 640px)'))
   assert.match(celular, /\.folha\s*\{\s*border:\s*var\(--b-1\) solid light-dark\(transparent, var\(--linha\)\)/, 'no claro o papel já contrasta: borda ali é linha a mais')
   assert.match(regra(css, ':is(.item, .nomeMenu) > svg:is([width="32"], [width="32px"])'), /margin:\s*calc\(-1 \* var\(--e-1\)\)/, 'no menu o ícone de marca ocupa 24 px, como os vizinhos')
-  const fora = regra(css, ':is(.modulo, .titulo) > svg:is([width="32"], [width="32px"])')
-  assert.match(fora, /margin-block:\s*calc\(-1 \* var\(--e-1\)\)/, 'no título e na barra a compensação é só na altura')
-  assert.doesNotMatch(fora, /margin:|margin-inline|margin-left/, 'margem negativa de lado põe o ícone para fora da margem do conteúdo')
+  // O título da tela subiu para a barra, em texto: sem ícone de 32 px ali, não há margem negativa para compensar.
+  const moldura = fonte('features/hall/MolduraDoModulo.jsx')
+  assert.match(moldura, /<h1 className=\{css\.titulo\}>\{nomeNaBarra\}/, 'o título é o texto da barra')
+  assert.doesNotMatch(moldura, /IconeDoModulo|tamanho=\{32\}/, 'ícone de marca na barra voltaria a sair da margem')
 })
 
 confere('listas da produção: o botão secundário não some no escuro e a coluna de ações mede o mesmo em toda linha', () => {
   const css = semComentario(fonte('features/gestao/cardapio/abaCardapio.module.css'))
-  assert.match(regra(css, '.lista'), /background:\s*var\(--papel\)/, 'lista em tom elevado apaga o botão secundário no escuro')
+  assert.doesNotMatch(regra(css, '.lista'), /background/, 'a lista fica sobre o painel branco, sem tom próprio: tom elevado apaga o botão secundário no escuro')
   assert.doesNotMatch(css, /\.linha:hover/, 'a linha não é clicável inteira: hover nela apaga o botão e promete um clique que não existe')
-  assert.match(regra(css, '.acoesFixas'), /flex:\s*none/, 'sem base fixa a sobra fica com o nome do insumo')
-  assert.match(regra(css, '.acoesFixas > button:last-child'), /min-width:\s*9\.5rem/)
+  const insumos = semComentario(fonte('features/gestao/producao/producao.module.css'))
+  assert.match(regra(insumos, '.insumo'), /grid-template-columns:\s*minmax\(0, 1fr\) 7rem 15rem auto/, 'saldo e mínimo têm largura fixa; a sobra fica com o nome do insumo')
+  assert.match(regra(insumos, '.insumoAcoes'), /grid-column:\s*4;.*justify-content:\s*flex-end/, 'as ações fecham a linha na mesma coluna')
   assert.match(regra(css, '.detalhe'), /text-wrap:\s*pretty/, 'o detalhe é `span`: o `pretty` global só pega `p`')
   assert.match(fonte('features/gestao/producao/AbaEstoqueDoDiaApi.jsx'), /<Botao variante="secundario" icone="lapis" aria-label=\{`Ajustar contagem de \$\{p\.nome\}`\}/, 'o Ajustar da tabela tem fundo: sem ele a ação some na linha')
 })

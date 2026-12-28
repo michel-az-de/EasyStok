@@ -1,6 +1,7 @@
 // #3193 (re-pontuação da #3076): Console real, HTTP controlado, a 1440 e a 390.
 // A. Financeiro > Contas a pagar > Nova conta > Nova categoria: um único "Cancelar" na janela.
-// B. O título visível do Financeiro mede o mesmo que o de Cadastros (2rem no computador, 1.5rem no celular) e não repete.
+// B. O título da tela é o h1 da barra, com o mesmo tamanho em Financeiro, Cadastros e Pedidos (20 px no computador, 17 px no
+//    celular), e não repete dentro do conteúdo.
 // C. "Emitir a conta ao salvar" não existe mais; o selo diz "Sem pedido ainda" e explica no title.
 // D. Com a loja desligada, o "Novo pedido" da linha de Clientes fica desligado com o motivo de Pedidos e não chama a API de conversa.
 import assert from 'node:assert/strict'
@@ -52,7 +53,7 @@ const item = async (nome, corpo) => {
 const tamanhoDo = (alvo) => alvo.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
 
 for (const largura of [1440, 390]) {
-  const esperado = largura === 390 ? 24 : 32
+  const esperado = largura === 390 ? 17 : 20
   await item(`A ${largura}: Criar categoria tem um único Cancelar`, async () => {
     const { contexto, page } = await preparar({ largura, hash: '#/m/financeiro/pagar' })
     await page.getByRole('button', { name: 'Nova conta a pagar', exact: true }).first().click()
@@ -67,14 +68,13 @@ for (const largura of [1440, 390]) {
     await contexto.close()
   })
   for (const [nome, hash, nomeDoTitulo] of [['Financeiro', '#/m/financeiro/pagar', /Contas a pagar/], ['Cadastros', '#/m/cadastros/clientes', /clientes/i], ['Pedidos', '#/m/cadastros/pedidos', /^Pedidos$/]]) {
-    await item(`B ${largura}: título visível de ${nome} é h2 de ${esperado}px`, async () => {
+    await item(`B ${largura}: título visível de ${nome} é o h1 da barra, de ${esperado}px`, async () => {
       const { contexto, page } = await preparar({ largura, hash })
-      const titulo = page.getByRole('heading', { level: 2, name: nomeDoTitulo }).first(); await titulo.waitFor()
+      const titulo = page.locator('header').getByRole('heading', { level: 1, name: nomeDoTitulo }); await titulo.waitFor()
       assert.equal(await tamanhoDo(titulo), esperado, 'font-size do título visível')
-      if (nome === 'Financeiro') {
-        const visiveis = await page.locator('h1, h2').evaluateAll((els) => els.filter((el) => el.getClientRects().length && el.getBoundingClientRect().width > 1 && !el.classList.contains('sr') && /Contas a pagar/.test(el.textContent)).length)
-        assert.equal(visiveis, 1, 'título repetido')
-      }
+      const nomeNaTela = (await titulo.innerText()).trim()
+      const visiveis = await page.locator('h1, h2').evaluateAll((els, texto) => els.filter((el) => el.getClientRects().length && el.getBoundingClientRect().width > 1 && !el.classList.contains('sr') && el.textContent.trim() === texto).length, nomeNaTela)
+      assert.equal(visiveis, 1, 'título repetido')
       await page.screenshot({ path: `${pasta}/${nome.toLowerCase()}-${largura}.png` })
       await contexto.close()
     })

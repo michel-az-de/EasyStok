@@ -14,14 +14,14 @@ const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
 const massa = massaDoCaixa(hoje)
 const acoes = Object.fromEntries(['visualizarContasPagar', 'visualizarContasReceber', 'gerenciarCaixa', 'verFechamentosLegados'].map((n) => [n, true]))
 // O que a rota devolve para o dia de hoje; cada caso muda isto e dispara a recarga.
-const cena = { saidasEstornadas: false, saidaNova: false, semanaZerada: false }
+const cena = { saidasEstornadas: false, saidaNova: false, semanaZerada: false, aConfirmar: false }
 
 function diaDeHoje(data) {
   const dia = massa.dia(data)
   let movimentos = dia.movimentos
   if (cena.saidasEstornadas) movimentos = movimentos.map((m) => (m.tipo === 'saida' && !m.estornadoEm ? { ...m, estornadoEm: `${data}T20:00:00Z`, estornadoPorNome: 'Dona de teste', motivoEstorno: 'Prova' } : m))
   if (cena.saidaNova) movimentos = [...movimentos, { id: `${data.replaceAll('-', '')}-0000-4000-8000-000000000099`, tipo: 'saida', valor: 12, categoria: 'Gelo', metodo: 'dinheiro', descricao: '', dataMovimento: `${data}T20:30:00Z`, registradoPorNome: 'Dona de teste' }]
-  return { ...dia, movimentos }
+  return { ...dia, movimentos, aberturaAConfirmar: cena.aConfirmar }
 }
 function diaZerado(data) {
   return { ...massa.dia(data), movimentos: [], linhasExtras: [], totalVendas: 0, totalPagamentosPedidos: 0, totalEntradasExtras: 0, totalSaidasExtras: 0, saldoEsperado: 0, saldoInicial: 0, aberto: false, fechado: false, fechamento: null }
@@ -83,6 +83,16 @@ await caso('saída nova não religa Saídas sozinha', async () => {
   await tipo('Saídas').waitFor({ timeout: 10_000 })
   assert.equal(await tipo('Saídas').getAttribute('aria-pressed'), 'false', 'o filtro órfão voltou com a saída nova')
   assert.equal(await tipo('Todos').getAttribute('aria-pressed'), 'true')
+})
+
+await caso('no celular, com a abertura a confirmar, Lançamento continua na barra', async () => {
+  cena.aConfirmar = true
+  await page.setViewportSize({ width: 390, height: 844 })
+  await recarregarAoVivo()
+  await page.getByRole('button', { name: 'Confirmar abertura' }).waitFor({ timeout: 10_000 })
+  assert.ok(await page.locator('header').getByRole('button', { name: 'Lançamento', exact: true }).isVisible(), 'o "+" foi parar dentro do ⋮')
+  cena.aConfirmar = false
+  await page.setViewportSize({ width: 1440, height: 1200 })
 })
 
 await caso('semana zerada esconde o gráfico e mantém 7 dias', async () => {

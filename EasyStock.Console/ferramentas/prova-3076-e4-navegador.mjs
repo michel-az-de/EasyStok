@@ -219,9 +219,10 @@ for (const [rotulo, dashboard, esperado] of [
   ['quantidade zero', { totalPedidosAReceber: 0, qtdPedidosAReceber: 0 }, null],
 ]) {
   const { contexto, page } = await preparar({ hash: HASH_FINANCEIRO, dashboard })
-  const card = page.getByText('A receber nos próximos 30 dias', { exact: true }).locator('xpath=..')
+  // Polimento: os 30 dias viraram linha de apoio do bloco "A receber".
+  const card = page.locator('dl > div').filter({ has: page.locator('dt', { hasText: /^A receber$/ }) })
   await card.waitFor()
-  await card.getByText(/^1 conta$/).waitFor()
+  await card.getByText(/^Vence nos próximos 30 dias · 1 conta$/).waitFor()
   const texto = norm(await card.innerText())
   if (esperado) {
     assert.ok(texto.includes(esperado), `${rotulo}: "${esperado}" (veio "${texto}")`)

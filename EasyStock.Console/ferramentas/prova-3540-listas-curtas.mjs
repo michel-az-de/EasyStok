@@ -27,8 +27,9 @@ const ANTES = {
   // #3555: em 1366 Receitas ganhou resumo, busca e filtros; a base de receitas e a da mista (que as inclui) passam a ser
   // as medidas desta mudança.
   // #3588: o alvo de toque do desktop passou de 40 para 44 px, e cada linha ganhou 4 px.
+  // Polimento: a tela de Itens ficou mais baixa (2414 para 2347).
   // #3678: o alvo do desktop passou a 36 px; a base de 1366 foi remedida na #3678 com o CSS de 36 px.
-  1366: { itens: 2414, receitas: 2280, mista: 2818 },
+  1366: { itens: 2347, receitas: 2169, mista: 2419 }, // o painel único encurtou Receitas em 1366
   1912: { itens: 2325, receitas: 2258, mista: 2262 },
 }
 const TETO = { 390: { itens: 5800, receitas: 3750 }, 1912: { itens: 1510, receitas: 1430 } }
@@ -91,8 +92,9 @@ const medir = (pagina, tela) => pagina.evaluate(({ seletor, tela }) => {
   }
   const rotulo = (e) => e.getAttribute('aria-label') || e.textContent.trim().slice(0, 40) || e.tagName
   const alvos = [...aba.querySelectorAll('button, a[href], summary, select, input')].filter(naTela)
-    .map((e) => (e.type === 'checkbox' ? e.closest('label') : e))
-    .map((e) => ({ nome: rotulo(e.querySelector?.('input') ?? e), l: Math.round(cx(e).width), a: Math.round(cx(e).height) }))
+    // Na barra de filtros o alvo é a casca inteira: o rótulo de dentro também abre o campo.
+    .map((e) => (e.type === 'checkbox' ? e.closest('label') : e.closest('[data-filtros] [class*="_campo_"]') ?? e))
+    .map((e) => ({ nome: rotulo(e.querySelector?.('input, select') ?? e), l: Math.round(cx(e).width), a: Math.round(cx(e).height) }))
   const fora = [...aba.querySelectorAll('*')].filter((e) => naTela(e) && (cx(e).right > innerWidth + 0.5 || cx(e).left < -0.5)).map(rotulo)
   const dados = tela === 'itens'
     ? 'h3, [class*="_preco_"], [class*="_detalhe_"], [class*="_situacao_"], [class*="_rotuloPendencia_"], [class*="_rotuloChave_"]'
@@ -240,14 +242,17 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
       const prato = nomes[1]
       await pagina.getByRole('button', { name: `Adicionar foto de ${prato}`, exact: true }).focus()
       const ordem = []
-      for (let i = 0; i < 6; i += 1) {
+      // Polimento: no telefone o pedido de dica é item do ⋮ da linha, sem parada própria no Tab.
+      const noMenu = largura < 760
+      for (let i = 0; i < (noMenu ? 5 : 6); i += 1) {
         ordem.push(await pagina.evaluate(() => document.activeElement.getAttribute('aria-label')))
         await pagina.keyboard.press('Tab')
       }
-      const esperada = [`Adicionar foto de ${prato}`, `Disponível hoje: ${prato}`, `No site: ${prato}`, `Pedir dica para ${prato}`, `Editar prato ${prato}`, `Mais opções de ${prato}`]
+      const esperada = [`Adicionar foto de ${prato}`, `Disponível hoje: ${prato}`, `No site: ${prato}`, `Pedir dica para ${prato}`, `Editar prato ${prato}`, `Mais opções de ${prato}`].filter((n) => !(noMenu && n.startsWith('Pedir dica')))
       cobrar(JSON.stringify(ordem) === JSON.stringify(esperada), `${nome}: Tab segue foto, chaves, dica, editar e menu (${ordem.join(' > ')})`)
       // O último prato da primeira coluna ganha a dica: ninguém pode trocar de coluna.
-      await pagina.getByRole('button', { name: `Pedir dica para ${nomes[21]}`, exact: true }).click()
+      if (noMenu) await pagina.getByRole('button', { name: `Mais opções de ${nomes[21]}`, exact: true }).click()
+      await pagina.getByRole(noMenu ? 'menuitem' : 'button', { name: `Pedir dica para ${nomes[21]}`, exact: !noMenu }).click()
       await pagina.getByText('Dica de prova:', { exact: false }).waitFor()
       const comDica = await medir(pagina, tela)
       cobrar(comDica.linhas.every((l, i) => perto(l.x, m.linhas[i].x)), `${nome}: abrir a dica não muda prato de coluna`)
@@ -268,8 +273,9 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
       const [montar, editar] = [receitas[0], receitas[2]]
       await pagina.getByRole('button', { name: `Editar receita de ${editar.nome}`, exact: true }).focus()
       await pagina.keyboard.press('Tab')
-      const segundo = await pagina.evaluate(() => document.activeElement.textContent.trim())
-      cobrar(segundo === 'Parar de baixar insumos', `${nome}: Tab vai de Editar receita à baixa (${segundo})`)
+      // A baixa passou para o menu da linha: o Tab seguinte ao lápis cai nele.
+      const segundo = await pagina.evaluate(() => document.activeElement.getAttribute('aria-label') || '')
+      cobrar(segundo === `Mais opções de ${editar.nome}`, `${nome}: Tab vai de Editar receita à baixa (${segundo})`)
       await pagina.getByRole('button', { name: `Montar receita de ${montar.nome}`, exact: true }).focus()
       await pagina.keyboard.press('Enter')
       await pagina.locator('dialog[open]', { hasText: `Receita de ${montar.nome}` }).first().waitFor({ timeout: 8000 }).then(() => cobrar(true, `${nome}: Enter abre a receita`), () => cobrar(false, `${nome}: Enter abre a receita`))
@@ -333,6 +339,21 @@ for (const [tela, chave, receitas] of [['itens', 'itens'], ['receitas', 'receita
   cobrar(m.alvos.every((a) => a.l >= 48 && a.a >= 48), `${nome}: alvos de toque com 48 px ou mais${amostra(m.alvos.filter((a) => a.l < 48 || a.a < 48).map((a) => `${a.nome} ${a.l}x${a.a}`))}`)
   // O toque não pode estreitar o rótulo: com 60 px "Descrição curta" saía cortada no Linux.
   if (tela === 'itens') cobrar(m.casaDoRotulo >= 68, `${nome}: o rótulo da pendência tem 68 px ou mais, como no mouse (${m.casaDoRotulo})`)
+  await contexto.close()
+}
+
+// Última pendência resolvida: o pé do prato não remonta e o foco fica no lápis.
+{
+  const cardapio = pratos.map((p) => ({ ...p }))
+  const { contexto, pagina } = await abrir('itens', 1912, 914, semReceita, cardapio)
+  const linha = pagina.locator(TELAS.itens.linha).filter({ hasText: cardapio[0].nome }).first()
+  const lapis = linha.getByRole('button', { name: /^Editar/ }).first()
+  await lapis.focus()
+  cardapio.forEach((p) => { p.pendencias = [] })
+  // Clique sem mouse: o foco continua onde está enquanto a lista recarrega.
+  await pagina.getByRole('button', { name: 'Atualizar o cardápio' }).evaluate((e) => e.click())
+  await linha.locator('[class*="_rotuloPendencia_"]').waitFor({ state: 'detached' })
+  cobrar(await lapis.evaluate((e) => e === document.activeElement), 'última pendência resolvida: o foco fica no lápis')
   await contexto.close()
 }
 

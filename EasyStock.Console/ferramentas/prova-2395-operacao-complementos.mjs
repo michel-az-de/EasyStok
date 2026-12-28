@@ -325,7 +325,7 @@ try {
     prova.agendaExcecoes = depois.atual; salvar(); await fecharPaineis()
     await navegar('#/m/cozinha'); await page.getByRole('radio', { name: 'Amanhã', exact: true }).click()
     await card.getByText(/Tarde/).waitFor(); await foto('E02-cozinha-reagendada')
-    await navegar('#/m/entregas'); await page.getByRole('tab', { name: 'Painel do dia', exact: true }).click(); await page.getByRole('radio', { name: 'Amanhã', exact: true }).click()
+    await navegar('#/m/entregas'); await page.getByRole('region', { name: 'Painel do dia', exact: true }).waitFor(); await page.getByRole('radio', { name: 'Amanhã', exact: true }).click()
     await page.getByRole('region', { name: /Janela.*Tarde/ }).getByText(new RegExp(`Comanda ${numeroComanda}(?=nº|\\s|$)`)).first().waitFor()
     await foto('E02-entregas-reagendada')
     await atendimento(fixture.conversaExcecoesId)

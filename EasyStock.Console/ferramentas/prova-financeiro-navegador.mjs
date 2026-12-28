@@ -22,10 +22,17 @@ mkdirSync(evidencias, { recursive: true })
 const capturas = []
 // #2258: o tema mora atrás do avatar da conta; abre o menu, escolhe e fecha.
 async function escolherTema(page, nome) {
+  // No celular a conta fica no pé do Menu do módulo: abre o Menu antes e fecha depois.
+  const noCelular = page.viewportSize().width <= 640
+  if (noCelular) await page.getByRole('button', { name: /^Menu de / }).click()
   await page.getByRole('button', { name: /^Conta de / }).locator('visible=true').first().click()
   await page.getByRole('group', { name: 'Conta', exact: true }).getByRole('radio', { name: nome, exact: true }).click()
   await page.keyboard.press('Escape')
   await page.getByRole('group', { name: 'Conta', exact: true }).waitFor({ state: 'hidden' })
+  if (noCelular) {
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog', { name: /^Menu de / }).waitFor({ state: 'hidden' })
+  }
 }
 
 // #2258 (F4): com algo digitado, o Esc pergunta antes de descartar.
@@ -68,6 +75,9 @@ async function capturarTela(page, modulo, tela, tema) {
 async function conferirSessao(page) {
   // #2433: logo após o reload, "Carregando seus módulos" tem o próprio Sair. Conta só com a moldura pronta (avatar à vista).
   const avatar = page.getByRole('button', { name: /^Conta de / }).locator('visible=true').first()
+  // No celular a conta fica no pé do Menu do módulo.
+  const noCelular = page.viewportSize().width <= 640
+  if (noCelular) await page.getByRole('button', { name: /^Menu de / }).click()
   await avatar.waitFor()
   // #2258 (A9): em qualquer largura não há Sair solto; ele e a conta moram atrás do avatar à vista.
   assert.equal(await page.getByRole('button', { name: 'Sair', exact: true }).count(), 0)
@@ -78,6 +88,10 @@ async function conferirSessao(page) {
   await camada.getByText('Empresa de teste', { exact: true }).waitFor()
   await avatar.click()
   await camada.waitFor({ state: 'hidden' })
+  if (noCelular) {
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog', { name: /^Menu de / }).waitFor({ state: 'hidden' })
+  }
 }
 const empresaId = '11111111-1111-4111-8111-111111111111'
 const categoriaId = '33333333-3333-4333-8333-333333333333'
@@ -368,6 +382,28 @@ try {
   assert.match(new URL((await pedidoHoje).url()).searchParams.get('vencimentoDe'), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   await page.getByRole('button', { name: 'Abrir conta Compra de embalagens' }).waitFor()
   assert.equal(await chip(page, 'Vencem hoje').getAttribute('aria-pressed'), 'true')
+  // Parcela 1 vencida e 2 para hoje: o "Pagar" da linha abre a 2 (a do chip) e o do painel abre a 1.
+  const umaParcela = conta.parcelas
+  const ontem = `${new Date(Date.parse(`${hoje}T12:00:00Z`) - 86400000).toISOString().slice(0, 10)}T12:00:00-03:00`
+  const parte = (numero, valor, dataVencimento) => ({ ...umaParcela[0], id: numero === 1 ? parcelaId : `${numero}${parcelaId.slice(1)}`, numero, valor, saldo: valor, dataVencimento })
+  conta.parcelas = [parte(1, 40, ontem), parte(2, 60, instante)]
+  await page.getByRole('button', { name: 'Atualizar', exact: true }).click()
+  const pagarDaLinha = page.getByRole('button', { name: 'Pagar Compra de embalagens, parcela 2 de 2', exact: true })
+  await pagarDaLinha.waitFor()
+  assert.equal(await page.locator('li').filter({ has: pagarDaLinha }).getByText('Vencida', { exact: true }).count(), 1, 'a linha de hoje avisa que há parcela vencida')
+  const dialogo = page.getByRole('dialog', { name: 'Registrar pagamento', exact: true })
+  await pagarDaLinha.click()
+  await dialogo.getByRole('button', { name: /^Pagar R\$\s60,00$/ }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialogo.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: /^Compra de embalagens/ }).first().click()
+  await page.getByRole('button', { name: 'Pagar a parcela 1 de 2', exact: true }).click()
+  await dialogo.getByRole('button', { name: /^Pagar R\$\s40,00$/ }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialogo.waitFor({ state: 'hidden' })
+  conta.parcelas = umaParcela
+  await page.getByRole('button', { name: 'Atualizar', exact: true }).click()
+  await page.getByRole('button', { name: 'Pagar Compra de embalagens', exact: true }).waitFor()
   await page.goto(origem + '/#/m/financeiro/receber')
   await page.getByRole('button', { name: 'Abrir conta Venda de encomenda' }).click()
   modal = page.getByRole('dialog', { name: 'Venda de encomenda', exact: true })
@@ -405,11 +441,12 @@ try {
   // #3331 (impeccable): resultado negativo no extrato leva a cor de saída, como o valor da saída na lista.
   const cores = await page.evaluate(() => {
     const cor = (no) => getComputedStyle(no).color
-    const valorDe = (rotulo) => [...document.querySelectorAll('main [class*="indicador"]')].find((no) => no.querySelector(':scope > span')?.textContent.trim() === rotulo).querySelector(':scope > strong')
+    // Polimento: os totais viraram Numeros (dt e dd) com rótulos curtos; a cor está no valor.
+    const valorDe = (rotulo) => [...document.querySelectorAll('main dt')].find((no) => no.textContent.trim() === rotulo).parentElement.querySelector('dd strong > span')
     // #3393: a linha leva o sinal ("− R$ 30,00" na saída, "+ R$ 19,00" na entrada), não só a cor.
     const saida = [...document.querySelectorAll('main span')].find((no) => /^−\sR\$\s30,00$/.test(no.textContent.trim()))
     const entrada = [...document.querySelectorAll('main span')].find((no) => /^\+\sR\$\s19,00$/.test(no.textContent.trim()))
-    return { resultado: cor(valorDe('Resultado dos movimentos')), saida: cor(saida), entradas: cor(valorDe('Entradas do período')), entrada: cor(entrada) }
+    return { resultado: cor(valorDe('Resultado')), saida: cor(saida), entradas: cor(valorDe('Entradas')), entrada: cor(entrada) }
   })
   assert.notEqual(cores.entrada, cores.saida, '#3393: entrada e saída com cores diferentes, além do sinal')
   assert.notEqual(cores.resultado, cores.entradas, '#3331: resultado negativo não usa a tinta neutra')
@@ -430,7 +467,8 @@ try {
   const menu = page.getByRole('dialog', { name: 'Menu de Financeiro', exact: true })
   await menu.getByRole('link', { name: 'Contas a receber', exact: true }).click()
   await menu.waitFor({ state: 'hidden' })
-  await page.getByRole('heading', { level: 2, name: 'Contas a receber', exact: true }).waitFor()
+  // O título da tela agora é o h1 da barra.
+  await page.getByRole('heading', { level: 1, name: 'Contas a receber', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Nova conta a receber', exact: true }).click()
   await page.getByRole('dialog', { name: 'Nova conta a receber', exact: true }).waitFor()
   await page.screenshot({ path: join(evidencias, 'financeiro-modal-celular.png') })
@@ -522,10 +560,11 @@ try {
   // #3389: Pagar e Receber da visão geral são secundários; a tela não tem laranja cheio.
   assert.deepEqual(await page.locator('main [class*="primario"]:visible').allTextContents(), [], '#3389: visão geral sem botão primário')
   // #3331 (impeccable): o título de cada lado pesa mais que o do bloco, e a frase de lista vazia não ganha respiro extra.
+  // Polimento: o título de cada lado passou a ser "O que pagar", para não repetir "A pagar" dos totais.
   const hierarquia = await page.evaluate(() => {
     const por = (tag, texto) => [...document.querySelectorAll(tag)].find((no) => no.textContent.trim().startsWith(texto))
     const vazio = [...document.querySelectorAll('p')].find((no) => no.textContent.startsWith('Nada a pagar nos'))
-    return { lado: parseFloat(getComputedStyle(por('h2', 'A pagar')).fontSize), bloco: parseFloat(getComputedStyle(por('h3', 'Próximos 7 dias')).fontSize), margemDoVazio: parseFloat(getComputedStyle(vazio).marginTop) }
+    return { lado: parseFloat(getComputedStyle(por('h2', 'O que pagar')).fontSize), bloco: parseFloat(getComputedStyle(por('h3', 'Próximos 7 dias')).fontSize), margemDoVazio: parseFloat(getComputedStyle(vazio).marginTop) }
   })
   assert.ok(hierarquia.lado >= hierarquia.bloco + 4, `#3331: "A pagar" (${hierarquia.lado}px) deve ser ao menos 4px maior que "Próximos 7 dias" (${hierarquia.bloco}px)`)
   assert.equal(hierarquia.margemDoVazio, 0, '#3331: a frase de lista vazia não leva margem de parágrafo')

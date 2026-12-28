@@ -205,9 +205,15 @@ await confere('roteiro em A4: página A4, resumo, janela por janela, pedido, end
   assert.equal(Number(caixa[1]), Math.round(A4.largura * 100) / 100)
   for (const esperado of [
     'Roteiro de entregas', 'quinta-feira, 08/10/2026', '12h00 às 14h00 · Almoço', '4 entregas', 'Rua a, 10, Icaraí, Niterói',
-    'Fulano (iFood Entregas)', 'Bloqueada: Chuva forte', 'Sem endereço no cadastro', 'Página 1 de',
+    'Fulano (iFood Entregas)', 'Bloqueada: Chuva forte', 'Sem endereço no pedido', 'Página 1 de',
   ]) assert.ok(texto.includes(esperado), `falta "${esperado}"`)
   assert.equal(pdf.nomeArquivo, 'roteiro-2026-10-08.pdf')
+})
+// A API manda texto vazio, não nulo, no pedido sem endereço (retirada, por exemplo): a linha saía em branco no papel.
+await confere('pedido com endereço vazio sai com o aviso escrito no roteiro', () => {
+  const vazio = pedido('v', 'pronto', { janela: janela('Almoço', '12:00', '14:00'), endereco: '' })
+  const r = roteiro.roteiroDoDia({ data: DATA, pedidos: [vazio], viagens: [], entregadores: [], janelas: JANELAS, bloqueios: [] })
+  assert.ok(lidos(impressao.pdfDoRoteiro({ roteiro: r, papel: 'a4', agora: AGORA }).bytes).includes('Sem endereço no pedido'))
 })
 await confere('roteiro na bobina: 80 mm de largura, uma página só, tudo em preto', () => {
   const pdf = impressao.pdfDoRoteiro({ roteiro: dia(), papel: 'bobina', agora: AGORA })

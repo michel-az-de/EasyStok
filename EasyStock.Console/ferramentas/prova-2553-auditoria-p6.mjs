@@ -63,7 +63,9 @@ caso('nome que só repete o horário some; nome próprio continua', () => {
 const telaAgenda = fonte('features/entregas/AgendaEncomendasApi.jsx')
 caso('a Agenda usa as três regras e não diz mais "0 de 3 vagas"', () => {
   assert.doesNotMatch(telaAgenda, /\{janela\.ocupadas\} de \{janela\.capacidade\} vagas/)
-  for (const nome of ['janelaEncerrada', 'ocupacaoDaJanela', 'nomeDaJanela']) assert.match(telaAgenda, new RegExp(`${nome}\\(`))
+  // A conta passou a ser a do Painel do dia ("0 de 3 ocupadas"): ocupacaoNaTela, de EntregasDoDia.
+  for (const nome of ['janelaEncerrada', 'ocupacaoNaTela', 'nomeDaJanela']) assert.match(telaAgenda, new RegExp(`${nome}\\(`))
+  assert.match(fonte('features/entregas/EntregasDoDia.jsx'), /ocupacaoNaTela = \(ocupadas, capacidade\) => `\$\{ocupadas\} de \$\{capacidade\} ocupadas`/)
   assert.match(telaAgenda, /Encerrada/)
 })
 

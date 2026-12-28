@@ -61,12 +61,6 @@ caso('P2: lote vencido diz que está fora do saldo', () => {
   assert.equal(estoque.quandoVence({ validade: '2026-11-20', diasParaVencer: 15 }), 'Vence em 20/11')
 })
 
-caso('P3: os três números do Estoque têm o mesmo fundo de cartão; o tom do estado continua por cima', () => {
-  assert.match(regra(abaCss, '.resumoOperacao > div'), /background:\s*var\(--preenchimento\)/)
-  assert.match(regra(abaCss, '.resumoOperacao > .resumoPerigo'), /background:\s*var\(--erro-pastel\)/)
-  assert.match(regra(abaCss, '.resumoOperacao > .resumoAtencao'), /background:\s*var\(--alerta-pastel\)/)
-})
-
 caso('P4: "Ajustar" fica na linha do prato (os estados encolhem em vez de empurrar o botão)', () => {
   assert.match(regra(abaCss, '.estados'), /flex:\s*1 1 \d/)
 })

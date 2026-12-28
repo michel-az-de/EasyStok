@@ -24,11 +24,13 @@ async function montar(tela) {
   const hall = await css('features/hall/hall'), mesa = await css('features/hall/mesaDoDia')
   const av = await css(`${g}/avisos/abaAvisos`), re = await css(`${g}/respostas/abaRespostas`), at = await css(`${g}/atendimento/abaAtendimento`)
   const ja = await css(`${g}/janelas/janelas`), ac = await css(`${g}/acervo/acervo`), pd = await css(`${g}/producao/producaoDoDia`)
-  const us = await css(`${g}/usuarios/usuarios`), card = await css(`${g}/cardapio/abaCardapio`), cad = await css(`${g}/cadastros/cadastros`)
-  const ent = await css('features/entregas/entregasApi')
-  const botao = await css('componentes/Botao'), campo = await css('componentes/Campo')
+  const us = await css(`${g}/usuarios/usuarios`), card = await css(`${g}/cardapio/abaCardapio`), chave = await css(`${g}/cardapio/gestaoCardapio`), cad = await css(`${g}/cadastros/cadastros`)
+  const ent = await css('features/entregas/entregasApi'), linhas = await css('componentes/Linhas')
+  const botao = await css('componentes/Botao'), campo = await css('componentes/Campo'), soIcone = await css('componentes/BotaoIcone')
+  const W = window.innerWidth
   const vezes = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('')
   const btn = (t, extra = '') => `<button type="button" class="${botao.botao} ${extra}">${t}</button>`
+  const icone = (t) => `<button type="button" class="${soIcone.botaoIcone}" style="min-width:var(--toque);min-height:var(--toque)">${t}</button>`
   const texto = (r, v = '') => `<div class="${campo.campo}"><label class="${campo.rotulo}">${r}</label><input class="${campo.controle}" value="${v}"></div>`
   const indicador = (valor, rotulo, aviso) => `<li><a class="${hall.indicador}" href="#x" ${aviso ? 'data-severidade="alerta"' : ''}><strong class="${hall.valor}">${valor}</strong><span class="${hall.cabecaIndicador}">${rotulo}</span>${aviso ? `<span class="${hall.frescor}">Caixa de outro dia ainda aberto. Confira o fechamento.</span><span class="${hall.acaoIndicador}">Fechar caixa</span>` : ''}</a></li>`
   const modulo = (nome, i) => `<li class="${hall.cartao}" data-item><span class="${hall.iconeCartao}"></span><a class="${hall.abrir}" href="#x"><span class="${hall.nome}">${nome}</span></a><span class="${hall.pendencia}" data-atencao><strong class="${hall.numero}">42</strong> conversas precisam de você</span>${i === 0 ? `<div class="${hall.rostos}"><span class="${hall.grupoRostos}"><span class="${hall.pilhaRostos}"><span class="${hall.maisRostos}">+38</span></span><span class="${hall.rotuloRostos}">Precisa de você</span></span><span class="${hall.leads}">40 leads sem cadastro e mais gente na fila</span></div>` : ''}${i > 6 ? `<span class="${hall.apoioAtalho}">29 sem pedido · 1 recompra</span>` : ''}</li>`
@@ -47,11 +49,13 @@ async function montar(tela) {
     producao: () => `<ul class="${pd.grade}">${vezes(24, () => `<li class="${pd.cartao}" data-item><button type="button" class="${pd.tocar}"></button><span class="${pd.linhaDoNome}"><strong class="${pd.nomeDoPrato}">Ravioli de limão</strong></span><span class="${pd.tamanho}">500 g</span><span class="${pd.saldo}">Ainda sem estoque</span></li>`)}</ul>`,
     usuarios: () => `<div class="${us.aba}"><ul class="${us.pessoas}">${vezes(4, () => `<li class="${us.pessoa}" data-item><div class="${us.quem}"><strong class="${us.nome}">Pessoa Fictícia da Silva</strong><span class="${us.email}">pessoa.ficticia@exemplo.test</span></div><div class="${us.perfil}"><select><option>Operador</option></select></div><div class="${us.situacao}"><span class="${us.acesso}">Último acesso há 14 d</span></div><div class="${us.acoes}">${btn('Desativar')}${btn('Reativar')}${btn('Gerar código de acesso')}</div></li>`)}</ul></div>`,
     auditoria: () => `<div class="${us.aba}"><ul class="${us.historico}">${vezes(8, () => `<li class="${us.linha}" data-item><time class="${us.hora}">09:30</time><span class="${us.fato}"><strong>Pessoa Fictícia</strong> entrou no sistema</span></li>`)}</ul></div>`,
-    categorias: () => `<div class="${card.aba}"><ol class="${card.lista}">${vezes(6, () => `<li class="${card.linha} ${card.linhaCategoria}" data-item><div class="${card.resumo}"><span class="${card.nome}" data-nome>Massas recheadas</span><span class="${card.detalhe}">8 pratos</span></div><div class="${card.estados}"></div><div class="${card.acoes}">${btn('Renomear')}${btn('Ocultar no site')}<span class="${card.detalhe}">Mude os pratos de categoria antes de excluir</span>${btn('Excluir')}${btn('Subir')}${btn('Descer')}</div></li>`)}</ol></div>`,
-    cadastros: () => `<ul class="${cad.cartoes} ${cad.cartoesDeCategoria ?? ''}">${vezes(8, (i) => `<li data-item><div><h3>Massas</h3><span>Sem subcategorias</span></div>${i ? '' : `<ul class="${cad.subcategorias}">${vezes(3, () => `<li><span>Recheadas</span>${btn('⋮')}</li>`)}</ul>`}${btn('⋮')}</li>`)}</ul>`,
+    // Polimento: a mesma peça Linhas de Cadastros, com coluna maior: ordem, lápis, "No site" e menu na mesma linha.
+    categorias: () => `<ul class="${linhas.linhas} ${linhas.colunas} ${card.categorias}">${vezes(6, () => `<li class="${linhas.linha}" data-item><div class="${linhas.nomes}" data-nome><h3>Massas recheadas</h3><span>8 pratos</span></div><div class="${linhas.acoes}">${W > 759 ? icone('↑') + icone('↓') : ''}${icone('✎')}<label class="${chave.hoje}"><input type="checkbox" checked><span>No site</span></label>${icone('⋮')}</div></li>`)}</ul>`,
+    // Polimento: o cartão de nome e botão virou a linha da peça comum Linhas; a que tem subcategorias cresce sozinha.
+    cadastros: () => `<ul class="${linhas.linhas} ${linhas.colunas}">${vezes(8, (i) => `<li class="${linhas.linha}" data-item><div class="${linhas.nomes}"><h2>Massas</h2></div><div class="${linhas.acoes}">${icone('+')}${icone('⋮')}</div>${i ? '' : `<div class="${linhas.dentro}"><ul class="${cad.subcategorias}">${vezes(3, () => `<li><span>Recheadas</span>${icone('⋮')}</li>`)}</ul></div>`}</li>`)}</ul>`,
   }
   // Largura útil de cada módulo: trilho (76 px) e, nos que têm menu lateral, o menu (216 px).
-  const W = window.innerWidth, comMenu = ['imagens', 'producao', 'usuarios', 'auditoria', 'categorias', 'cadastros'].includes(tela)
+  const comMenu = ['imagens', 'producao', 'usuarios', 'auditoria', 'categorias', 'cadastros'].includes(tela)
   const esquerda = tela === 'inicio' ? (W >= 1180 ? 76 : 0) : W > 759 ? (comMenu ? 312 : 96) : 21
   const direita = tela === 'inicio' ? 0 : W > 759 ? 20 : 21
   document.body.innerHTML = `<main style="position:absolute;top:0;left:${esquerda}px;width:${W - esquerda - direita}px">${telas[tela]()}</main>`
@@ -82,7 +86,8 @@ function medir() {
 // Itens montados e mínimo de colunas na mesa de 1912 px.
 // Larguras do meio: a aba de horários e a lista de pessoas mudam de arranjo entre as quatro principais.
 const DO_MEIO = { horarios: [1280, 1440, 1600, 1700], usuarios: [1280, 1440] }
-const TELAS = { inicio: [9, 3], avisos: [6, 3], respostas: [6, 3], horarios: [8, 2], janelas: [6, 3], imagens: [24, 7], producao: [24, 9], usuarios: [4, 2], auditoria: [8, 2], categorias: [6, 3], cadastros: [8, 5] }
+// Cadastros: o cartão de 260 px (5 colunas) virou linha de 340 px, a mesma das outras listas (4 colunas).
+const TELAS = { inicio: [9, 3], avisos: [6, 3], respostas: [6, 3], horarios: [8, 2], janelas: [6, 3], imagens: [24, 7], producao: [24, 9], usuarios: [4, 2], auditoria: [8, 2], categorias: [6, 3], cadastros: [8, 4] }
 try {
   for (const largura of [1912, 1700, 1600, 1440, 1366, 1280, 1024, 390]) {
     // Uma página por largura: abrir o app a cada tela estourava o teto de 180 s do rodar-provas.
@@ -117,8 +122,10 @@ try {
 }
 const fonte = (caminho) => readFileSync(new URL(`../src/features/${caminho}`, import.meta.url), 'utf8')
 cobrar(fonte('gestao/acervo/ProducaoAcervo.jsx').includes('className={css.produtos}'), 'Banco de imagens: cobertura na grade por produto')
-cobrar(fonte('gestao/cadastros/CategoriasCadastro.jsx').includes('css.cartoesDeCategoria'), 'Cadastros: categorias na grade própria')
-cobrar(fonte('gestao/cardapio/AbaCategoriasApi.jsx').includes('css.linhaCategoria'), 'Cardápio: linhas de categoria com a classe medida')
+cobrar(fonte('gestao/cadastros/CategoriasCadastro.jsx').includes('<Linhas colunas>'), 'Cadastros: categorias em colunas')
+cobrar(fonte('gestao/cardapio/AbaCategoriasApi.jsx').includes('<Linhas colunas className={css.categorias}'), 'Cardápio: categorias em colunas')
+// Polimento: a linha própria deu lugar à peça comum Linhas/Linha.
+cobrar(/<Linhas[\s>]/.test(fonte('gestao/cardapio/AbaCategoriasApi.jsx')) && /<Linha\s/.test(fonte('gestao/cardapio/AbaCategoriasApi.jsx')), 'Cardápio: linhas de categoria com a classe medida')
 cobrar(fonte('entregas/JanelasDaLoja.jsx').includes('className={css.diaDaSemana}'), 'Janelas: um bloco por dia com a classe medida')
 cobrar(fonte('hall/PulsoDoHall.jsx').includes('className={css.acaoIndicador}'), 'Início: ação do indicador com a classe medida')
 if (falhas.length) { console.log(`\n${falhas.length} falha(s)`); process.exit(1) }

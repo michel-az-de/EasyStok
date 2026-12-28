@@ -52,32 +52,53 @@ const confere = async (descricao, fn) => {
 }
 
 const { LinhaCategoria } = await import('../src/features/gestao/cardapio/AbaCategoriasApi.jsx')
+const { MenuDeAcoes, NoMenuDoTopo } = await import('../src/componentes/MenuDeAcoes.jsx')
 const gestao = { renomear() {}, alternarVisivel() {}, excluir() {}, mover() {}, fecharAviso() {} }
-const linha = (secao) => renderToStaticMarkup(h('ol', null, h(LinhaCategoria, { secao, primeira: true, ultima: true, gestao })))
-const botao = (html, texto) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${texto}(?:(?!</button>).)*</button>`, 's'))?.[0] ?? ''
+// Polimento: ocultar virou a chave "No site" e Excluir foi para o menu ⋮. Dentro do menu do topo (contexto
+// NoMenuDoTopo) o mesmo MenuDeAcoes desenha os itens soltos, com o mesmo Botao e o mesmo motivo.
+const html = (secao) => renderToStaticMarkup(h(NoMenuDoTopo.Provider, { value: () => {} }, h('ol', null, h(LinhaCategoria, { secao, primeira: true, ultima: true, gestao }))))
+const botao = (marcacao, texto) => marcacao.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${texto}(?:(?!</button>).)*</button>`, 's'))?.[0] ?? ''
 
 await confere('C1: Excluir parado em categoria com pratos diz o motivo em texto ligado ao botão', () => {
-  const html = linha({ id: 's1', nome: 'Massas', itens: 3, visivel: true })
-  const excluir = botao(html, 'Excluir')
+  const marcacao = html({ id: 's1', nome: 'Massas', itens: 3, visivel: true })
+  const excluir = botao(marcacao, 'Excluir')
   assert.match(excluir, /disabled/)
   const id = excluir.match(/aria-describedby="([^"]+)"/)?.[1]
   assert.ok(id, 'Excluir sem aria-describedby')
-  assert.match(html, new RegExp(`<span id="${id}"[^>]*>[^<]*prato`), 'o motivo não está visível na linha')
+  assert.match(marcacao, new RegExp(`<span id="${id}"[^>]*>[^<]*prato`), 'o motivo não está visível na linha')
+})
+
+await confere('C1: no menu aberto na linha, o Excluir parado também leva o motivo escrito', () => {
+  // O menu só abre com clique (e num portal), que o desenho estático não faz: mede o item que a linha entrega
+  // ao MenuDeAcoes, que escreve o `motivo` embaixo do item.
+  let arvore
+  const Captura = () => { arvore = LinhaCategoria({ secao: { id: 's1', nome: 'Massas', itens: 3, visivel: true }, primeira: true, ultima: true, gestao }); return null }
+  renderToStaticMarkup(h(Captura))
+  const achar = (no) => {
+    if (!no || typeof no !== 'object') return null
+    if (no.type === MenuDeAcoes) return no
+    for (const filho of Object.values(Array.isArray(no) ? no : no.props ?? {})) { const achado = achar(filho); if (achado) return achado }
+    return null
+  }
+  const excluir = achar(arvore)?.props.itens.find((i) => i?.rotulo?.startsWith('Excluir'))
+  assert.equal(excluir?.desabilitado, true, 'a linha sem o Excluir parado no menu')
+  assert.match(excluir.motivo ?? '', /prato/)
 })
 
 await confere('C1: categoria vazia exclui sem motivo', () => {
-  const excluir = botao(linha({ id: 's2', nome: 'Doces', itens: 0, visivel: true }), 'Excluir')
+  const excluir = botao(html({ id: 's2', nome: 'Doces', itens: 0, visivel: true }), 'Excluir')
+  assert.match(excluir, /Excluir Doces/)
   assert.doesNotMatch(excluir, /disabled/)
   assert.doesNotMatch(excluir, /aria-describedby/)
 })
 
-await confere('C2: Ocultar no site nomeia a categoria', () => {
-  assert.match(botao(linha({ id: 's1', nome: 'Massas', itens: 3, visivel: true }), 'Ocultar no site'), /aria-label="Ocultar Massas no site"/)
-})
-
-await confere('C2: Mostrar no site nomeia a categoria', () => {
-  assert.match(botao(linha({ id: 's1', nome: 'Massas', itens: 3, visivel: false }), 'Mostrar no site'), /aria-label="Mostrar Massas no site"/)
-})
+for (const [quando, visivel] of [['Ocultar', true], ['Mostrar', false]]) {
+  await confere(`C2: ${quando} no site nomeia a categoria`, () => {
+    const chave = html({ id: 's1', nome: 'Massas', itens: 3, visivel }).match(/<input[^>]*aria-label="No site: Massas"[^>]*>/)?.[0] ?? ''
+    assert.match(chave, /type="checkbox"/)
+    assert.equal(/ checked=""/.test(chave), visivel)
+  })
+}
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)
 if (falhas.length) process.exit(1)

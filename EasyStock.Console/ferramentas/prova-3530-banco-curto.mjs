@@ -35,7 +35,9 @@ const itens = [
   ...Array.from({ length: 11 }, (_, i) => prato(32 + i, { nome: `Prato sem foto ${i + 1}`, fotoUrl: null })),
 ]
 const pendentesPorCanal = { site: ['1:1', '3:2', '16:9'], instagram: ['4:5', '9:16'], whatsapp: ['1:1', '4:5'], impressao: ['livre'] }
-const cobertura = itens.flatMap((i) => Object.entries(pendentesPorCanal).map(([canal, formatosPendentes]) => ({
+// prato-3 só falta em dois canais; prato-42 não falta em nenhum e sai de "Só o que falta".
+const completos = { 'prato-3': ['site', 'impressao'], 'prato-42': Object.keys(pendentesPorCanal) }
+const cobertura = itens.flatMap((i) => Object.entries(pendentesPorCanal).map(([canal, pendentes]) => [canal, completos[i.cardapioItemId]?.includes(canal) ? [] : pendentes]).map(([canal, formatosPendentes]) => ({
   itemId: i.cardapioItemId, canal, nome: i.nome, adequadas: 0, candidatas: 0, fotografias: 0, geradas: 0, comunicacoes: 0, total: 0,
   fotosNoCardapio: i.fotoUrl ? 1 : 0, formatosPendentes, pendentes: 0,
 })))
@@ -51,25 +53,33 @@ const cobrar = (ok, msg) => { console.log(ok ? 'ok···' : 'FALHA', msg); if (!
 const erros = []
 const navegador = await chromium.launch({ headless: true })
 
-async function abrir(viewport) {
+async function abrir(viewport, { semCapa = false } = {}) {
   const contexto = await navegador.newContext({ viewport, reducedMotion: 'reduce', hasTouch: viewport.width <= 759 })
   const gravacoes = []
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-local', expiraEm: Date.now() + 3600000, empresa: { id: 'prova' }, usuario: { id: 'prova' } })))
   await contexto.route((url) => url.pathname.startsWith('/fotos-prova/'), (rota) => rota.fulfill({ contentType: 'image/png', body: PNG }))
-  await contexto.route((url) => url.pathname.startsWith('/api/'), (rota) => {
+  await contexto.route((url) => url.pathname.startsWith('/api/'), async (rota) => {
+    // Busca sem resultado; a volta sem busca demora, como numa conexão lenta.
+    const buscou = rota.request().url().includes('zzz')
+    if (rota.request().url().includes('/api/acervo/imagens?') || rota.request().url().endsWith('/api/acervo/imagens')) await new Promise((ok) => setTimeout(ok, 400))
     const caminho = new URL(rota.request().url()).pathname
     if (rota.request().method() === 'POST' && caminho === '/api/acervo/briefings') { gravacoes.push(rota.request().postDataJSON()); return rota.fulfill({ json: { data: { versao: 1 } } }) }
     if (rota.request().method() !== 'GET') { erros.push(`escrita inesperada em ${caminho}`); return rota.abort() }
     if (caminho.endsWith('/miniatura')) return rota.fulfill({ contentType: 'image/png', body: PNG })
-    const data = caminho === '/api/acervo/imagens' ? imagens : caminho === '/api/acervo/cobertura' ? cobertura : caminho.endsWith('/cardapio/gestao') ? itens : []
+    const daCena = semCapa ? itens.map((i) => ({ ...i, fotoUrl: null })) : itens
+    const data = caminho === '/api/acervo/imagens' ? (buscou ? [] : imagens) : caminho === '/api/acervo/cobertura' ? cobertura : caminho.endsWith('/cardapio/gestao') ? daCena : []
     return rota.fulfill({ json: { data } })
   })
   const pagina = await contexto.newPage()
   pagina.on('pageerror', (erro) => erros.push(erro.message))
   await pagina.goto(`${origem}/.build/3530/banco.html`, { timeout: 90000 })
   await pagina.getByRole('button', { name: /Imagem de prova 9/ }).waitFor({ timeout: 60000 })
-  await pagina.getByRole('region', { name: 'Fotos do cardápio' }).getByRole('article').nth(23).waitFor()
+  if (!semCapa) await pagina.getByRole('region', { name: 'Fotos do cardápio' }).getByRole('article').nth(23).waitFor()
   await pagina.evaluate(() => document.fonts.ready)
+  // Polimento: "Fotos por canal" abre recolhida; abre aqui para medir o mesmo de antes.
+  const secao = pagina.getByRole('region', { name: 'Fotos por canal e produção assistida' }).locator('details').first()
+  cobrar(!await secao.evaluate((e) => e.open), `${viewport.width}: "Fotos por canal" começa recolhida`)
+  await secao.locator(':scope > summary').click()
   await pagina.waitForTimeout(300)
   return { contexto, pagina, gravacoes }
 }
@@ -79,8 +89,9 @@ const medir = (pagina) => pagina.evaluate(() => {
   const caixa = (e) => e.getBoundingClientRect()
   const todos = (s) => [...main.querySelectorAll(s)]
   const colunas = (lista) => new Set(lista.map((e) => Math.round(caixa(e).left))).size
-  const fotos = main.querySelector('[aria-label="Fotos do cardápio"]')
-  const producao = main.querySelector('[aria-label="Cobertura e produção assistida"]')
+  const fotos = // Polimento: a seção virou Secao, nomeada pelo título (aria-labelledby).
+    [...main.querySelectorAll('section[aria-labelledby]')].find((s) => document.getElementById(s.getAttribute('aria-labelledby'))?.textContent.startsWith('Fotos do cardápio'))
+  const producao = main.querySelector('[aria-label="Fotos por canal e produção assistida"]')
   const originais = todos('button[aria-pressed]').filter((e) => e.textContent.includes('Imagem de prova'))
   const menor = (lista) => Math.floor(Math.min(...lista.flatMap((e) => [caixa(e).width, caixa(e).height])) + 0.5)
   const cruza = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
@@ -112,7 +123,7 @@ async function conferirTela(m, onde) {
   console.log(`MEDIDA ${onde}: altura ${m.altura} px (fotos ${m.alturaFotos}, cobertura ${m.alturaCobertura})`)
   cobrar(m.sobra <= 0 && m.fora === 0, `${onde}: sem rolagem de lado (sobra ${m.sobra} px, ${m.fora} elementos fora)`)
   cobrar(m.cartoesDeFoto === 24 && m.originais === 9, `${onde}: 24 fotos e 9 originais na tela (${m.cartoesDeFoto} e ${m.originais})`)
-  cobrar(m.grupos === 43 && m.abertos === 0, `${onde}: 43 produtos recolhidos (${m.grupos} grupos, ${m.abertos} abertos)`)
+  cobrar(m.grupos === 42 && m.abertos === 0, `${onde}: 42 produtos recolhidos (${m.grupos} grupos, ${m.abertos} abertos)`)
   cobrar(m.selos === 2 && m.selosSobrepostos === 0 && m.selosFora === 0, `${onde}: 2 selos na foto sem cobrir o ampliar (${m.selos}, ${m.selosSobrepostos} sobrepostos, ${m.selosFora} fora)`)
   cobrar(m.fonte >= m.micro - 0.01, `${onde}: menor fonte ${m.fonte} px (mínimo ${m.micro})`)
 }
@@ -135,12 +146,21 @@ try {
       cobrar(m.colunasGrupos >= 3, `${onde}: produtos em ${m.colunasGrupos} colunas (mínimo 3)`)
     }
     if (m.grupos) {
-      const regiao = pagina.getByRole('region', { name: 'Cobertura e produção assistida' })
+      const regiao = pagina.getByRole('region', { name: 'Fotos por canal e produção assistida' })
+      const titulo = async () => (await regiao.locator('details > summary').first().innerText()).replace(/\s+/g, ' ')
+      cobrar(await titulo() === 'Fotos por canal 42 pratos com formato faltando', `${onde}: título conta só quem tem formato faltando (${await titulo()})`)
+      const soFalta = regiao.getByLabel('Só o que falta')
+      await soFalta.uncheck()
+      cobrar(await regiao.locator('details[data-produto]').count() === 43 && await titulo() === 'Fotos por canal 42 pratos com formato faltando', `${onde}: sem "Só o que falta" a contagem não vira o total (${await titulo()})`)
+      await soFalta.check()
+      const parcial = (await regiao.locator('details[data-produto="prato-3"] > summary').innerText()).replace(/\s+/g, ' ')
+      cobrar(parcial.includes('Falta: Instagram, WhatsApp'), `${onde}: com parte dos canais o texto visível diz quais (${parcial})`)
       const grupo = (n) => regiao.locator(`details[data-produto="prato-${n}"]`)
       const aberto = (n) => grupo(n).evaluate((e) => e.open)
       const assentar = () => pagina.waitForTimeout(250)
       const resumo = (await grupo(1).locator('summary').innerText()).replace(/\s+/g, ' ')
-      cobrar(['Lasanha Bolonhesa Clássica 500 g', 'Site/cardápio', 'Instagram', 'WhatsApp', 'Materiais impressos'].every((t) => resumo.includes(t)), `${onde}: resumo traz nome e canais pendentes (${resumo})`)
+      // Polimento: com tudo pendente o texto visível diz "todos os canais".
+      cobrar(['Lasanha Bolonhesa Clássica 500 g', 'Falta: todos os canais'].every((t) => resumo.includes(t)), `${onde}: resumo traz nome e canais pendentes (${resumo})`)
       await grupo(1).locator('summary').focus()
       await pagina.keyboard.press('Enter')
       await assentar()
@@ -170,9 +190,10 @@ try {
       await assentar()
       cobrar(gravacoes.length === 1 && gravacoes[0].itemId === 'prato-1' && gravacoes[0].canal === 'instagram', `${onde}: briefing gravado do produto e canal do cartão`)
       cobrar(await aberto(1), `${onde}: grupo segue aberto depois de salvar`)
-      const filtro = regiao.getByLabel('Produto da cobertura')
+      const filtro = regiao.getByLabel('Prato', { exact: true })
       await filtro.selectOption('prato-2')
       await assentar()
+      cobrar(await titulo() === 'Fotos por canal 1 prato com formato faltando', `${onde}: singular na contagem (${await titulo()})`)
       cobrar(await regiao.locator('details[data-produto]').count() === 1 && await aberto(2), `${onde}: filtro de produto mostra só ele, já aberto`)
       await filtro.selectOption('')
       await assentar()
@@ -182,6 +203,27 @@ try {
       await assentar()
       cobrar(!await aberto(1) && await aberto(2), `${onde}: fecha com Espaço e continua fechado`)
     }
+    await contexto.close()
+  }
+  {
+    // Busca sem resultado e campo limpo: a barra não pode sumir enquanto a resposta sem busca não chega.
+    const { contexto, pagina } = await abrir({ width: 1912, height: 914 })
+    const campo = pagina.getByRole('searchbox', { name: 'Buscar em todo o acervo' })
+    await campo.fill('zzz')
+    await pagina.getByText('Nenhuma imagem nos filtros selecionados.').waitFor()
+    await campo.evaluate((e) => {
+      window.sumiu = false
+      new MutationObserver(() => { if (!e.isConnected || document.body.textContent.includes('Nenhuma imagem no banco ainda')) window.sumiu = true }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
+    await campo.fill('')
+    await pagina.getByRole('button', { name: /Imagem de prova 9/ }).waitFor()
+    cobrar(!await pagina.evaluate(() => window.sumiu), 'limpar a busca: campo segue montado e sem o vazio do banco')
+    cobrar(await pagina.evaluate(() => document.activeElement?.getAttribute('type') === 'search'), 'limpar a busca: o foco fica na busca')
+    await contexto.close()
+  }
+  {
+    const { contexto, pagina } = await abrir({ width: 390, height: 800 }, { semCapa: true })
+    cobrar(await pagina.getByText('Os produtos ainda não têm foto de capa.').count() === 1, 'sem nenhuma capa, "Fotos do cardápio" diz o motivo')
     await contexto.close()
   }
   cobrar(erros.length === 0, `sem erro de JavaScript nem escrita inesperada ${erros.join(' | ')}`)

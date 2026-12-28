@@ -234,7 +234,8 @@ try {
       await regiao.scrollIntoViewIfNeeded()
       await regiao.getByLabel('Mostrar arquivadas').check()
       await p.getByText('Arquivada', { exact: true }).waitFor(T)
-      assert.equal(await p.locator('section[aria-labelledby="gestao-mensagens-padrao"] ul > li').count(), 2)
+      // Polimento das telas: a seção é a `Secao`, com id gerado; conta as linhas dentro da região de mesmo nome.
+      assert.equal(await regiao.locator('ul > li').count(), 2)
       await foto(p, `depois-f-gestao-${tela}`)
       // (g) formulário aberto por uma sugestão pronta, com a prévia
       await p.getByRole('button', { name: 'Nova mensagem padrão' }).click()
@@ -367,7 +368,7 @@ try {
       await p.getByText('Somente a gerência pode criar, editar e arquivar mensagens padrão.').waitFor(T)
       assert.equal(await p.getByRole('button', { name: 'Nova mensagem padrão' }).count(), 0)
       assert.equal(await p.getByRole('button', { name: /^Editar mensagem padrão/ }).count(), 0)
-      assert.equal(await p.locator('section[aria-labelledby="gestao-mensagens-padrao"] ul > li').count(), 1)
+      assert.equal(await p.getByRole('region', { name: 'Mensagens padrão' }).locator('ul > li').count(), 1)
       await foto(p, 'depois-m-gestao-operador')
       await p.context().close()
     })

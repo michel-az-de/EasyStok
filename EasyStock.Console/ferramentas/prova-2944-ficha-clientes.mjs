@@ -17,8 +17,8 @@ await caso('09a. botões da linha só ficam em nowrap acima de 700px', () => {
   assert.match(css, /@media \(min-width: 701px\) \{[^}]*\.lista \.acoes button \{ white-space: nowrap/)
 })
 await caso('09b. linha clicável mostra foco por teclado', () => assert.match(css, /\.clicavel:focus-within td/))
-await caso('09c. Carregando usa EsqueletoDeLista e Atualizar explica o bloqueio', () => {
+await caso('09c. Carregando usa EsqueletoDeLista; Atualizar diz que está atualizando e some onde a lista não recarrega', () => {
   assert.match(painel, /<EsqueletoDeLista\b/)
-  assert.match(painel, /<Botao[^\n]*refresh-cw[^\n]*motivo=/)
+  assert.match(painel, /\{!soLeads && <BotaoIcone rotulo="Atualizar" icone="refresh-cw" dica=\{consulta\.carregando \? 'Atualizando…' : 'Atualizar'\}/)
 })
 fim()
