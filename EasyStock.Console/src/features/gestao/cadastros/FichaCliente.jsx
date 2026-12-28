@@ -82,7 +82,8 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   const [pedidoAberto, abrirPedido] = useState(null)
   const [abrindo, marcarAbrindo] = useState(null)
   const [naoAbriu, anotarNaoAbriu] = useState(null)
-  const [desatualizada, marcarDesatualizada] = useState(null)
+  // #4124: com uma gravação em dúvida, `lendo` enquanto a ficha confere e `erro` se a releitura cair.
+  const [releitura, marcarReleitura] = useState({})
   const emVoo = useRef(false)
   const formRef = useRef(null)
   const leitura = useRef(0)
@@ -138,7 +139,7 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
         : acao === 'telefone' ? await adicionarTelefoneCliente(cliente.id, corpo, contexto)
         : acao === 'removerEndereco' ? await removerEnderecoCliente(cliente.id, alvo.id, contexto)
         : await removerTelefoneCliente(cliente.id, alvo.id, contexto)
-      // A Ficha do Atendimento relê a pessoa mesmo que este editor já tenha fechado.
+      // A Ficha do Atendimento relê a pessoa mesmo que este editor já tenha fechado, e também sem resposta: pode ter entrado.
       aoGravar?.()
       if (!montado.current) return
       if (acao === 'removerEndereco') focoPendente.current = botaoEndereco
@@ -147,6 +148,7 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
       definirListas(atual => aplicarNaFicha(atual, acao, alvo, corpo, resposta?.id))
       sincronizar()
     } catch (e) {
+      if (semConfirmacao(e)) aoGravar?.()
       if (!montado.current) return
       falhar(mensagemDaFicha(acao, e))
       if (semConfirmacao(e)) { emDuvida.current = true; sincronizar() }
@@ -158,12 +160,14 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   // a recarga é o que a pessoa vai conferir: se falhar, a ficha diz. Vale a última leitura.
   async function sincronizar() {
     const minha = ++leitura.current
+    const vale = () => montado.current && minha === leitura.current
+    if (emDuvida.current) marcarReleitura({ lendo: true })
     try {
       const atual = await obterCadastro('clientes', cliente.id, contexto)
-      if (!montado.current || minha !== leitura.current) return
+      if (!vale()) return
       definirListas({ enderecos: atual.detalhe?.enderecos ?? [], telefones: atual.detalhe?.telefones ?? [] })
-      emDuvida.current = false; marcarDesatualizada(null)
-    } catch (e) { if (emDuvida.current && montado.current && minha === leitura.current) marcarDesatualizada(e) }
+      emDuvida.current = false; marcarReleitura({})
+    } catch (e) { if (emDuvida.current && vale()) marcarReleitura({ erro: e }) }
   }
 
   async function verPedido(item) {
@@ -176,9 +180,9 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
 
   return <div className={css.ficha}>
     {/* #2734: a região de aviso fica sempre na tela; o leitor de tela só anuncia o que muda dentro dela. */}
-    <div role="status" className={css.vivo}>{sucesso && <p className={css.sucesso}>{sucesso}</p>}</div>
+    <div role="status" className={css.vivo}>{sucesso && <p className={css.sucesso}>{sucesso}</p>}{!intencao && releitura.lendo && <p className={css.legenda}>Conferindo os endereços e os telefones…</p>}</div>
     {!intencao && naoAbriu && <AvisoDeFalha oQue="O pedido não abriu." erro={naoAbriu.e} aoRepetir={() => verPedido(naoAbriu.item)} aoAtualizar={() => { anotarNaoAbriu(null); pedidos.recarregar() }} aoFechar={() => anotarNaoAbriu(null)} />}
-    {!intencao && desatualizada && <AvisoDeFalha oQue="Não deu para atualizar os endereços e os telefones." erro={desatualizada} aoRepetir={() => { marcarDesatualizada(null); sincronizar() }} />}
+    {!intencao && releitura.erro && <AvisoDeFalha oQue="Não deu para atualizar os endereços e os telefones." erro={releitura.erro} aoRepetir={sincronizar} />}
     <BarraDeAbas abas={abas} ativa={ativa} aoTrocar={escolherAba} idPainel={idPainel} prefixoId={prefixoAba} rotulo="Partes da ficha" rolavel className={perfil.abas} />
     <div role="tabpanel" id={idPainel} aria-labelledby={`${prefixoAba}-${ativa}`} tabIndex={0} className={perfil.painelDaAba}>
     {ativa === 'pedidos' && <section aria-labelledby={ids.pedidos}>

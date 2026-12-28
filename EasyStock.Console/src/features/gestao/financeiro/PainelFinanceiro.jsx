@@ -295,20 +295,29 @@ function ContasFinanceiras({ lado }) {
         </aside>}
       </div>
     </EstadoFinanceiro>
-    {nova && <EstadoCadastroEmModal consulta={cadastros} aoFechar={() => setNova(false)}><ModalContaFinanceira lado={lado} cadastros={cadastros.dados} aoFechar={() => setNova(false)} aoGravar={consulta.recarregar} aoCriarCategoria={cadastros.recarregar} aoCriar={(conta) => { setSelecionadaId(conta.id); setDetalheId(conta.id) }} /></EstadoCadastroEmModal>}
+    {nova && <EstadoCadastroEmModal consulta={cadastros} aoFechar={() => setNova(false)}>{(lidos) => <ModalContaFinanceira lado={lado} cadastros={lidos} aoFechar={() => setNova(false)} aoGravar={consulta.recarregar} aoCriarCategoria={cadastros.recarregar} aoCriar={(conta) => { setSelecionadaId(conta.id); setDetalheId(conta.id) }} />}</EstadoCadastroEmModal>}
     {pagamento && <ModalPagamentoFinanceiro lado={lado} conta={pagamento.conta} parcela={pagamento.parcela} aoFechar={() => setPagamento(null)} aoGravar={consulta.recarregar} />}
     {detalheId && <ModalDetalheConta lado={lado} id={detalheId} cadastros={cadastros} podeGerenciar={podeGerenciar} aoFechar={() => setDetalheId(null)} aoGravar={consulta.recarregar} />}
   </div>
 }
 
+// #4124: para a janela já aberta vale a última leitura boa. A releitura que cai não leva o que a pessoa digitou nem quebra a tela.
+function useUltimaLeitura(dados) {
+  const [lidos, guardar] = useState(dados)
+  if (dados && dados !== lidos) guardar(dados)
+  return dados ?? lidos
+}
+
 function EstadoCadastroEmModal({ consulta, aoFechar, children }) {
-  return consulta.dados && !consulta.erro ? children : <Modal titulo="Cadastros financeiros" aoFechar={aoFechar}><EstadoFinanceiro oQue='As categorias e os centros de custo não carregaram.' consulta={consulta} /></Modal>
+  const lidos = useUltimaLeitura(consulta.dados)
+  return lidos ? children(lidos) : <Modal titulo="Cadastros financeiros" aoFechar={aoFechar}><EstadoFinanceiro oQue='As categorias e os centros de custo não carregaram.' consulta={consulta} /></Modal>
 }
 
 function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGravar }) {
   const carregar = useCallback(() => obterContaFinanceira(lado, id), [lado, id])
   const consulta = useConsultaFinanceira(carregar)
   const conta = consulta.dados
+  const contaDaJanela = useUltimaLeitura(conta)
   const palavras = palavrasDoLado(lado)
   const [modal, setModal] = useState(null)
   const atualizado = async () => { await Promise.all([consulta.recarregar(), aoGravar()]) }
@@ -338,9 +347,9 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
         </section>
       })}
     </div>}</EstadoFinanceiro>
-    {modal?.tipo === 'editar' && <EstadoCadastroEmModal consulta={cadastros} aoFechar={() => setModal(null)}><ModalContaFinanceira lado={lado} conta={conta} cadastros={cadastros.dados} aoFechar={() => setModal(null)} aoGravar={atualizado} /></EstadoCadastroEmModal>}
-    {modal?.tipo === 'parcela' && <ModalParcelaFinanceira lado={lado} conta={conta} aoFechar={() => setModal(null)} aoGravar={atualizado} />}
-    {modal?.tipo === 'pagamento' && <ModalPagamentoFinanceiro lado={lado} conta={conta} parcela={modal.parcela} aoFechar={() => setModal(null)} aoGravar={atualizado} />}
+    {modal?.tipo === 'editar' && <EstadoCadastroEmModal consulta={cadastros} aoFechar={() => setModal(null)}>{(lidos) => <ModalContaFinanceira lado={lado} conta={contaDaJanela} cadastros={lidos} aoFechar={() => setModal(null)} aoGravar={atualizado} />}</EstadoCadastroEmModal>}
+    {modal?.tipo === 'parcela' && <ModalParcelaFinanceira lado={lado} conta={contaDaJanela} aoFechar={() => setModal(null)} aoGravar={atualizado} />}
+    {modal?.tipo === 'pagamento' && <ModalPagamentoFinanceiro lado={lado} conta={contaDaJanela} parcela={modal.parcela} aoFechar={() => setModal(null)} aoGravar={atualizado} />}
     {modal?.tipo === 'confirmar' && <ModalConfirmacaoFinanceira {...modal} aoFechar={() => setModal(null)} aoGravar={atualizado} />}
   </Modal>
 }

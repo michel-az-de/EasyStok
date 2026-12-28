@@ -22,6 +22,8 @@ const RECUSADO = recusa(400)
 const NAO_EXISTE = { status: 404, json: { error: { code: 'NOT_FOUND', message: 'Recurso nao encontrado', detail: 'Pedido não encontrado.' } } }
 const GENERICA = /Erro interno|Não deu certo|CorrelationId/
 const CONTINUA = 'O que você digitou continua aqui.'
+const VERSAO_NOVA = 'Este modelo possui uma versão mais recente. Atualize a lista antes de editar.'
+const CONVERSA = { id: 'c-ana', canal: 'WhatsApp', contatoNome: ANA.nome, contatoIdExterno: '5511999990000', clienteId: 'ana', temPedido: null, situacao: 'Assumida', assumidaPorUsuarioId: 'dona', assumidaPorNome: 'Pessoa de teste', naoLidas: 0, dentroDaJanela: true, origem: null, aguardaResposta: true, ultimaMensagemEm: agora, ultimaMensagemEntradaEm: agora, iniciadaEm: agora, ultimaMensagemTexto: 'Oi', numeroComanda: 1 }
 const MODELO = { id: 'M1', nome: 'Aviso', canal: 'Email', versao: 1, assuntoTemplate: 'Oi', corpoTemplate: 'Seu pedido saiu', aprovado: true }
 
 const browser = await chromium.launch({ headless: true })
@@ -31,17 +33,19 @@ async function abrir(largura, tela) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: toque ? 844 : 900 }, isMobile: toque, hasTouch: toque, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { id: 'dona', nome: 'Pessoa de teste' } })))
   // `falha[chave]` é a resposta de erro da vez; sem ela, a rota responde bem. `escrita` vale para toda gravação.
-  const mock = { falha: {}, escrita: RECUSADO, lidos: {} }
+  // `segura[chave]` deixa a leitura no ar até a prova soltar.
+  const mock = { falha: {}, escrita: RECUSADO, lidos: {}, segura: {} }
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname, metodo = req.method()
     if (!path.startsWith('/api/')) return route.continue()
     const ok = (data, extra = {}) => route.fulfill({ json: { data, ...extra } })
-    const ler = (chave, data, extra) => { mock.lidos[chave] = (mock.lidos[chave] ?? 0) + 1; return mock.falha[chave] ? route.fulfill(mock.falha[chave]) : ok(data, extra) }
+    const ler = async (chave, data, extra) => { mock.lidos[chave] = (mock.lidos[chave] ?? 0) + 1; await mock.segura[chave]; return mock.falha[chave] ? route.fulfill(mock.falha[chave]) : ok(data, extra) }
     if (metodo !== 'GET') return route.fulfill(typeof mock.escrita === 'function' ? mock.escrita(path) : mock.escrita)
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros', 'cardapio', 'financeiro', 'pedidos'].map((id) => ({ id, liberado: true })), acoes: ACOES })
     if (path === '/api/clientes') return ler('clientes', [ANA, BRUNO], { meta: { total: 2, totalCount: 2, page: 1, limit: 20, gastoTotalDaCarteira: 10000 } })
     if (path === '/api/produtos' || path === '/api/fornecedores' || path === '/api/cadastros/contas-bancarias') return ler(path.split('/').at(-1), [], { meta: { total: 0, totalCount: 0 } })
     if (/^\/api\/clientes\/(ana|bruno)$/.test(path)) { const c = path.endsWith('ana') ? ANA : BRUNO; return ler('ficha', { cliente: c, enderecos: [], telefones: c === BRUNO ? [{ id: 'tel-bruno', numero: BRUNO.telefone, principal: true }] : mock.telefones ?? [], documentos: [], alteracoes: [] }) }
+    if (path === `/api/atendimento/conversas/${CONVERSA.id}/dossie`) return ler('conversa', { cliente: { id: 'ana', nome: ANA.nome, telefone: ANA.telefone }, enderecos: [], tags: [], notas: [] })
     if (path.endsWith('/dossie')) {
       const c = path.includes('/ana/') ? ANA : BRUNO
       return ler('dossie', { cliente: { id: c.id, nome: c.nome, telefone: c.telefone, email: null, observacoes: null, motivoBloqueio: null, fotoUrl: null }, enderecos: [], tags: [{ tag: 'vizinha' }], notas: mock.notas ?? [], ultimosPedidos: [], itemFavorito: null, ultimaCompraEm: null, totalPedidos: 3, bloqueado: false, conversasRecentes: [], pedidoEmAndamento: null, contatoInformado: null, totalGasto: 300 })
@@ -50,7 +54,7 @@ async function abrir(largura, tela) {
     if (path === '/api/pedidos') return ler('pedidos', [PEDIDO], { meta: { total: 1, totalCount: 1 } })
     if (path === '/api/notificacoes/templates') return ok([MODELO], { meta: { totalCount: 1 } })
     if (path === `/api/notificacoes/templates/${MODELO.id}`) return ok(MODELO)
-    if (path === '/api/atendimento/conversas') return ok([])
+    if (path === '/api/atendimento/conversas') return ok(mock.conversas ?? [])
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
@@ -63,7 +67,10 @@ async function abrir(largura, tela) {
   return { contexto, page, mock, ir }
 }
 const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })
+// L04 e L05 (gravar e reler) rodam na prova-4124-clientes-gravacao-navegador.mjs, noutro processo: o teto do rodar-provas.mjs é de 180 s por arquivo.
+const GRAVACAO = process.env.PARTE_4124 === 'gravacao'
 const caso = async (nome, largura, fn, { tela = 'clientes', antes } = {}) => {
+  if (/^L0[45]/.test(nome) !== GRAVACAO) return
   if (process.env.SO && !new RegExp(process.env.SO).test(nome)) return
   const cena = await abrir(largura, tela)
   try {
@@ -75,7 +82,7 @@ const caso = async (nome, largura, fn, { tela = 'clientes', antes } = {}) => {
   } catch (e) {
     const motivo = e.message.split('\n').filter(Boolean).slice(0, 5).join(' | ').slice(0, 420)
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${motivo}`)
-    await cena.page.screenshot({ path: `${pasta}/clientes-${falhas.length}.png` }).catch(() => {})
+    await cena.page.screenshot({ path: `${pasta}/clientes-${GRAVACAO ? 'gravacao-' : ''}${falhas.length}.png` }).catch(() => {})
   } finally { await cena.contexto.close() }
 }
 // O alerta certo, uma vez só, e nenhuma frase genérica ao lado.
@@ -172,15 +179,27 @@ await caso('L04 modelo sem resposta pode repetir', 1440, async ({ page, mock }) 
   await botao(d, 'Salvar modelo').click()
   await alerta(d, 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.')
   // Se a primeira valeu, a segunda é recusada pela versão nova: fechar relê a lista.
-  const versaoNova = 'Este modelo possui uma versão mais recente. Atualize a lista antes de editar.'
-  mock.escrita = recusa(409, versaoNova)
+  mock.escrita = recusa(409, VERSAO_NOVA)
   await botao(d, 'Salvar modelo').click()
-  await alerta(d, `O cadastro não foi salvo. ${versaoNova} ${CONTINUA}`)
+  await alerta(d, `O cadastro não foi salvo. ${VERSAO_NOVA} ${CONTINUA}`)
   const relida = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/notificacoes/templates')
   await botao(d, 'Cancelar').click()
   await botao(page, 'Sair').click()
   await relida
 }, { tela: 'modelos', antes: (mock) => { mock.escrita = INTERNO } })
+// A recusa pela versão já diz que a lista envelheceu: fechar relê, mesmo sem dúvida antes.
+await caso('L04 modelo recusado pela versão nova', 1440, async ({ page }) => {
+  await page.getByRole('tab', { name: 'E-mail e SMS', exact: true }).click()
+  await botao(page, 'Editar').click()
+  const d = page.getByRole('dialog').last()
+  await d.getByLabel(/^Mensagem/).fill('Seu pedido saiu agora')
+  await botao(d, 'Salvar modelo').click()
+  await alerta(d, `O cadastro não foi salvo. ${VERSAO_NOVA} ${CONTINUA}`)
+  const relida = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/notificacoes/templates')
+  await botao(d, 'Cancelar').click()
+  await botao(page, 'Sair').click()
+  await relida
+}, { tela: 'modelos', antes: (mock) => { mock.escrita = recusa(409, VERSAO_NOVA) } })
 await caso('L04 edição recusada e sem resposta', 1440, async ({ page, mock }) => {
   const d = await ficha(page)
   await botao(d, 'Editar dados').click()
@@ -306,6 +325,60 @@ for (const largura of [1440, 390]) await caso('L05 a releitura que também cai',
   await confirmada('ficha', 't3', 'Adicionar telefone', /^Telefone/, '11977776666', 'Adicionar telefone', '(11) 97777-6666')
   await confirmada('dossie', 'n2', 'Adicionar nota', 'Texto da nota', 'Mora no fundo.', 'Fixar nota', 'Mora no fundo.')
 })
+// Enquanto a ficha confere, ela diz: sem isto a pessoa olhava a lista velha achando que era a de agora.
+for (const largura of [1440, 390]) await caso('L05 a ficha diz que está conferindo', largura, async ({ page, mock }) => {
+  const d = await ficha(page)
+  mock.escrita = INTERNO
+  const segurar = (leitura) => { let soltar; mock.segura[leitura] = new Promise((r) => { soltar = r }); return () => { delete mock.segura[leitura]; soltar() } }
+  for (const { aba, leitura, abrirPor, campo, valor, gravar, conferindo, caiu, chegou, naTela } of [
+    { leitura: 'dossie', abrirPor: 'Adicionar nota', campo: 'Texto da nota', valor: 'Prefere sem cebola.', gravar: 'Fixar nota', conferindo: 'Conferindo as notas e as tags…', caiu: 'Não deu para atualizar as notas e as tags.', chegou: () => { mock.notas = [{ id: 'n1', texto: 'Prefere sem cebola.', autor: 'Pessoa de teste', criadoEm: agora }] }, naTela: 'Prefere sem cebola.' },
+    { aba: /Telefones/, leitura: 'ficha', abrirPor: 'Adicionar telefone', campo: /^Telefone/, valor: '11988887777', gravar: 'Adicionar telefone', conferindo: 'Conferindo os endereços e os telefones…', caiu: 'Não deu para atualizar os endereços e os telefones.', chegou: () => { mock.telefones = [{ id: 't2', numero: '+5511988887777', principal: false }] }, naTela: '(11) 98888-7777' },
+  ]) {
+    if (aba) await d.getByRole('tab', { name: aba }).click()
+    const sinal = d.getByRole('status').getByText(conferindo, { exact: true })
+    const atras = page.locator('[role=alert]').filter({ hasText: caiu })
+    mock.falha[leitura] = INTERNO
+    let soltar = segurar(leitura)
+    await botao(d, abrirPor).click()
+    const modal = page.getByRole('dialog').last()
+    await modal.getByLabel(campo).fill(valor)
+    await botao(modal, gravar).click()
+    await modal.getByRole('alert').waitFor()
+    // Com a janela aberta, o aviso da ficha espera: atrás dela ninguém o vê.
+    const resposta = page.waitForResponse((r) => r.request().method() === 'GET' && r.status() === 500)
+    soltar(); await resposta; await page.waitForTimeout(150)
+    assert.equal(await atras.count(), 0, 'o aviso não entra atrás da janela')
+    await botao(modal, 'Cancelar').click()
+    await botao(page, 'Sair').click()
+    await alerta(d, caiu)
+    assert.equal(await sinal.count(), 0, 'com a resposta, ninguém está conferindo')
+    soltar = segurar(leitura); delete mock.falha[leitura]; chegou()
+    await botao(atras, 'Tentar de novo').click()
+    await sinal.waitFor()
+    assert.equal(await atras.count(), 0, 'o aviso antigo sai enquanto confere')
+    soltar()
+    await d.getByText(naTela, { exact: true }).first().waitFor()
+    assert.equal(await sinal.count(), 0, 'conferido, o sinal sai')
+  }
+})
+// A Ficha do Atendimento mostra a mesma pessoa: sem resposta, ela também relê, para ninguém repetir por lá.
+await caso('L05 a Ficha do Atendimento relê na dúvida', 1440, async ({ page, mock }) => {
+  await page.locator('tbody tr').first().waitFor({ timeout: 60000 })
+  const d = await ficha(page)
+  mock.escrita = INTERNO
+  for (const [aba, abrirPor, campo, valor, gravar] of [[null, 'Adicionar nota', 'Texto da nota', 'Prefere sem cebola.', 'Fixar nota'], [/Telefones/, 'Adicionar telefone', /^Telefone/, '11988887777', 'Adicionar telefone']]) {
+    if (aba) await d.getByRole('tab', { name: aba }).click()
+    await botao(d, abrirPor).click()
+    const modal = page.getByRole('dialog').last()
+    await modal.getByLabel(campo).fill(valor)
+    const relida = page.waitForRequest((r) => new URL(r.url()).pathname === `/api/atendimento/conversas/${CONVERSA.id}/dossie`)
+    await botao(modal, gravar).click()
+    await relida.catch(() => { throw new Error(`${gravar}: a Ficha do Atendimento não releu`) })
+    await modal.getByRole('alert').waitFor()
+    await botao(modal, 'Cancelar').click()
+    await botao(page, 'Sair').click()
+  }
+}, { antes: (mock) => { mock.conversas = [CONVERSA] } })
 await caso('L07 PDF e foto', 390, async ({ page }) => {
   const d = await ficha(page)
   await d.getByRole('button', { name: 'Baixar PDF' }).click()

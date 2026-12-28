@@ -90,7 +90,8 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
     if (motivoDaNovaCategoria(nomeNovaCategoria) || algumPassaDoLimite([nomeNovaCategoria, 100]) || criacao.ocupado) return
     const corpo = corpoDaNovaCategoria(nomeNovaCategoria, lado)
     let nova = null
-    const naLista = async () => (await listarCategoriasFinanceiras()).find((item) => item.ativa && item.nome === corpo.nome && item.tipo === corpo.tipo)
+    // O nome repetido é o da API: mesmo nível, sem olhar maiúsculas; a de Ambas também serve a esta conta.
+    const naLista = async () => (await listarCategoriasFinanceiras()).find((item) => item.ativa && !item.parentId && item.nome.toLowerCase() === corpo.nome.toLowerCase() && [corpo.tipo, 'Ambas'].includes(item.tipo))
     const ok = await criacao.executar(async () => {
       // #4124: sem resposta, ou recusada porque já existe, a categoria pode estar na lista: achada, é ela que entra na escolha.
       const resposta = await salvarCadastroFinanceiro('categorias', corpo).catch(async (erro) => {
@@ -160,7 +161,7 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
     {podeCriarCategoria && criandoCategoria && <fieldset className={css.novaCategoria}><legend className="sr">Nova categoria</legend>
       <CampoTexto ref={campoNovaCategoria} rotulo={`Nome da nova categoria de ${tipo.toLowerCase()}`} limite={100} erro={fraseDaFalha(criacao, 'A categoria não foi salva.', { fica: CONTINUA_AQUI, comChave: true })} value={nomeNovaCategoria} onChange={(e) => setNomeNovaCategoria(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criarCategoria() } }} />
       <Botao variante="primario" disabled={Boolean(motivoDaNovaCategoria(nomeNovaCategoria)) || algumPassaDoLimite([nomeNovaCategoria, 100]) || criacao.ocupado} onClick={criarCategoria}>{criacao.ocupado ? 'Criando…' : 'Criar categoria'}</Botao>
-      <Botao variante="texto" disabled={criacao.ocupado} onClick={() => { voltarPara.current = botaoNovaCategoria; setCriandoCategoria(false); setNomeNovaCategoria('') }}>Não criar categoria</Botao>
+      <Botao variante="texto" disabled={criacao.ocupado} onClick={() => { voltarPara.current = botaoNovaCategoria; setCriandoCategoria(false); setNomeNovaCategoria(''); criacao.limpar() }}>Não criar categoria</Botao>
     </fieldset>}
     {!categorias.length && !criandoCategoria && <p className={css.aviso}>{podeCriarCategoria ? `Ainda não há categoria de ${tipo.toLowerCase()}. Use "+ Nova categoria" para criar a primeira.` : `Ainda não há categoria de ${tipo.toLowerCase()}. Peça a quem administra a loja para cadastrar uma.`}</p>}
     {!conta && <>

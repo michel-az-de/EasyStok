@@ -52,24 +52,26 @@ export function useRelacionamentoCliente(clienteId, contexto) {
   const chave = `${clienteId}:${empresaId}:${identidade}`
   const [estado, definir] = useState({ chave: null, dados: null, erro: null, lida: -1 })
   const [revisao, reler] = useState(0)
-  const emDuvida = useRef(false)
+  // #4124: a gravação sem resposta deixa estas notas em dúvida até uma releitura valer. Guarda a chave: a dúvida é desta pessoa.
+  const [duvida, duvidar] = useState(null)
   useEffect(() => {
     if (!clienteId) return undefined
     const abortar = new AbortController()
     api.obterRelacionamentoCliente(clienteId, { empresaId, identidade }, abortar.signal).then(
-      dados => { if (abortar.signal.aborted) return; emDuvida.current = false; definir({ chave, dados, erro: null, lida: revisao }) },
-      e => { if (!abortar.signal.aborted) definir(atual => ({ chave, dados: atual.chave === chave ? atual.dados : null, erro: e, emDuvida: emDuvida.current, lida: revisao })) },
+      dados => { if (abortar.signal.aborted) return; duvidar(null); definir({ chave, dados, erro: null, lida: revisao }) },
+      e => { if (!abortar.signal.aborted) definir(atual => ({ chave, dados: atual.chave === chave ? atual.dados : null, erro: e, lida: revisao })) },
     )
     return () => abortar.abort()
   }, [chave, clienteId, empresaId, identidade, revisao])
   const atual = estado.chave === chave
   const dados = atual ? estado.dados : null
   const lida = atual && estado.lida === revisao
+  const emDuvida = Boolean(dados) && duvida === chave
   return {
     dados, carregando: Boolean(clienteId) && !lida, erro: lida && !dados ? estado.erro : null,
-    desatualizado: lida && dados && estado.emDuvida ? estado.erro : null,
+    conferindo: emDuvida && !lida, desatualizado: emDuvida && lida ? estado.erro : null,
     recarregar: () => reler(r => r + 1),
-    conferir: () => { emDuvida.current = true; reler(r => r + 1) },
+    conferir: () => { duvidar(chave); reler(r => r + 1) },
     aplicar: mudanca => definir(a => (a.chave === chave && a.dados ? { ...a, dados: mudanca(a.dados) } : a)),
   }
 }

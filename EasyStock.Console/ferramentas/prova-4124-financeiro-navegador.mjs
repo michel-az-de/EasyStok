@@ -32,6 +32,7 @@ async function novaPagina(largura) {
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname, metodo = req.method()
     if (!path.startsWith('/api/')) return route.continue()
+    if (metodo === 'GET' && mock.demora[path]) await new Promise((r) => setTimeout(r, mock.demora[path]))
     const ok = (data, meta = {}) => route.fulfill({ json: { data, meta } })
     const chave = Object.keys(mock.falha).find((c) => mock.falha[c] && (metodo === 'GET' ? !c.includes(' ') && path.endsWith(c) : c.startsWith(`${metodo} `) && path.endsWith(c.split(' ')[1])))
     if (chave) return route.fulfill(mock.falha[chave])
@@ -57,7 +58,7 @@ const paginas = {}
 const descartar = async (largura) => { await paginas[largura]?.contexto.close(); delete paginas[largura] }
 async function abrir(largura, tela, { falha = {}, conta = CONTA, vazio = false, inativos = false } = {}) {
   const cena = paginas[largura] ??= await novaPagina(largura)
-  Object.assign(cena.mock, { falha: { ...falha }, conta: structuredClone(conta), vazio, inativos, novas: [] })
+  Object.assign(cena.mock, { falha: { ...falha }, conta: structuredClone(conta), vazio, inativos, novas: [], demora: {} })
   // A tela vizinha no meio faz a da vez montar e ler de novo.
   await cena.page.goto(`${URL_CONSOLE}/#/m/financeiro/fechamentos-legados`, { timeout: 60000 })
   await cena.page.getByText('Nenhum fechamento do aparelho', { exact: true }).waitFor({ timeout: 60000 })
@@ -65,6 +66,7 @@ async function abrir(largura, tela, { falha = {}, conta = CONTA, vazio = false, 
   return cena
 }
 const caso = async (nome, largura, tela, opcoes, fn) => {
+  if (process.env.SO && !new RegExp(process.env.SO).test(nome)) return
   let cena
   if (opcoes.paginaNova) await descartar(largura)
   try { cena = await abrir(largura, tela, opcoes); await fn(cena); console.log(`ok    ${largura} ${nome}`) } catch (e) {
@@ -261,6 +263,56 @@ try {
     await botao(modal, 'Criar categoria').click()
     await modal.locator('option[value="gas"]').waitFor({ state: 'attached' })
     assert.equal(await modal.getByRole('combobox', { name: 'Categoria financeira' }).inputValue(), 'gas')
+  })
+  // Já existe com outra escrita ("GÁS", de Ambas): é ela que entra; a filha de mesmo nome, em outro nível, não.
+  await caso('F03 categoria que já existe com outra escrita', 1440, 'pagar', { falha: { 'POST /financeiro/categorias': recusa('Já existe categoria ativa com este nome no mesmo nível.') } }, async ({ page, mock }) => {
+    await botao(page, 'Nova conta a pagar').click()
+    const modal = page.getByRole('dialog', { name: 'Nova conta a pagar' })
+    await botao(modal, '+ Nova categoria').click()
+    await modal.getByRole('textbox', { name: /^Nome da nova categoria/ }).fill('gás')
+    mock.novas = [{ id: 'filha', nome: 'Gás', tipo: 'Despesa', ativa: true, parentId: 'cat' }, { id: 'gas', nome: 'GÁS', tipo: 'Ambas', ativa: true, parentId: null }]
+    await botao(modal, 'Criar categoria').click()
+    await modal.locator('option[value="gas"]').waitFor({ state: 'attached' })
+    assert.equal(await modal.getByRole('combobox', { name: 'Categoria financeira' }).inputValue(), 'gas')
+  })
+  for (const largura of [1440, 390]) await caso('F03 a releitura das categorias que cai não leva a conta digitada', largura, 'pagar', { falha: { 'POST /financeiro/categorias': INTERNO } }, async ({ page, mock }) => {
+    await botao(page, 'Nova conta a pagar').click()
+    const modal = page.getByRole('dialog', { name: 'Nova conta a pagar' })
+    await modal.getByRole('textbox', { name: 'Descrição' }).fill('Botijão')
+    await botao(modal, '+ Nova categoria').click()
+    await modal.getByRole('textbox', { name: /^Nome da nova categoria/ }).fill('Gás')
+    await botao(modal, 'Criar categoria').click()
+    const duvida = modal.getByText('Não deu para saber se a categoria foi salva. Pode tentar de novo: não vai duplicar.', { exact: true })
+    await duvida.waitFor()
+    // Desistir e abrir de novo começa limpo: o erro era do nome que saiu.
+    await botao(modal, 'Não criar categoria').click()
+    await botao(modal, '+ Nova categoria').click()
+    assert.equal(await duvida.count(), 0, 'o erro antigo não volta sobre o campo vazio')
+    await modal.getByRole('textbox', { name: /^Nome da nova categoria/ }).fill('Gás')
+    Object.assign(mock.falha, { 'POST /financeiro/categorias': null, '/financeiro/categorias': INTERNO })
+    const caiu = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith('/financeiro/categorias') && r.status() === 500)
+    await botao(modal, 'Criar categoria').click()
+    await caiu
+    await page.waitForTimeout(200)
+    assert.equal(await modal.getByRole('textbox', { name: 'Descrição' }).inputValue(), 'Botijão')
+    assert.equal(await modal.getByRole('combobox', { name: 'Categoria financeira' }).locator('option:checked').textContent(), 'Gás')
+  })
+  // O pagamento entrou e a conta não releu antes da lista: a tela segue de pé e diz o que não abriu.
+  for (const [nome, acao, conta, tela, preencher] of [
+    ['pagamento', 'Registrar pagamento', CONTA, 'pagar', async (modal) => { await modal.getByRole('combobox', { name: 'Forma de pagamento' }).selectOption('pix'); await modal.getByRole('button', { name: /^Pagar R/ }).click() }],
+    ['parcela', 'Adicionar parcela', RASCUNHO, 'pagar/todas', async (modal) => { await modal.getByRole('textbox', { name: 'Valor da parcela' }).fill('10'); await botao(modal, 'Salvar').click() }],
+    ['edição', 'Editar conta', RASCUNHO, 'pagar/todas', async (modal) => { await modal.getByRole('textbox', { name: 'Descrição' }).fill('Compra de caixas'); await botao(modal, 'Salvar').click() }],
+  ]) await caso(`F03 ${nome} com a conta que não releu`, 1440, tela, { conta }, async ({ page, mock }) => {
+    await botao(await detalhe(page), acao).click()
+    const modal = page.getByRole('dialog', { name: acao })
+    mock.falha['/contas-a-pagar/conta'] = INTERNO; mock.demora['/api/contas-a-pagar'] = 500
+    const caiu = page.waitForResponse((r) => r.status() === 500)
+    await preencher(modal)
+    await caiu; await page.waitForTimeout(150)
+    assert.equal(await page.getByRole('dialog', { name: 'Nova conta a pagar' }).count(), 0, 'a edição não vira conta nova no meio da gravação')
+    await modal.waitFor({ state: 'detached' })
+    await leitura(page, mock, '/contas-a-pagar/conta', 'Esta conta não abriu.')
+    await page.getByRole('dialog', { name: 'Compra de embalagens' }).getByRole('heading', { name: /^Parcela 1/ }).waitFor()
   })
   for (const [tela, abrirNovo, texto, rota, falta] of [
     ['categorias', 'Nova categoria', 'A categoria não foi salva.', 'POST /financeiro/categorias', 'Falta: nome.'],

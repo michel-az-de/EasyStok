@@ -59,7 +59,7 @@ const caso = async (nome, largura, fn, { hash = '#/m/financeiro/caixa', ...ajust
   } catch (e) {
     const motivo = e.message.split('\n').filter(Boolean).slice(0, 5).join(' | ').slice(0, 420)
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${motivo}`)
-    await cena.page.screenshot({ path: `${pasta}/caixa-falha-${falhas.length}.png` }).catch(() => {})
+    await cena.page.screenshot({ path: `${pasta}/caixa-falha-${largura}-${falhas.length}.png` }).catch(() => {})
   } finally { await cena.contexto.close() }
 }
 // Um alerta só na tela, com a frase exata, e nenhuma frase genérica.
@@ -82,7 +82,8 @@ const preencher = async (dialogo) => {
 }
 
 try {
-  for (const largura of [1440, 390]) {
+  // Em 390 px roda a prova-4124-caixa-celular-navegador.mjs, noutro processo: o teto do rodar-provas.mjs é de 180 s por arquivo.
+  for (const largura of [Number(process.env.LARGURA_4124 ?? 1440)]) {
     await caso('F07 a falha do estorno fica no quadro do estorno', largura, async ({ page, mock }) => {
       await page.getByRole('button', { name: /^Mais opções de / }).first().click()
       await page.getByRole('menuitem', { name: 'Estornar' }).click()

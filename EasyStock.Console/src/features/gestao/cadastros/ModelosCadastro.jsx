@@ -110,7 +110,7 @@ function EditorModelo({ contexto, editor, aoMudar, aoFechar, aoSalvo }) {
   const [catalogo, catalogar] = useState([])
   const formulario = useRef(null)
   const emVoo = useRef(false)
-  // #4124: sem resposta, o modelo pode já ter ganhado versão: fechar relê a lista.
+  // #4124: sem resposta, o modelo pode já ter ganhado versão; no 409, ganhou. Fechar relê a lista.
   const emDuvida = useRef(false)
   const problemas = problemasDoModelo(dados)
   // #2792: as variáveis {{ x }} do evento viram dica da Mensagem; erro ou 403 só deixam o campo sem dica.
@@ -130,7 +130,7 @@ function EditorModelo({ contexto, editor, aoMudar, aoFechar, aoSalvo }) {
       if (salvar) { await salvarCadastro('modelos', dados, contexto); aoSalvo() }
       else mostrarPrevia(await previaModeloCadastro(dados, contexto))
     } catch (e) {
-      if (salvar && semConfirmacao(e)) emDuvida.current = true
+      if (salvar && (semConfirmacao(e) || e.status === 409)) emDuvida.current = true
       falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO
         : salvar ? falhaDeEscrita('O cadastro não foi salvo.', e, { fica: CONTINUA_AQUI, comChave: true }) : e.message)
     } finally { emVoo.current = false; ocupar(false) }

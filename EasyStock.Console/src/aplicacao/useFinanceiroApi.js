@@ -43,5 +43,6 @@ export function useOperacaoFinanceira(aoGravar) {
   }
   // Ao fechar o formulário, a tela de trás mostra como ficou.
   const aoSair = () => { if (emDuvida.current) aoGravar?.() }
-  return { ...estado, executar, aoSair }
+  const limpar = () => setEstado({ ocupado: false, erro: null })
+  return { ...estado, executar, aoSair, limpar }
 }

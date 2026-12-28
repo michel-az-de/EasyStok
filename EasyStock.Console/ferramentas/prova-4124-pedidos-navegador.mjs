@@ -69,7 +69,7 @@ const caso = async (nome, largura, fn, antes) => {
     await fn(cena); console.log(`ok    ${largura} ${nome}`)
   } catch (e) {
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${e.message.split('\n').filter(Boolean).slice(0, 4).join(' | ').slice(0, 380)}`)
-    await cena.page.screenshot({ path: `${pasta}/falha-pedidos-${falhas.length}.png` }).catch(() => {})
+    await cena.page.screenshot({ path: `${pasta}/falha-pedidos-${largura}-${falhas.length}.png` }).catch(() => {})
   } finally { await cena.contexto.close() }
 }
 const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })
@@ -102,7 +102,8 @@ const confirmarCancelar = async (cena, janela) => {
 const BASE = 'O pedido sai da fila e o que já saiu do estoque volta. Não dá para desfazer.'
 
 try {
-  for (const largura of [1440, 390]) {
+  // Em 390 px roda a prova-4124-pedidos-celular-navegador.mjs, noutro processo: o teto do rodar-provas.mjs é de 180 s por arquivo.
+  for (const largura of [Number(process.env.LARGURA_4124 ?? 1440)]) {
     await caso('P02 cancelar que falha diz o que houve e guarda o motivo', largura, async (cena) => {
       cena.mock.falha.cancelar = RECUSADO
       const janela = await abrirCancelar(cena, ANA)
