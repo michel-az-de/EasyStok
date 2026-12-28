@@ -123,6 +123,9 @@ function ReceberNoDetalhe({ pedido, sugerido, temConversa, aoVoltar, aoRegistrar
   const formas = useMetodosPagamento()
   const campo = useRef(null)
   useEffect(() => { campo.current?.focus() }, [])
+  // #4124: no celular a recusa nascia abaixo da dobra.
+  const aviso = useRef(null)
+  useEffect(() => { if (recusa) aviso.current?.scrollIntoView?.({ block: 'nearest' }) }, [recusa])
   const alto = moedaAltaDemais(centavos)
   const valido = centavos > 0 && !alto && Boolean(metodo) && !formas.carregando && !formas.erro
   async function confirmar(e) {
@@ -141,7 +144,7 @@ function ReceberNoDetalhe({ pedido, sugerido, temConversa, aoVoltar, aoRegistrar
       opcoes={[{ valor: '', rotulo: formas.carregando ? 'Carregando formas…' : 'Selecione' }, ...formas.opcoes]} />
     {formas.erro && <div className={css.recusa} role="alert"><p>{falhaDeLeitura('As formas de pagamento não carregaram.', formas.falha)}</p>
       {saidaDaFalha(formas.falha) && <Botao onClick={formas.recarregar}>Tentar de novo</Botao>}</div>}
-    {recusa && <p className={css.recusa} role="alert">{recusa}</p>}
+    {recusa && <p ref={aviso} className={css.recusa} role="alert">{recusa}</p>}
     <div className={css.acoesReceber}>
       <Botao tipo="submit" variante="primario" disabled={!valido || enviando} aria-busy={enviando || undefined}>{enviando ? 'Registrando…' : 'Confirmar pagamento'}</Botao>
       <Botao disabled={enviando} onClick={aoVoltar}>Voltar</Botao>

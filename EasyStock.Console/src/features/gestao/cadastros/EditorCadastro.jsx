@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { enderecoDeEntregaDoCadastro, erroDoEnderecoDoCadastro, erroDoTelefoneExtra, gravaEnderecoDoCadastro } from '../../../dominio/fichaCliente'
-import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura } from '../../../dominio/falha'
+import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, semConfirmacao as semResposta } from '../../../dominio/falha'
 import { avisoDeCelularBr, avisoDoDocumentoDoCadastro, erroDoDocumentoDoCadastro, erroDoEmailDoCadastro } from '../../../dominio/validacaoDoCadastro'
 import { adicionarEnderecoCliente, alternarAtividadeCadastro, buscarClientesParecidos, listarCategoriasCadastro, obterCadastro, salvarCadastro, useRelacionamentoCliente } from '../../../aplicacao/cadastros'
 import { useSugestaoCadastro } from '../../../aplicacao/useSugestaoCadastro'
@@ -17,7 +17,7 @@ import { RelacionamentoCliente } from './RelacionamentoCliente'
 import { LeituraDoCliente } from './LeituraDoCliente'
 import { lerMoeda } from '../../../dominio/formato'
 import { avisoDeDuplicado, duplicadosDoCliente, termoDeDuplicado } from '../../../dominio/clienteDuplicado'
-import { bloqueiaRepeticaoDoCadastro, CAMPOS_CLIENTE, categoriasRaiz, subcategoriasDe, confirmacaoDeAtividade, emAtividadeCadastro, mensagemDeAtividade, temAtividadeNoEditor, errosDoFormularioCadastro, MENSAGEM_CADASTRO_REPETIDO, motivoDoCadastroVazio, mudarDadosCadastro, OBRIGATORIOS_CADASTRO, reconferirCadastroCliente, documentoNaTela, telefoneNaTela } from '../../../dominio/cadastros'
+import { bloqueiaRepeticaoDoCadastro, CAMPOS_CLIENTE, categoriasRaiz, subcategoriasDe, confirmacaoDeAtividade, emAtividadeCadastro, mensagemDeAtividade, temAtividadeNoEditor, errosDoFormularioCadastro, MENSAGEM_CADASTRO_REPETIDO, mensagemDoQueJaExiste, motivoDoCadastroVazio, mudarDadosCadastro, OBRIGATORIOS_CADASTRO, reconferirCadastroCliente, documentoNaTela, telefoneNaTela } from '../../../dominio/cadastros'
 import css from './cadastros.module.css'
 import perfil from './perfilDoCliente.module.css'
 
@@ -177,7 +177,10 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
           const enderecos = inicial?.id ? (await obterCadastro('clientes', atual.id, contexto)).detalhe?.enderecos : []
           const entrega = enderecoDeEntregaDoCadastro(dados, { empresaId: contexto.empresaId, inicial, enderecos })
           if (entrega) await adicionarEnderecoCliente(atual.id, entrega, contexto)
-        } catch (e) { aviso = `Cadastro salvo, mas o endereço de entrega não foi gravado: ${e.message} Adicione em Endereços, na ficha.` }
+        } catch (e) {
+          aviso = semResposta(e) ? 'Cadastro salvo. Não deu para saber se o endereço de entrega foi gravado. Confira em Endereços, na ficha.'
+            : `${falhaDeLeitura('Cadastro salvo. O endereço de entrega não foi gravado.', e)} Adicione em Endereços, na ficha.`
+        }
       }
       if (montado.current) aoSalvo({ anterior: inicial, atual, aviso })
     } catch (e) {
@@ -187,14 +190,14 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       // #2457 (B5): erro de validação da API vai para baixo do campo; o aviso geral só diz para conferir.
       const camposComErro = e.campos ?? {}
       if (Object.keys(camposComErro).length) { definirErros(camposComErro); focarPrimeiroErro() }
-      const repetido = e.status === 409 && !id && e.codigo !== 'IDEMPOTENCY_IN_FLIGHT'
+      const repetido = !id && e.codigo === 'DUPLICATE_RESOURCE'
       const motivo = Object.keys(camposComErro).length ? `Confira os campos destacados: ${Object.values(camposComErro).join(' ')}`
-        : repetido ? 'Já existe um cadastro com estes dados. Confira nome, código e documento.' : e.message
+        : repetido ? mensagemDoQueJaExiste(tela) : e.message
       // #4124: sem confirmação num cadastro novo sem chave, o aviso próprio abaixo já conta a falha.
       falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO
         : semConfirmacao ? null
         : e.status === 409 && id ? conflitoCliente ? 'Este cadastro mudou. O que você digitou continua aqui. Confira a versão atual antes de salvar novamente.' : 'Este cadastro mudou. Feche e abra novamente para conferir a versão atual. O que você digitou continua aqui.'
-        : falhaDeEscrita('O cadastro não foi salvo.', { status: e.status, codigo: e.codigo, message: motivo }, { fica: CONTINUA_AQUI, comChave: !id && tela !== 'bancos' }))
+        : falhaDeEscrita('O cadastro não foi salvo.', { status: e.status, codigo: e.codigo, message: motivo }, { fica: CONTINUA_AQUI, comChave: true }))
       if (conflitoCliente) { aoMudar({ ...editor, conflito: true, reconferido: false }); definirVersaoAtual(null) }
       if (semConfirmacao) aoMudar({ ...editor, semConfirmacao: true })
     } finally { concluir() }

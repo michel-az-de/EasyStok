@@ -9,6 +9,7 @@ import { Modal } from '../../../componentes/Modal'
 import { Pilula } from '../../../componentes/Pilula'
 import { Vazio } from '../../../componentes/Vazio'
 import { telefoneNaTela } from '../../../dominio/cadastros'
+import { semConfirmacao } from '../../../dominio/falha'
 import { AvisoDeFalha } from './AvisoDeFalha'
 import { AVISO_NAO_CELULAR, avisoDeCelularBr } from '../../../dominio/validacaoDoCadastro'
 import { abasDaFicha, aplicarNaFicha, corpoDoEndereco, corpoDoTelefone, ENDERECO_VAZIO, enderecoVaiComoPadrao, erroDoTelefoneExtra, errosDoEndereco, linhaDoEndereco, mensagemDaFicha, resumoDePedidos, telefonesDaFicha } from '../../../dominio/fichaCliente'
@@ -143,7 +144,11 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
       escolher(null); avisar(SUCESSO[acao])
       definirListas(atual => aplicarNaFicha(atual, acao, alvo, corpo, resposta?.id))
       sincronizar()
-    } catch (e) { if (montado.current) falhar(mensagemDaFicha(acao, e)) }
+    } catch (e) {
+      if (!montado.current) return
+      falhar(mensagemDaFicha(acao, e))
+      if (semConfirmacao(e)) sincronizar()
+    }
     finally { emVoo.current = false; if (montado.current) ocupar(false) }
   }
 
@@ -168,7 +173,7 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
     {/* #2734: a região de aviso fica sempre na tela; o leitor de tela só anuncia o que muda dentro dela. */}
     <div role="status" className={css.vivo}>{sucesso && <p className={css.sucesso}>{sucesso}</p>}</div>
     {!intencao && erro && <p className={css.erro} role="alert">{erro}</p>}
-    {!intencao && naoAbriu && <AvisoDeFalha oQue="O pedido não abriu." erro={naoAbriu.e} aoRepetir={() => verPedido(naoAbriu.item)} aoAtualizar={() => { anotarNaoAbriu(null); pedidos.recarregar() }} />}
+    {!intencao && naoAbriu && <AvisoDeFalha oQue="O pedido não abriu." erro={naoAbriu.e} aoRepetir={() => verPedido(naoAbriu.item)} aoAtualizar={() => { anotarNaoAbriu(null); pedidos.recarregar() }} aoFechar={() => anotarNaoAbriu(null)} />}
     <BarraDeAbas abas={abas} ativa={ativa} aoTrocar={escolherAba} idPainel={idPainel} prefixoId={prefixoAba} rotulo="Partes da ficha" rolavel className={perfil.abas} />
     <div role="tabpanel" id={idPainel} aria-labelledby={`${prefixoAba}-${ativa}`} tabIndex={0} className={perfil.painelDaAba}>
     {ativa === 'pedidos' && <section aria-labelledby={ids.pedidos}>

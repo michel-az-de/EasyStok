@@ -27,12 +27,13 @@ export const falhaDeLeitura = (oQue, erro) => juntar(oQue, motivoDaLeitura(erro)
 // O botão ao lado da falha de leitura: sem permissão, repetir não adianta; o que sumiu pede a lista nova.
 export const saidaDaFalha = (erro) => (semAcesso(erro) ? null : erro?.status === 404 ? 'atualizar' : 'repetir')
 
-// `fica` é o que continua na tela (CONTINUA_AQUI, em formulário). `comChave`: a rota tem chave de idempotência.
-export function falhaDeEscrita(oQue, erro, { fica = '', comChave = false } = {}) {
+// `fica` é o que continua na tela (CONTINUA_AQUI, em formulário). Sem resposta: `comChave` diz que repetir não duplica;
+// `onde`, em que lugar conferir antes de repetir.
+export function falhaDeEscrita(oQue, erro, { fica = '', comChave = false, onde = '' } = {}) {
   if (ENVIO_REPETIDO.has(erro?.codigo)) return motivo(erro)
   if (semAcesso(erro)) return falhaDeLeitura(oQue, erro)
   if (!semConfirmacao(erro)) return juntar(oQue, motivo(erro), fica)
   const feito = oQue.charAt(0).toLowerCase() + oQue.slice(1).replace(' não ', ' ')
   return juntar(erro.codigo === 'SEM_CONEXAO' && erro.message, `Não deu para saber se ${feito}`,
-    comChave ? 'Pode tentar de novo: não vai duplicar.' : 'Confira antes de repetir.')
+    comChave ? 'Pode tentar de novo: não vai duplicar.' : juntar('Confira', onde, 'antes de repetir.'))
 }

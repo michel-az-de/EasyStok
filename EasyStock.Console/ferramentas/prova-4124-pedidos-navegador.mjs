@@ -21,6 +21,7 @@ const RESUMO = { pedidos: 3, vendas: 2, vendido: 80, ticketMedio: 40, aReceber: 
 const RECUSA = 'O pedido já saiu para entrega.'
 const INTERNO = { status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Erro interno do servidor', detail: 'Ocorreu um erro inesperado. Use o CorrelationId para rastreamento.' } } }
 const RECUSADO = { status: 400, json: { error: { code: 'VALIDATION_ERROR', message: RECUSA } } }
+const SEM_PERMISSAO = { status: 403, json: { error: { code: 'FORBIDDEN', message: 'Acesso negado', detail: 'Seu perfil não abre pedidos.' } } }
 const SUMIU = { status: 404, json: { error: { code: 'NOT_FOUND', message: 'Recurso nao encontrado', detail: 'Pedido não encontrado.' } } }
 const GENERICA = /Erro interno|Não deu certo|CorrelationId/
 const ACOES = Object.fromEntries(['verPedidos', 'cancelarPedido', 'cancelarPedidoPago', 'atenderConversas'].map((n) => [n, true]))
@@ -39,7 +40,7 @@ async function abrir(largura) {
     const ou = (nome, data, extra) => (mock.falha[nome] ? route.fulfill(mock.falha[nome]) : ok(data, extra))
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros'].map((id) => ({ id, liberado: true })), acoes: ACOES })
     if (path.endsWith('/cancelar') && metodo === 'POST') return ou('cancelar', { status: 'cancelado', ...(mock.avisos ? { avisos: mock.avisos } : {}) })
-    if (path.endsWith('/pagamentos') && metodo === 'POST') return ok({})
+    if (path.endsWith('/pagamentos') && metodo === 'POST') return ou('receber', {})
     if (path === '/api/pedidos/resumo') return ou('resumo', RESUMO)
     if (path === '/api/pedidos') { mock.listas.push(Object.fromEntries(url.searchParams)); return ou('lista', PEDIDOS, { meta: { totalCount: 3 } }) }
     const um = PEDIDOS.find((p) => path === `/api/pedidos/${p.id}`)
@@ -108,8 +109,12 @@ try {
       await confirmarCancelar(cena, janela)
       await alerta(janela, `O pedido não foi cancelado. ${RECUSA} O que você digitou continua aqui.`)
       cena.mock.falha.cancelar = INTERNO
+      const lidas = cena.mock.listas.length
       await cena.tocar(botao(janela, 'Cancelar pedido'))
-      await alerta(janela, 'Não deu para saber se o pedido foi cancelado. Confira antes de repetir.')
+      await alerta(janela, 'Não deu para saber se o pedido foi cancelado. Confira na lista antes de repetir.')
+      // "Confira na lista" só vale com a lista de agora.
+      for (let i = 0; i < 40 && cena.mock.listas.length === lidas; i += 1) await cena.page.waitForTimeout(50)
+      assert.ok(cena.mock.listas.length > lidas, 'releu a lista')
       assert.equal(await janela.getByLabel('Motivo do cancelamento').inputValue(), 'Cliente desistiu')
     })
     await caso('P03 a janela de cancelar diz o que acontece com estoque e dinheiro', largura, async (cena) => {
@@ -145,6 +150,21 @@ try {
       await cena.tocar(botao(janela, 'Confirmar pagamento'))
       await toast(cena.page, 'Pagamento registrado.')
     })
+    await caso('P05 a recusa do pagamento aparece inteira na tela', largura, async (cena) => {
+      const MOTIVO = 'Este pedido recebeu outro pagamento enquanto a janela estava aberta. Confira os pagamentos do pedido antes de registrar de novo.'
+      cena.mock.falha.receber = { status: 400, json: { error: { code: 'VALIDATION_ERROR', message: MOTIVO } } }
+      const janela = await abrirPedido(cena, ANA)
+      await cena.tocar(botao(janela, 'Registrar pagamento'))
+      await janela.getByLabel('Como recebeu').selectOption('pix')
+      // No celular a pessoa rola só até o botão aparecer: a recusa nasce no lugar dele e a última linha era cortada.
+      // Toque pela posição: o do Playwright rolaria a janela de novo.
+      await botao(janela, 'Confirmar pagamento').evaluate((el) => el.scrollIntoView({ block: 'end' }))
+      const { x, y, width, height } = await botao(janela, 'Confirmar pagamento').boundingBox()
+      await cena.page[largura < 700 ? 'touchscreen' : 'mouse'][largura < 700 ? 'tap' : 'click'](x + width / 2, y + height / 2)
+      const aviso = janela.getByRole('alert').filter({ hasText: MOTIVO })
+      await aviso.waitFor()
+      assert.ok(await aviso.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + 2, r.top + 1)) && el.contains(document.elementFromPoint(r.left + 2, r.bottom - 1)) }), 'visível de cima a baixo')
+    })
     await caso('P08 lista que não carrega diz isso e tenta de novo', largura, async (cena) => {
       const aviso = await alerta(cena.page, 'Os pedidos não carregaram.')
       cena.mock.falha.lista = null
@@ -171,6 +191,27 @@ try {
       await sumido.waitFor({ state: 'hidden' })
       await cena.page.waitForTimeout(400)
       assert.ok(cena.mock.listas.length > antes, 'recarregou a lista')
+    })
+    await caso('P09 a lista que cai depois do pedido mostra a falha dela', largura, async (cena) => {
+      cena.mock.falha.abrir = INTERNO
+      await cena.tocar(cena.page.getByRole('button', { name: /^Abrir Pedido Nº 0*8 de/ }))
+      await alerta(cena.page, 'O pedido não abriu.')
+      cena.mock.falha.lista = INTERNO
+      await cena.page.getByRole('searchbox', { name: 'Buscar pedido' }).fill('zz')
+      const daLista = await alerta(cena.page, 'Os pedidos não carregaram.')
+      assert.equal(await cena.page.getByText('O pedido não abriu.').count(), 0, 'um aviso só: o mais novo')
+      cena.mock.falha.lista = null
+      await cena.tocar(botao(daLista, 'Tentar de novo'))
+      await cena.page.locator('tbody tr').first().waitFor()
+      assert.equal(await cena.page.getByRole('alert').filter({ hasText: 'pedido' }).count(), 0)
+    })
+    await caso('P09 sem permissão para abrir, o aviso diz a quem pedir e fecha', largura, async (cena) => {
+      cena.mock.falha.abrir = SEM_PERMISSAO
+      await cena.tocar(cena.page.getByRole('button', { name: /^Abrir Pedido Nº 0*8 de/ }))
+      const aviso = await alerta(cena.page, 'O pedido não abriu. Seu perfil não abre pedidos. Peça a quem administra a loja.')
+      assert.equal(await botao(aviso, 'Tentar de novo').count(), 0)
+      await cena.tocar(botao(aviso, 'Entendi'))
+      await aviso.waitFor({ state: 'hidden' })
     })
     await caso('P12 o título de imprimir usa o número e o dia do pedido', largura, async (cena) => {
       const janela = await abrirPedido(cena, ANA)

@@ -129,7 +129,7 @@ function EditorModelo({ contexto, editor, aoMudar, aoFechar, aoSalvo }) {
       else mostrarPrevia(await previaModeloCadastro(dados, contexto))
     } catch (e) {
       falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO
-        : salvar ? falhaDeEscrita('O cadastro não foi salvo.', e, { fica: CONTINUA_AQUI, comChave: !dados.id }) : e.message)
+        : salvar ? falhaDeEscrita('O cadastro não foi salvo.', e, { fica: CONTINUA_AQUI, comChave: true }) : e.message)
     } finally { emVoo.current = false; ocupar(false) }
   }
   function enviar(e) {

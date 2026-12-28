@@ -15,14 +15,14 @@ import { Linhas, Linha } from '../../../componentes/Linhas'
 import { Secao } from '../../../componentes/Secao'
 import { Numeros, Numero } from '../../../componentes/Numeros'
 import { Explicacao } from '../../../componentes/Explicacao'
+import { falhaDaPlanilha } from '../../../componentes/planilha/falhaDaPlanilha'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendentes'
 import { useConsultaFinanceira, listarContasFinanceiras, listarContasEmAberto, obterContaFinanceira, obterResumoFinanceiro, obterExtratoFinanceiro, obterRelatorioFinanceiro, listarCategoriasFinanceiras, listarCentrosFinanceiros, emitirContaFinanceira, cancelarContaFinanceira, estornarParcelaFinanceira, removerParcelaFinanceira, inativarCadastroFinanceiro, reativarCadastroFinanceiro } from '../../../aplicacao/useFinanceiroApi'
-import { nomeDoTipoDeCategoria, STATUS_CONTAS, nomeStatusConta, tomDoStatusConta, nomeStatusPagamento, palavrasDoLado, statusDaConta, parcelasDoDia, somaSaldos, diaFinanceiro, periodoFinanceiro, mesFinanceiro, CHIPS_CONTAS, CHIP_PADRAO, planoDoChip, filtrosDaApi, saldoPrevisto30d, aReceberAte30d, aPagarAte30d, escalaDasBarras, falhaFinanceira, faltaDaLista, FAIXA_DO_CHIP, linhaDaConta, somaDoPrazo, descricaoDoMovimento, ordenarPorVencimento, paginaDaLista, paginaValida, TAMANHO_PAGINA, proximaParcela, parcelaEmAberto, valorLancado, podeEditarConta, podeRegistrarNaConta, cancelamentoExigeEstorno, hashDoChip, chipDaHash } from '../../../dominio/financeiro'
+import { nomeDoTipoDeCategoria, STATUS_CONTAS, nomeStatusConta, tomDoStatusConta, nomeStatusPagamento, palavrasDoLado, statusDaConta, parcelasDoDia, somaSaldos, diaFinanceiro, periodoFinanceiro, mesFinanceiro, CHIPS_CONTAS, CHIP_PADRAO, planoDoChip, filtrosDaApi, saldoPrevisto30d, aReceberAte30d, aPagarAte30d, escalaDasBarras, faltaDaLista, FAIXA_DO_CHIP, linhaDaConta, somaDoPrazo, descricaoDoMovimento, ordenarPorVencimento, paginaDaLista, paginaValida, TAMANHO_PAGINA, proximaParcela, parcelaEmAberto, valorLancado, podeEditarConta, podeRegistrarNaConta, cancelamentoExigeEstorno, hashDoChip, chipDaHash } from '../../../dominio/financeiro'
 import { dataPorExtenso, moeda } from '../../../dominio/formato'
 import { avisoDeDevolucoesNoExtrato, nomeDoMetodoCaixa } from '../../../dominio/caixa'
 import { hashDoModulo } from '../../../dominio/modulos'
-import { falhaDeLeitura } from '../../../dominio/falha'
 import { PedidosPorAnuncio } from './PedidosPorAnuncio'
 import { ModalContaFinanceira, ModalPagamentoFinanceiro, ModalConfirmacaoFinanceira, ModalCadastroFinanceiro, ModalParcelaFinanceira, ErroFinanceiro, FalhaFinanceira } from './ModaisFinanceiras'
 import css from './financeiro.module.css'
@@ -312,7 +312,7 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
   const palavras = palavrasDoLado(lado)
   const [modal, setModal] = useState(null)
   const atualizado = async () => { await Promise.all([consulta.recarregar(), aoGravar()]) }
-  const confirmar = (titulo, descricao, acao, exigirMotivo = false, rotulos = {}) => setModal({ tipo: 'confirmar', titulo, descricao, acao, exigirMotivo, ...rotulos })
+  const confirmar = (titulo, descricao, acao, exigirMotivo = false, rotulos = {}) => setModal({ tipo: 'confirmar', onde: 'na conta', titulo, descricao, acao, exigirMotivo, ...rotulos })
   const cancelada = conta?.status === 'Cancelada'
   const motivoCancelamento = cancelamentoExigeEstorno(conta) ? `Estorne o ${palavras.registro} parcial antes de cancelar a conta.` : null
   return <Modal titulo={conta?.descricao ?? 'Detalhes da conta'} aoFechar={aoFechar} largura="min(900px, calc(100vw - 24px))">
@@ -410,7 +410,7 @@ function RelatoriosFinanceiros() {
     try {
       const { baixarCsv } = await import('../../../componentes/baixarCsv')
       baixarCsv(`financeiro-${filtros.inicio}-${filtros.fim}.csv`, COLUNAS_DO_FLUXO, consulta.dados.map((item) => [item.rotulo, item.previstoPagar, item.previstoReceber, item.realizadoPagar, item.realizadoReceber, item.realizadoReceber - item.realizadoPagar]))
-    } catch (erro) { setErroExportacao(falhaDeLeitura('A planilha não foi gerada.', falhaFinanceira(erro))) } finally { setExportando(false) }
+    } catch (erro) { setErroExportacao(falhaDaPlanilha(erro)) } finally { setExportando(false) }
   }
   const semRecorte = !filtros.categoriaId && !filtros.centroCustoId
   return <div className={css.painel}>
@@ -471,8 +471,8 @@ function CadastrosFinanceiros({ tipo }) {
         : <Vazio icone={categoria ? 'etiqueta' : 'alvo'} titulo={categoria ? 'Nenhuma categoria ainda' : 'Nenhum centro de custo ainda'} acao={podeGerenciar ? <Botao icone="mais" aria-haspopup="dialog" onClick={abrirNovo}>{categoria ? 'Cadastrar a primeira categoria' : 'Cadastrar o primeiro centro'}</Botao> : undefined}>{categoria ? 'Categorias como Aluguel ou Fornecedores organizam as contas.' : 'Centros como Cozinha ou Entregas mostram quanto cada área gasta.'}</Vazio>)}
     </EstadoFinanceiro>
     {modal?.tipo === 'editar' && <ModalCadastroFinanceiro tipo={tipo} item={modal.item} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
-    {modal?.tipo === 'reativar' && <ModalConfirmacaoFinanceira oQue={categoria ? 'A categoria não foi reativada.' : 'O centro de custo não foi reativado.'} titulo="Reativar cadastro" descricao={`Reativar ${modal.item.nome}? Volta a aparecer na escolha das contas novas.`} acao={() => reativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
-    {modal?.tipo === 'inativar' && <ModalConfirmacaoFinanceira oQue={categoria ? 'A categoria não foi inativada.' : 'O centro de custo não foi inativado.'} titulo={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} salvar={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} variante="perigo" descricao={`Inativar ${modal.item.nome}? As contas existentes conservam seu histórico.`} acao={() => inativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
+    {modal?.tipo === 'reativar' && <ModalConfirmacaoFinanceira onde="na lista" oQue={categoria ? 'A categoria não foi reativada.' : 'O centro de custo não foi reativado.'} titulo="Reativar cadastro" descricao={`Reativar ${modal.item.nome}? Volta a aparecer na escolha das contas novas.`} acao={() => reativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
+    {modal?.tipo === 'inativar' && <ModalConfirmacaoFinanceira onde="na lista" oQue={categoria ? 'A categoria não foi inativada.' : 'O centro de custo não foi inativado.'} titulo={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} salvar={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} variante="perigo" descricao={`Inativar ${modal.item.nome}? As contas existentes conservam seu histórico.`} acao={() => inativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
   </div>
 }
 

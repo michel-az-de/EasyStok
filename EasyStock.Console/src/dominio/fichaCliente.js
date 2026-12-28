@@ -74,7 +74,7 @@ const FALHA_DA_ACAO = {
 }
 export function mensagemDaFicha(acao, erro) {
   const [oQue, fica] = FALHA_DA_ACAO[acao]
-  return falhaDeEscrita(oQue, erro, { fica })
+  return falhaDeEscrita(oQue, erro, { fica, onde: 'na ficha' })
 }
 
 // #2734: o cadastro mostra o mesmo relacionamento da Ficha do Atendimento (notas, tags, bloqueio e conversas).

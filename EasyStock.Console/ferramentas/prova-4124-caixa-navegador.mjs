@@ -31,7 +31,7 @@ async function abrir(largura, hash, ajuste) {
     const req = route.request(), url = new URL(req.url()), path = url.pathname
     const ok = (data) => route.fulfill({ json: { data, meta: {} } })
     const responder = (chave, data) => (mock.falha[chave] ? route.fulfill(mock.falha[chave]) : ok(data))
-    if (req.method() !== 'GET') return route.fulfill(mock.falha.escrita ?? RECUSADO)
+    if (req.method() !== 'GET') { mock.aoGravar?.(); return route.fulfill(mock.falha.escrita ?? RECUSADO) }
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'financeiro', liberado: true }], acoes })
     if (path === '/api/caixa/dia') {
       const data = url.searchParams.get('data') ?? hoje
@@ -90,6 +90,11 @@ try {
       await quadro.getByLabel('Motivo do estorno').fill('Lançado errado')
       await botao(quadro, 'Confirmar estorno').click()
       await alerta(page, quadro, `O lançamento não foi estornado. ${RECUSA}`)
+      assert.deepEqual(await quadro.getByRole('alert').evaluate((el) => {
+        const regua = document.createElement('i'); regua.style.color = 'var(--erro)'; el.after(regua)
+        const { color, backgroundColor } = getComputedStyle(el), erro = getComputedStyle(regua).color; regua.remove()
+        return [color === erro, backgroundColor]
+      }), [true, 'rgba(0, 0, 0, 0)'], 'a falha do estorno tem a cor de erro')
       mock.falha.escrita = INTERNO
       await botao(quadro, 'Confirmar estorno').click()
       await alerta(page, quadro, 'Não deu para saber se o lançamento foi estornado. Pode tentar de novo: não vai duplicar.')
@@ -103,7 +108,20 @@ try {
       await alerta(page, dialogo, `O lançamento não foi salvo. ${RECUSA} ${AQUI}`)
       mock.falha.escrita = INTERNO
       await botao(dialogo, 'Lançar saída').click()
-      await alerta(page, dialogo, 'Não deu para saber se o lançamento foi salvo. Pode tentar de novo: não vai duplicar.')
+      // A chave do lançamento vence em 2 minutos (chaveDeEnvio.js): repetir depois pode duplicar, então a tela não promete.
+      await alerta(page, dialogo, 'Não deu para saber se o lançamento foi salvo. Confira em Lançamentos antes de repetir.')
+    })
+    // "Confira" só vale com a lista de agora: o lançamento que entrou sem resposta aparece atrás do aviso.
+    await caso('F08 sem resposta, a tela relê o caixa e mostra o que entrou', largura, async ({ page, mock }) => {
+      const gelo = { id: 'mov-gelo', tipo: 'saida', valor: 10, categoria: 'Despesa', metodo: 'dinheiro', descricao: 'Gelo da prova', dataMovimento: massa.relogio, registradoPorNome: 'Dona de teste' }
+      mock.falha.escrita = INTERNO
+      mock.aoGravar = () => { mock.dia = (d) => ({ ...d, movimentos: [...d.movimentos, gelo] }) }
+      const dialogo = await abrirLancamento(page)
+      await preencher(dialogo)
+      await botao(dialogo, 'Lançar saída').click()
+      await alerta(page, dialogo, 'Não deu para saber se o lançamento foi salvo. Confira em Lançamentos antes de repetir.')
+      await page.locator('li', { hasText: 'Gelo da prova' }).waitFor()
+      assert.equal(await dialogo.getByLabel('Descrição (obrigatória na saída)').inputValue(), 'Gelo', 'o digitado continua')
     })
     await caso('F08 o caixa que não abriu é avisado no bloco de abrir', largura, async ({ page }) => {
       await botao(page, 'Abrir o caixa').click()

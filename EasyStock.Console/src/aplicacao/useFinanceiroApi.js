@@ -36,5 +36,5 @@ export function useOperacaoFinanceira(aoGravar) {
       return false
     } finally { emCurso.current = false }
   }
-  return { ...estado, executar }
+  return { ...estado, executar, reler: aoGravar }
 }

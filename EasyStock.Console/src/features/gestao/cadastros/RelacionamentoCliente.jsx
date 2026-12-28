@@ -7,6 +7,7 @@ import { Icone } from '../../../componentes/Icone'
 import { Modal } from '../../../componentes/Modal'
 import { Vazio } from '../../../componentes/Vazio'
 import { ehRestricao, ordenarTags, ROTULO_RESTRICAO, rotuloDaTag } from '../../../dominio/cliente'
+import { semConfirmacao } from '../../../dominio/falha'
 import { previaDasNotas } from '../../../dominio/ficha'
 import { AvisoDeFalha } from './AvisoDeFalha'
 import { avisoDasNotas, erroDaNota, erroDaTag, LIMITE_DA_NOTA, LIMITE_DA_TAG, mensagemDaFicha } from '../../../dominio/fichaCliente'
@@ -91,7 +92,8 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
     } catch (e) {
       if (!montado.current) return
       // A tag que outra pessoa acabou de pôr volta como 409: o motivo fica no campo e a lista é relida.
-      if (acao === 'tag' && e.status === 409) { recusar(TAG_REPETIDA); recarregar(); focarCampo() } else falhar(mensagemDaFicha(acao, e))
+      if (acao === 'tag' && e.status === 409) { recusar(TAG_REPETIDA); recarregar(); focarCampo() }
+      else { falhar(mensagemDaFicha(acao, e)); if (semConfirmacao(e)) recarregar() }
     } finally { emVoo.current = false; if (montado.current) ocupar(false) }
   }
 

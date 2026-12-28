@@ -21,7 +21,7 @@ import { Vazio } from '../../../componentes/Vazio'
 import { useMidia } from '../../../hooks/useMidia'
 import { telefoneNaTela } from '../../../dominio/cadastros'
 import { complementoNaTela, horaCurta, moeda } from '../../../dominio/formato'
-import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, saidaDaFalha } from '../../../dominio/falha'
+import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, saidaDaFalha, semConfirmacao } from '../../../dominio/falha'
 import { hashDoModulo } from '../../../dominio/modulos'
 import { planilhaDePedidos } from '../../../dominio/planilhaDePedidos'
 import {
@@ -94,6 +94,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   useRolagemDaLista(tabela, { posicao: memoria.posicao, aoRolar: posicao => definir({ posicao }), pronto: consulta.carregado && !consulta.carregando, comLista: consulta.itens.length > 0 })
   // Filtro que encolhe a lista (outra pessoa cancelou, o período virou o dia) não deixa a página vazia além do fim.
   useEffect(() => { if (consulta.carregado && !consulta.carregando && !consulta.erro && pagina > paginas) definir({ pagina: paginas, posicao: 0 }) }, [consulta.carregando])
+  useEffect(() => { if (consulta.falha) falhar(null) }, [consulta.falha])
 
   async function verPedido(item) {
     if (abrindo) return
@@ -118,7 +119,10 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
       // #3800: cancelado, mas sobrou valor recebido na conta; o aviso do servidor não é erro e tem faixa própria.
       avisar(resposta?.avisos?.[0] ?? null)
       if (!resposta?.avisos?.[0]) confirmarNaTela({ texto: 'Pedido cancelado.', tom: 'sucesso' })
-    } catch (e) { cancelar({ ...cancelando, ocupado: false, erro: falhaDeEscrita('O pedido não foi cancelado.', e, { fica: CONTINUA_AQUI }) }) }
+    } catch (e) {
+      cancelar({ ...cancelando, ocupado: false, erro: falhaDeEscrita('O pedido não foi cancelado.', e, { fica: CONTINUA_AQUI, onde: 'na lista' }) })
+      if (semConfirmacao(e)) consulta.recarregar()
+    }
   }
 
   // #3130: só a conversa DESTE pedido, já carregada no Atendimento. A conversa da cliente sem este pedido abriria a
@@ -129,7 +133,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
     if (!conversa) return null
     return () => { selecionar(conversa.id); window.location.hash = hashDoModulo('atendimento', 'balcao'); anunciarAberturaDeConversa(conversa.id); aoAbrirConversa?.(conversa.id) }
   }
-  // #4124: uma falha, um aviso: a do pedido que não abriu vem antes da falha da lista.
+  // #4124: uma falha, um aviso: vale a mais recente, a do pedido que não abriu ou a da lista.
   const falhaDaTela = erro?.falha ?? consulta.falha
   const saida = falhaDaTela && saidaDaFalha(falhaDaTela)
   const sairDaFalha = () => {
@@ -148,7 +152,8 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
     </TopoDaTela>
     {aviso && <output className={base.avisoDuplicado}><p>{aviso}</p><Botao onClick={() => avisar(null)}>Entendi</Botao></output>}
     {falhaDaTela && <div className={base.erro} role="alert"><p>{falhaDeLeitura(erro ? 'O pedido não abriu.' : 'Os pedidos não carregaram.', falhaDaTela)}</p>
-      {saida && <Botao onClick={sairDaFalha}>{saida === 'atualizar' ? 'Atualizar a lista' : 'Tentar de novo'}</Botao>}</div>}
+      {saida ? <Botao onClick={sairDaFalha}>{saida === 'atualizar' ? 'Atualizar a lista' : 'Tentar de novo'}</Botao>
+        : erro && <Botao onClick={() => falhar(null)}>Entendi</Botao>}</div>}
     <div className={`${base.superficie} ${css.superficie}`}>
       <BarraDeFiltros>
         <CampoTexto rotulo="Buscar pedido" tipo="search" data-lupa placeholder="Nº, nome ou telefone" value={busca} onChange={(e) => filtrar({ busca: e.target.value })} />

@@ -305,7 +305,7 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
       prepararReversao(null); avisar(`Edição desfeita somente na conta ${reversao.nome}. As alterações dos outros cadastros foram mantidas.`); consulta.recarregar()
     } catch (e) {
       if (e.status === 409) prepararReversao(null)
-      falhar(e.status === 409 ? 'A conta mudou depois desta edição. Nada foi desfeito. Abra o cadastro para conferir a versão atual.' : e.message)
+      falhar(e.status === 409 ? 'A conta mudou depois desta edição. Nada foi desfeito. Abra o cadastro para conferir a versão atual.' : falhaDeEscrita('A edição não foi desfeita.', e))
     } finally { concluir() }
   }
   const rotuloDoNovo = tela === 'clientes' && conversa && !conversa.clienteId ? 'Cadastrar pessoa da conversa' : TEXTOS_CADASTRO[tela].novo
@@ -330,8 +330,8 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
     {emRecompra && recompra.erro && <div className={css.erro} role="alert"><p>{falhaDeEscrita(recompra.erro, recompra.falha)}</p><Botao onClick={recompra.limparErro}>Entendi</Botao></div>}
     {reversao && podeEditar && <div className={css.contexto}><span>Desfazer restaura somente a edição da conta <strong>{reversao.nome}</strong> e registra uma nova alteração.</span><Botao disabled={desfazendo} onClick={desfazer}>{desfazendo ? 'Desfazendo…' : 'Desfazer edição desta conta'}</Botao></div>}
     {novoPedido.falha && !editor && !celularDe && <div ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert"><p>{novoPedido.falha}</p><Botao onClick={novoPedido.limparErro}>Entendi</Botao></div>}
-    {erro && <div className={css.erro} role="alert"><p>{erro}</p><Botao onClick={() => { falhar(null); consulta.recarregar() }}>Tentar de novo</Botao></div>}
-    {naoAbriu && <AvisoDeFalha oQue={tela === 'clientes' ? 'A ficha não abriu.' : 'O cadastro não abriu.'} erro={naoAbriu.e} aoRepetir={() => editar(naoAbriu.item)} aoAtualizar={() => { anotarNaoAbriu(null); consulta.recarregar() }} />}
+    {erro && <div className={css.erro} role="alert"><p>{erro}</p><Botao onClick={() => { falhar(null); consulta.recarregar() }}>Entendi</Botao></div>}
+    {naoAbriu && <AvisoDeFalha oQue={tela === 'clientes' ? 'A ficha não abriu.' : 'O cadastro não abriu.'} erro={naoAbriu.e} aoRepetir={() => editar(naoAbriu.item)} aoAtualizar={() => { anotarNaoAbriu(null); consulta.recarregar() }} aoFechar={() => anotarNaoAbriu(null)} />}
     {consulta.erro && <AvisoDeFalha oQue={LISTA_NAO_CARREGOU[tela]} erro={consulta.falha ?? consulta.erro} aoRepetir={consulta.recarregar} />}
     <div className={css.superficie}>
       {/* #2792: abas de verdade (tablist, aria-selected e setas), como em Modelos. */}

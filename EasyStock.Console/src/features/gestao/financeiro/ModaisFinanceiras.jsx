@@ -22,20 +22,22 @@ export function ErroFinanceiro({ erro }) { return erro ? <p role="alert" classNa
 // #4124: a leitura que falhou diz o que não carregou; o botão repete a mesma leitura ou, no 404, atualiza a lista.
 export function FalhaFinanceira({ oQue, consulta, aoAtualizar = consulta.recarregar }) {
   const saida = saidaDaFalha(consulta.falha)
-  return <div className={css.painel}><ErroFinanceiro erro={falhaDeLeitura(oQue, falhaFinanceira(consulta.falha))} />{saida && <Botao icone="refresh-cw" onClick={saida === 'atualizar' ? aoAtualizar : consulta.recarregar}>{saida === 'atualizar' ? 'Atualizar a lista' : 'Tentar de novo'}</Botao>}</div>
+  return <div className={css.falha}><ErroFinanceiro erro={falhaDeLeitura(oQue, falhaFinanceira(consulta.falha))} />{saida && <Botao icone="refresh-cw" onClick={saida === 'atualizar' ? aoAtualizar : consulta.recarregar}>{saida === 'atualizar' ? 'Atualizar a lista' : 'Tentar de novo'}</Botao>}</div>
 }
 
 // #3389: a forma nasce sem valor e é obrigatória; o Pix pré-marcado passava sem o operador olhar.
 const opcoesDaForma = [{ valor: '', rotulo: 'Escolha a forma' }, ...METODOS_CAIXA.map((item) => ({ valor: item, rotulo: nomeDoMetodoCaixa(item) }))]
 
 // #4124: `propria` marca a falha que já chega com a frase inteira (a conta salva sem o pagamento).
-const fraseDaFalha = (operacao, oQue, fica) => (!operacao.erro || operacao.falha?.propria ? operacao.erro : falhaDeEscrita(oQue, falhaFinanceira(operacao.falha), { fica }))
+const fraseDaFalha = (operacao, oQue, opcoes) => (!operacao.erro || operacao.falha?.propria ? operacao.erro : falhaDeEscrita(oQue, falhaFinanceira(operacao.falha), opcoes))
 
-function FormularioFinanceiro({ oQue, fica = CONTINUA_AQUI, titulo, aoFechar, operacao, aoEnviar, children, salvar = 'Salvar', fechar = 'Cancelar', valido = true, motivo = null, digitado = false, varianteSalvar = 'primario' }) {
+function FormularioFinanceiro({ oQue, fica = CONTINUA_AQUI, comChave = false, onde = '', titulo, aoFechar, operacao, aoEnviar, children, salvar = 'Salvar', fechar = 'Cancelar', valido = true, motivo = null, digitado = false, varianteSalvar = 'primario' }) {
   const id = useId()
-  const falhou = fraseDaFalha(operacao, oQue, fica)
+  const falhou = fraseDaFalha(operacao, oQue, { fica, comChave, onde })
+  // Sem resposta, a gravação pode ter valido: ao fechar, a tela de trás mostra como ficou.
+  const sair = () => { aoFechar(); if (semConfirmacao(operacao.falha)) operacao.reler?.() }
   // #2258: com algo digitado, Esc, fundo e X perguntam antes de descartar; durante o envio nada fecha.
-  return <Modal titulo={titulo} aoFechar={operacao.ocupado ? undefined : aoFechar} segurarFechamento={operacao.ocupado} confirmarDescarte={digitado && !operacao.ocupado} largura="min(720px, calc(100vw - 24px))" rodape={<>{/* #3389: o erro da API fica no rodapé, junto do Salvar, sempre à vista; no fim do formulário ele caía fora da vista. */}{falhou && <div className={css.erroRodape}><ErroFinanceiro erro={falhou} /></div>}<Botao disabled={operacao.ocupado} onClick={pedirFechamento}>{fechar}</Botao><Botao tipo="submit" form={id} variante={varianteSalvar} motivo={!valido && !operacao.ocupado ? motivo : undefined} disabled={!valido || operacao.ocupado}>{operacao.ocupado ? 'Salvando…' : salvar}</Botao></>}>
+  return <Modal titulo={titulo} aoFechar={operacao.ocupado ? undefined : sair} segurarFechamento={operacao.ocupado} confirmarDescarte={digitado && !operacao.ocupado} largura="min(720px, calc(100vw - 24px))" rodape={<>{/* #3389: o erro da API fica no rodapé, junto do Salvar, sempre à vista; no fim do formulário ele caía fora da vista. */}{falhou && <div className={css.erroRodape}><ErroFinanceiro erro={falhou} /></div>}<Botao disabled={operacao.ocupado} onClick={pedirFechamento}>{fechar}</Botao><Botao tipo="submit" form={id} variante={varianteSalvar} motivo={!valido && !operacao.ocupado ? motivo : undefined} disabled={!valido || operacao.ocupado}>{operacao.ocupado ? 'Salvando…' : salvar}</Botao></>}>
     <form id={id} className={css.formulario} onSubmit={(evento) => { evento.preventDefault(); if (valido && !operacao.ocupado) aoEnviar() }}>
       <fieldset disabled={operacao.ocupado} className={css.campos}>{children}</fieldset>
     </form>
@@ -129,9 +131,9 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
         catch (erro) {
           const falha = falhaFinanceira(erro)
           const frase = semConfirmacao(erro)
-            ? `A conta foi salva. ${falhaDeEscrita(`O ${palavras.registro} não foi registrado.`, falha)}`
+            ? `A conta foi salva. ${falhaDeEscrita(`O ${palavras.registro} não foi registrado.`, falha, { comChave: true })}`
             : falhaDeEscrita(`A conta foi salva, mas o ${palavras.registro} não foi registrado.`, falha)
-          throw Object.assign(new Error(frase), { propria: true })
+          throw Object.assign(new Error(frase), { propria: true, status: erro.status })
         }
       }
     })
@@ -139,8 +141,8 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
   }
   // Fechar depois de criar (mesmo se o registro falhou) abre a conta criada para terminar ali.
   const fechar = () => { aoFechar(); if (!conta && criada.current?.id) aoCriar?.(criada.current) }
-  return <FormularioFinanceiro oQue="A conta não foi salva." titulo={conta ? 'Editar conta' : `Nova conta a ${lado}`} aoFechar={fechar} operacao={operacao} aoEnviar={salvar} valido={valido} motivo={motivo} digitado={digitado} salvar={travada ? `Registrar ${palavras.registro}` : 'Salvar'}>
-    {travada && <output className={css.aviso}>A conta já foi criada e aparece na lista. Falta só registrar o {palavras.registro}; para mudar a conta, feche e abra o detalhe.</output>}
+  return <FormularioFinanceiro oQue="A conta não foi salva." comChave={Boolean(conta)} onde="na lista" titulo={conta ? 'Editar conta' : `Nova conta a ${lado}`} aoFechar={fechar} operacao={operacao} aoEnviar={salvar} valido={valido} motivo={motivo} digitado={digitado} salvar={travada ? `Registrar ${palavras.registro}` : 'Salvar'}>
+    {travada && <output className={css.aviso}>A conta já foi criada e aparece na lista. {semConfirmacao(operacao.falha) ? 'Para' : `Falta só registrar o ${palavras.registro}; para`} mudar a conta, feche e abra o detalhe.</output>}
     <fieldset disabled={travada} className={css.campos}>
     <CampoTexto rotulo="Descrição" obrigatorio required limite={200} dica="Até 200 caracteres." erro={descricao && !descricao.trim() ? 'Escreva a descrição da conta.' : null} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
     <div className={css.grade}>
@@ -151,7 +153,7 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
       <CampoSelecao rotulo="Centro de custo" value={centro} dica="Ex.: Cozinha, Entregas" onChange={(e) => setCentro(e.target.value)} opcoes={[...(!conta?.centroCustoId ? [{ valor: '', rotulo: 'Sem centro de custo' }] : []), ...cadastros.centros.filter((item) => item.ativo || item.id === centro).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
     </div>
     {podeCriarCategoria && criandoCategoria && <fieldset className={css.novaCategoria}><legend className="sr">Nova categoria</legend>
-      <CampoTexto ref={campoNovaCategoria} rotulo={`Nome da nova categoria de ${tipo.toLowerCase()}`} limite={100} erro={fraseDaFalha(criacao, 'A categoria não foi salva.', CONTINUA_AQUI)} value={nomeNovaCategoria} onChange={(e) => setNomeNovaCategoria(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criarCategoria() } }} />
+      <CampoTexto ref={campoNovaCategoria} rotulo={`Nome da nova categoria de ${tipo.toLowerCase()}`} limite={100} erro={fraseDaFalha(criacao, 'A categoria não foi salva.', { fica: CONTINUA_AQUI })} value={nomeNovaCategoria} onChange={(e) => setNomeNovaCategoria(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criarCategoria() } }} />
       <Botao variante="primario" disabled={Boolean(motivoDaNovaCategoria(nomeNovaCategoria)) || algumPassaDoLimite([nomeNovaCategoria, 100]) || criacao.ocupado} onClick={criarCategoria}>{criacao.ocupado ? 'Criando…' : 'Criar categoria'}</Botao>
       <Botao variante="texto" disabled={criacao.ocupado} onClick={() => { voltarPara.current = botaoNovaCategoria; setCriandoCategoria(false); setNomeNovaCategoria('') }}>Não criar categoria</Botao>
     </fieldset>}
@@ -182,7 +184,7 @@ export function ModalPagamentoFinanceiro({ lado, conta, parcela, aoFechar, aoGra
   const salvar = async () => {
     if (await operacao.executar(() => registrarParcelaFinanceira(lado, conta.id, parcela.id, { valor: centavos / 100, metodo, dataPagamento: instanteFinanceiro(data), observacao, gatewayProvedor: 'Manual', gatewayTransactionId: referencia }))) aoFechar()
   }
-  return <FormularioFinanceiro oQue={`O ${palavras.registro} não foi registrado.`} titulo={lado === 'pagar' ? 'Registrar pagamento' : 'Registrar recebimento'} aoFechar={aoFechar} operacao={operacao} aoEnviar={salvar} salvar={centavos > 0 ? `${palavras.verbo} ${moeda(centavos / 100)}` : palavras.verbo} valido={valido} motivo={oQueFalta([!(centavos > 0) && 'valor', !metodo && palavras.forma.toLowerCase(), !data && palavras.data.toLowerCase()])}>
+  return <FormularioFinanceiro oQue={`O ${palavras.registro} não foi registrado.`} comChave titulo={lado === 'pagar' ? 'Registrar pagamento' : 'Registrar recebimento'} aoFechar={aoFechar} operacao={operacao} aoEnviar={salvar} salvar={centavos > 0 ? `${palavras.verbo} ${moeda(centavos / 100)}` : palavras.verbo} valido={valido} motivo={oQueFalta([!(centavos > 0) && 'valor', !metodo && palavras.forma.toLowerCase(), !data && palavras.data.toLowerCase()])}>
     <p>{conta.descricao} · Parcela {parcela.numero} · Falta {moeda(parcela.saldo)}</p>
     <p className={css.aviso}>Registre o valor já {lado === 'pagar' ? 'pago' : 'recebido'}. A confirmação também gera o movimento correspondente no Caixa.</p>
     <DinheiroFinanceiro rotulo="Valor" obrigatorio centavos={centavos} aoMudar={setCentavos} />
@@ -192,10 +194,10 @@ export function ModalPagamentoFinanceiro({ lado, conta, parcela, aoFechar, aoGra
   </FormularioFinanceiro>
 }
 
-export function ModalConfirmacaoFinanceira({ oQue, titulo, descricao, exigirMotivo = false, acao, aoFechar, aoGravar, salvar = 'Confirmar', fechar = 'Cancelar', variante = 'primario' }) {
+export function ModalConfirmacaoFinanceira({ oQue, onde, titulo, descricao, exigirMotivo = false, acao, aoFechar, aoGravar, salvar = 'Confirmar', fechar = 'Cancelar', variante = 'primario' }) {
   const [motivo, setMotivo] = useState('')
   const operacao = useOperacaoFinanceira(aoGravar)
-  return <FormularioFinanceiro oQue={oQue} fica={exigirMotivo ? CONTINUA_AQUI : ''} titulo={titulo} aoFechar={aoFechar} operacao={operacao} valido={!exigirMotivo || motivo.trim().length >= 3} motivo="Escreva o motivo (3 letras ou mais)." salvar={salvar} fechar={fechar} varianteSalvar={variante} aoEnviar={async () => { if (await operacao.executar(() => acao(motivo.trim()))) aoFechar() }}>
+  return <FormularioFinanceiro oQue={oQue} onde={onde} fica={exigirMotivo ? CONTINUA_AQUI : ''} titulo={titulo} aoFechar={aoFechar} operacao={operacao} valido={!exigirMotivo || motivo.trim().length >= 3} motivo="Escreva o motivo (3 letras ou mais)." salvar={salvar} fechar={fechar} varianteSalvar={variante} aoEnviar={async () => { if (await operacao.executar(() => acao(motivo.trim()))) aoFechar() }}>
     <p>{descricao}</p>{exigirMotivo && <CampoArea rotulo="Motivo" obrigatorio required minLength={3} rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} />}
   </FormularioFinanceiro>
 }
@@ -207,7 +209,7 @@ export function ModalCadastroFinanceiro({ tipo, item, aoFechar, aoGravar }) {
   const [tipoCategoria, setTipoCategoria] = useState(item?.tipo ?? 'Despesa')
   const [descricao, setDescricao] = useState(item?.descricao ?? '')
   const operacao = useOperacaoFinanceira(aoGravar)
-  return <FormularioFinanceiro oQue={categoria ? 'A categoria não foi salva.' : 'O centro de custo não foi salvo.'} titulo={`${item ? 'Editar' : 'Novo cadastro de'} ${categoria ? 'categoria financeira' : 'centro de custo'}`} aoFechar={aoFechar} operacao={operacao} valido={nome.trim() && (categoria || codigo.trim())} motivo={oQueFalta([!nome.trim() && 'nome', !categoria && !codigo.trim() && 'código'])} aoEnviar={async () => {
+  return <FormularioFinanceiro oQue={categoria ? 'A categoria não foi salva.' : 'O centro de custo não foi salvo.'} comChave={Boolean(item)} onde="na lista" titulo={`${item ? 'Editar' : 'Novo cadastro de'} ${categoria ? 'categoria financeira' : 'centro de custo'}`} aoFechar={aoFechar} operacao={operacao} valido={nome.trim() && (categoria || codigo.trim())} motivo={oQueFalta([!nome.trim() && 'nome', !categoria && !codigo.trim() && 'código'])} aoEnviar={async () => {
     const corpo = categoria ? { nome: nome.trim(), ...(item ? { cor: item.cor, icone: item.icone } : { tipo: tipoCategoria }) } : { nome: nome.trim(), descricao, ...(item ? {} : { codigo: codigo.trim() }) }
     if (await operacao.executar(() => salvarCadastroFinanceiro(tipo === 'centros' ? 'centros-custo' : tipo, corpo, item?.id))) aoFechar()
   }}>
@@ -221,7 +223,7 @@ export function ModalParcelaFinanceira({ lado, conta, aoFechar, aoGravar }) {
   const [vencimento, setVencimento] = useState(diaFinanceiro())
   const operacao = useOperacaoFinanceira(aoGravar)
   const numero = Math.max(0, ...conta.parcelas.map((item) => item.numero)) + 1
-  return <FormularioFinanceiro oQue="A parcela não foi salva." motivo={oQueFalta([!(centavos > 0) && 'valor', !vencimento && 'vencimento']) ?? 'Valor alto demais.'} titulo="Adicionar parcela" aoFechar={aoFechar} operacao={operacao} valido={centavos > 0 && vencimento && !moedaAltaDemais(centavos)} aoEnviar={async () => {
+  return <FormularioFinanceiro oQue="A parcela não foi salva." onde="nas parcelas da conta" motivo={oQueFalta([!(centavos > 0) && 'valor', !vencimento && 'vencimento']) ?? 'Valor alto demais.'} titulo="Adicionar parcela" aoFechar={aoFechar} operacao={operacao} valido={centavos > 0 && vencimento && !moedaAltaDemais(centavos)} aoEnviar={async () => {
     if (await operacao.executar(() => adicionarParcelaFinanceira(lado, conta.id, { numero, valor: centavos / 100, dataVencimento: instanteFinanceiro(vencimento) }))) aoFechar()
   }}><DinheiroFinanceiro rotulo="Valor da parcela" obrigatorio centavos={centavos} aoMudar={setCentavos} /><CampoTexto rotulo="Vencimento" tipo="date" obrigatorio required value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></FormularioFinanceiro>
 }

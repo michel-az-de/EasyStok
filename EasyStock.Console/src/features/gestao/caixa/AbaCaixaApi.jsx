@@ -30,7 +30,7 @@ import {
 import {
   horaCurta, lerMoeda, listaEmPortugues, moeda, moedaAltaDemais, plural,
 } from '../../../dominio/formato'
-import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, saidaDaFalha } from '../../../dominio/falha'
+import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, saidaDaFalha, semConfirmacao } from '../../../dominio/falha'
 import {
   comparacaoDoDia, contagemPorTipo, escolherFiltro, filtrarLancamentos, filtroDoDia, filtroSemTipoOrfao, formasDeEntrada, maiorSaida, mediaDoFluxo,
   pagamentosDoDia, ritmoPorHora, rotuloDaForma, semanaTemMovimento,
@@ -50,11 +50,12 @@ import cssPainel from './painelDoCaixa.module.css'
 
 const OPCOES_METODO = METODOS_CAIXA.map((id) => ({ valor: id, rotulo: nomeDoMetodoCaixa(id) }))
 
-// #4124: o que a tela diz quando a ação de cada origem falha. Lançamento e estorno têm chave de repetição.
+// #4124: o que a tela diz quando a ação de cada origem falha. A chave do lançamento vence em 2 minutos
+// (chaveDeEnvio.js): repetir depois pode duplicar, então a tela diz onde conferir em vez de prometer.
 const FALHAS_DA_ACAO = {
   abertura: ['O caixa não foi aberto.', { fica: CONTINUA_AQUI }],
   confirmacao: ['A abertura não foi confirmada.', { fica: CONTINUA_AQUI }],
-  lancamento: ['O lançamento não foi salvo.', { fica: CONTINUA_AQUI, comChave: true }],
+  lancamento: ['O lançamento não foi salvo.', { fica: CONTINUA_AQUI, onde: 'em Lançamentos' }],
   estorno: ['O lançamento não foi estornado.', { comChave: true }],
   // Sem chave na rota: quem evita fechar duas vezes é a releitura antes de cada tentativa (#2078, `confirmarFechamento`).
   fechamento: ['O caixa não foi fechado.', { fica: CONTINUA_AQUI, comChave: true }],
@@ -77,6 +78,8 @@ function useAcaoComRecarga(recarregar) {
       return true
     } catch (erro) {
       setSituacao({ enviando: false, falha: erro, origem })
+      // Mandou conferir: a tela de trás precisa mostrar o dia de agora.
+      if (semConfirmacao(erro) && !FALHAS_DA_ACAO[origem]?.[1].comChave) recarregar()
       return false
     } finally {
       emCurso.current = false

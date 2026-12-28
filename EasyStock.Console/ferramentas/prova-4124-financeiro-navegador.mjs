@@ -23,12 +23,12 @@ const AQUI = 'O que você digitou continua aqui.'
 
 const browser = await chromium.launch({ headless: true })
 const falhas = [], erros = []
-async function abrir(largura, tela, { falha = {}, conta = CONTA, vazio = false } = {}) {
+async function novaPagina(largura) {
   const toque = largura < 700
   const contexto = await browser.newContext({ viewport: { width: largura, height: toque ? 844 : 900 }, isMobile: toque, hasTouch: toque, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { id: 'u', nome: 'Pessoa de teste' } })))
   // `falha[chave]` é a resposta de erro da vez; sem ela, a rota responde bem. Escrita: a chave começa com o método.
-  const mock = { falha: { ...falha }, conta: structuredClone(conta) }
+  const mock = {}
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname, metodo = req.method()
     if (!path.startsWith('/api/')) return route.continue()
@@ -37,12 +37,12 @@ async function abrir(largura, tela, { falha = {}, conta = CONTA, vazio = false }
     if (chave) return route.fulfill(mock.falha[chave])
     if (metodo !== 'GET') return ok(mock.conta)
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['financeiro'].map((id) => ({ id, liberado: true })), acoes })
-    if (path === '/api/financeiro/categorias') return ok([{ id: 'cat', nome: 'Operação', tipo: 'Ambas', ativa: true }])
-    if (path === '/api/financeiro/centros-custo') return ok([{ id: 'cc', nome: 'Cozinha', codigo: 'COZ', ativo: true }])
+    if (path === '/api/financeiro/categorias') return ok([{ id: 'cat', nome: 'Operação', tipo: 'Ambas', ativa: !mock.inativos }])
+    if (path === '/api/financeiro/centros-custo') return ok([{ id: 'cc', nome: 'Cozinha', codigo: 'COZ', ativo: !mock.inativos }])
     if (path === '/api/financeiro/dashboard') return ok({ totalAVencer30dPagar: 100, totalAVencer30dReceber: 100, totalVencidoPagar: 0, totalVencidoReceber: 0, totalPagoMes: 100, totalRecebidoMes: 200, qtdContasPagarAVencer30d: 1, qtdContasReceberAVencer30d: 1 })
     if (path === '/api/financeiro/fluxo-caixa') return ok([{ inicioBucket: agora, fimBucket: agora, rotulo: 'Mês de teste', previstoPagar: 100, previstoReceber: 200, realizadoPagar: 50, realizadoReceber: 200 }])
     if (path.includes('anuncio')) return ok([{ plataforma: 'meta', campanha: 'Natal', totalPedidos: 2, valorTotal: 80, ticketMedio: 40 }])
-    if (/^\/api\/contas-a-(pagar|receber)$/.test(path)) return ok(vazio ? [] : [mock.conta], { total: vazio ? 0 : 1 })
+    if (/^\/api\/contas-a-(pagar|receber)$/.test(path)) return ok(mock.vazio ? [] : [mock.conta], { total: mock.vazio ? 0 : 1 })
     if (/^\/api\/contas-a-(pagar|receber)\//.test(path)) return ok(mock.conta)
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
     return ok([], { total: 0, totalCount: 0 })
@@ -50,17 +50,29 @@ async function abrir(largura, tela, { falha = {}, conta = CONTA, vazio = false }
   const page = await contexto.newPage()
   page.setDefaultTimeout(8000)
   page.on('pageerror', (e) => erros.push(e.message))
-  await page.goto(`${URL_CONSOLE}/#/m/financeiro/${tela}`, { timeout: 60000 })
-  await page.getByRole('main').waitFor({ timeout: 60000 })
   return { contexto, page, mock }
+}
+// Uma página por largura: abrir o Console do zero a cada caso levava a prova para perto do teto de 180 s do CI.
+const paginas = {}
+const descartar = async (largura) => { await paginas[largura]?.contexto.close(); delete paginas[largura] }
+async function abrir(largura, tela, { falha = {}, conta = CONTA, vazio = false, inativos = false } = {}) {
+  const cena = paginas[largura] ??= await novaPagina(largura)
+  Object.assign(cena.mock, { falha: { ...falha }, conta: structuredClone(conta), vazio, inativos })
+  // A tela vizinha no meio faz a da vez montar e ler de novo.
+  await cena.page.goto(`${URL_CONSOLE}/#/m/financeiro/fechamentos-legados`, { timeout: 60000 })
+  await cena.page.getByText('Nenhum fechamento do aparelho', { exact: true }).waitFor({ timeout: 60000 })
+  await cena.page.goto(`${URL_CONSOLE}/#/m/financeiro/${tela}`)
+  return cena
 }
 const caso = async (nome, largura, tela, opcoes, fn) => {
   let cena
+  if (opcoes.paginaNova) await descartar(largura)
   try { cena = await abrir(largura, tela, opcoes); await fn(cena); console.log(`ok    ${largura} ${nome}`) } catch (e) {
     const motivo = e.message.split('\n').filter(Boolean).slice(0, 5).join(' | ').slice(0, 320)
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${motivo}`)
     await cena?.page.screenshot({ path: `${pasta}/falha-fin-${falhas.length}.png` }).catch(() => {})
-  } finally { await cena?.contexto.close() }
+    await descartar(largura)
+  }
 }
 const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })
 // O alerta certo, uma vez só, sem frase genérica, e dentro da largura.
@@ -111,7 +123,6 @@ const LEITURAS = [
 ]
 try {
   for (const largura of [1440, 390]) {
-    // Uma página para as sete telas: abrir o Console de novo a cada uma só gastaria o tempo da prova no CI.
     await caso('F01 cada tela diz o que não carregou e repete a leitura', largura, 'fechamentos-legados', {}, async ({ page, mock }) => {
       for (const [tela, chave, texto] of LEITURAS) {
         mock.falha[chave] = INTERNO
@@ -122,6 +133,13 @@ try {
     await caso('F01/F09 Relatórios: três falhas, três frases, cada uma com a sua saída', largura, 'relatorios', { falha: { '/fluxo-caixa': INTERNO, '/financeiro/categorias': INTERNO, anuncio: INTERNO, '/pedidos-por-anuncio': INTERNO, '/pedidos-por-campanha': INTERNO } }, async ({ page, mock }) => {
       await alerta(page, 'O relatório não carregou.')
       await alerta(page, 'Os pedidos por anúncio não carregaram.')
+      // Cada botão fica mais perto da própria frase do que do aviso seguinte.
+      const vaos = await botao(page, 'Tentar de novo').evaluateAll((bs) => bs.map((b) => {
+        const { top, bottom } = b.getBoundingClientRect(), avisos = [...document.querySelectorAll('[role=alert]')].map((a) => a.getBoundingClientRect())
+        return [top - Math.max(...avisos.filter((a) => a.bottom <= top).map((a) => a.bottom)), Math.min(...avisos.filter((a) => a.top >= bottom).map((a) => a.top)) - bottom]
+      }))
+      assert.equal(vaos.length, 3)
+      for (const [dele, seguinte] of vaos) assert.ok(dele < seguinte, `botão a ${dele} px da frase dele e a ${seguinte} px da seguinte`)
       await leitura(page, mock, '/financeiro/categorias', 'As categorias e os centros de custo não carregaram.')
     })
     await caso('F01 conta que não abre e 403 sem botão', largura, 'pagar', { falha: { '/contas-a-pagar/conta': PROIBIDO } }, async ({ page }) => {
@@ -152,7 +170,8 @@ try {
       await page.getByText('soma contas, pedidos e Caixa', { exact: true }).first().waitFor()
     })
     await caso('F13/F17 fluxo previsto, planilha e Valor médio', largura, 'relatorios', {}, async ({ page }) => {
-      await botao(page, 'Exportar planilha').waitFor()
+      // O botão da planilha aparece antes da tabela.
+      await page.locator('td[data-rotulo="Previsto a pagar"]').first().waitFor()
       const nomes = await page.locator('table').first().locator('thead th').allTextContents()
       assert.deepEqual(nomes.slice(1, 3), ['Previsto a pagar', 'Previsto a receber'])
       // No celular a tabela empilha e o nome de cada valor vem do rótulo da célula.
@@ -173,9 +192,27 @@ try {
     await novaConta(page, { jaPaga: true })
     await alerta(page, 'A conta foi salva, mas o pagamento não foi registrado. Informe um valor maior que zero.')
   })
+  await caso('F03 conta sem confirmação manda conferir na lista, e fechar relê a lista', 1440, 'pagar', { falha: { 'POST /contas-a-pagar': INTERNO } }, async ({ page }) => {
+    const modal = await novaConta(page)
+    await alerta(page, 'Não deu para saber se a conta foi salva. Confira na lista antes de repetir.')
+    const lista = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/contas-a-pagar')
+    await botao(modal, 'Cancelar').click()
+    await botao(page, 'Sair').click()
+    await lista
+  })
+  await caso('F03 editar a conta sem confirmação pode repetir', 1440, 'pagar/todas', { conta: RASCUNHO, falha: { 'PATCH /contas-a-pagar/conta': INTERNO } }, async ({ page }) => {
+    await botao(await detalhe(page), 'Editar conta').click()
+    const modal = page.getByRole('dialog', { name: 'Editar conta' })
+    await modal.getByRole('textbox', { name: 'Descrição' }).fill('Compra de caixas')
+    await botao(modal, 'Salvar').click()
+    await alerta(page, 'Não deu para saber se a conta foi salva. Pode tentar de novo: não vai duplicar.')
+  })
   await caso('F02 pagamento sem confirmação não afirma que falhou', 390, 'pagar', { falha: { 'POST /pagamentos': INTERNO } }, async ({ page }) => {
     await novaConta(page, { jaPaga: true })
-    await alerta(page, 'A conta foi salva. Não deu para saber se o pagamento foi registrado. Confira antes de repetir.')
+    // O pagamento leva a mesma referência em toda tentativa: a API devolve o que já existe em vez de gravar outro.
+    await alerta(page, 'A conta foi salva. Não deu para saber se o pagamento foi registrado. Pode tentar de novo: não vai duplicar.')
+    // O aviso de cima não afirma o que este põe em dúvida.
+    await page.getByText('A conta já foi criada e aparece na lista. Para mudar a conta, feche e abra o detalhe.', { exact: true }).waitFor()
   })
   await caso('F03 pagamento, parcela, categoria e centro de custo', 1440, 'pagar', { falha: { 'POST /pagamentos': INTERNO } }, async ({ page }) => {
     const conta = await detalhe(page)
@@ -184,9 +221,12 @@ try {
     await modal.getByText('Falta: forma de pagamento.', { exact: true }).waitFor()
     await modal.getByRole('combobox', { name: 'Forma de pagamento' }).selectOption('pix')
     await modal.getByRole('button', { name: /^Pagar R/ }).click()
-    await alerta(page, 'Não deu para saber se o pagamento foi registrado. Confira antes de repetir.')
+    await alerta(page, 'Não deu para saber se o pagamento foi registrado. Pode tentar de novo: não vai duplicar.')
+    const relida = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/contas-a-pagar/conta')
+    await botao(modal, 'Cancelar').click()
+    await relida
   })
-  await caso('F03/F15 parcela', 1440, 'pagar/todas', { conta: RASCUNHO, falha: { 'POST /parcelas': recusa('Ja existe parcela com numero 2.', 409) } }, async ({ page }) => {
+  await caso('F03/F15 parcela', 1440, 'pagar/todas', { conta: RASCUNHO, falha: { 'POST /parcelas': recusa('Ja existe parcela com numero 2.', 409) } }, async ({ page, mock }) => {
     const conta = await detalhe(page)
     await botao(conta, 'Adicionar parcela').click()
     const modal = page.getByRole('dialog', { name: 'Adicionar parcela' })
@@ -194,11 +234,14 @@ try {
     await modal.getByRole('textbox', { name: 'Valor da parcela' }).fill('10')
     await botao(modal, 'Salvar').click()
     await alerta(page, `A parcela não foi salva. Já existe a parcela 2. ${AQUI}`)
+    mock.falha['POST /parcelas'] = INTERNO
+    await botao(modal, 'Salvar').click()
+    await alerta(page, 'Não deu para saber se a parcela foi salva. Confira nas parcelas da conta antes de repetir.')
   })
   for (const [tela, abrirNovo, texto, rota, falta] of [
     ['categorias', 'Nova categoria', 'A categoria não foi salva.', 'POST /financeiro/categorias', 'Falta: nome.'],
     ['centros-custo', 'Novo centro de custo', 'O centro de custo não foi salvo.', 'POST /financeiro/centros-custo', 'Falta: nome e código.'],
-  ]) await caso(`F03/F15 ${tela}`, 1440, tela, { falha: { [rota]: recusa('Nome e obrigatorio.') } }, async ({ page }) => {
+  ]) await caso(`F03/F15 ${tela}`, 1440, tela, { falha: { [rota]: recusa('Nome e obrigatorio.') } }, async ({ page, mock }) => {
     await botao(page, abrirNovo).click()
     const modal = page.getByRole('dialog')
     await modal.getByText(falta, { exact: true }).waitFor()
@@ -206,6 +249,17 @@ try {
     if (tela === 'centros-custo') await modal.getByRole('textbox', { name: 'Código' }).fill('TST')
     await botao(modal, 'Salvar').click()
     await alerta(page, `${texto} Informe o nome. ${AQUI}`)
+    mock.falha[rota] = INTERNO
+    await botao(modal, 'Salvar').click()
+    await alerta(page, `Não deu para saber se ${tela === 'categorias' ? 'a categoria foi salva' : 'o centro de custo foi salvo'}. Confira na lista antes de repetir.`)
+  })
+  // Editar grava o mesmo por cima: aqui repetir não cria outro.
+  await caso('F03 editar a categoria sem confirmação pode repetir', 1440, 'categorias', { falha: { 'PATCH /financeiro/categorias/cat': INTERNO, 'PUT /financeiro/categorias/cat': INTERNO } }, async ({ page }) => {
+    await botao(page, 'Editar Operação').click()
+    const modal = page.getByRole('dialog')
+    await modal.getByRole('textbox', { name: 'Nome' }).fill('Operação da cozinha')
+    await botao(modal, 'Salvar').click()
+    await alerta(page, 'Não deu para saber se a categoria foi salva. Pode tentar de novo: não vai duplicar.')
   })
   await caso('F06 lista vazia por busca oferece limpar', 390, 'pagar', { vazio: true }, async ({ page }) => {
     const busca = page.getByRole('searchbox', { name: 'Buscar conta' })
@@ -215,10 +269,12 @@ try {
     await page.getByText('Nenhuma conta nesta lista', { exact: true }).or(page.getByText('Nenhuma conta a pagar ainda', { exact: true })).waitFor()
     assert.equal(await botao(page, 'Limpar busca e filtros').count(), 0)
   })
-  await caso('F18 planilha que não sai diz o que não foi gerado', 390, 'relatorios', {}, async ({ page, contexto }) => {
-    await page.context().route('**/componentes/baixarCsv.js*', (route) => route.fulfill({ contentType: 'text/javascript', body: "export function baixarCsv() { throw new Error('O aparelho não deixou salvar.') }" }))
+  // Página nova: o gerador que já veio num caso anterior não é buscado de novo.
+  await caso('F18 planilha que não sai diz o que não foi gerado', 390, 'relatorios', { paginaNova: true }, async ({ page, contexto }) => {
+    // O gerador vem da rede: numa publicação ou sem conexão o navegador responde em inglês ("Failed to fetch…").
+    await contexto.route('**/componentes/baixarCsv.js*', (route) => route.abort())
     await botao(page, 'Exportar planilha').click()
-    await alerta(page, 'A planilha não foi gerada. O aparelho não deixou salvar.')
+    await alerta(page, 'A planilha não foi gerada. Recarregue a página e tente de novo.')
   })
   await caso('F19 emitir', 1440, 'pagar/todas', { conta: RASCUNHO, falha: { 'POST /emitir': recusa('Conta sem parcelas nao pode ser emitida.') } }, async ({ page }) => {
     await botao(await detalhe(page), 'Emitir conta').click()
@@ -237,18 +293,27 @@ try {
     const modal = page.getByRole('dialog', { name: 'Estornar registro' })
     await modal.getByRole('textbox', { name: 'Motivo' }).fill('Valor errado')
     await botao(modal, 'Confirmar').click()
-    await alerta(page, 'Não deu para saber se o pagamento foi estornado. Confira antes de repetir.')
+    await alerta(page, 'Não deu para saber se o pagamento foi estornado. Confira na conta antes de repetir.')
   })
   await caso('F19 remover parcela', 1440, 'pagar/todas', { conta: { ...RASCUNHO, parcelas: [parcela(), { ...parcela(), id: 'p2', numero: 2 }] }, falha: { 'DELETE /parcelas/p2': recusa('So e possivel remover parcelas em conta Rascunho.') } }, async ({ page }) => {
     await (await detalhe(page)).getByRole('button', { name: 'Remover parcela' }).nth(1).click()
     await botao(page.getByRole('dialog', { name: 'Remover parcela' }), 'Confirmar').click()
     await alerta(page, 'A parcela não foi removida. Só dá para remover parcela de conta em rascunho.')
   })
-  for (const [tela, item, texto] of [['categorias', 'Operação', 'A categoria não foi'], ['centros-custo', 'Cozinha', 'O centro de custo não foi']]) await caso(`F19 inativar ${tela}`, 1440, tela, { falha: { 'POST /inativar': recusa('Categoria possui contas abertas — finalize-as antes de inativar.', 409) } }, async ({ page }) => {
+  for (const [tela, item, texto] of [['categorias', 'Operação', 'A categoria não foi'], ['centros-custo', 'Cozinha', 'O centro de custo não foi']]) await caso(`F19 inativar ${tela}`, 1440, tela, { falha: { 'POST /inativar': recusa('Categoria possui contas abertas — finalize-as antes de inativar.', 409) } }, async ({ page, mock }) => {
     await botao(page, `Mais opções de ${item}`).click()
     await page.getByRole('menuitem', { name: 'Inativar' }).click()
     await page.getByRole('dialog').getByRole('button', { name: /^Inativar (categoria|centro de custo)$/ }).click()
     await alerta(page, `${texto} ${tela === 'categorias' ? 'inativada' : 'inativado'}. Há contas abertas nesta categoria. Pague ou cancele essas contas antes de inativar.`)
+    mock.falha['POST /inativar'] = INTERNO
+    await page.getByRole('dialog').getByRole('button', { name: /^Inativar (categoria|centro de custo)$/ }).click()
+    await alerta(page, `Não deu para saber se ${tela === 'categorias' ? 'a categoria foi inativada' : 'o centro de custo foi inativado'}. Confira na lista antes de repetir.`)
+  })
+  for (const [tela, item, texto] of [['categorias', 'Operação', 'a categoria foi reativada'], ['centros-custo', 'Cozinha', 'o centro de custo foi reativado']]) await caso(`F19 reativar ${tela}`, 1440, tela, { inativos: true, falha: { 'POST /reativar': INTERNO } }, async ({ page }) => {
+    await botao(page, `Mais opções de ${item}`).click()
+    await page.getByRole('menuitem', { name: 'Reativar' }).click()
+    await botao(page.getByRole('dialog'), 'Confirmar').click()
+    await alerta(page, `Não deu para saber se ${texto}. Confira na lista antes de repetir.`)
   })
   await caso('F20 detalhe sem os cadastros diz que não carregou', 1440, 'pagar', { falha: { '/financeiro/categorias': INTERNO } }, async ({ page }) => {
     const conta = await detalhe(page)

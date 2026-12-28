@@ -73,7 +73,7 @@ for (const largura of [1440, 390]) {
   await caso('P07 o cardápio que não carregou diz isso e volta no Tentar de novo', largura, async (a) => {
     const rota = await simular(a.page, '**/api/atendimento/comanda/cardapio**')
     rota.erro = INTERNO
-    await a.page.reload()
+    await a.page.reload({ timeout: 60000 })
     await a.abrirSemCliente()
     const janela = a.aberto('Novo pedido')
     const menu = janela.getByRole('region', { name: 'Cardápio do dia', exact: true })
@@ -101,7 +101,7 @@ for (const largura of [1440, 390]) {
 
   await caso('P15 quem abre a tela de janelas lê onde abrir vagas', largura, async (a) => {
     await a.page.route('**/api/auth/me/modulos', (route) => route.fulfill({ json: { data: { modulos: ['atendimento', 'cadastros', 'entregas'].map((id) => ({ id, liberado: true })), acoes: { verPedidos: true, atenderConversas: true, ajustarEntrega: true } } } }))
-    await a.page.reload()
+    await a.page.reload({ timeout: 60000 })
     await a.abrirSemCliente()
     const janela = a.aberto('Novo pedido')
     await janela.getByText('Nenhuma janela com vaga nos próximos dias para estes itens. Para abrir vagas: Entregas, Janelas de entrega.', { exact: true }).waitFor()

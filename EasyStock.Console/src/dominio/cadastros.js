@@ -35,6 +35,12 @@ export const bloqueiaRepeticaoDoCadastro = (tela, dados, erro) => {
   return semResposta && tela !== 'bancos' && !chaveDeCriacaoCadastro(tela, dados)
 }
 export const MENSAGEM_CADASTRO_REPETIDO = 'Este cadastro já foi enviado com outros dados. Confira a lista antes de salvar de novo.'
+// #4124: o que cada índice único da API recusa (DUPLICATE_RESOURCE).
+const JA_EXISTE = {
+  clientes: 'Já existe um cliente com este telefone. Confira o cadastro dele antes de salvar.',
+  produtos: 'Já existe um produto com este nome ou código. Confira a lista antes de salvar.',
+}
+export const mensagemDoQueJaExiste = (tela) => JA_EXISTE[tela] ?? 'Já existe um cadastro com estes dados. Confira a lista antes de salvar.'
 export const novoModeloCadastro = (novaOperacao = () => crypto.randomUUID()) =>
   ({ nome: '', codigo: '', canal: 'Email', tipoEvento: 'ReembolsoEfetuado', assuntoTemplate: '', corpoTemplate: '', requestId: novaOperacao() })
 export const relacionamentoCadastro = (cliente) => !Number.isInteger(cliente.orderCount) || cliente.orderCount < 0 ? 'Histórico não informado' : cliente.orderCount === 0 ? 'Sem pedido' : 'Cliente'

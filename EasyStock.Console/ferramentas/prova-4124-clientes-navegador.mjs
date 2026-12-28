@@ -14,7 +14,7 @@ const pessoa = (id, nome, mais) => ({ id, revisao: 1, nome, email: '', documento
 const ANA = pessoa('ana', 'Ana Paula', { telefone: '+5511999990000', orderCount: 3, ehCliente: true, gastoTotal: 100, compras: 3, ticketMedio: 120, criadoEm: '2026-03-10T15:00:00Z', ultimaCompraEm: agora, estagio: 'recorrente' })
 const BRUNO = pessoa('bruno', 'Bruno Lima', { telefone: '1133334444', orderCount: 0, ehCliente: false, gastoTotal: 0, compras: 0, criadoEm: '2026-03-10T15:00:00Z', estagio: 'sem_pedido' })
 const PEDIDO = { id: '11111111-2222-3333-4444-555555555555', numeroDoDia: 1, clienteId: 'ana', clienteNome: 'Ana Paula', status: 'entregue', total: 40, totalPago: 40, aReceber: 0, origem: 'whatsapp', criadoEm: agora, alteradoEm: agora, itensCount: 1 }
-const ACOES = Object.fromEntries(['verPedidos', 'atenderConversas', 'editarAtendimento', 'verCadastrosClientes', 'editarCadastrosClientes', 'verCadastrosProdutos', 'editarCadastrosProdutos', 'verCadastrosFornecedores', 'editarCadastrosFornecedores', 'gerenciarCadastrosFinanceiros', 'verCadastrosFinanceiros', 'criarPedidos'].map((nome) => [nome, true]))
+const ACOES = Object.fromEntries(['verPedidos', 'atenderConversas', 'editarAtendimento', 'verCadastrosClientes', 'editarCadastrosClientes', 'verCadastrosProdutos', 'editarCadastrosProdutos', 'verCadastrosFornecedores', 'editarCadastrosFornecedores', 'gerenciarCadastrosFinanceiros', 'verCadastrosFinanceiros', 'criarPedidos', 'verModelosNotificacao'].map((nome) => [nome, true]))
 const INTERNO = { status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Erro interno do servidor', detail: 'Ocorreu um erro inesperado. Use o CorrelationId para rastreamento.' } } }
 const MOTIVO = 'O limite deste cadastro acabou.'
 const recusa = (status, message = MOTIVO) => ({ status, json: { error: { code: 'VALIDATION_ERROR', message } } })
@@ -22,6 +22,7 @@ const RECUSADO = recusa(400)
 const NAO_EXISTE = { status: 404, json: { error: { code: 'NOT_FOUND', message: 'Recurso nao encontrado', detail: 'Pedido não encontrado.' } } }
 const GENERICA = /Erro interno|Não deu certo|CorrelationId/
 const CONTINUA = 'O que você digitou continua aqui.'
+const MODELO = { id: 'M1', nome: 'Aviso', canal: 'Email', versao: 1, assuntoTemplate: 'Oi', corpoTemplate: 'Seu pedido saiu', aprovado: true }
 
 const browser = await chromium.launch({ headless: true })
 const falhas = [], erros = []
@@ -36,7 +37,7 @@ async function abrir(largura, tela) {
     if (!path.startsWith('/api/')) return route.continue()
     const ok = (data, extra = {}) => route.fulfill({ json: { data, ...extra } })
     const ler = (chave, data, extra) => { mock.lidos[chave] = (mock.lidos[chave] ?? 0) + 1; return mock.falha[chave] ? route.fulfill(mock.falha[chave]) : ok(data, extra) }
-    if (metodo !== 'GET') return route.fulfill(mock.escrita)
+    if (metodo !== 'GET') return route.fulfill(typeof mock.escrita === 'function' ? mock.escrita(path) : mock.escrita)
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros', 'cardapio', 'financeiro', 'pedidos'].map((id) => ({ id, liberado: true })), acoes: ACOES })
     if (path === '/api/clientes') return ler('clientes', [ANA, BRUNO], { meta: { total: 2, totalCount: 2, page: 1, limit: 20, gastoTotalDaCarteira: 10000 } })
     if (path === '/api/produtos' || path === '/api/fornecedores' || path === '/api/cadastros/contas-bancarias') return ler(path.split('/').at(-1), [], { meta: { total: 0, totalCount: 0 } })
@@ -47,6 +48,8 @@ async function abrir(largura, tela) {
     }
     if (path === `/api/pedidos/${PEDIDO.id}`) return ler('pedido', { pedido: PEDIDO, itens: [], eventos: [], pagamentos: [] })
     if (path === '/api/pedidos') return ler('pedidos', [PEDIDO], { meta: { total: 1, totalCount: 1 } })
+    if (path === '/api/notificacoes/templates') return ok([MODELO], { meta: { totalCount: 1 } })
+    if (path === `/api/notificacoes/templates/${MODELO.id}`) return ok(MODELO)
     if (path === '/api/atendimento/conversas') return ok([])
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
@@ -120,6 +123,14 @@ await caso('L02 404 pede a lista nova', 1440, async ({ page, mock }) => {
   await botao(a, 'Atualizar a lista').click()
   await a.waitFor({ state: 'detached' })
 })
+await caso('L02 sem permissão, o aviso diz a quem pedir e fecha', 390, async ({ page, mock }) => {
+  mock.falha.ficha = recusa(403, 'Seu perfil não abre a ficha.')
+  await botao(page, 'Abrir ficha de Ana Paula').click()
+  const a = await alerta(page, 'A ficha não abriu. Seu perfil não abre a ficha. Peça a quem administra a loja.')
+  assert.equal(await botao(a, 'Tentar de novo').count(), 0)
+  await botao(a, 'Entendi').click()
+  await a.waitFor({ state: 'detached' })
+})
 for (const largura of [1440, 390]) {
   await caso('L03 sugestões, pedidos e notas não carregaram', largura, async ({ page, mock }) => {
     Object.assign(mock.falha, { pedidos: INTERNO, dossie: INTERNO })
@@ -143,6 +154,24 @@ for (const largura of [1440, 390]) {
     assert.ok(mock.lidos.pedido > antes, 'repetiu a mesma leitura')
   })
 }
+await caso('L09 sem permissão para o pedido da ficha, o aviso diz a quem pedir e fecha', 1440, async ({ page, mock }) => {
+  const d = await ficha(page)
+  mock.falha.pedido = recusa(403, 'Acesso negado')
+  await d.getByRole('list', { name: 'Últimos pedidos' }).getByRole('button').first().click()
+  const a = await alerta(d, 'O pedido não abriu. Acesso negado. Peça a quem administra a loja.')
+  assert.equal(await botao(a, 'Tentar de novo').count(), 0)
+  await botao(a, 'Entendi').click()
+  await a.waitFor({ state: 'detached' })
+})
+// A API recusa a edição de um modelo que já ganhou versão: repetir não cria outra.
+await caso('L04 modelo sem resposta pode repetir', 1440, async ({ page }) => {
+  await page.getByRole('tab', { name: 'E-mail e SMS', exact: true }).click()
+  await botao(page, 'Editar').click()
+  const d = page.getByRole('dialog').last()
+  await d.getByLabel(/^Mensagem/).fill('Seu pedido saiu agora')
+  await botao(d, 'Salvar modelo').click()
+  await alerta(d, 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.')
+}, { tela: 'modelos', antes: (mock) => { mock.escrita = INTERNO } })
 await caso('L04 edição recusada e sem resposta', 1440, async ({ page, mock }) => {
   const d = await ficha(page)
   await botao(d, 'Editar dados').click()
@@ -151,18 +180,37 @@ await caso('L04 edição recusada e sem resposta', 1440, async ({ page, mock }) 
   await alerta(d, `O cadastro não foi salvo. ${MOTIVO} ${CONTINUA}`)
   mock.escrita = INTERNO
   await botao(d, 'Salvar cadastro').click()
-  await alerta(d, 'Não deu para saber se o cadastro foi salvo. Confira antes de repetir.')
+  // Repetir a edição grava o mesmo por cima.
+  await alerta(d, 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.')
 })
 await caso('L04 cadastro novo repetido e sem resposta', 390, async ({ page, mock }) => {
-  mock.escrita = recusa(409, 'Conflito.')
+  mock.escrita = { status: 409, json: { error: { code: 'DUPLICATE_RESOURCE', message: 'Já existe um registro com estes dados.' } } }
   await botao(page, 'Novo cliente').click()
   const d = page.getByRole('dialog').first()
   await d.getByLabel(/^Nome/).first().fill('Carla Teste')
   await botao(d, 'Salvar cadastro').click()
-  await alerta(d, `O cadastro não foi salvo. Já existe um cadastro com estes dados. Confira nome, código e documento. ${CONTINUA}`)
+  // O índice único do cliente é o telefone: a tela diz o que repetiu.
+  await alerta(d, `O cadastro não foi salvo. Já existe um cliente com este telefone. Confira o cadastro dele antes de salvar. ${CONTINUA}`)
+  // Outro 409 não é repetição: fica o motivo da API.
+  mock.escrita = recusa(409)
+  await botao(d, 'Salvar cadastro').click()
+  await alerta(d, `O cadastro não foi salvo. ${MOTIVO} ${CONTINUA}`)
   mock.escrita = INTERNO
   await botao(d, 'Salvar cadastro').click()
   await alerta(d, 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.')
+})
+// O endereço vai em outra chamada, sem chave de repetição: sem resposta, mandar adicionar de novo gravaria dois.
+for (const [falha, largura, frase] of [
+  [INTERNO, 390, 'Cadastro salvo. Não deu para saber se o endereço de entrega foi gravado. Confira em Endereços, na ficha.'],
+  [RECUSADO, 1440, `Cadastro salvo. O endereço de entrega não foi gravado. ${MOTIVO} Adicione em Endereços, na ficha.`],
+]) await caso(`L04 endereço de entrega ${falha === INTERNO ? 'sem resposta' : 'recusado'}`, largura, async ({ page, mock }) => {
+  mock.escrita = (path) => (path.endsWith('/enderecos') ? falha : { json: { data: { id: 'carla', nome: 'Carla Teste', revisao: 1 } } })
+  await botao(page, 'Novo cliente').click()
+  const d = page.getByRole('dialog').first()
+  await d.getByLabel(/^Nome/).first().fill('Carla Teste')
+  await d.getByLabel(/^Endereço/).first().fill('Rua das Flores, 100, Pinheiros, 05422-010')
+  await botao(d, 'Salvar cadastro').click()
+  await alerta(page, frase)
 })
 await caso('L05 nota e tag', 1440, async ({ page, mock }) => {
   const d = await ficha(page)
@@ -172,8 +220,11 @@ await caso('L05 nota e tag', 1440, async ({ page, mock }) => {
   await botao(modal, 'Fixar nota').click()
   await alerta(modal, `A nota não foi salva. ${MOTIVO} ${CONTINUA}`)
   mock.escrita = INTERNO
+  const lidas = mock.lidos.dossie
   await botao(modal, 'Fixar nota').click()
-  await alerta(modal, 'Não deu para saber se a nota foi salva. Confira antes de repetir.')
+  await alerta(modal, 'Não deu para saber se a nota foi salva. Confira na ficha antes de repetir.')
+  for (let i = 0; i < 40 && mock.lidos.dossie === lidas; i += 1) await page.waitForTimeout(50)
+  assert.ok(mock.lidos.dossie > lidas, 'releu a ficha: conferir só vale com ela de agora')
   await botao(modal, 'Cancelar').click()
   await botao(page, 'Sair').click()
   mock.escrita = RECUSADO
@@ -181,7 +232,7 @@ await caso('L05 nota e tag', 1440, async ({ page, mock }) => {
   await botao(page.getByRole('dialog').last(), 'Tirar tag').click()
   await alerta(page.getByRole('dialog').last(), `A tag não foi removida. ${MOTIVO}`)
 })
-await caso('L05 telefone e inativar', 1440, async ({ page }) => {
+await caso('L05 telefone e inativar', 1440, async ({ page, mock }) => {
   const d = await ficha(page)
   await d.getByRole('tab', { name: /Telefones/ }).click()
   await botao(d, 'Adicionar telefone').click()
@@ -189,6 +240,13 @@ await caso('L05 telefone e inativar', 1440, async ({ page }) => {
   await modal.getByLabel(/^Telefone/).fill('11988887777')
   await botao(modal, 'Adicionar telefone').click()
   await alerta(modal, `O telefone não foi salvo. ${MOTIVO} ${CONTINUA}`)
+  // "Confira na ficha" só vale com os telefones de agora.
+  mock.escrita = INTERNO
+  const releu = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/clientes/ana')
+  await botao(modal, 'Adicionar telefone').click()
+  await alerta(modal, 'Não deu para saber se o telefone foi salvo. Confira na ficha antes de repetir.')
+  await releu
+  mock.escrita = RECUSADO
   await botao(modal, 'Cancelar').click()
   await botao(page, 'Sair').click()
   await botao(d, 'Inativar').click()
@@ -196,14 +254,17 @@ await caso('L05 telefone e inativar', 1440, async ({ page }) => {
   await botao(confirma, 'Inativar cliente').click()
   await alerta(confirma, `O cliente não foi inativado. ${MOTIVO}`)
 })
-await caso('L07 PDF e foto', 390, async ({ page, mock }) => {
+await caso('L07 PDF e foto', 390, async ({ page }) => {
   const d = await ficha(page)
   await d.getByRole('button', { name: 'Baixar PDF' }).click()
-  // O PDF é GET: cai no padrão da rota e não é um PDF.
-  await d.getByRole('alert').filter({ hasText: 'A ficha em PDF não foi baixada.' }).waitFor()
-  await d.locator('input[type=file]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
   // O id fictício não é um GUID: o próprio Console recusa, e o motivo entra depois da frase.
+  await alerta(d, 'A ficha em PDF não foi baixada. Cliente inválido. Tente de novo.')
+  await d.locator('input[type=file]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
   await alerta(d, 'A foto não foi salva. Cliente inválido.')
+  // No app nenhum arquivo é salvo: repetir não adianta.
+  await page.evaluate(() => { window.EasyStokSession = { postMessage() {} } })
+  await d.getByRole('button', { name: 'Baixar PDF' }).click()
+  await alerta(d, 'A ficha em PDF não foi baixada. Cliente inválido.')
 })
 await caso('L08 convite não registrado: Entendi', 1440, async ({ page }) => {
   await page.getByRole('tab', { name: /Recompra/ }).or(botao(page, 'Recompra')).first().click()

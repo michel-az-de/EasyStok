@@ -121,12 +121,19 @@ const casos = [
     assert.equal(falhaDeEscrita('A conta não foi salva.', await erroDa(null, 'POST')), `Sem conexão com o EasyStok. ${duvida}`)
     assert.equal(falhaDeEscrita('A conta não foi salva.', { status: 0, codigo: 'SEM_RESPOSTA', message: 'Não houve resposta. Confira antes de repetir.' }), duvida)
   }],
+  ['sem confirmação e sem chave, a frase diz onde conferir', async () => {
+    const semResposta = await erroDa(interno(), 'POST')
+    assert.equal(falhaDeEscrita('O lançamento não foi salvo.', semResposta, { fica: CONTINUA_AQUI, onde: 'em Lançamentos' }), 'Não deu para saber se o lançamento foi salvo. Confira em Lançamentos antes de repetir.')
+    assert.equal(falhaDeEscrita('O cadastro não foi salvo.', semResposta, { comChave: true, onde: 'na lista' }), 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.', 'com chave não há o que conferir')
+    const recusada = await erroDa(corpo(400, { error: { code: 'V', message: 'Informe o valor.' } }), 'POST')
+    assert.equal(falhaDeEscrita('O lançamento não foi salvo.', recusada, { onde: 'em Lançamentos' }), 'O lançamento não foi salvo. Informe o valor.', 'recusa não manda conferir')
+  }],
   ['com chave de idempotência, repetir é seguro e a frase diz isso', async () => {
-    assert.equal(falhaDeEscrita('O lançamento não foi salvo.', await erroDa(interno(), 'POST'), { comChave: true }), 'Não deu para saber se o lançamento foi salvo. Pode tentar de novo: não vai duplicar.')
+    assert.equal(falhaDeEscrita('O cadastro não foi salvo.', await erroDa(interno(), 'POST'), { comChave: true }), 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.')
     const emVoo = await erroDa(corpo(409, { error: { code: 'IDEMPOTENCY_IN_FLIGHT', message: 'Request with this key is in flight' } }), 'POST')
-    assert.equal(falhaDeEscrita('O lançamento não foi salvo.', emVoo, { comChave: true }), 'O envio anterior ainda não terminou. Espere um pouco e tente de novo.')
+    assert.equal(falhaDeEscrita('O cadastro não foi salvo.', emVoo, { comChave: true }), 'O envio anterior ainda não terminou. Espere um pouco e tente de novo.')
     const outroCorpo = await erroDa(corpo(422, { error: { code: 'IDEMPOTENCY_PAYLOAD_MISMATCH', message: 'A chave de idempotencia ja foi usada com um corpo diferente. Gere uma nova chave para esta operacao.' } }), 'POST')
-    assert.equal(falhaDeEscrita('O lançamento não foi salvo.', outroCorpo, { comChave: true }), 'Este envio já foi feito com outros dados. Confira antes de salvar de novo.')
+    assert.equal(falhaDeEscrita('O cadastro não foi salvo.', outroCorpo, { comChave: true }), 'Este envio já foi feito com outros dados. Confira antes de salvar de novo.')
   }],
   ['o cartão do iFood usa a mesma regra', async () => {
     assert.equal(fraseDaFalhaDeLeitura('Não deu certo. Tente de novo.'), 'Não foi possível ler a conexão com o iFood.')

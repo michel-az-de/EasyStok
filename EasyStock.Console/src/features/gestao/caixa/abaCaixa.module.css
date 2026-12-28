@@ -113,6 +113,8 @@
   display: grid; gap: var(--e-2); padding: var(--e-3);
   background: var(--erro-pastel); border-radius: var(--r-1); width: 100%;
 }
+/* #4124: a falha do estorno já está dentro do fundo de erro. */
+.promptEstorno > [role='alert'] { padding: 0; color: var(--erro); background: none; }
 
 .confirmarAcoes { display: flex; gap: var(--e-2); flex-wrap: wrap; margin: 0; justify-content: flex-end; }
 

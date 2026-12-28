@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { gerarFichaClientePdf } from '../../../aplicacao/fichaClientePdf'
 import { enviarFotoCliente, removerFotoCliente } from '../../../aplicacao/fotoCliente'
 import { useFotoCliente } from '../../../aplicacao/useFotoCliente'
+import { estaNoApp } from '../../../componentes/aplicativo'
 import { Avatar } from '../../../componentes/Avatar'
 import { Botao } from '../../../componentes/Botao'
 import { Pilula } from '../../../componentes/Pilula'
@@ -9,7 +10,7 @@ import { baixarPdf } from '../../../componentes/pdfNoNavegador'
 import { dadosDeContato, situacaoDaLinha, telefoneCadastro } from '../../../dominio/cadastros'
 import { nomeExibido } from '../../../dominio/nomeDoContato'
 import { quadroDoCliente } from '../../../dominio/fichaCliente'
-import { falhaDeEscrita, falhaDeLeitura } from '../../../dominio/falha'
+import { falhaDeEscrita, falhaDeLeitura, saidaDaFalha } from '../../../dominio/falha'
 import { avisoDeCelularBr } from '../../../dominio/validacaoDoCadastro'
 import { mesPorExtenso } from '../../../dominio/formato'
 import css from './cadastros.module.css'
@@ -42,7 +43,7 @@ export function ResumoDoCliente({ dados, relacionamento, carregando, editando, a
     aoMudarFoto()
   }, (e) => falhaDeEscrita(escolhido ? 'A foto não foi salva.' : 'A foto não foi removida.', e))
   const baixar = () => executar('pdf', async () => baixarPdf(await gerarFichaClientePdf(dados.id)),
-    (e) => falhaDeLeitura('A ficha em PDF não foi baixada.', e))
+    (e) => `${falhaDeLeitura('A ficha em PDF não foi baixada.', e)}${saidaDaFalha(e) === 'repetir' && !estaNoApp() ? ' Tente de novo.' : ''}`)
 
   // #3249 (#3155): o principal que o Novo pedido recusa ganha o selo e o motivo no cartão, à vista em qualquer aba.
   const avisoDoTelefone = avisoDeCelularBr(telefoneCadastro(dados) ?? '')
