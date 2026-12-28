@@ -17,11 +17,14 @@ import css from './MenuDaConta.module.css'
 // pela janela, durante e depois da animação. Sem popover (navegador antigo) vale o `fixed` de antes.
 const COM_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype
 
+// A mesma largura máxima da `.camada` no CSS.
+const LARGURA_DA_CAMADA = 320
+
 function posicaoDaCamada(gatilho, lado) {
   const r = gatilho.getBoundingClientRect()
   if (lado === 'abaixo') return { top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) }
-  // No Menu do celular não cabe ao lado: abre em cima do avatar, até 12 px da borda da tela.
-  if (window.innerWidth <= 640) return { left: r.left, bottom: window.innerHeight - r.top + 8, maxWidth: window.innerWidth - r.left - 12 }
+  // Sem lugar ao lado (Menu do celular em pé): abre em cima do avatar, até 12 px da borda da tela.
+  if (window.innerWidth - r.right < 10 + LARGURA_DA_CAMADA + 12) return { left: r.left, bottom: window.innerHeight - r.top + 8, maxWidth: window.innerWidth - r.left - 12 }
   return { left: r.right + 10, bottom: Math.max(8, window.innerHeight - r.bottom) }
 }
 

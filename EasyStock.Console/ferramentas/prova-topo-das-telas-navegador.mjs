@@ -97,13 +97,13 @@ const medir = (nomeDoModulo) => {
   // A aba aberta já diz o nome da tela: o conteúdo não repete nem ele nem o título. O nome do módulo não vira h2; em h3 é nome de grupo (Avisos).
   const nomesNaBarra = [...titulos.map((t) => t.textContent), ...[...(barra?.querySelectorAll('nav [aria-current="page"]') ?? [])].filter(visivel).map((a) => a.textContent)].map((t) => t.trim())
   // Caixa com rolagem própria esconde o que passa da borda sem alargar a página. Ficam de fora as que rolam de propósito:
-  // abas, tabela, faixa de chips e o texto cortado com reticências.
+  // abas, texto cortado com reticências e, no celular, tabela, colunas da Cozinha e faixa de chips.
   const cortadas = [...(main?.querySelectorAll('*') ?? [])].filter((c) => {
     const estilo = getComputedStyle(c)
     return /auto|scroll|hidden/.test(estilo.overflowX) && c.scrollWidth - c.clientWidth > 1 && visivel(c) && estilo.textOverflow !== 'ellipsis' &&
-      !c.matches('input, select, textarea, [role="tablist"]') && !c.querySelector(':scope > table') &&
-      // No celular as colunas da Cozinha passam de lado e os filtros de linha viram faixa rolável.
-      !(innerWidth <= 640 && c.matches('[class*="_colunas_"], [class*="_chipsFiltro_"]'))
+      !c.matches('input, select, textarea, [role="tablist"]') &&
+      // No celular a tabela e as colunas da Cozinha passam de lado e os filtros de linha viram faixa rolável.
+      !(innerWidth <= 640 && c.matches('[class*="_colunas_"], [class*="_chipsFiltro_"], :has(> table)'))
   }).map((c) => `${c.tagName.toLowerCase()}.${c.getAttribute('class')} +${c.scrollWidth - c.clientWidth}px`)
   const daBarra = [...(barra?.querySelectorAll('button, a') ?? [])].filter((el) => visivel(el) && !el.closest('nav'))
   return {
@@ -210,10 +210,12 @@ await Promise.all(Array.from({ length: 6 }, trabalhar))
   } catch (e) { falhas.push(`cardapio/categorias: o ⋮ marca a conversão em andamento (${e.message.split('\n')[0]})`) }
   await page.close()
 }
-// O Início tem barra própria: os comandos ficam numa linha só, dentro dela.
+// O Início tem barra própria: os comandos ficam numa linha só, dentro dela, sem cobrir o título.
+// O título é a data de hoje: o relógio fica numa de nome comprido e já passada (a sessão de prova não vence nela).
 for (const [aparelho, larguras] of Object.entries(LARGURAS)) {
   const page = await contextos.get(aparelho).newPage()
   try {
+    await page.clock.setFixedTime(new Date('2026-11-30T15:00:00Z'))
     await page.goto(`${URL_CONSOLE}/#/`)
     await page.locator('header h1').waitFor({ timeout: 8000 })
     await page.evaluate(() => document.fonts.ready)
@@ -224,8 +226,11 @@ for (const [aparelho, larguras] of Object.entries(LARGURAS)) {
         const barra = document.querySelector('header').getBoundingClientRect()
         const itens = [...document.querySelectorAll('header h1, header button')].filter((el) => el.getClientRects().length).map((el) => ({ nome: el.getAttribute('aria-label') ?? el.textContent.trim(), botao: el.tagName === 'BUTTON', caixa: el.getBoundingClientRect() }))
         const meios = itens.filter((i) => i.botao).map((i) => (i.caixa.top + i.caixa.bottom) / 2)
-        return { fora: itens.filter(({ caixa: r }) => r.top < barra.top - 1 || r.bottom > barra.bottom + 1 || r.right > innerWidth + 1).map((i) => i.nome), degrau: Math.round(Math.max(...meios) - Math.min(...meios)) }
+        return { botoes: meios.length, fora: itens.filter(({ caixa: r }) => r.top < barra.top - 1 || r.bottom > barra.bottom + 1 || r.right > innerWidth + 1).map((i) => i.nome), degrau: Math.round(Math.max(...meios) - Math.min(...meios)) }
       })
+      const { sobrepostos } = await page.evaluate(medir, '')
+      if (m.botoes < 2) falhas.push(`início a ${largura}: a barra tem os seus botões (${m.botoes})`)
+      if (sobrepostos.length) falhas.push(`início a ${largura}: nada se sobrepõe na barra (${sobrepostos.join('; ')})`)
       if (m.fora.length) falhas.push(`início a ${largura}: nada sai da barra (${m.fora.join('; ')})`)
       if (m.degrau > 2) falhas.push(`início a ${largura}: os botões da barra ficam numa linha só (degrau de ${m.degrau} px)`)
     }
@@ -234,7 +239,8 @@ for (const [aparelho, larguras] of Object.entries(LARGURAS)) {
 }
 {
   const page = await contextos.get('toque').newPage()
-  for (const [largura, altura] of [[390, 844], [360, 740], [320, 640]]) {
+  // 568 x 320 é o celular deitado: ali a camada cabe ao lado do avatar, e não em cima dele.
+  for (const [largura, altura] of [[390, 844], [360, 740], [320, 640], [568, 320]]) {
     try {
       await page.setViewportSize({ width: largura, height: altura })
       await page.goto(`${URL_CONSOLE}/${hashDoModulo('cardapio', 'categorias')}`)

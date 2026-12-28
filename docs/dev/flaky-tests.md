@@ -10,6 +10,25 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#4119): a prova-3470 voltava à conversa antes de a outra tela abrir, e a prova-4070 teclava antes de a nota solta pegar o foco
+
+As duas caíram no job `qualidade` da PR #4120, em 28/12/2026. O produto não mudou.
+
+| Execução | Commit | Prova | Erro |
+|---|---|---|---|
+| run 52263179278 | `a4d94d114` | `prova-4070-nota-navegador.mjs:90` | `Timeout 10000ms exceeded` esperando "Opções da nota" |
+| run 52279605164 | `a49c1dbe5` | `prova-3470-sem-impressora-no-app-navegador.mjs`, passo do anexo | `Timeout 30000ms exceeded` esperando a fila |
+
+- **Causa (3470):** a prova ia ao Cardápio e voltava ao Atendimento sem esperar nada no meio. Com o runner lento o Console só
+  vê o endereço final, que é o mesmo: a conversa segue aberta e, no celular, a fila fica escondida atrás dela.
+- **Causa (4070):** a nota destacada puxa o foco para si ao abrir. Se isso cai entre o foco no botão "Recolher nota à ficha" e
+  o Enter, a tecla vai para a alça "Mover Nota" e a nota não recolhe.
+- **Correção:** a 3470 espera a tela de Imagens aparecer antes de voltar, e a 4070 espera o foco chegar à nota solta.
+- **Prova:** com a CPU reduzida 6 e 8 vezes, a 3470 antiga caiu 2 vezes em 9 voltas, e a nova nenhuma em 52. Com o foco da nota
+  posto entre o botão e a tecla, a 4070 antiga cai sempre no mesmo ponto.
+
+---
+
 ## ✅ CORRIGIDO (#3552): a prova-3470 apagava o cache do Vite que a prova-3487-moldura ia usar, e a prova-2495 lia a consulta antes de ela sair
 
 As duas caíam no job `qualidade` em PR que não tocava a tela delas. O produto não mudou.

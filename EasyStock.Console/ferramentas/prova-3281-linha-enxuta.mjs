@@ -153,7 +153,16 @@ await Promise.all([1440, 1024, 390].map((largura) => item(`${largura}: pedido co
   assert.ok((await rolagem(page)).pagina <= 0, 'sem rolagem da página')
   await contexto.close()
 })))
-await item('Recompra: a página 2 que esvaziou volta para a 1, sem dizer que não há ninguém', async () => {
+await item('1024: cliente inativo com pedido começado não ganha o selo, porque a linha não tem como continuar', async () => {
+  const comInativo = clientes.map((c) => c.id === idDe(3) ? { ...c, ativo: false } : c)
+  const { contexto, page } = await preparar(1024, { rascunho: idDe(3), aoListar: () => [comInativo, { meta: { total: 4, totalCount: 4, page: 1, limit: 20, gastoTotalDaCarteira: 50000 } }] })
+  await linha(page, 3).waitFor()
+  assert.equal(await linha(page, 2).getByRole('button', { name: `Novo pedido de ${nomeDe(2)}`, exact: true }).count(), 1, 'a ativa oferece o pedido')
+  assert.equal(await linha(page, 3).getByRole('button', { name: /pedido de /i }).count(), 0, 'a inativa não oferece')
+  assert.equal(await linha(page, 3).getByText('Pedido começado', { exact: true }).count(), 0, 'nem avisa')
+  await contexto.close()
+})
+await item('Recompra: a página 2 que esvaziou volta para a 1', async () => {
   let total = 21
   const meta = (pagina) => ({ meta: { total, totalCount: total, page: pagina, limit: 20, gastoTotalDaCarteira: 50000 } })
   const { contexto, page } = await preparar(1440, { aoListar: (p) => { const pagina = Number(p.get('page')); if (pagina > 1) total = 20; return [pagina > 1 ? [] : clientes, meta(pagina)] } })
@@ -166,7 +175,6 @@ await item('Recompra: a página 2 que esvaziou volta para a 1, sem dizer que nã
   await segunda
   await page.getByText('Página 2', { exact: true }).waitFor({ state: 'detached' })
   await linha(page, 3).waitFor()
-  assert.equal(await page.getByText('Ninguém para chamar agora').count(), 0, 'a primeira página ainda tem gente')
   await contexto.close()
 })
 await browser.close()

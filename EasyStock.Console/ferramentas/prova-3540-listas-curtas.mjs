@@ -284,14 +284,12 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
       await pagina.locator('dialog[open] h2', { hasText: 'Editar prato' }).first().waitFor({ timeout: 8000 }).then(() => cobrar(true, `${nome}: Enter abre o editor`), () => cobrar(false, `${nome}: Enter abre o editor`))
     }
     if (largura === 1912 && chave === 'itens') {
-      let soltarLista; const listaPresa = new Promise((r) => { soltarLista = r })
       await pagina.keyboard.press('Escape')
-      await pagina.route('**/cardapio/gestao', async (r) => { await listaPresa; await r.fallback() })
       const atualizar = (estado) => pagina.locator(`button[aria-label="Atualizar o cardápio"]${estado}`).waitFor({ timeout: 3000 }).then(() => true, () => false)
-      await pagina.reload(); soltarLista()
+      await pagina.reload()
       await pagina.locator(TELAS.itens.linha).nth(41).waitFor()
-      const outraLeitura = new Promise((r) => { soltarLista = r })
-      await pagina.route('**/cardapio/gestao', async (r) => { await outraLeitura; await r.fallback() })
+      let soltarLista; const listaPresa = new Promise((r) => { soltarLista = r })
+      await pagina.route('**/cardapio/gestao', async (r) => { await listaPresa; await r.fallback() })
       await pagina.getByRole('button', { name: 'Atualizar o cardápio', exact: true }).click()
       const parado = await atualizar('[disabled][aria-busy="true"]')
       soltarLista()
