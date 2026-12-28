@@ -114,7 +114,8 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
     if (!lendoDossie.has(id)) {
       lendoDossie.set(id, carregar(id, revisao).then(() => true, () => {
         // Releitura de uma Ficha que já está na tela (SSE) que falha fica quieta, como antes: nada a avisar.
-        if (!precisaLerFicha(conversaDe(id))) return false
+        // #4124: a de uma conversa que não está aberta também: não há ficha na tela nem nova tentativa para anunciar.
+        if (estadoRef.current.selecionadaId !== id || !precisaLerFicha(conversaDe(id))) return false
         const vaiTentar = retentativas > 0
         avisar(vaiTentar
           ? 'A ficha do cliente não carregou. O EasyStok tenta de novo em instantes.'

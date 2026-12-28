@@ -439,6 +439,21 @@ await confere('03. ficha já carregada (releitura pelo SSE) que falha fica quiet
   assert.equal(leituras, 1, 'e não há o que tentar de novo')
 })
 
+// #4124: quem grava na ficha de Clientes pede a releitura das conversas da pessoa. A que não está aberta não tem
+// ficha na tela nem nova tentativa: dizer que "a ficha não carregou" seria falso para quem está com ela aberta.
+await confere('03. a conversa que não está aberta e não releu fica quieta', async () => {
+  ligarRelogio()
+  const { criarAcoesClienteApi } = await import('../src/aplicacao/api/cliente.js')
+  const conversa = { id: 'c1', clienteId: CLIENTE_DA_FICHA, canal: 'WhatsApp', cliente: { tags: [], notas: [] } }
+  const despachados = []
+  let leituras = 0
+  globalThis.fetch = async () => { leituras += 1; return erroHttp(503, 'Fora do ar') }
+  const acoes = criarAcoesClienteApi({ estadoRef: { current: { conversas: [conversa], selecionadaId: 'outra' } }, despachar: (a) => despachados.push(a) })
+  assert.equal(await acoes.relerClienteDaConversa('c1'), false)
+  assert.equal(leituras, 1, 'a releitura foi pedida')
+  assert.deepEqual(despachados, [], 'e a falha dela não vira aviso')
+})
+
 // ================================================================================================
 // 05. Emissão de cobrança
 // ================================================================================================

@@ -391,6 +391,28 @@ try {
     await botao(page.getByRole('dialog'), 'Confirmar').click()
     await alerta(page, `Não deu para saber se ${texto}. Confira na lista antes de repetir.`)
   })
+  // Criada ao editar, a categoria entra também na lista: o detalhe diz o nome dela, e não "Categoria indisponível".
+  await caso('F03 categoria criada ao editar a conta', 1440, 'pagar/todas', { conta: RASCUNHO, falha: { 'POST /financeiro/categorias': recusa('Já existe categoria ativa com este nome no mesmo nível.') } }, async ({ page, mock }) => {
+    const ficha = await detalhe(page)
+    await botao(ficha, 'Editar conta').click()
+    const modal = page.getByRole('dialog', { name: 'Editar conta' })
+    await botao(modal, '+ Nova categoria').click()
+    await modal.getByRole('textbox', { name: /^Nome da nova categoria/ }).fill('Gás')
+    mock.novas = [{ id: 'gas', nome: 'Gás', tipo: 'Despesa', ativa: true }]
+    await botao(modal, 'Criar categoria').click()
+    await modal.locator('option[value="gas"]').waitFor({ state: 'attached' })
+    mock.conta.categoriaFinanceiraId = 'gas'
+    await botao(modal, 'Salvar').click()
+    await modal.waitFor({ state: 'hidden' })
+    await ficha.locator('dd').getByText('Gás', { exact: true }).waitFor()
+  })
+  await caso('F20 Atualizar traz de volta as categorias que não carregaram', 1440, 'pagar', { falha: { '/financeiro/categorias': INTERNO } }, async ({ page, mock }) => {
+    await (await detalhe(page)).getByText('Não carregou', { exact: true }).first().waitFor()
+    await page.keyboard.press('Escape')
+    mock.falha['/financeiro/categorias'] = null
+    await botao(page, 'Atualizar').click()
+    await (await detalhe(page)).locator('dd').getByText('Operação', { exact: true }).waitFor()
+  })
   await caso('F20 detalhe sem os cadastros diz que não carregou', 1440, 'pagar', { falha: { '/financeiro/categorias': INTERNO } }, async ({ page }) => {
     const conta = await detalhe(page)
     await conta.getByText('Não carregou', { exact: true }).nth(1).waitFor()

@@ -232,7 +232,7 @@ function ContasFinanceiras({ lado }) {
   const nomeDoChip = CHIPS_CONTAS.find((item) => item.id === chip)?.rotulo
   return <div className={css.painel}>
     <TopoDaTela titulo={`Contas a ${lado}`}>
-      <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar} />
+      <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={() => { consulta.recarregar(); if (cadastros.erro) cadastros.recarregar() }} />
       {podeGerenciar && <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Nova conta a {lado}</Botao>}
     </TopoDaTela>
     <BarraDeFiltros>
@@ -347,7 +347,7 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
         </section>
       })}
     </div>}</EstadoFinanceiro>
-    {modal?.tipo === 'editar' && <EstadoCadastroEmModal consulta={cadastros} aoFechar={() => setModal(null)}>{(lidos) => <ModalContaFinanceira lado={lado} conta={contaDaJanela} cadastros={lidos} aoFechar={() => setModal(null)} aoGravar={atualizado} />}</EstadoCadastroEmModal>}
+    {modal?.tipo === 'editar' && <EstadoCadastroEmModal consulta={cadastros} aoFechar={() => setModal(null)}>{(lidos) => <ModalContaFinanceira lado={lado} conta={contaDaJanela} cadastros={lidos} aoFechar={() => setModal(null)} aoGravar={atualizado} aoCriarCategoria={cadastros.recarregar} />}</EstadoCadastroEmModal>}
     {modal?.tipo === 'parcela' && <ModalParcelaFinanceira lado={lado} conta={contaDaJanela} aoFechar={() => setModal(null)} aoGravar={atualizado} />}
     {modal?.tipo === 'pagamento' && <ModalPagamentoFinanceiro lado={lado} conta={contaDaJanela} parcela={modal.parcela} aoFechar={() => setModal(null)} aoGravar={atualizado} />}
     {modal?.tipo === 'confirmar' && <ModalConfirmacaoFinanceira {...modal} aoFechar={() => setModal(null)} aoGravar={atualizado} />}
