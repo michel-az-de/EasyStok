@@ -32,6 +32,9 @@
 .links a { color: var(--marca-forte); min-height: var(--toque); display: inline-flex; align-items: center; text-underline-offset: 3px; }
 .erro { color: var(--erro); padding: var(--e-3); background: var(--erro-pastel); border-radius: var(--r-1); margin: 0; overflow-wrap: anywhere; }
 .erro p { margin: 0 0 var(--e-2); }
+/* #4124: no diálogo, o aviso não encosta no campo de cima nem no de baixo. */
+dialog p.erro:not(:first-child) { margin-top: var(--e-3); }
+dialog p.erro:not(:last-child) { margin-bottom: var(--e-3); }
 /* #2495 (S2): Inativar e Reativar ficam à esquerda do rodapé do editor, longe de Salvar. */
 .acaoAtividade { margin-inline-end: auto; }
 /* #2495 (S4): subcategorias recuadas embaixo da categoria, uma por linha com as ações ao lado. */

@@ -53,6 +53,7 @@ const OPCOES_METODO = METODOS_CAIXA.map((id) => ({ valor: id, rotulo: nomeDoMeto
 // #4124: o que a tela diz quando a ação de cada origem falha. Lançamento e estorno têm chave de repetição.
 const FALHAS_DA_ACAO = {
   abertura: ['O caixa não foi aberto.', { fica: CONTINUA_AQUI }],
+  confirmacao: ['A abertura não foi confirmada.', { fica: CONTINUA_AQUI }],
   lancamento: ['O lançamento não foi salvo.', { fica: CONTINUA_AQUI, comChave: true }],
   estorno: ['O lançamento não foi estornado.', { comChave: true }],
   // Sem chave na rota: quem evita fechar duas vezes é a releitura antes de cada tentativa (#2078, `confirmarFechamento`).
@@ -161,7 +162,7 @@ function ConfirmarAbertura({ dia, gaveta, ultimo, podeGerenciar, executar, envia
   const conferencia = conferenciaDaGaveta(centavos, gaveta.naGaveta)
   const confirmar = () => {
     const contado = centavos / 100
-    executar(() => abrirCaixa(agora, contado, observacaoDaConfirmacao(contado, gaveta.naGaveta)), 'abertura')
+    executar(() => abrirCaixa(agora, contado, observacaoDaConfirmacao(contado, gaveta.naGaveta)), 'confirmacao')
   }
   return (
     <div className={`${css.painel} ${css.abertura}`}>
@@ -212,7 +213,6 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
 
   return (
     <Modal titulo="Lançar entrada ou saída" aoFechar={enviando ? undefined : aoFechar} focarCampo segurarFechamento={enviando} confirmarDescarte={digitado}>
-      {erro}
       <form
         className={css.formLancamento}
         onSubmit={async (e) => {
@@ -224,6 +224,7 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
           if (ok) { setCategoria(''); setCentavos(0); setDescricao(''); aoFechar() }
         }}
       >
+        {erro}
         <div className={css.tiposLancamento} role="radiogroup" aria-label="Tipo de lançamento">
           <Chip papel="escolha" disabled={enviando} ativo={!saida} onClick={() => trocarTipo(TIPOS_MOVIMENTO.ENTRADA)}>Entrada</Chip>
           <Chip papel="escolha" disabled={enviando} ativo={saida} onClick={() => trocarTipo(TIPOS_MOVIMENTO.SAIDA)}>Saída</Chip>
@@ -725,8 +726,8 @@ export function AbaCaixaApi() {
           {dia.aberturaAConfirmar && !dia.fechado && !dia.esquecidoAberto && (
             <ConfirmarAbertura
               dia={dia} gaveta={gaveta} ultimo={fechamentos[0] ?? null} podeGerenciar={podeGerenciar}
-              executar={executar} enviando={acao.enviando} confirmando={acao.enviando && acao.origem === 'abertura'}
-              erro={acao.origem === 'abertura' ? erro : null}
+              executar={executar} enviando={acao.enviando} confirmando={acao.enviando && acao.origem === 'confirmacao'}
+              erro={acao.origem === 'confirmacao' ? erro : null}
             />
           )}
 
@@ -734,7 +735,7 @@ export function AbaCaixaApi() {
           <ResumoDoDia dia={dia} gaveta={gaveta} />
           {devolucoesPendentes}
           {!fecharAberto && avisoDoFechamento && <p className={css.avisoFechado} role="alert">{avisoDoFechamento}</p>}
-          {!(podeLancar && lancamentoAberto) && acao.origem !== 'abertura' && erro}
+          {!(podeLancar && lancamentoAberto) && acao.origem !== 'abertura' && acao.origem !== 'confirmacao' && erro}
           {avisoDePermissao}
         </>
       )}

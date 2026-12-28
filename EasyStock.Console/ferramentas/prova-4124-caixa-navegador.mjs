@@ -112,6 +112,15 @@ try {
       if (await confirmar.count()) await confirmar.click()
       await alerta(page, page, `O caixa não foi aberto. ${RECUSA} ${AQUI}`)
     }, { dia: semAbertura })
+    // O caixa abriu sozinho no primeiro pagamento: o que falhou foi a conferência, não a abertura.
+    await caso('F08 a abertura que não foi confirmada não diz que o caixa está fechado', largura, async ({ page, mock }) => {
+      await page.getByPlaceholder('Digite o que contou').pressSequentially('10000')
+      await botao(page, 'Confirmar abertura').click()
+      await alerta(page, page, `A abertura não foi confirmada. ${RECUSA} ${AQUI}`)
+      mock.falha.escrita = INTERNO
+      await botao(page, 'Confirmar abertura').click()
+      await alerta(page, page, 'Não deu para saber se a abertura foi confirmada. Confira antes de repetir.')
+    }, { dia: (d) => ({ ...d, aberturaAConfirmar: true }) })
     await caso('F08 e F10 fechar: botão explica e a falha fica no modal', largura, async ({ page, mock }) => {
       if (largura > 640) await botao(page, 'Fechar o caixa').click()
       else {
