@@ -164,6 +164,7 @@ item('cardápio: excluir categoria pede confirmação', async ({ abrir, foto }) 
   await janela.getByRole('button', { name: 'Excluir', exact: true }).click()
   await janela.waitFor({ state: 'detached' })
   assert.equal(await pagina.getByRole('heading', { name: 'Doces' }).count(), 0, 'depois de confirmar, a categoria sai da lista')
+  assert.equal(await pagina.getByText(/não conseguiu excluir/).count(), 0, 'e a falha de antes não fica na tela')
   await pedirParaExcluir('Sopas')
   const comPrato = pagina.getByRole('dialog', { name: 'Excluir Sopas?' })
   assert.match(await texto(comPrato), /Nenhum prato está nela/)
@@ -229,9 +230,20 @@ item('cardápio: quem remove as porções gravadas recomeça de uma linha em bra
   const { pagina } = await abrirPrato(abrir, { ...DETALHE, porcao: '300 g', preco: 32, porcoes: [
     { id: 'v-1', rotulo: 'Individual', peso: '300 g', preco: 32, disponivel: true, padrao: true },
   ] })
+  const adicionar = pagina.getByRole('button', { name: 'Adicionar porção' })
+  const nomes = () => pagina.getByLabel('Nome da porção').evaluateAll((campos) => campos.map((c) => c.value))
   await pagina.getByRole('button', { name: 'Remover porção Individual' }).click()
-  await pagina.getByRole('button', { name: 'Adicionar porção' }).click()
-  assert.deepEqual(await pagina.getByLabel('Nome da porção').evaluateAll((campos) => campos.map((c) => c.value)), [''], 'o peso da porção removida não vira nome de porção')
+  await adicionar.click()
+  assert.deepEqual(await nomes(), [''], 'o peso da porção removida não vira nome de porção')
+  // O que ela escreve no tamanho único conta e vira a primeira linha, como em qualquer prato.
+  for (const [tamanho, preco, linhas] of [['500 g', '32', ['500 g', '']], ['300 g', '45', ['300 g', '']], ['300 g', '32', ['']]]) {
+    await pagina.getByRole('button', { name: 'Remover porção sem nome' }).click()
+    await pagina.getByLabel('Porção', { exact: true }).fill(tamanho)
+    await pagina.getByRole('textbox', { name: 'Preço' }).first().fill(preco)
+    await adicionar.click()
+    assert.deepEqual(await nomes(), linhas, `com ${tamanho} a R$ ${preco} no tamanho único`)
+    if (linhas.length > 1) assert.equal(await pagina.getByRole('textbox', { name: `Preço de ${tamanho}` }).inputValue(), `${preco},00`)
+  }
 })
 item('cardápio: prato sem porção nem preço abre só a linha nova', async ({ abrir }) => {
   const { pagina } = await abrirPrato(abrir, { ...DETALHE, porcao: '', preco: 0 })
@@ -380,6 +392,7 @@ item('estoque do dia: contagem absurda pede confirmação', async ({ abrir, foto
   await confirmar.click()
   await campo.waitFor({ state: 'detached' })
   assert.deepEqual(gravadas(), [4, 30], 'confirmar grava o que ela contou')
+  assert.equal(gravacoes(pedidos).at(-1).corpo.motivo, 'Contei de novo', 'com o motivo corrigido')
   // Vencida guardada também se conta: 12 guardadas e 12 contadas não é absurdo, embora o saldo seja zero.
   await abrirAjuste('12', 'Escondidinho de exemplo')
   await pagina.getByLabel('Quantas porções de Escondidinho de exemplo você contou').waitFor({ state: 'detached' })

@@ -89,7 +89,7 @@ export function LinhaCategoria({ secao, primeira, ultima, gestao }) {
       {/* #3637: um toque no menu apagava a categoria. */}
       {excluindo && <Modal titulo={`Excluir ${secao.nome}?`} aoFechar={ocupado ? undefined : () => setExcluindo(false)} segurarFechamento={ocupado}
         rodape={<><Botao disabled={ocupado} onClick={() => setExcluindo(false)}>Cancelar</Botao><Botao variante="perigo" disabled={ocupado || secao.itens > 0}
-          onClick={() => fazer(() => gestao.excluir(secao.id)).then((ok) => { if (ok !== false) setExcluindo(false) })}>{ocupado ? 'Excluindo…' : 'Excluir'}</Botao></>}>
+          onClick={() => { gestao.fecharAviso(); fazer(() => gestao.excluir(secao.id)).then((ok) => { if (ok !== false) setExcluindo(false) }) }}>{ocupado ? 'Excluindo…' : 'Excluir'}</Botao></>}>
         {gestao.aviso
           ? <p role="alert" className={css.aviso}>{gestao.aviso}</p>
           : <p>{secao.itens > 0 ? 'Mude os pratos de categoria antes de excluir.' : 'A categoria sai do cardápio. Nenhum prato está nela.'}</p>}

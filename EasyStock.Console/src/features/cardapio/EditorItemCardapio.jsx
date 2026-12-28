@@ -146,7 +146,10 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
     setAlterado(true)
   }
   const resumo = porcoes.length ? resumoDoItem(porcoes) : null
-  // #3637: quem desiste da segunda porção volta ao tamanho único, com o que mudou nele.
+  // #3637: prato com porções gravadas não tem tamanho único: o campo traz o resumo da padrão, que viraria uma porção sem saldo.
+  // Só conta o que a pessoa escreveu nele.
+  const soOResumo = detalhe?.porcoes?.length > 0 && porcao === detalhe.porcao && centavos === Math.round(detalhe.preco * 100)
+  // Quem desiste da segunda porção volta ao tamanho único, com o que mudou nele.
   const mudarPorcoes = (novas) => {
     const unica = novas.length < porcoes.length ? soAUnica(novas) : null
     if (unica) { setPorcao(unica.rotulo); setCentavos(centavosDoTexto(unica.preco) ?? 0) }
@@ -362,8 +365,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
                 {/* #2080: reais como em todo campo ("100" é R$ 100,00, igual à porção e ao caixa), não máscara de centavos. */}
                 <CampoReais rotulo="Preço" centavos={centavos} ler={lerMoeda} erro={moedaAltaDemais(centavos) ? 'Valor alto demais' : null} aoMudar={(c) => { setCentavos(c ?? 0); setAlterado(true) }} />
               </div>}
-              {/* Prato com porções gravadas não tem tamanho único: o campo traz o resumo da padrão, que viraria uma porção sem saldo. */}
-              {fonteApi && <EditorPorcoes linhas={porcoes} embalagens={embalagens} unica={detalhe?.porcoes?.length ? null : { porcao, centavos }} aoMudar={mudarPorcoes} />}
+              {fonteApi && <EditorPorcoes linhas={porcoes} embalagens={embalagens} unica={soOResumo ? null : { porcao, centavos }} aoMudar={mudarPorcoes} />}
             </section>
             <section className={css.secao}>
               <h3>Informações para atender bem</h3>
