@@ -5,7 +5,7 @@
 .atalho {
   display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 0 var(--e-2);
   min-height: var(--toque); max-width: 16rem; padding: var(--e-2) var(--e-3);
-  border: var(--b-1) solid var(--linha-media); border-radius: var(--r-2);
+  border: var(--b-1) solid transparent; border-radius: var(--r-2);
   background: var(--papel); color: var(--tinta); text-decoration: none;
 }
 .atalho:hover { border-color: var(--marca); background: var(--preenchimento); }
@@ -21,5 +21,10 @@
   .faixa { display: grid; margin-bottom: var(--e-3); }
   /* A faixa rola por dentro, na horizontal; a página não ganha rolagem lateral. O respiro (8 px) cobre o anel de foco (3 + 2 px), que o overflow cortaria. */
   .lista { overflow-x: auto; scroll-snap-type: x proximity; padding: var(--e-2); }
-  .item { scroll-snap-align: start; }
+  /* Dois atalhos inteiros e a ponta do terceiro: o corte cai no ícone dele, e não no meio de uma frase. */
+  .item { flex-basis: 44%; scroll-snap-align: start; }
+  .atalho { height: 100%; box-sizing: border-box; align-content: start; }
+  .icone { grid-row: 1; }
+  .nome { font-size: var(--t-corpo); }
+  .estado { grid-column: 1 / -1; font-size: var(--t-micro); }
 }

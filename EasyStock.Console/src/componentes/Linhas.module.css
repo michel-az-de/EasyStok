@@ -1,0 +1,19 @@
+.linhas { margin: 0; padding: 0; list-style: none; min-width: 0; }
+/* Colunas do próprio navegador, e não grade: linhas de alturas diferentes não deixam vão entre as fileiras.
+   Linha com mais ações à direita pede coluna maior por `--linha-minima`. */
+.colunas { columns: var(--linha-minima, 340px); column-gap: var(--e-6); }
+.linha {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e-3); min-width: 0; min-height: 52px;
+  padding-block: var(--e-1); border-bottom: var(--b-1) solid var(--linha); break-inside: avoid;
+}
+.icone { flex: none; color: var(--tinta-2); }
+/* A altura mínima fica aqui também: a linha que tem lista dentro põe o nome na mesma altura das outras. */
+.nomes {
+  flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 var(--e-2);
+  min-width: 0; min-height: calc(52px - 2 * var(--e-1)); overflow-wrap: anywhere;
+}
+.nomes > :first-child { margin: 0; font-size: var(--t-corpo); font-weight: 600; line-height: var(--lh-compacto); }
+.nomes > span { color: var(--tinta-2); font-size: var(--t-micro); }
+.acoes { flex: none; display: flex; align-items: center; gap: var(--e-1); }
+.dentro { flex: 1 0 100%; min-width: 0; }
+.linhas[aria-busy='true'] { opacity: .6; }

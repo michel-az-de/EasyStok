@@ -13,7 +13,7 @@ export const FILTROS_DO_CARDAPIO = [
   // #2258 (auditoria C1): é o número "pratos com pendência" da home; o link dela cai neste filtro.
   { id: 'pendencia', rotulo: 'Com pendência', aceita: (item) => !item.arquivado && item.pendencias?.length > 0 },
   // #3510: fila própria, fora das pendências e do alerta do Início.
-  { id: 'alergenos', rotulo: 'Alérgenos a informar', aceita: alergenoAInformar },
+  { id: 'alergenos', rotulo: 'Alérgenos a informar', curto: 'Alérgenos', aceita: alergenoAInformar },
 ]
 
 // #2258 (auditoria C1): o filtro vai no terceiro segmento da rota, `#/m/cardapio/itens/pendencia`. O

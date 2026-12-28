@@ -1,18 +1,8 @@
-/* #3435: Mesa do dia. Um painel composto, não cartões lado a lado: papel, contorno de 1px e raio grande. A partir de
-   1024px são duas colunas com um divisor neutro de 1px feito pelo vão da grade; abaixo disso, empilham. Cor só onde
-   significa algo (o selo da severidade); destaque por contorno, fundo tingido e peso, nunca por barra lateral. */
-.mesa {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px;
-  margin-top: var(--e-5);
-  border: 1px solid var(--linha); border-radius: var(--r-3);
-  background: var(--linha); overflow: hidden;
-}
+/* #3435: Mesa do dia. Um painel de papel antes dos módulos, título e aviso na mesma linha quando a largura deixa. Cor só
+   onde significa algo (o selo da severidade); destaque por fundo tingido e peso, nunca por barra lateral. */
+.mesa { margin-bottom: var(--e-3); border-radius: var(--r-2); background: var(--papel); }
 
-.coluna {
-  display: flex; flex-direction: column; gap: var(--e-3);
-  min-width: 0; padding: var(--e-4) var(--e-5) var(--e-5);
-  background: var(--papel); color: var(--tinta);
-}
+.coluna { display: flex; flex-direction: column; gap: var(--e-1); min-width: 0; padding: var(--e-3); color: var(--tinta); }
 .titulo { margin: 0; font-size: var(--t-forte); font-weight: 700; line-height: var(--lh-compacto); color: var(--tinta); }
 .apoio { font-size: var(--t-apoio); color: var(--tinta-2); }
 p.apoio { margin: 0; }
@@ -37,13 +27,13 @@ p.apoio { margin: 0; }
 .frase { font-size: var(--t-corpo); line-height: var(--lh-compacto); color: var(--tinta); }
 .numero {
   margin-inline-end: var(--e-1);
-  font-family: var(--f-dado); font-size: var(--t-valor); font-weight: 700; line-height: 1;
+  font-family: var(--f-dado); font-size: var(--t-forte); font-weight: 700; line-height: 1;
   font-variant-numeric: tabular-nums; color: var(--tinta);
 }
 
 .selo {
   display: inline-grid; place-items: center; flex: none;
-  inline-size: calc(var(--e-6) + var(--e-2)); block-size: calc(var(--e-6) + var(--e-2));
+  inline-size: var(--e-6); block-size: var(--e-6);
   border-radius: var(--r-pilula); background: var(--preenchimento); color: var(--tinta-2);
 }
 .selo[data-severidade='alerta'] { background: var(--alerta-pastel); color: var(--alerta); }
@@ -57,8 +47,11 @@ p.apoio { margin: 0; }
 
 .alvo { min-height: calc(var(--e-6) + var(--e-3)); }
 
-/* #3491: Mesa mais justa no computador. */
+/* #3491: no computador o título, o aviso e o link dividem uma linha. */
 @media (min-width: 1001px) {
-  .mesa { margin-top: var(--e-3); }
-  .coluna { gap: var(--e-2); padding: var(--e-3) var(--e-4); }
+  .coluna { flex-direction: row; align-items: center; gap: var(--e-4); min-height: 52px; box-sizing: border-box; padding: var(--e-1) var(--e-4); }
+  .titulo { flex: none; }
+  .radar { flex: 1; }
+  .linha { min-height: 44px; padding-block: var(--e-1); margin-inline: 0; }
+  .texto { flex-flow: row wrap; align-items: baseline; gap: var(--e-1) var(--e-3); }
 }

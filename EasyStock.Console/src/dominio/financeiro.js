@@ -72,6 +72,33 @@ export function valorDaLinha(conta, lado = 'pagar') {
   return { rotulo: 'Falta', valor: conta.pendente }
 }
 
+// Nos chips de prazo a linha e a soma falam só das parcelas daquele prazo, como a Visão geral.
+export const FAIXA_DO_CHIP = { vencidas: 'vencida', hoje: 'hoje', semana: 'semana' }
+export function linhaDaConta(conta, chip, lado = 'pagar', hoje = diaFinanceiro()) {
+  const proxima = proximaParcela(conta), faixa = FAIXA_DO_CHIP[chip]
+  const doPrazo = faixa ? (conta.parcelas ?? []).filter((parcela) => faixaDaParcela(parcela, hoje) === faixa).sort((a, b) => Date.parse(a.dataVencimento) - Date.parse(b.dataVencimento)) : []
+  const parcela = doPrazo[0] ?? proxima
+  const total = (conta.parcelas ?? []).length
+  if (total < 2 || !parcela || ['Cancelada', 'Rascunho', 'Paga'].includes(conta.status)) return { ...valorDaLinha(conta, lado), parcela, faltaNoTotal: null }
+  const somadas = doPrazo.length ? doPrazo : [parcela]
+  return {
+    rotulo: somadas.length === 1 ? `Parcela ${parcela.numero} de ${total}` : `${somadas.length} de ${total} parcelas`,
+    valor: somadas.reduce((soma, item) => soma + centavosDe(item.saldo), 0) / 100,
+    parcela,
+    faltaNoTotal: conta.pendente,
+  }
+}
+export const somaDoPrazo = (contas, chip, hoje = diaFinanceiro()) => somaSaldos(parcelasDoDia(contas, hoje)[FAIXA_DO_CHIP[chip]] ?? [])
+
+// O servidor grava o movimento como "Pag. parcela 1/1 (travessão) Fulano": na tela o nome vem primeiro e a parcela só quando há mais de uma.
+const MOVIMENTO_DE_PARCELA = /^(?:Pag\.|Recb\.|Pix recebido \u2014) parcela (\d+)\/(\d+) \u2014 (.+)$/
+export function descricaoDoMovimento(texto) {
+  const casou = MOVIMENTO_DE_PARCELA.exec(texto ?? '')
+  if (!casou) return { nome: texto, parcela: null }
+  const [, numero, total, nome] = casou
+  return { nome, parcela: Number(total) > 1 ? `parcela ${numero} de ${total}` : null }
+}
+
 // #3393: o número principal da Visão geral: o que entra menos o que sai até 30 dias, contando o que já venceu
 // (crítica r5: as vencidas são o dinheiro mais urgente). Pedidos sem conta ficam à parte na tela.
 export const aReceberAte30d = (resumo) => (centavosDe(resumo?.totalAVencer30dReceber ?? 0) + centavosDe(resumo?.totalVencidoReceber ?? 0)) / 100

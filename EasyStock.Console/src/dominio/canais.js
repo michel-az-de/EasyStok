@@ -27,7 +27,7 @@ export function resumoDoWhatsApp(status) {
     return {
       tom: 'aviso',
       titulo: 'O atendimento por WhatsApp não está ligado para a loja',
-      linhas: ['Sem o módulo de atendimento ligado, nenhuma conversa do WhatsApp chega a Conversas.'],
+      linhas: [],
     }
   }
 
@@ -46,15 +46,17 @@ export function resumoDoWhatsApp(status) {
   const recebendo = Boolean(status.ultimaMensagemRecebidaEm)
   const linhas = [
     status.webhookVerificadoEm
-      ? `Webhook verificado em ${dataHora(Date.parse(status.webhookVerificadoEm))}`
-      : recebendo ? 'Webhook funcionando: as mensagens chegam a Conversas' : 'Webhook ainda não verificado pela Meta',
+      ? `Meta confirmou o recebimento em ${dataHora(Date.parse(status.webhookVerificadoEm))}`
+      : recebendo ? 'As mensagens chegam ao Atendimento' : 'Recebimento ainda não confirmado pela Meta',
     recebendo
       ? `Recebendo mensagens (última às ${horaEDia(status.ultimaMensagemRecebidaEm)})`
       : 'Nenhuma mensagem recebida ainda',
   ]
 
   if (!status.phoneNumberId) {
-    return { tom: 'aviso', titulo: 'Nenhum número vinculado à loja', linhas }
+    // Sem número e sem sinal nenhum da Meta, o título já diz tudo.
+    const semSinal = !recebendo && !status.webhookVerificadoEm
+    return { tom: 'aviso', titulo: 'Nenhum número vinculado à loja', linhas: semSinal ? [] : linhas }
   }
   if (status.provider === 'stub') {
     return { tom: 'aviso', titulo: 'Canal simulado: as mensagens não saem para a Meta', linhas }

@@ -8,7 +8,8 @@
 import {
   TIPOS_MOVIMENTO, diasComMovimento, ehTrocaDeGaveta, instanteDe, linhaDoFluxo, nomeDoMetodoCaixa, normalizarMetodoCaixa,
 } from './caixa.js'
-import { dataIsoNoFuso, diaMes, horaCurta, moeda, partesNoFuso } from './formato.js'
+import { diaMes } from './aberturaDaLoja.js'
+import { dataIsoNoFuso, horaCurta, moeda, partesNoFuso } from './formato.js'
 
 const centavos = (v) => Math.round((Number(v) || 0) * 100)
 const reais = (c) => c / 100
@@ -136,7 +137,8 @@ export function maiorSaida(dia) {
   const soma = new Map()
   for (const m of dia?.movimentos ?? []) {
     if (m.tipo !== TIPOS_MOVIMENTO.SAIDA || m.estornadoEm || ehTrocaDeGaveta(m)) continue
-    const nome = String(m.categoria ?? '').trim() || 'Sem categoria'
+    // Sem categoria, `movimentoDaApi` põe o próprio tipo ("saida") no lugar dela.
+    const nome = String(m.categoria ?? '').trim().replace(/^saida$/, '') || 'Sem categoria'
     soma.set(nome, (soma.get(nome) ?? 0) + centavos(m.valor))
   }
   if (soma.size === 0) return null

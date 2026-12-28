@@ -9,6 +9,8 @@
 // abre dentro da moldura do módulo e monta uma aba da antiga Gestão (`aba`).
 // `soApi`: só existe no modo API (no modo demonstração não há o que gravar).
 //
+// `apoio`: a frase curta ao lado do título, na barra do topo (some onde não cabe).
+//
 // Módulo sem tela no console aparece "Em breve" e não navega. Quem decide se o
 // perfil pode abrir o módulo é a API (M0.3): este catálogo descreve telas,
 // e o shell filtra a lista usando a matriz devolvida pelo servidor.
@@ -41,17 +43,17 @@ export const MODULOS = [
     numero: 9, id: 'cadastros', nome: 'Cadastros', icone: 'usuarios',
     resumo: 'Leads, clientes e dados da operação',
     telas: [
-      { id: 'clientes', rotulo: 'Leads e clientes', tipo: TELA_AJUSTE, aba: 'cadastros-clientes', soApi: true },
+      { id: 'clientes', rotulo: 'Leads e clientes', apoio: 'Contatos, compras e histórico', tipo: TELA_AJUSTE, aba: 'cadastros-clientes', soApi: true },
       // #2478: todos os pedidos, de qualquer canal e dia; a API libera pela policy de `GET api/pedidos`.
-      { id: 'pedidos', rotulo: 'Pedidos', tipo: TELA_AJUSTE, aba: 'cadastros-pedidos', soApi: true, acao: 'verPedidos' },
-      { id: 'produtos', rotulo: 'Produtos', tipo: TELA_AJUSTE, aba: 'cadastros-produtos', soApi: true, acao: 'verCadastrosProdutos' },
+      { id: 'pedidos', rotulo: 'Pedidos', apoio: 'De qualquer canal e de qualquer dia', tipo: TELA_AJUSTE, aba: 'cadastros-pedidos', soApi: true, acao: 'verPedidos' },
+      { id: 'produtos', rotulo: 'Produtos', apoio: 'O que a loja compra, produz e vende', tipo: TELA_AJUSTE, aba: 'cadastros-produtos', soApi: true, acao: 'verCadastrosProdutos' },
       // #2495 (S4): a API de categorias não tem policy própria; a tela segue o acesso de produtos.
       // #3393: cadastros e arquivo do Financeiro ficam sob o subtítulo "Ajustes" do menu (mesma rota e aba).
-      { id: 'categorias', rotulo: 'Categorias de produto', tipo: TELA_AJUSTE, aba: 'cadastros-categorias', soApi: true, acao: 'verCadastrosProdutos' },
-      { id: 'fornecedores', rotulo: 'Fornecedores', tipo: TELA_AJUSTE, aba: 'cadastros-fornecedores', soApi: true, acao: 'verCadastrosFornecedores' },
-      { id: 'bancos', rotulo: 'Contas bancárias', tipo: TELA_AJUSTE, aba: 'cadastros-bancos', soApi: true, acao: 'verCadastrosFinanceiros' },
-      { id: 'pagamentos', rotulo: 'Formas de pagamento', tipo: TELA_AJUSTE, aba: 'cadastros-pagamentos', soApi: true, acao: 'verCadastrosFinanceiros' },
-      { id: 'modelos', rotulo: 'Modelos', tipo: TELA_AJUSTE, aba: 'cadastros-modelos', soApi: true },
+      { id: 'categorias', rotulo: 'Categorias de produto', apoio: 'Como os produtos são agrupados', tipo: TELA_AJUSTE, aba: 'cadastros-categorias', soApi: true, acao: 'verCadastrosProdutos' },
+      { id: 'fornecedores', rotulo: 'Fornecedores', apoio: 'De quem a loja compra', tipo: TELA_AJUSTE, aba: 'cadastros-fornecedores', soApi: true, acao: 'verCadastrosFornecedores' },
+      { id: 'bancos', rotulo: 'Contas bancárias', apoio: 'Onde o dinheiro da loja fica', tipo: TELA_AJUSTE, aba: 'cadastros-bancos', soApi: true, acao: 'verCadastrosFinanceiros' },
+      { id: 'pagamentos', rotulo: 'Formas de pagamento', apoio: 'O que a loja aceita', tipo: TELA_AJUSTE, aba: 'cadastros-pagamentos', soApi: true, acao: 'verCadastrosFinanceiros' },
+      { id: 'modelos', rotulo: 'Modelos', apoio: 'Textos, etiquetas e impressos', tipo: TELA_AJUSTE, aba: 'cadastros-modelos', soApi: true },
     ],
   },
   {
@@ -61,10 +63,10 @@ export const MODULOS = [
     // cardápio continua no Gerir do balcão.
     telas: [
       // #3154: quem busca a loja online desligada chega aqui, onde a tela diz quem liga.
-      { id: 'itens', rotulo: 'Itens do cardápio', tipo: TELA_AJUSTE, aba: 'cardapio', soApi: true, palavras: ['loja online', 'vitrine'] },
+      { id: 'itens', rotulo: 'Itens do cardápio', apoio: 'Pratos, preços e fotos', tipo: TELA_AJUSTE, aba: 'cardapio', soApi: true, palavras: ['loja online', 'vitrine'] },
       // M1.3 (#1483): as categorias (seções) que o cliente vê.
-      { id: 'categorias', rotulo: 'Categorias', tipo: TELA_AJUSTE, aba: 'categorias', soApi: true },
-      { id: 'imagens', rotulo: 'Banco de imagens', tipo: TELA_AJUSTE, aba: 'acervo', soApi: true },
+      { id: 'categorias', rotulo: 'Categorias', apoio: 'A ordem dos pratos no site e no pedido', tipo: TELA_AJUSTE, aba: 'categorias', soApi: true },
+      { id: 'imagens', rotulo: 'Banco de imagens', apoio: 'Fotos dos pratos e artes da loja', tipo: TELA_AJUSTE, aba: 'acervo', soApi: true },
     ],
   },
   {
@@ -72,18 +74,18 @@ export const MODULOS = [
     resumo: 'Insumos, fichas técnicas e perdas',
     // M2.1 (#1490): o estoque do dia lê do EasyStok; na demonstração segue a aba da Cozinha.
     telas: [
-      { id: 'estoque', rotulo: 'Estoque do dia', tipo: TELA_AJUSTE, aba: 'estoque-do-dia', soApi: true },
+      { id: 'estoque', rotulo: 'Estoque do dia', apoio: 'O que há pronto para vender', tipo: TELA_AJUSTE, aba: 'estoque-do-dia', soApi: true },
       // M2.2 (#1491): lançar a produção do dia por prato, com as etiquetas.
-      { id: 'producao', rotulo: 'Produção do dia', tipo: TELA_AJUSTE, aba: 'producao-do-dia', soApi: true },
+      { id: 'producao', rotulo: 'Produção do dia', apoio: 'O que a cozinha fez hoje', tipo: TELA_AJUSTE, aba: 'producao-do-dia', soApi: true },
       // M2.3 (#1496): insumos (intermediário e embalagem), com o que comprar.
-      { id: 'insumos', rotulo: 'Insumos', tipo: TELA_AJUSTE, aba: 'insumos', soApi: true },
+      { id: 'insumos', rotulo: 'Insumos', apoio: 'Saldo, mínimo e uso nas receitas', tipo: TELA_AJUSTE, aba: 'insumos', soApi: true },
       // M2.4a (#1498): a receita de cada prato, com o custo por porção.
-      { id: 'receitas', rotulo: 'Receitas', tipo: TELA_AJUSTE, aba: 'receitas', soApi: true },
-      { id: 'calculadora', rotulo: 'Calculadora', tipo: TELA_AJUSTE, aba: 'calculadora-producao', soApi: true },
+      { id: 'receitas', rotulo: 'Receitas', apoio: 'Ingredientes e custo por porção', tipo: TELA_AJUSTE, aba: 'receitas', soApi: true },
+      { id: 'calculadora', rotulo: 'Calculadora', apoio: 'Quanto leva de cada insumo', tipo: TELA_AJUSTE, aba: 'calculadora-producao', soApi: true },
       // M2.5 (#1502): quanto produzir, insumos, faltas e lista de compras.
-      { id: 'planejamento', rotulo: 'Planejamento', tipo: TELA_AJUSTE, aba: 'planejamento', soApi: true },
+      { id: 'planejamento', rotulo: 'Planejamento', apoio: 'Quanto produzir e o que comprar', tipo: TELA_AJUSTE, aba: 'planejamento', soApi: true },
       // M2.6 (#1511): perdas com motivo, resumo do período e vencidos sugeridos.
-      { id: 'perdas', rotulo: 'Perdas', tipo: TELA_AJUSTE, aba: 'perdas', soApi: true },
+      { id: 'perdas', rotulo: 'Perdas', apoio: 'O que foi descartado e por quê', tipo: TELA_AJUSTE, aba: 'perdas', soApi: true },
     ],
   },
   {
@@ -92,10 +94,10 @@ export const MODULOS = [
     telas: [
       // #3419: o lugar se chama Atendimento (título da aba, link de volta e menu do módulo).
       { id: 'balcao', rotulo: 'Atendimento', tipo: TELA_OPERACAO },
-      { id: 'horarios', rotulo: 'Horários e mensagens', tipo: TELA_AJUSTE, aba: 'atendimento', soApi: true },
+      { id: 'horarios', rotulo: 'Horários e mensagens', apoio: 'Quando a loja atende e o que responde', tipo: TELA_AJUSTE, aba: 'atendimento', soApi: true },
       // #2096: o que chama a dona e o gerente (aparelho, e-mail e sino); mesma permissão do módulo.
-      { id: 'avisos', rotulo: NOME_REGRAS_DE_AVISO, tipo: TELA_AJUSTE, aba: 'avisos', soApi: true },
-      { id: 'respostas', rotulo: NOME_RESPOSTAS, tipo: TELA_AJUSTE, aba: 'respostas' },
+      { id: 'avisos', rotulo: NOME_REGRAS_DE_AVISO, apoio: 'O que chama a equipe', tipo: TELA_AJUSTE, aba: 'avisos', soApi: true },
+      { id: 'respostas', rotulo: NOME_RESPOSTAS, apoio: 'Textos para usar na conversa', tipo: TELA_AJUSTE, aba: 'respostas' },
     ],
   },
   {
@@ -110,19 +112,19 @@ export const MODULOS = [
     numero: 5, id: 'financeiro', nome: 'Financeiro', icone: 'dollar-sign',
     resumo: 'Caixa, contas a pagar e receber, extrato e relatórios',
     telas: [
-      { id: 'caixa', rotulo: 'Caixa do dia', tipo: TELA_AJUSTE, aba: 'caixa' },
+      { id: 'caixa', rotulo: 'Caixa do dia', apoio: 'O que entrou e saiu hoje', tipo: TELA_AJUSTE, aba: 'caixa' },
       // #2095 (F17): o Operador abre o Financeiro pelo Caixa do dia, mas a API recusa o gerencial;
       // cada tela pede a ação que a API exige, e quem não tem vê só o Caixa.
-      { id: 'visao-geral', rotulo: 'Visão geral', tipo: TELA_AJUSTE, aba: 'financeiro-resumo', soApi: true, acao: 'verContas' },
-      { id: 'pagar', rotulo: 'Contas a pagar', tipo: TELA_AJUSTE, aba: 'financeiro-pagar', soApi: true, acao: 'verContasPagar' },
-      { id: 'receber', rotulo: 'Contas a receber', tipo: TELA_AJUSTE, aba: 'financeiro-receber', soApi: true, acao: 'verContasReceber' },
-      { id: 'extrato', rotulo: 'Extrato', tipo: TELA_AJUSTE, aba: 'financeiro-extrato', soApi: true, acao: 'verContas' },
-      { id: 'relatorios', rotulo: 'Relatórios', tipo: TELA_AJUSTE, aba: 'financeiro-relatorios', soApi: true, acao: 'verContas' },
-      { id: 'categorias', rotulo: 'Categorias financeiras', tipo: TELA_AJUSTE, aba: 'financeiro-categorias', soApi: true, acao: 'verCategoriasFinanceiras', grupo: 'ajustes' },
-      { id: 'centros-custo', rotulo: 'Centros de custo', tipo: TELA_AJUSTE, aba: 'financeiro-centros', soApi: true, acao: 'verCentrosCusto', grupo: 'ajustes' },
+      { id: 'visao-geral', rotulo: 'Visão geral', apoio: 'O que vence e o saldo previsto', tipo: TELA_AJUSTE, aba: 'financeiro-resumo', soApi: true, acao: 'verContas' },
+      { id: 'pagar', rotulo: 'Contas a pagar', apoio: 'O que a loja deve', tipo: TELA_AJUSTE, aba: 'financeiro-pagar', soApi: true, acao: 'verContasPagar' },
+      { id: 'receber', rotulo: 'Contas a receber', apoio: 'O que a loja tem a receber', tipo: TELA_AJUSTE, aba: 'financeiro-receber', soApi: true, acao: 'verContasReceber' },
+      { id: 'extrato', rotulo: 'Extrato', apoio: 'Tudo que entrou e saiu', tipo: TELA_AJUSTE, aba: 'financeiro-extrato', soApi: true, acao: 'verContas' },
+      { id: 'relatorios', rotulo: 'Relatórios', apoio: 'Fluxo de caixa e pedidos por anúncio', tipo: TELA_AJUSTE, aba: 'financeiro-relatorios', soApi: true, acao: 'verContas' },
+      { id: 'categorias', rotulo: 'Categorias financeiras', apoio: 'Como as contas são agrupadas', tipo: TELA_AJUSTE, aba: 'financeiro-categorias', soApi: true, acao: 'verCategoriasFinanceiras', grupo: 'ajustes' },
+      { id: 'centros-custo', rotulo: 'Centros de custo', apoio: 'Em que área o dinheiro é gasto', tipo: TELA_AJUSTE, aba: 'financeiro-centros', soApi: true, acao: 'verCentrosCusto', grupo: 'ajustes' },
       // #2813: fechamentos de caixa do aparelho antigo, só leitura (arquivo histórico; o aparelho nunca mais envia fechamento, #2030).
       // A API é da policy Gerente: o Operador abre o Financeiro pelo Caixa do dia e levaria 403, então a tela pede a ação.
-      { id: 'fechamentos-legados', rotulo: 'Fechamentos do aparelho', tipo: TELA_AJUSTE, aba: 'fechamentos-legados', soApi: true, acao: 'verFechamentosLegados', grupo: 'ajustes' },
+      { id: 'fechamentos-legados', rotulo: 'Fechamentos do aparelho', apoio: 'Arquivo do aparelho antigo, só leitura', tipo: TELA_AJUSTE, aba: 'fechamentos-legados', soApi: true, acao: 'verFechamentosLegados', grupo: 'ajustes' },
     ],
   },
   {
@@ -136,25 +138,26 @@ export const MODULOS = [
     numero: 7, id: 'configuracoes', nome: 'Configurações', icone: 'settings',
     resumo: 'Usuários, canais e integrações da loja',
     telas: [
-      { id: 'canais', rotulo: 'Canais', tipo: TELA_AJUSTE, aba: 'canais', soApi: true },
-      { id: 'integracoes', rotulo: 'Integrações', tipo: TELA_AJUSTE, aba: 'integracoes' },
+      { id: 'canais', rotulo: 'Canais', apoio: 'Por onde a loja conversa', tipo: TELA_AJUSTE, aba: 'canais', soApi: true },
+      { id: 'integracoes', rotulo: 'Integrações', apoio: 'Serviços ligados à loja', tipo: TELA_AJUSTE, aba: 'integracoes' },
       // #1632: logo da loja e papel padrão dos impressos em HTML da API (só modo API).
-      { id: 'impressao', rotulo: 'Impressão', tipo: TELA_AJUSTE, aba: 'impressao', soApi: true },
+      { id: 'impressao', rotulo: 'Impressão', apoio: 'Papel, logo e o que sai sozinho', tipo: TELA_AJUSTE, aba: 'impressao', soApi: true },
       // #1753 (M7.2): quem tem acesso à casa e o histórico de acesso (só modo API, só a dona).
-      { id: 'usuarios', rotulo: 'Usuários', tipo: TELA_AJUSTE, aba: 'usuarios', soApi: true },
-      { id: 'auditoria', rotulo: 'Histórico de acesso', tipo: TELA_AJUSTE, aba: 'auditoria', soApi: true },
+      { id: 'usuarios', rotulo: 'Usuários', apoio: 'Quem tem acesso à loja', tipo: TELA_AJUSTE, aba: 'usuarios', soApi: true },
+      { id: 'auditoria', rotulo: 'Histórico de acesso', apoio: 'Quem fez o quê, e quando', tipo: TELA_AJUSTE, aba: 'auditoria', soApi: true },
       // #3717: estado de sincronismo de cada aparelho, só leitura. `GET api/mobile/devices` é da policy Gerente.
-      { id: 'aparelhos', rotulo: 'Aparelhos', tipo: TELA_AJUSTE, aba: 'aparelhos', soApi: true, acao: 'verAparelhos' },
+      { id: 'aparelhos', rotulo: 'Aparelhos', apoio: 'Celulares e tablets da loja', tipo: TELA_AJUSTE, aba: 'aparelhos', soApi: true, acao: 'verAparelhos' },
     ],
   },
   {
     numero: 8, id: 'entregas', nome: 'Entregas', icone: 'moto',
     resumo: 'Janelas, entregadores e viagens',
     telas: [
-      { id: 'painel', rotulo: 'Painel de entregas', tipo: TELA_OPERACAO },
-      { id: 'agenda', rotulo: 'Agenda de encomendas', tipo: TELA_OPERACAO, soApi: true },
+      // `curto` é o que cabe na aba do celular; tem de ser o começo do rótulo.
+      { id: 'painel', rotulo: 'Painel de entregas', curto: 'Painel', tipo: TELA_OPERACAO },
+      { id: 'agenda', rotulo: 'Agenda de encomendas', curto: 'Agenda', tipo: TELA_OPERACAO, soApi: true },
       // #1921: o cadastro de janelas é da policy Admin da API; quem não pode não vê a tela.
-      { id: 'janelas', rotulo: 'Janelas de entrega', tipo: TELA_AJUSTE, aba: 'janelas', acao: 'ajustarEntrega' },
+      { id: 'janelas', rotulo: 'Janelas de entrega', curto: 'Janelas', apoio: 'Dias, horários e vagas', tipo: TELA_AJUSTE, aba: 'janelas', acao: 'ajustarEntrega' },
     ],
   },
 ]

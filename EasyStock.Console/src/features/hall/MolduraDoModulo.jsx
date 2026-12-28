@@ -6,21 +6,23 @@
 // `operacao`: tela de trabalho (Cozinha, Entregas) ocupa a altura toda; tela de
 // ajuste ganha título e coluna de leitura. Módulo sem tela mostra "Em breve".
 import { useEffect, useRef, useState } from 'react'
+import { Icone } from '../../componentes/Icone'
 import { MarcaIcone } from '../../componentes/MarcaIcone'
-import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { pedirAjuda } from '../../aplicacao/pedirAjuda'
 import { rotuloDoSair } from '../../componentes/contaDoMenu'
 import { Vazio } from '../../componentes/Vazio'
 import { Modal } from '../../componentes/Modal'
 import { MenuDaConta } from '../../componentes/MenuDaConta'
+import { RotuloCurto } from '../../componentes/RotuloCurto'
 import { HASH_HALL } from '../../dominio/rota'
 import { NOME_INICIO, TELA_OPERACAO, hashDoModulo, moduloPorId, telasDoMenu } from '../../dominio/modulos'
 import { ehJanelaAvulsa, origemForaDoBalcao } from '../../dominio/janelaAvulsa'
-import { IconeDoModulo } from './IconeDoModulo'
 import { MenuDosModulos } from './MenuDosModulos'
 import css from './moldura.module.css'
 import { LimiteDeErro } from '../../componentes/LimiteDeErro'
+import { LugarDasAcoes } from '../../componentes/TopoDaTela'
 
 const MODULO_DO_BALCAO = 'atendimento'
 const HASH_BALCAO = hashDoModulo(MODULO_DO_BALCAO, 'balcao')
@@ -47,11 +49,7 @@ function voltarAoBalcao(fonteApi) {
   setTimeout(() => { if (document.hasFocus()) window.close() }, 250)
 }
 
-// #3193: o título visível do Financeiro é h2 (o h1 fica só para leitor de tela) e tem o nível e o tamanho do de Cadastros e
-// Pedidos (--t-display; --t-valor no celular).
-const MODULOS_COM_TITULO_GRANDE = new Set(['financeiro'])
-
-export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, tituloVisivel = true, ajuda, children }) {
+export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, ajuda, children }) {
   const { permite, aoSair, sessaoPersistente, notificacoes, busca, acoes, conta } = useAcessoModulos()
   const modulo = moduloPorId(moduloId)
   const telas = telasDoMenu(modulo, { fonteApi, acoes })
@@ -73,14 +71,18 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
     if (primeiraViva) window.location.replace(hashDoModulo(moduloId, primeiraViva))
   }, [primeiraViva, moduloId])
   const [menuAberto, setMenuAberto] = useState(false)
+  const [lugarDasAcoes, setLugarDasAcoes] = useState(null)
   // #1870: módulo de trabalho (Entregas, Cozinha, Atendimento) tem poucas telas e abas próprias;
   // o menu lateral de 216 px deixava ~650 px vazios. As telas vão para a barra, ao lado do nome.
   const telasNaBarra = telas.length > 1 && telas.some((t) => t.tipo === TELA_OPERACAO)
   // #2258 (auditoria K2): módulo com uma tela só no menu filtrado não ganha menu lateral (era um item solto).
   const semMenu = telasNaBarra || telas.length <= 1
   const avulsa = ehJanelaAvulsa({ nome: window.name, origemAberta: janelaDeOrigem() !== null })
+  // Na tela de trabalho o título é o do módulo: quem diz a tela são as abas da barra.
+  const nomeNaBarra = operacao || telasNaBarra || !tela ? modulo.nome : tela.rotulo
 
   return (
+    <LugarDasAcoes value={lugarDasAcoes}>
     <div className={css.moldura} data-conteudo-console>
       <aside className={css.lateral}>
         <MenuDosModulos moduloId={moduloId} telaId={telaId} fonteApi={fonteApi} semMenu={semMenu} />
@@ -88,33 +90,31 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
       <div className={css.areaTrabalho}>
       <header className={css.barra}>
         <div className={css.contexto}>
-          <Botao className={css.abrirMenu} icone="painel" aria-label={`Menu de ${modulo.nome}`} aria-haspopup="dialog" aria-expanded={menuAberto} onClick={() => setMenuAberto(true)}><span>Menu<span className={css.nomeNoMenu}>{modulo.nome}</span></span></Botao>
+          <BotaoIcone className={css.abrirMenu} icone="menu" tamanhoIcone={24} rotulo={`Menu de ${modulo.nome}`} aria-haspopup="dialog" aria-expanded={menuAberto} onClick={() => setMenuAberto(true)} />
           {avulsa ? (
             <button type="button" className={`${css.voltar} ${css.voltarBotao}`} onClick={() => voltarAoBalcao(fonteApi)}>
               <MarcaIcone nome="anterior" tamanho={20} /> <span>Voltar às conversas</span>
             </button>
           ) : (
             <>
-              <a className={css.voltar} href={HASH_HALL}>
-                <MarcaIcone nome="anterior" tamanho={20} /> <span>{NOME_INICIO}</span>
-              </a>
+              <a className={css.voltar} href={HASH_HALL} title={NOME_INICIO} aria-label={NOME_INICIO}><Icone nome="house" tamanho={20} /></a>
               {/* #1474: quem veio da barra lateral do Balcão volta para ele num toque. */}
               {modulo.id !== MODULO_DO_BALCAO && permite(MODULO_DO_BALCAO) && (
-                <a className={css.voltar} href={HASH_BALCAO}>
-                  <MarcaIcone nome="mensagem" tamanho={24} /> <span>Atendimento</span>
-                </a>
+                <a className={css.voltar} href={HASH_BALCAO} title="Atendimento" aria-label="Atendimento"><MarcaIcone nome="mensagem" tamanho={20} /></a>
               )}
             </>
           )}
-          <span className={css.modulo}>
-            <IconeDoModulo modulo={modulo} /> {modulo.nome}
-          </span>
+          <div className={css.nomes}>
+            <h1 className={css.titulo}>{nomeNaBarra}{telasNaBarra && tela && <span className="sr">: {tela.rotulo}</span>}</h1>
+            {tela?.apoio && !telasNaBarra && <span className={css.apoio}>{tela.apoio}</span>}
+          </div>
           {telasNaBarra && (
             <nav className={css.telasNaBarra} aria-label={`Telas de ${modulo.nome}`} ref={abasRef}>
-              {telas.map((item) => <a key={item.id} href={hashDoModulo(modulo.id, item.id)} className={`${css.telaNaBarra} ${item.id === telaId ? css.telaAtiva : ''}`} aria-current={item.id === telaId ? 'page' : undefined}>{item.rotulo}</a>)}
+              {telas.map((item) => <a key={item.id} href={hashDoModulo(modulo.id, item.id)} className={`${css.telaNaBarra} ${item.id === telaId ? css.telaAtiva : ''}`} aria-current={item.id === telaId ? 'page' : undefined}><RotuloCurto curto={item.curto}>{item.rotulo}</RotuloCurto></a>)}
             </nav>
           )}
         </div>
+        <div className={css.acoesDaTela} ref={setLugarDasAcoes} />
         <div className={css.acoes}>
           {busca}
           {ajuda}
@@ -134,18 +134,7 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
           <main className={css.ajuste} tabIndex={-1} data-inicio-tela id="conteudo-principal" data-area-do-pedido aria-label={tela?.rotulo ?? modulo.nome}>
             <div className={css.folha}>
               {tela ? (
-                <>
-                  {tituloVisivel && MODULOS_COM_TITULO_GRANDE.has(moduloId)
-                    ? <>
-                      <h1 className="sr">{tela.rotulo}</h1>
-                      <h2 className={`${css.titulo} ${css.tituloGrande}`}><IconeDoModulo modulo={modulo} telaId={tela.id} />{tela.rotulo}</h2>
-                    </>
-                    : <h1 className={tituloVisivel ? css.titulo : 'sr'}>
-                      <IconeDoModulo modulo={modulo} telaId={tela.id} />
-                      {tela.rotulo}
-                    </h1>}
-                  <div className={css.conteudo} key={tela.id}><LimiteDeErro parte={tela.rotulo}>{children}</LimiteDeErro></div>
-                </>
+                <div className={css.conteudo} key={tela.id}><LimiteDeErro parte={tela.rotulo}>{children}</LimiteDeErro></div>
               ) : (
                 <div className={css.conteudo}>
                   {/* #1921: a tela existe, mas a matriz do perfil não a libera (ex.: Janelas de entrega). */}
@@ -168,5 +157,6 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
         <div className={css.menuModal}><MenuDosModulos moduloId={moduloId} telaId={telaId} fonteApi={fonteApi} semMenu={semMenu} aoNavegar={(evento) => { if (evento.target.closest('a')) setMenuAberto(false) }} /></div>
       </Modal>}
     </div>
+    </LugarDasAcoes>
   )
 }

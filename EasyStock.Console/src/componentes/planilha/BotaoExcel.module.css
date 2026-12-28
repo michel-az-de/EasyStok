@@ -1,3 +1,7 @@
 .exportar { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--e-1); }
 .icone { flex: none; }
 .erro { color: var(--erro); font-size: var(--t-apoio); max-width: 22rem; }
+.motivo { color: var(--tinta-2); font-size: var(--t-micro); padding: 0 var(--e-3) var(--e-2); }
+/* Na barra do topo o erro abre embaixo do botão, sem mexer na altura da barra; no menu fica no fluxo. */
+.naBarra { position: relative; }
+.naBarra .erro { position: absolute; z-index: 8; top: 100%; right: 0; display: flex; align-items: center; gap: var(--e-2); width: max-content; padding: var(--e-2) var(--e-3); border-radius: var(--r-1); background: var(--papel); box-shadow: var(--sombra-media); }

@@ -31,6 +31,7 @@ import { ContextoFichaUnicaDoCliente } from '../aplicacao/fichaUnicaDoCliente'
 import { moduloDaRota, permiteModulo, permiteRota, podeAjustarEntrega } from '../dominio/acessoModulos'
 import { Vazio } from '../componentes/Vazio'
 import { Botao } from '../componentes/Botao'
+import { BotaoIcone } from '../componentes/BotaoIcone'
 import { Modal } from '../componentes/Modal'
 import { LimiteDeErro } from '../componentes/LimiteDeErro'
 import { TelaLogin } from '../features/login/TelaLogin'
@@ -416,7 +417,7 @@ function TelaDaRota({ rota }) {
       {rota.tipo === ROTA_HALL
         ? <LimiteDeErro parte="Início"><HallDeModulos fonteApi={FONTE_API} sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} painel={<><AvisoDaRota rota={rota} /><AgoraDoHall /></>} /></LimiteDeErro>
         : (
-          <MolduraDoModulo moduloId={rota.modulo} telaId={rota.tela} fonteApi={FONTE_API} tituloVisivel={rota.modulo !== 'cadastros'} ajuda={<ControleAjuda rota={rota} />}>
+          <MolduraDoModulo moduloId={rota.modulo} telaId={rota.tela} fonteApi={FONTE_API} ajuda={<ControleAjuda rota={rota} />}>
             {/* #1440: no modo API, Entregas › Janelas de entrega é o cadastro da S45 (o mesmo de
                 Entregas › Janelas e frete). Feature não importa feature; quem compõe é o App. */}
             {rota.aba && (
@@ -510,7 +511,7 @@ function ControleAjuda({ rota }) {
   const [aberta, setAberta] = useState(false)
   // #3004: o menu da conta (pé do trilho) também abre a Ajuda; este controle está sempre montado na moldura.
   useQuandoPedirAjuda(useCallback(() => setAberta(true), []))
-  return <><Botao variante="texto" icone="ajuda" data-ajuda-console aria-label="Ajuda" title="Ajuda" aria-haspopup="dialog" onClick={() => setAberta(true)}>Ajuda</Botao>
+  return <><BotaoIcone rotulo="Ajuda" icone="ajuda" data-ajuda-console aria-haspopup="dialog" onClick={() => setAberta(true)} />
     {aberta && <AjudaDoConsole rota={rota} fonteApi={FONTE_API} aoFechar={() => setAberta(false)} />}</>
 }
 
@@ -668,7 +669,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
     </main>{confirmacaoSaida}</>
   )
   const acesso = { permite: permitirModulo, acoes: dados.acoes ?? {}, aoSair: sair, sessaoPersistente: sessao.persistente,
-    busca: <Botao variante="texto" icone="search" aria-label="Buscar na Casa" aria-haspopup="dialog" onClick={() => abrirBusca(true)}>Buscar</Botao>,
+    busca: <BotaoIcone rotulo="Buscar na Casa" icone="search" atalho="Ctrl K" aria-haspopup="dialog" onClick={() => abrirBusca(true)} />,
     conta: { nome: sessao.usuario?.nome ?? null, casa: sessao.empresa?.nome ?? null },
     notificacoes: <SinoDaSessao avisos={avisos} aparelho={avisosNoAparelho} sessao={sessao} /> }
   let tela
@@ -679,7 +680,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
     </Vazio>
     </main>
   )
-  else if (rota.tipo === ROTA_HALL) tela = <LimiteDeErro parte="Início"><HallDeModulos fonteApi sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} painel={<><AvisoDaRota rota={rota} />{podeAjustarEntrega(acesso.acoes) && <AtalhoDoDesconto />}</>} /></LimiteDeErro>
+  else if (rota.tipo === ROTA_HALL) tela = <LimiteDeErro parte="Início"><HallDeModulos fonteApi sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} painel={<AvisoDaRota rota={rota} />} painelFinal={podeAjustarEntrega(acesso.acoes) && <AtalhoDoDesconto />} /></LimiteDeErro>
   else if (rota.tipo === ROTA_COZINHA) tela = <CozinhaApi rota={rota} sessao={sessao} />
   else if (rota.tipo === ROTA_ENTREGAS) tela = <EntregasApi rota={rota} sessao={sessao} />
   else if (rota.tipo === ROTA_CARDAPIO_LINK) tela = <AvisoCardapioDoSite />

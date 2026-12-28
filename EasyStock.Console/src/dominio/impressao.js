@@ -2,7 +2,7 @@
 // térmica de 80 mm e rota da viagem em A4. Puro, sem React: recebe o mesmo
 // dado que a tela já mostra e devolve o documento pronto para `montarPdf`.
 // Sempre preto no branco, independente do tema da tela.
-import { dataHora, horaCurta, listaEmPortugues, plural } from './formato'
+import { complementoNaTela, dataHora, horaCurta, listaEmPortugues, plural } from './formato'
 import { A4, LARGURA_BOBINA, larguraDoTexto, mm, montarPdf, quebrarLinhas } from './pdf'
 import { agruparPorLinha, itensDetalhados, numeroCurto, pedidoEncerrado, porcaoForaDoNome } from './pedido'
 import { entregadorDaViagem, marcosDaViagem } from './viagem'
@@ -239,8 +239,8 @@ export function documentoDoRoteiro({ roteiro, papel = 'a4', agora }) {
     c.traco({ tracejada: true })
 
     grupo.pedidos.forEach((p, indice) => {
-      const nome = `${indice + 1}. Nº ${p.numero} · ${p.cliente}${p.apto ? ` · apto ${p.apto}` : ''}`
-      const endereco = p.endereco ?? 'Sem endereço no cadastro'
+      const nome = `${indice + 1}. Nº ${p.numero} · ${[p.cliente, complementoNaTela(p.apto)].filter(Boolean).join(' · ')}`
+      const endereco = p.endereco?.trim() || 'Sem endereço no pedido'
       const situacao = [
         situacaoDoPagamento(p), p.rotulo,
         p.entregador ? `Leva ${textoDeQuemLeva(p.entregador)}` : null, p.falta,

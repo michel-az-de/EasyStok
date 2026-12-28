@@ -1,6 +1,10 @@
-import { useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { Botao } from '../Botao'
+import { BotaoIcone } from '../BotaoIcone'
+import { NoMenuDoTopo } from '../MenuDeAcoes'
+import { Tooltip } from '../Tooltip'
 import css from './BotaoExcel.module.css'
+import botaoIcone from '../BotaoIcone.module.css'
 
 // #3627: marca do Excel (folha verde com o X), nas cores do aplicativo para quem procura por ela na barra.
 export const IconeExcel = ({ tamanho = 20 }) => (
@@ -17,27 +21,41 @@ export const IconeExcel = ({ tamanho = 20 }) => (
 // chamada só no clique: a lista não monta a planilha a cada render.
 // O gerador carrega sob demanda, fora do pacote inicial da tela.
 // `motivo` só quando a lista está vazia: o Botao mostra o motivo em todo estado desligado (carregando também).
-// A tela estreita pode esconder o texto por `[data-rotulo-excel]` e ficar só com a marca: o nome acessível é o `rotulo`.
-export function BotaoExcel({ planilha, rotulo = 'Exportar para Excel', children = 'Excel', disabled, motivo, className }) {
+// É o botão da barra do topo: só a marca, com o rótulo (ou o motivo de estar desligado) na dica. No menu do celular,
+// onde a dica não abre no toque, o motivo e o erro ficam escritos na linha.
+export function BotaoExcel({ planilha, rotulo = 'Exportar para Excel', disabled, motivo, className }) {
   const [gerando, setGerando] = useState(false)
   const [erro, setErro] = useState(null)
+  const menu = useContext(NoMenuDoTopo)
+  const idMotivo = useId()
+  const motivoNoMenu = menu && !gerando ? motivo : undefined
+  // Fechar o menu foca o ⋮: se a pessoa já o fechou enquanto o arquivo era gerado, o foco fica onde ela está, e a
+  // falha aparece sob o ⋮, porque esta linha não existe mais.
+  const naTela = useRef(false)
+  const botao = useRef(null)
+  useEffect(() => { naTela.current = true; return () => { naTela.current = false } }, [])
   const exportar = async () => {
     setGerando(true); setErro(null)
     try {
       const { baixarPlanilha } = await import('./baixarPlanilha')
       baixarPlanilha(await planilha())
+      if (naTela.current) menu?.fechar()
     } catch (e) {
-      setErro(e?.message || 'Não foi possível gerar a planilha.')
+      // TypeError é falha técnica (o gerador não baixou): a mensagem dele não diz nada a quem usa.
+      const falha = e instanceof TypeError || !e?.message ? 'Não foi possível gerar a planilha. Recarregue a página e tente de novo.' : e.message
+      if (naTela.current) setErro(falha); else menu?.avisar(falha)
     } finally {
       setGerando(false)
     }
   }
   return (
-    <span className={[css.exportar, className].filter(Boolean).join(' ')}>
-      <Botao onClick={exportar} disabled={disabled || gerando} motivo={gerando ? undefined : motivo} aria-label={gerando ? 'Gerando a planilha…' : rotulo} title={rotulo} data-exportar-excel>
-        <IconeExcel /><span data-rotulo-excel>{gerando ? 'Gerando…' : children}</span>
-      </Botao>
-      {erro && <span className={css.erro} role="alert">{erro}</span>}
+    <span className={[css.exportar, menu ? '' : css.naBarra, className].filter(Boolean).join(' ')}>
+      <Tooltip texto={(!gerando && !menu && motivo) || rotulo}>
+        <Botao ref={botao} variante="texto" className={botaoIcone.botaoIcone} data-botao-icone data-exportar-excel onClick={exportar} disabled={disabled || gerando}
+          aria-label={gerando ? 'Gerando a planilha…' : rotulo} aria-busy={gerando || undefined} aria-describedby={motivoNoMenu ? idMotivo : undefined}><IconeExcel /></Botao>
+      </Tooltip>
+      {motivoNoMenu && <span id={idMotivo} className={css.motivo}>{motivoNoMenu}</span>}
+      {erro && <span className={css.erro} role="alert">{erro}{!menu && <BotaoIcone rotulo="Fechar aviso" icone="x" onClick={() => { botao.current?.focus(); setErro(null) }} />}</span>}
     </span>
   )
 }

@@ -21,6 +21,15 @@ export const CONTROLES_DA_LINHA = ['trocarPerfil', 'reenviarConvite', 'marcarDon
 
 // Só `true` liga: resposta sem `acoes` (antiga ou incompleta) não oferece nada, e a API recusa o resto.
 export const acoesDoUsuario = (usuario) => Object.fromEntries(ACOES_DA_LINHA.map((acao) => [acao, usuario?.acoes?.[acao] === true]))
+// A linha só oferece o que muda o estado atual: não se desativa quem já está desativado nem se marca quem já é dona.
+const MUDA_O_ESTADO = {
+  desativar: (usuario) => usuario.ativo !== false,
+  reativar: (usuario) => usuario.ativo === false,
+  marcarDona: (usuario) => !ehDona(usuario),
+  desmarcarDona: (usuario) => ehDona(usuario),
+}
+export const mudaOEstado = (controle, usuario) => MUDA_O_ESTADO[controle]?.(usuario) ?? true
+
 export function controlesDaPessoa(usuario) {
   const pode = acoesDoUsuario(usuario)
   return CONTROLES_DA_LINHA.filter((controle) => pode[controle])

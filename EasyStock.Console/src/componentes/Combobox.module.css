@@ -37,3 +37,33 @@
 .lista [aria-disabled] small { color: var(--tinta-3); }
 .lista .vazio { color: var(--tinta-2); cursor: default; }
 .erro { margin: 0; color: var(--erro); font-size: var(--t-apoio); font-weight: 600; }
+
+/* Barra de filtros: o mesmo desenho do Campo (Campo.module.css). A lista abre alinhada à casca, e não ao valor. */
+:global([data-filtros]) .campo:has(> .controle) {
+  display: flex; align-items: center; gap: var(--e-2); box-sizing: border-box;
+  min-height: var(--toque); padding-inline: var(--e-3) 0;
+  border: var(--b-1) solid transparent; border-radius: var(--r-1); background: var(--preenchimento);
+  transition: background-color var(--dur-curta) var(--ease-padrao), border-color var(--dur-curta) var(--ease-padrao);
+}
+:global([data-filtros]) .campo:has(> .controle):hover:not(:focus-within, :has(:disabled)) { background: var(--preenchimento-forte); }
+:global([data-filtros]) .campo:has(> .controle):focus-within { background: var(--papel); border-color: var(--tinta-3); outline: var(--b-1) solid var(--tinta-3); }
+:global([data-filtros]) .campo:has(> .controle):has(:disabled) { background: transparent; border: var(--b-1) dashed var(--linha-forte); }
+:global([data-filtros]) .rotulo {
+  flex: none; align-self: stretch; display: flex; align-items: center; margin-inline-start: calc(-1 * var(--e-3)); padding-inline-start: var(--e-3); font-weight: 500; white-space: nowrap;
+}
+:global([data-filtros]) .controle { position: static; flex: 1 1 auto; align-self: stretch; display: flex; min-width: 0; }
+:global([data-filtros]) .controle input {
+  field-sizing: content; min-width: 7ch; max-width: 100%; width: 100%; height: auto; min-height: 0; padding: 0 calc(20px + var(--e-1) + var(--e-3)) 0 0;
+  border: 0; border-radius: 0; background: transparent; font-size: var(--t-apoio); text-overflow: ellipsis; cursor: pointer;
+}
+@supports (field-sizing: content) { :global([data-filtros]) .controle input { width: auto; } }
+:global([data-filtros]) .controle input:is(:hover, :focus, :focus-visible):not(:disabled) { background: transparent; outline: none; }
+:global([data-filtros]) .controle input[aria-expanded='true'] { cursor: text; }
+:global([data-filtros]) .lista { width: max(100%, 13rem); }
+@media (max-width: 759px) {
+  :global([data-filtros]) .campo:has(> .controle) { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
+  :global([data-filtros]) .rotulo { flex: 1 0 auto; align-items: flex-end; font-size: var(--t-micro); }
+  :global([data-filtros]) .controle { flex: 1 0 auto; }
+  :global([data-filtros]) .controle input { width: 100%; font-size: var(--t-forte); line-height: var(--lh-compacto); }
+  :global([data-filtros]) .lista { width: 100%; }
+}

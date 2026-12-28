@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { CampoTexto } from '../../componentes/Campo'
 import { Marca } from '../../componentes/Marca'
 import { InterruptorTema } from '../../componentes/InterruptorTema'
@@ -52,7 +53,7 @@ export function TelaLogin({ entrarNaEmpresa, entrarPorCodigo, google, avisoSaida
   return (
     <main className={css.tela}>
       <section className={css.cartao} aria-labelledby="titulo-login">
-        <div className={css.marca}><Marca /></div>
+        <div className={css.marca}><Marca compacta /></div>
         <div>
           <h1 id="titulo-login" className={css.titulo}>{retomando ? 'Abrindo sua conta…' : erroRetomada ? 'Retomar Atendimento' : 'Entrar na Casa da Baba'}</h1>
         </div>
@@ -83,14 +84,14 @@ export function TelaLogin({ entrarNaEmpresa, entrarPorCodigo, google, avisoSaida
               rotulo="E-mail" tipo="email" autoComplete="username" required
               value={email} onChange={(e) => setEmail(e.target.value)} readOnly={ocupado}
             />
-            <CampoTexto
-              rotulo="Senha" tipo={senhaVisivel ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} required
-              value={senha} onChange={(e) => setSenha(e.target.value)} readOnly={ocupado}
-            />
-            <label className={css.mostrar}>
-              <input type="checkbox" checked={senhaVisivel} disabled={ocupado} onChange={(e) => setSenhaVisivel(e.target.checked)} />
-              Mostrar a senha
-            </label>
+            <div className={css.senha}>
+              <CampoTexto
+                rotulo="Senha" tipo={senhaVisivel ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} required
+                value={senha} onChange={(e) => setSenha(e.target.value)} readOnly={ocupado}
+              />
+              <BotaoIcone rotulo={senhaVisivel ? 'Ocultar a senha' : 'Mostrar a senha'} icone={senhaVisivel ? 'olho-fechado' : 'olho'}
+                className={css.olho} disabled={ocupado} onClick={() => setSenhaVisivel((atual) => !atual)} />
+            </div>
             <Botao variante="primario" tipo="submit" largo disabled={ocupado}>
               {ocupado ? 'Entrando…' : 'Entrar'}
             </Botao>

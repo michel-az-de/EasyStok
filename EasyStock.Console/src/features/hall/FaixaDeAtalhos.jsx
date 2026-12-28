@@ -17,7 +17,7 @@ export function FaixaDeAtalhos({ modulos, estadoDe }) {
               <a className={css.atalho} href={estado?.href ?? modulo.href}>
                 <span className={css.icone} aria-hidden="true"><IconeDoModulo modulo={modulo} tamanho={20} /></span>
                 <span className={css.nome}>{modulo.nome}</span>
-                {estado && <span className={css.estado} data-atencao={estado.atencao || undefined}>{estado.texto}</span>}
+                <span className={css.estado} data-atencao={estado?.atencao || undefined}>{estado?.texto ?? modulo.resumo}</span>
               </a>
             </li>
           )

@@ -1,15 +1,15 @@
 import {
   AlarmClock,
-  Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, Ban, Bell, BellOff, BellPlus, Bike, BookOpen, Bot,
-  Calendar, CalendarClock, Camera, Car, ChartColumn, ChartLine, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleQuestionMark, CircleX,
-  ClipboardList, Clock, CookingPot, Copy, CreditCard, DollarSign, Download, EllipsisVertical, ExternalLink, EyeOff,
-  FileText, FlaskConical, Frown, Gift, Globe, GripVertical, Hand, History, Hourglass, House, Image, Inbox,
-  LayoutDashboard, LayoutTemplate, Lightbulb, Link, ListFilter, Lock, LogOut, Mail, MapPin, MoveHorizontal,
+  Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, Ban, Bell, BellOff, BellPlus, Bike, BookOpen, Bot, Building2,
+  Calendar, CalendarClock, Camera, Car, ChartColumn, ChartLine, Check, ChefHat, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleQuestionMark, CircleX,
+  ClipboardList, Clock, CookingPot, Copy, CreditCard, DollarSign, Download, EllipsisVertical, ExternalLink, Eye, EyeOff,
+  FileText, FlaskConical, FolderOpen, Frown, Gift, Globe, GripVertical, Hand, History, Hourglass, House, Image, Inbox,
+  Landmark, LayoutDashboard, LayoutTemplate, Lightbulb, Link, ListFilter, Lock, LogOut, Mail, MapPin, Menu, MoveHorizontal,
   Maximize2, Meh, MessageSquareText, MessageSquareWarning, Mic, Minimize2, Minus, Monitor, Moon, NotepadText, Package,
   PanelLeft, PanelRight, Paperclip, Pause, Pencil, Phone, PictureInPicture2, Play, Plug, Plus, Printer, Radio, Receipt,
-  RefreshCw, ScrollText, Search, SendHorizontal, Settings, ShoppingCart, Smile, Sparkles, Star, Sticker,
+  RefreshCw, ScrollText, Search, SendHorizontal, Settings, ShoppingCart, ShoppingCartPlus, SlidersHorizontal, Smartphone, Smile, Soup, Sparkles, Star, Sticker,
   StickyNote, Sun, Sunset, Tag, Target, Thermometer, ThumbsDown, ThumbsUp, Trash, TriangleAlert, Truck, Undo2, UserRound,
-  UserRoundPlus, Users, VolumeX, X, Zap,
+  UserRoundCog, UserRoundPlus, Users, VolumeX, X, Zap,
   createLucideIcon,
 } from 'lucide-react'
 import css from './Icone.module.css'
@@ -56,7 +56,7 @@ const ICONES = {
   cardapio: BookOpen,
   moto: Bike,
   bicicleta: Bike, // #4069: Entregas no topo do Atendimento.
-  monitor: Monitor,
+  monitor: Monitor, celular: Smartphone,
   carro: Car,
   'circle-check': CircleCheck,
   'log-out': LogOut,
@@ -90,7 +90,7 @@ const ICONES = {
   // Pedido, cobrança, cozinha e entrega.
   'dollar-sign': DollarSign,
   'credit-card': CreditCard,
-  'shopping-cart': ShoppingCart,
+  'shopping-cart': ShoppingCart, 'pedido-novo': ShoppingCartPlus,
   package: Package,
   panela: CookingPot, 'cooking-pot': CookingPot,
   house: House,
@@ -107,13 +107,15 @@ const ICONES = {
   recibo: Receipt, entrada: ArrowDownToLine, extrato: ScrollText,
   etiqueta: Tag, alvo: Target,
   usuarios: Users, plug: Plug, canal: Radio,
+  // Uma coisa, um ícone: Cadastros, Fornecedores, Contas bancárias, Usuários e Produção dividiam o desenho com outro sentido.
+  pasta: FolderOpen, empresa: Building2, banco: Landmark, acesso: UserRoundCog, chapeu: ChefHat, prato: Soup,
   agenda: Calendar, planejamento: ClipboardList,
 
   // Estado e confirmação.
   check: Check,
   alerta: TriangleAlert,
   bloqueio: Ban,
-  lock: Lock,
+  lock: Lock, olho: Eye, 'olho-fechado': EyeOff,
   'circle-x': CircleX,
   bell: Bell, 'bell-off': BellOff, 'bell-plus': BellPlus, 'volume-x': VolumeX,
   estrela: Star,
@@ -136,7 +138,7 @@ const ICONES = {
   'arrow-down': ArrowDown,
   'arrow-up-down': ArrowUpDown,
   'chevron-up': ChevronUp, 'chevron-down': ChevronDown, 'chevron-right': ChevronRight,
-  painel: LayoutDashboard,
+  painel: LayoutDashboard, menu: Menu, ajustar: SlidersHorizontal,
 
   // Painéis reposicionáveis do Balcão (#1806).
   ampliar: Maximize2,

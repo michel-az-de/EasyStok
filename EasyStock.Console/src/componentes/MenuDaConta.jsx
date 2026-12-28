@@ -88,7 +88,8 @@ export function MenuDaConta({ nome: nomeDaSessao, detalhe, aoSair, aoAbrirAjuda,
           <InterruptorTema />
           {children}
           {aoAbrirAjuda && <Botao variante="texto" icone="ajuda" aria-haspopup="dialog" className={css.ajuda} onClick={() => { fechar(); aoAbrirAjuda() }}>Ajuda</Botao>}
-          {aoSair && <Tooltip texto={tituloSair}><Botao icone="log-out" className={css.sair} onClick={aoSair}>{rotuloSair}</Botao></Tooltip>}
+          {aoSair && tituloSair && <p className={css.apoio}>{tituloSair}</p>}
+          {aoSair && <Botao icone="log-out" className={css.sair} onClick={aoSair}>{rotuloSair}</Botao>}
         </div>
       )}
     </div>
