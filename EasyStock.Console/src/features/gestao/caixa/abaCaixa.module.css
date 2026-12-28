@@ -157,7 +157,7 @@
    todo rótulo e deixar o número a meio caminho entre o seu rótulo e o da linha de baixo. */
 .resumoDoDia .resumoLista div { justify-content: flex-end; }
 .resumoDoDia .resumoLista dt { line-height: var(--lh-corpo); }
-/* #2762 (VI9): o rótulo longo ("Fora da gaveta (Pix, cartão e outros)") quebra em vez de perder o fim. */
+/* #2762 (VI9): o rótulo longo quebra em vez de perder o fim. */
 .resumoDoDia .resumoLista dt { white-space: normal; overflow: visible; text-overflow: clip; }
 .resumoDoDia .resumoLista dd { font-size: var(--t-forte); line-height: var(--lh-compacto); white-space: nowrap; }
 /* #2078 (E6): o número herói (a gaveta) com o tamanho de valor do Hall, não o de título. */

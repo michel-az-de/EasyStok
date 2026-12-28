@@ -89,6 +89,14 @@ caso('#3393 contas: conta parcelada mostra a parcela do prazo e o total no apoio
   const duasVencidas = { ...conta, parcelas: [parcela(1, '2026-10-26', 95), parcela(2, '2026-11-26', 95), parcela(3, '2027-01-26', 190)] }
   const vencidas = financeiro.linhaDaConta(duasVencidas, 'vencidas', 'pagar', '2026-12-26')
   assert.deepEqual([vencidas.rotulo, vencidas.valor, vencidas.parcela.numero], ['2 de 3 parcelas', 190, 1])
+  // A lista segue a data que a linha mostra: com o chip, a da parcela do prazo; sem ele, a mais antiga em aberto.
+  const atrasadaEDia30 = { ...conta, id: 'a', parcelas: [parcela(1, '2026-11-26', 95), parcela(2, '2026-12-30', 95)] }
+  const dia28 = { ...conta, id: 'b', parcelas: [parcela(1, '2026-12-28', 95), parcela(2, '2027-01-28', 95)] }
+  const ordem = (chip) => financeiro.ordenarPorVencimento([atrasadaEDia30, dia28], chip, '2026-12-26').map((c) => c.id).join()
+  assert.equal(ordem('semana'), 'b,a', 'na semana, 28/12 vem antes de 30/12')
+  assert.equal(ordem('abertas'), 'a,b', 'em abertas, a atrasada vem antes')
+  assert.match(painel, /ordenarPorVencimento\(lista, chip\)/, 'a tela ordena com o chip escolhido')
+  assert.match(painel, /<small>Resultado do dia<\/small>/, 'no Extrato, o valor do dia diz na tela o que é')
 })
 
 caso('#3393 revisão do polimento: vencido diz o alcance, explicação segue o recorte, um botão cheio e leitura de tela', () => {

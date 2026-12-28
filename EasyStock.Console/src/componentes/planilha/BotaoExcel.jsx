@@ -24,9 +24,12 @@ export const IconeExcel = ({ tamanho = 20 }) => (
 // É o botão da barra do topo: só a marca, com o rótulo (ou o motivo de estar desligado) na dica. No menu do celular,
 // onde a dica não abre no toque, o motivo e o erro ficam escritos na linha.
 export function BotaoExcel({ planilha, rotulo = 'Exportar para Excel', disabled, motivo, className }) {
-  const [gerando, setGerando] = useState(false)
+  const [gerandoAqui, marcarAqui] = useState(false)
   const [erro, setErro] = useState(null)
   const menu = useContext(NoMenuDoTopo)
+  // No menu a espera é dele: fechado no meio, esta linha some e o ⋮ segue dizendo que trabalha.
+  const gerando = menu ? menu.gerando : gerandoAqui
+  const setGerando = menu ? menu.marcarGerando : marcarAqui
   const idMotivo = useId()
   const motivoNoMenu = menu && !gerando ? motivo : undefined
   // Fechar o menu foca o ⋮: se a pessoa já o fechou enquanto o arquivo era gerado, o foco fica onde ela está, e a

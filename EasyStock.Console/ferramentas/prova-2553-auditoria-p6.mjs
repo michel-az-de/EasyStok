@@ -49,8 +49,8 @@ caso('o dia da loja vale, não o UTC (23:27Z ainda é dia 14 em São Paulo)', ()
   assert.equal(agenda.janelaEncerrada({ data: '2026-11-15', fim: '09:00' }, AS_20H27), false)
 })
 caso('ocupação diz quantas estão ocupadas de quantas', () => {
-  assert.equal(agenda.ocupacaoDaJanela?.({ ocupadas: 0, capacidade: 3 }), '0 ocupadas de 3')
-  assert.equal(agenda.ocupacaoDaJanela({ ocupadas: 1, capacidade: 3 }), '1 ocupada de 3')
+  assert.equal(agenda.ocupacaoNaTela?.(0, 3), '0 de 3 ocupadas')
+  assert.equal(agenda.ocupacaoNaTela(1, 3), '1 de 3 ocupadas')
 })
 caso('nome que só repete o horário some; nome próprio continua', () => {
   assert.equal(agenda.nomeDaJanela?.('12h00 às 14h00', '12:00:00', '14:00:00'), null)
@@ -63,9 +63,9 @@ caso('nome que só repete o horário some; nome próprio continua', () => {
 const telaAgenda = fonte('features/entregas/AgendaEncomendasApi.jsx')
 caso('a Agenda usa as três regras e não diz mais "0 de 3 vagas"', () => {
   assert.doesNotMatch(telaAgenda, /\{janela\.ocupadas\} de \{janela\.capacidade\} vagas/)
-  // A conta passou a ser a do Painel do dia ("0 de 3 ocupadas"): ocupacaoNaTela, de EntregasDoDia.
+  // A conta é a mesma do Painel do dia ("0 de 3 ocupadas").
   for (const nome of ['janelaEncerrada', 'ocupacaoNaTela', 'nomeDaJanela']) assert.match(telaAgenda, new RegExp(`${nome}\\(`))
-  assert.match(fonte('features/entregas/EntregasDoDia.jsx'), /ocupacaoNaTela = \(ocupadas, capacidade\) => `\$\{ocupadas\} de \$\{capacidade\} ocupadas`/)
+  assert.match(fonte('features/entregas/EntregasDoDia.jsx'), /ocupacaoNaTela\(n, grupo\.capacidade\)/)
   assert.match(telaAgenda, /Encerrada/)
 })
 

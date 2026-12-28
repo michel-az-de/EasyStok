@@ -14,7 +14,7 @@ import { Icone } from './Icone'
 // com `motivo`, diz por que está parado: o texto fica visível antes do botão e é lido pelo leitor
 // de tela (aria-describedby); não vira `title` nativo (#4026), e como o texto quebra linha e nunca é cortado, não precisa de Tooltip. "Cliquei e nada aconteceu" deixa de existir.
 export const Botao = forwardRef(function Botao(
-  { variante = 'secundario', largo = false, tipo = 'button', icone, motivo, className, children, ...resto }, ref,
+  { variante = 'secundario', largo = false, tipo = 'button', icone, motivo, ocupado, className, children, ...resto }, ref,
 ) {
   const idMotivo = useId()
   const classes = [css.botao, css[variante], largo ? css.largo : '', className]
@@ -22,7 +22,7 @@ export const Botao = forwardRef(function Botao(
   const explicar = Boolean(resto.disabled && motivo)
   const botao = (
     <button
-      type={tipo} ref={ref} className={classes} {...resto}
+      type={tipo} ref={ref} className={classes} aria-busy={ocupado || undefined} {...resto}
       aria-describedby={[resto['aria-describedby'], explicar ? idMotivo : null].filter(Boolean).join(' ') || undefined}
     >
       {icone ? <Icone nome={icone} tamanho={20} /> : null}

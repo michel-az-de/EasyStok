@@ -167,8 +167,10 @@ console.log('\n== Atualizar')
   const antigo = pratos[0].preco
   pratos[0].preco = 50
   await atualizar.click()
-  await pagina.waitForTimeout(800)
-  cobrar((await textos(pagina))[0].includes('R$ 50,00'), 'Atualizar em Receitas relê o preço do cardápio')
+  // Espera a releitura chegar à lista, e não um prazo fixo.
+  let relida = ''
+  for (const fim = Date.now() + 5000; !relida.includes('R$ 50,00') && Date.now() < fim; await pagina.waitForTimeout(50)) relida = (await textos(pagina))[0] ?? ''
+  cobrar(relida.includes('R$ 50,00'), 'Atualizar em Receitas relê o preço do cardápio')
   pratos[0].preco = antigo
 
   await pagina.goto(`${origem}/#/m/producao/calculadora`)

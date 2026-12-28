@@ -187,10 +187,9 @@ export function TelaCozinhaApi({ linhas, pedidoDoLinkId = null, renderizarPedido
         <div className={css.situacaoFila}>
           {filaDeCanhotos.length > 0 && (
             <output className={css.gavetaCanhotos} aria-live="polite">
-              <span className="sr">{naFilaDeImpressao}</span>
+              <span>{naFilaDeImpressao}</span>
               <ImprimirPedido
                 key={topoDaFila.id} {...impressaoDoPedido(topoDaFila.pedidoId, topoDaFila.id)} documentoInicial="cozinha"
-                rotulo={`Imprimir ${filaDeCanhotos.length}`} title={naFilaDeImpressao}
                 variante="secundario" aoImprimir={() => recarregar()}
               />
             </output>

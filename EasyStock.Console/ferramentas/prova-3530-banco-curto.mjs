@@ -66,8 +66,10 @@ async function abrir(viewport, { semCapa = false } = {}) {
     if (rota.request().method() === 'POST' && caminho === '/api/acervo/briefings') { gravacoes.push(rota.request().postDataJSON()); return rota.fulfill({ json: { data: { versao: 1 } } }) }
     if (rota.request().method() !== 'GET') { erros.push(`escrita inesperada em ${caminho}`); return rota.abort() }
     if (caminho.endsWith('/miniatura')) return rota.fulfill({ contentType: 'image/png', body: PNG })
+    // Na cena sem capa só um prato tem formato faltando, para ler o título no singular.
+    const daCobertura = semCapa ? cobertura.map((c) => (c.itemId === 'prato-2' ? c : { ...c, formatosPendentes: [] })) : cobertura
     const daCena = semCapa ? itens.map((i) => ({ ...i, fotoUrl: null })) : itens
-    const data = caminho === '/api/acervo/imagens' ? (buscou ? [] : imagens) : caminho === '/api/acervo/cobertura' ? cobertura : caminho.endsWith('/cardapio/gestao') ? daCena : []
+    const data = caminho === '/api/acervo/imagens' ? (buscou ? [] : imagens) : caminho === '/api/acervo/cobertura' ? daCobertura : caminho.endsWith('/cardapio/gestao') ? daCena : []
     return rota.fulfill({ json: { data } })
   })
   const pagina = await contexto.newPage()
@@ -152,6 +154,9 @@ try {
       const soFalta = regiao.getByLabel('Só o que falta')
       await soFalta.uncheck()
       cobrar(await regiao.locator('details[data-produto]').count() === 43 && await titulo() === 'Fotos por canal 42 pratos com formato faltando', `${onde}: sem "Só o que falta" a contagem não vira o total (${await titulo()})`)
+      await regiao.getByLabel('Canal de uso').selectOption({ label: 'WhatsApp' })
+      cobrar(await titulo() === 'Fotos por canal 42 pratos com formato faltando', `${onde}: escolher um canal não muda o que o título conta (${await titulo()})`)
+      await regiao.getByLabel('Canal de uso').selectOption({ label: 'Todos' })
       await soFalta.check()
       const parcial = (await regiao.locator('details[data-produto="prato-3"] > summary').innerText()).replace(/\s+/g, ' ')
       cobrar(parcial.includes('Falta: Instagram, WhatsApp'), `${onde}: com parte dos canais o texto visível diz quais (${parcial})`)
@@ -193,7 +198,7 @@ try {
       const filtro = regiao.getByLabel('Prato', { exact: true })
       await filtro.selectOption('prato-2')
       await assentar()
-      cobrar(await titulo() === 'Fotos por canal 1 prato com formato faltando', `${onde}: singular na contagem (${await titulo()})`)
+      cobrar(await titulo() === 'Fotos por canal 42 pratos com formato faltando', `${onde}: escolher um prato não muda o que o título conta (${await titulo()})`)
       cobrar(await regiao.locator('details[data-produto]').count() === 1 && await aberto(2), `${onde}: filtro de produto mostra só ele, já aberto`)
       await filtro.selectOption('')
       await assentar()
@@ -224,6 +229,8 @@ try {
   {
     const { contexto, pagina } = await abrir({ width: 390, height: 800 }, { semCapa: true })
     cobrar(await pagina.getByText('Os produtos ainda não têm foto de capa.').count() === 1, 'sem nenhuma capa, "Fotos do cardápio" diz o motivo')
+    const umSo = (await pagina.getByRole('region', { name: 'Fotos por canal e produção assistida' }).locator('details > summary').first().innerText()).replace(/\s+/g, ' ')
+    cobrar(umSo === 'Fotos por canal 1 prato com formato faltando', `singular na contagem (${umSo})`)
     await contexto.close()
   }
   cobrar(erros.length === 0, `sem erro de JavaScript nem escrita inesperada ${erros.join(' | ')}`)

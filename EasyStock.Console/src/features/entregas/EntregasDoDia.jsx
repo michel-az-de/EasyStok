@@ -7,6 +7,7 @@ import { Icone } from '../../componentes/Icone'
 import { Pilula } from '../../componentes/Pilula'
 import { EsqueletoDeLista } from '../../componentes/Esqueleto'
 import { Vazio } from '../../componentes/Vazio'
+import { ocupacaoNaTela } from '../../dominio/agendaDeEntrega'
 import { complementoNaTela, dataIsoNoFuso, listaEmPortugues, plural } from '../../dominio/formato'
 import { pdfDoRoteiro } from '../../dominio/impressao'
 import { SEM_JANELA, confirmacaoDoCliente, resumoDoRoteiro, rotuloDoDiaPorExtenso, situacaoDoPagamento, textoDeQuemLeva } from '../../dominio/roteiroDoDia'
@@ -22,9 +23,6 @@ import { useFretesApi, useLogisticaDeDemonstracao } from '../../aplicacao/useFre
 // (`dominio/roteiroDoDia.js`), em A4 ou na bobina de 80 mm.
 const PAPEIS = [{ valor: 'a4', rotulo: 'Folha A4' }, { valor: 'bobina', rotulo: 'Bobina 80 mm' }]
 const UM_DIA_MS = 86400000
-
-// A mesma conta se escreve igual no Painel e na Agenda.
-export const ocupacaoNaTela = (ocupadas, capacidade) => `${ocupadas} de ${capacidade} ocupadas`
 
 export function Endereco({ texto }) {
   return (

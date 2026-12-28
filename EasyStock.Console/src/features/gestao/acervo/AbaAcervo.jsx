@@ -157,8 +157,8 @@ export function AbaAcervo() {
       <Explicacao rotulo="Como funciona o banco de imagens">
         <p>Fotos dos produtos e suas porções. O original é preservado: cada edição entra como nova versão e precisa de aprovação antes de ir para um prato.</p>
       </Explicacao>
-      <Botao icone="conversa" disabled={a.ocupado} onClick={() => { setSolicitacaoId(crypto.randomUUID()); setDialogo('solicitar') }}><span>Solicitar<span className={css.objeto}> imagem</span></span></Botao>
-      {!bancoVazio && <Botao variante="primario" icone="mais" disabled={a.ocupado} onClick={() => setDialogo('upload')}><span>Adicionar<span className={css.objeto}> imagem</span></span></Botao>}
+      <Botao icone="conversa" disabled={a.ocupado} onClick={() => { setSolicitacaoId(crypto.randomUUID()); setDialogo('solicitar') }}>Solicitar imagem</Botao>
+      {!bancoVazio && <Botao variante="primario" icone="mais" disabled={a.ocupado} onClick={() => setDialogo('upload')}>Adicionar imagem</Botao>}
     </TopoDaTela>
     {a.erro && <p role="alert" className={css.erro}>{a.erro}</p>}
     {aviso && <p role="status">{aviso}</p>}

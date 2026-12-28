@@ -227,6 +227,8 @@ try {
   })
   await conferir('número vazio, mensagem só com espaços e modelo inválido não enviam PUT', async () => {
     const antes = estado.escritas.length
+    // Quem edita vê o campo: sem isto, a contagem 0 do perfil restrito passaria com o rótulo trocado.
+    assert.equal(await page.getByLabel('Preparo padrão (min)').count(), 1)
     await page.getByLabel('Preparo padrão (min)').fill('')
     await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
     assert.equal(await page.getByLabel('Preparo padrão (min)').evaluate(el => el.validity.valueMissing), true)
@@ -296,7 +298,9 @@ try {
     await restrito.page.evaluate(() => { window.location.hash = '#/m/atendimento/horarios' })
     await restrito.page.getByRole('heading', { name: /^Atendimento ?: Horários e mensagens$/ }).waitFor()
     assert.equal(await restrito.page.getByRole('button', { name: 'Ajustar horários da semana' }).count(), 0)
-    assert.equal(await restrito.page.getByRole('button', { name: 'Salvar configuração', exact: true }).count(), 0)
+    // O botão Salvar só existe com edição pendente: quem prova a falta de edição é o campo, que quem edita sempre vê.
+    await restrito.page.getByText('Peça à administração da loja para alterar horários e mensagem.', { exact: true }).waitFor()
+    assert.equal(await restrito.page.getByLabel('Preparo padrão (min)').count(), 0)
     assert.deepEqual(restrito.estado.escritas, [])
     await restrito.context.close()
   })

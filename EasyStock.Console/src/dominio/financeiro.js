@@ -74,10 +74,11 @@ export function valorDaLinha(conta, lado = 'pagar') {
 
 // Nos chips de prazo a linha e a soma falam só das parcelas daquele prazo, como a Visão geral.
 export const FAIXA_DO_CHIP = { vencidas: 'vencida', hoje: 'hoje', semana: 'semana' }
+const parcelasDoPrazo = (conta, chip, hoje) => FAIXA_DO_CHIP[chip]
+  ? (conta.parcelas ?? []).filter((parcela) => faixaDaParcela(parcela, hoje) === FAIXA_DO_CHIP[chip]).sort((a, b) => Date.parse(a.dataVencimento) - Date.parse(b.dataVencimento)) : []
 export function linhaDaConta(conta, chip, lado = 'pagar', hoje = diaFinanceiro()) {
-  const proxima = proximaParcela(conta), faixa = FAIXA_DO_CHIP[chip]
-  const doPrazo = faixa ? (conta.parcelas ?? []).filter((parcela) => faixaDaParcela(parcela, hoje) === faixa).sort((a, b) => Date.parse(a.dataVencimento) - Date.parse(b.dataVencimento)) : []
-  const parcela = doPrazo[0] ?? proxima
+  const doPrazo = parcelasDoPrazo(conta, chip, hoje)
+  const parcela = doPrazo[0] ?? proximaParcela(conta)
   const total = (conta.parcelas ?? []).length
   if (total < 2 || !parcela || ['Cancelada', 'Rascunho', 'Paga'].includes(conta.status)) return { ...valorDaLinha(conta, lado), parcela, faltaNoTotal: null }
   const somadas = doPrazo.length ? doPrazo : [parcela]
@@ -141,9 +142,9 @@ export function filtrosDaApi({ busca = '', status = '', vencimentoDe = '', venci
   return { busca: busca.trim(), status, vencimentoDe: vencimentoDe ? instanteFinanceiro(vencimentoDe) : '', vencimentoAte: vencimentoAte ? instanteFinanceiro(vencimentoAte, true) : '' }
 }
 
-// Próxima parcela em aberto primeiro; sem parcela em aberto vai para o fim, a emissão mais recente antes.
-export function ordenarPorVencimento(contas) {
-  const chave = (conta) => { const parcela = proximaParcela(conta); return parcela ? Date.parse(parcela.dataVencimento) : Infinity }
+// A data é a da parcela que a linha mostra (linhaDaConta); sem parcela em aberto vai para o fim, a emissão mais recente antes.
+export function ordenarPorVencimento(contas, chip, hoje = diaFinanceiro()) {
+  const chave = (conta) => { const parcela = parcelasDoPrazo(conta, chip, hoje)[0] ?? proximaParcela(conta); return parcela ? Date.parse(parcela.dataVencimento) : Infinity }
   return [...contas].sort((a, b) => {
     const ka = chave(a), kb = chave(b)
     if (ka !== kb) return ka < kb ? -1 : 1

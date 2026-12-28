@@ -130,11 +130,14 @@ try {
     await abrirMenu(page)
     await botao.click()
     await page.keyboard.press('Escape')
+    assert.equal(await page.getByRole('button', { name: 'Mais opções da tela' }).getAttribute('aria-busy'), 'true', 'fechado, o ⋮ avisa que o arquivo está sendo gerado')
     const busca = page.getByRole('searchbox', { name: 'Buscar prato, categoria ou porção' })
     await busca.click()
     const baixou = page.waitForEvent('download')
     soltar(); await baixou
-    await page.waitForTimeout(200)
+    // O ⋮ deixa de estar ocupado quando a geração acaba: só então vale dizer que o foco não saiu da busca.
+    await page.locator('button[aria-label="Mais opções da tela"]:not([aria-busy])').waitFor()
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
     assert.equal(await busca.evaluate((e) => e === document.activeElement), true, 'o foco continua na busca')
   })
 

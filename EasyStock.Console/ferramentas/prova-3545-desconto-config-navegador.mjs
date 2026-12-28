@@ -143,7 +143,8 @@ try {
   await page.getByRole('button', { name: 'Criar janela', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter')
   await novaJanela.waitFor()
-  await page.waitForTimeout(100)
+  // O foco volta depois de o botão reaparecer: espera por ele; sem voltar, a cobrança abaixo falha.
+  await novaJanela.and(page.locator(':focus')).waitFor({ timeout: 3000 }).catch(() => {})
   assert.equal(await novaJanela.evaluate((e) => e === document.activeElement), true, 'desistir da primeira janela perdeu o foco')
   // (j) enquanto uma gravação corre, o menu das janelas fica desligado: a escolha feita ali seria descartada sem aviso.
   janelas = [['j1', '12:00:00', '14:00:00'], ['j2', '18:00:00', '20:00:00']].map(([id, horaInicio, horaFim]) => ({ id, diaDaSemana: 1, horaInicio, horaFim, capacidadeMaxima: 4, ativa: true, label: '' }))
@@ -151,7 +152,9 @@ try {
   const menuDaJanela = (faixa) => page.getByRole('button', { name: `Mais opções da janela ${faixa}`, exact: true })
   await menuDaJanela('12h00 às 14h00').click()
   await page.getByRole('menuitem', { name: 'Pausar', exact: true }).click()
-  await page.waitForTimeout(200)
+  // A gravação chegou à API e segue presa: só então o menu da outra janela é medido.
+  for (const fim = Date.now() + 3000; !mudancasDeJanela.length && Date.now() < fim;) await page.waitForTimeout(50)
+  await menuDaJanela('18h00 às 20h00').and(page.locator(':disabled')).waitFor({ timeout: 3000 }).catch(() => {})
   assert.equal(mudancasDeJanela.length, 1)
   assert.equal(await menuDaJanela('18h00 às 20h00').isDisabled(), true, 'o menu da outra janela continuou ligado durante a gravação')
   soltarGravacao()

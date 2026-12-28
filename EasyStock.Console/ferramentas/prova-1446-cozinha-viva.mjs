@@ -226,6 +226,10 @@ confere('#1899/#1641-1: nome do pedido é "Comanda N" com o número do dia; o cu
 })
 // --- Frente C da #1889: #1686 itens 5 e 8 ------------------------------------------------------
 const fonte = (caminho) => readFileSync(new URL(`../src/${caminho}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
+
+confere('fila de impressão da cozinha: a quantidade vai escrita na tela, não só na dica do botão', () => {
+  assert.match(fonte('features/cozinha/TelaCozinhaApi.jsx'), /aria-live="polite">\s*<span>\{naFilaDeImpressao\}<\/span>/)
+})
 const esteira = await import('../src/dominio/esteira.js')
 const { rotuloDoEstado } = await import('../src/dominio/pedido.js')
 const envio = await import('../src/aplicacao/envioComDesfazer.js')

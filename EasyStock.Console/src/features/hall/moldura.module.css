@@ -102,6 +102,8 @@
   .contexto:has(.telasNaBarra) { display: contents; }
   /* Com quebra de linha, a base zero impede que as ações empurrem os ícones para a segunda fileira. */
   .barra:has(.telasNaBarra) .acoesDaTela { flex: 1 1 0; min-width: min-content; }
+  /* Tela sem ações: nada empurra os ícones, que iam encostar no título. */
+  .barra:has(.telasNaBarra) .acoes { margin-left: auto; }
   .telasNaBarra { order: 3; flex: 1 0 100%; margin: 0; }
 }
 @media (max-width: 759px) {
@@ -114,8 +116,8 @@
 }
 @media (max-width: 640px) {
   /* #2762 (VF1, VH2, VH3, VI1, VJ1): a primeira linha é Menu, título, ações e ícones; a segunda, quando existe, é das
-     abas do módulo. O contexto some como caixa para as abas poderem descer sem grade; sem grade, a ordem do
-     Tab é a da tela. */
+     abas do módulo. O contexto some como caixa para as abas poderem descer sem grade; no Tab, elas
+     vêm antes das ações, como na barra do computador. */
   .barra { flex-wrap: wrap; gap: var(--e-1); }
   .contexto { display: contents; }
   .abrirMenu { order: 0; }

@@ -100,6 +100,8 @@ export function AbaCardapioApi({ renderizarEditor }) {
   const buscaRef = useRef(null)
   const [ocupado, setOcupado] = useState(() => new Set())
   const [editor, setEditor] = useState(null)
+  const [relendo, marcarReleitura] = useState(false)
+  const reler = () => { marcarReleitura(true); gestao.recarregar().finally(() => marcarReleitura(false)) }
   const temEditor = podeEditar && typeof renderizarEditor === 'function'
   useEffect(() => {
     const aoMudarHash = () => {
@@ -146,7 +148,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
   return (
     <div className={css.aba}>
       <TopoDaTela>
-        <BotaoIcone rotulo="Atualizar o cardápio" icone="refresh-cw" onClick={gestao.recarregar} />
+        <BotaoIcone rotulo="Atualizar o cardápio" icone="refresh-cw" disabled={relendo} ocupado={relendo} onClick={reler} />
         {/* #3627: exporta o recorte da lista (filtro, categoria e busca) numa planilha do Excel. */}
         <BotaoExcel rotulo="Exportar os pratos da lista para Excel" planilha={() => planilhaDoCardapio(itens)}
           disabled={faltaLerAlergenos || itens.length === 0} motivo={itens.length === 0 ? 'Nenhum prato na lista para exportar.' : undefined} />
@@ -259,7 +261,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
                     <BotaoIcone rotulo={`Editar prato ${item.nome}`} dica={EXPLICA.editar} icone="lapis" disabled={ocupado.has(item.sku)} onClick={() => abrirEditor(item)} />
                   </div>}
                   <MenuDeAcoes
-                    rotulo={`Mais opções de ${item.nome}`} dica={EXPLICA.maisAcoes}
+                    rotulo={`Mais opções de ${item.nome}`} dica={EXPLICA.maisAcoes} ocupado={Boolean(dica?.desabilitado)}
                     itens={[
                       dica,
                       item.emValidacao && {

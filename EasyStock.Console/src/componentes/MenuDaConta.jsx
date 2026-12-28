@@ -20,6 +20,8 @@ const COM_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLE
 function posicaoDaCamada(gatilho, lado) {
   const r = gatilho.getBoundingClientRect()
   if (lado === 'abaixo') return { top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) }
+  // No Menu do celular não cabe ao lado: abre em cima do avatar, até 12 px da borda da tela.
+  if (window.innerWidth <= 640) return { left: r.left, bottom: window.innerHeight - r.top + 8, maxWidth: window.innerWidth - r.left - 12 }
   return { left: r.right + 10, bottom: Math.max(8, window.innerHeight - r.bottom) }
 }
 

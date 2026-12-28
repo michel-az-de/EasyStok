@@ -100,19 +100,20 @@ export const NoMenuDoTopo = createContext(null)
 export function MenuDoTopo({ children }) {
   const [aberto, abrir] = useState(false)
   const [falha, avisar] = useState(null)
+  const [gerando, marcarGerando] = useState(false)
   const gatilho = useRef(null)
   // O foco volta ao gatilho antes da ação: a janela que ela abrir guarda dali para onde voltar.
   const fechar = () => { gatilho.current?.focus(); abrir(false) }
   const comoLinha = (acao) => acao.props.onClick
     ? cloneElement(acao, { onClick: (evento) => { fechar(); acao.props.onClick(evento) } }) : acao
-  // O menu fecha no toque: a ação que segue trabalhando marca o ⋮.
-  const ocupado = Children.toArray(children).some((acao) => acao.props?.ocupado)
+  // O menu fecha no toque: a ação que segue trabalhando marca o ⋮. A que só existe com o menu aberto (Excel) avisa por `marcarGerando`.
+  const ocupado = gerando || Children.toArray(children).some((acao) => acao.props?.ocupado)
   return (
     <span className={css.menu}>
       <BotaoIcone ref={gatilho} rotulo="Mais opções da tela" icone="ellipsis-vertical" aria-haspopup="dialog" aria-expanded={aberto} aria-busy={ocupado || undefined} onClick={() => { if (!aberto) avisar(null); abrir(!aberto) }} />
       {falha && <span className={css.falha} role="alert">{falha}<BotaoIcone rotulo="Fechar aviso" icone="x" onClick={() => { gatilho.current?.focus(); avisar(null) }} /></span>}
       {aberto && <Popover rotulo="Mais opções da tela" papel="dialog" portal posicao="abaixo" largura={LARGURA} aoFechar={() => abrir(false)}>
-        <NoMenuDoTopo.Provider value={{ fechar, avisar }}><div className={css.linhas}>{Children.map(children, comoLinha)}</div></NoMenuDoTopo.Provider>
+        <NoMenuDoTopo.Provider value={{ fechar, avisar, gerando, marcarGerando }}><div className={css.linhas}>{Children.map(children, comoLinha)}</div></NoMenuDoTopo.Provider>
       </Popover>}
     </span>
   )

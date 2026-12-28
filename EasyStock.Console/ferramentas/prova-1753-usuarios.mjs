@@ -304,11 +304,6 @@ const { AbaUsuarios, Pessoa, Convite } = await import('../src/features/gestao/us
 const { flushSync } = await import('react-dom')
 const { ContextoEstado } = await import('../src/aplicacao/contextos.js')
 const AGORA = Date.parse('2026-10-26T12:00:00Z')
-const textoDoHtml = (html) => html.replace(/<[^>]+>/g, '').trim()
-const botoesDoHtml = (html) => [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((m) => textoDoHtml(m[1]))
-const linha = (usuario) => renderToStaticMarkup(h(Pessoa, {
-  usuario, perfis: PERFIS, meuId: 'eu', agora: AGORA, ocupado: false, suporte: false, aoAgir() {}, aoAbrirConfirmacao() {},
-}))
 // Oráculo próprio da prova: os rótulos que a dona lê em cada controle.
 const ROTULO = {
   reenviarConvite: 'Reenviar convite', marcarDona: 'Marcar como dona', desmarcarDona: 'Tirar a marca de dona', desativar: 'Desativar', reativar: 'Reativar',

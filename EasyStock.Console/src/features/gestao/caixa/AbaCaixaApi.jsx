@@ -244,7 +244,6 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
 }
 
 const LANCAMENTOS_DE_INICIO = 15
-// #3574: a lista filtra por tipo (abas com contagem) e pelo que se escolheu no gráfico (hora, forma).
 // Mesma forma do Extrato: o nome na frente; categoria e parcela (só quando há mais de uma) no apoio.
 const CATEGORIA_DO_TIPO = { entrada: 'Entrada', saida: 'Saída' }
 function nomeDoMovimento(m) {
@@ -258,6 +257,7 @@ function nomeDoMovimento(m) {
   }
 }
 
+// #3574: a lista filtra por tipo (abas com contagem) e pelo que se escolheu no gráfico (hora, forma).
 function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar }) {
   const { agora } = useAtendimento()
   const { estornarMovimentoCaixa } = useAcoes()
@@ -644,7 +644,7 @@ export function AbaCaixaApi() {
         <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={acao.enviando} onClick={caixa.recarregar} />
         {/* #2512 (Q07): no caixa esquecido aberto o botão de fechar é o do alerta, um só na vista. */}
         {podeGerenciar && dia.aberto && !dia.fechado && !dia.esquecidoAberto && (
-          <Botao variante="texto" icone="lock" disabled={acao.enviando || conferindo} onClick={abrirFechamento}>
+          <Botao variante="texto" icone="lock" disabled={acao.enviando || conferindo} onClick={abrirFechamento} ocupado={conferindo}>
             Fechar o caixa
           </Botao>
         )}

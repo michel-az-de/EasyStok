@@ -179,7 +179,7 @@ function ContasFinanceiras({ lado }) {
       const mantida = abertas.find((conta) => conta.id === manter.current) ?? await obterContaFinanceira(lado, manter.current).catch(() => null)
       if (mantida) lista.push(mantida)
     }
-    const ordenadas = ordenarPorVencimento(lista), valida = paginaValida(pagina, ordenadas.length)
+    const ordenadas = ordenarPorVencimento(lista, chip), valida = paginaValida(pagina, ordenadas.length)
     return { itens: paginaDaLista(ordenadas, valida), total: ordenadas.length, pagina: valida }
   }, [lado, chip, buscaAplicada, avancadoAplicado, pagina])
   const consulta = useConsultaFinanceira(carregar)
@@ -360,7 +360,7 @@ function ExtratoFinanceiro() {
       {!linhas.length && <Vazio icone="extrato" titulo="Sem movimentos no período">Escolha outro período e toque em Consultar extrato.</Vazio>}
       {agruparPorDia(linhas).map(([dia, doDia]) => {
         const doResultado = somaDosLados(doDia, 'receber') - somaDosLados(doDia, 'pagar')
-        return <Secao key={dia} titulo={nomeDoDia(dia)} acoes={<span className={`${css.valor} ${tomDoSaldo(doResultado)}`} title="Resultado do dia">{comSinal(doResultado)}</span>}>
+        return <Secao key={dia} titulo={nomeDoDia(dia)} acoes={<span className={`${css.valor} ${tomDoSaldo(doResultado)}`}><small>Resultado do dia</small> {comSinal(doResultado)}</span>}>
           <Linhas>{doDia.map((item) => {
             const { nome, parcela } = descricaoDoMovimento(item.descricao)
             return <Linha key={item.id} nivel="h3" titulo={nome} apoio={[parcela, nomeDoMetodoCaixa(item.metodo), item.estornado && 'Estornado'].filter(Boolean).join(' · ')}

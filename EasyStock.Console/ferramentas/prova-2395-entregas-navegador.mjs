@@ -149,7 +149,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await page.screenshot({ path: resolve(pasta, `entregas-${width}-teclado.png`), fullPage: true }); prova.viewports.push(estado)
   }
-  registrar('U02 complemento320/768 sem overflow global; setas trocam aba e foco acessível', { viewports: prova.viewports })
+  registrar('U02 complemento320/768 sem overflow global; Enter abre Entregadores com o foco em Voltar ao painel e volta ao painel', { viewports: prova.viewports })
   assert.deepEqual(erros, []); delete prova.falha
 } catch (e) { prova.falha = { etapa, mensagem: e.message }; await page.screenshot({ path: resolve(pasta, 'falha.png'), fullPage: true }); writeFileSync(resolve(pasta, 'falha.txt'), (await page.locator('body').innerText()).slice(0, 18000)); throw e }
 finally { prova.erros = erros; prova.escopo = 'UI/JWT/API/PostgreSQL reais; somente provedores controlados. Sem teclado virtual físico, zoom ou orientação.'; salvar(); await browser.close() }

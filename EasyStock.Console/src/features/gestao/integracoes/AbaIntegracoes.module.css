@@ -23,6 +23,7 @@
 .chipLigar[aria-pressed="false"]::before { content: ''; flex: none; width: var(--ponto); height: var(--ponto); margin-inline: var(--e-1); border-radius: var(--r-pilula); background: var(--tinta-3); }
 
 .credencial { display: flex; flex-direction: column; gap: var(--e-2); }
+.credencial > button { align-self: flex-start; }
 .formularioCredencial { display: flex; flex-direction: column; gap: var(--e-2); }
 .formularioCredencial :global(input) { width: 100%; }
 .botoesCredencial { display: flex; flex-wrap: wrap; gap: var(--e-2); }

@@ -330,7 +330,7 @@ escritos e desliga as animações, inclusive a volta do overlay. */
   /* A faixa acima já diz nome e contagem; o título fica só para o leitor de tela. */
   .coluna h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-.gavetaCanhotos { display: inline-flex; animation: dicaEntrar var(--dur-media) var(--ease-saida); }
+.gavetaCanhotos { display: inline-flex; align-items: center; gap: var(--e-2); font-size: var(--t-apoio); animation: dicaEntrar var(--dur-media) var(--ease-saida); }
 /* Fundo de botão, para não parecer um aviso entre os filtros cinza. */
 .gavetaCanhotos > span > button { --preenchimento: light-dark(var(--papel), var(--preenchimento-forte)); }
 .cozinhaEmDia { margin: 0 var(--e-4); color: var(--tinta-2); font-size: var(--t-apoio); }

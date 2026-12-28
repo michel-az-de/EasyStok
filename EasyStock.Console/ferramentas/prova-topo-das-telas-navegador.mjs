@@ -18,7 +18,7 @@ registerHooks({ resolve(spec, contexto, proximo) {
   }
   return proximo(spec, contexto)
 } })
-const { MODULOS, hashDoModulo } = await import('../src/dominio/modulos.js')
+const { MODULOS, TELA_OPERACAO, hashDoModulo, telasDoMenu } = await import('../src/dominio/modulos.js')
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const raiz = resolve(import.meta.dirname, '..')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
@@ -28,19 +28,25 @@ const fontes = globSync('src/**/*.{js,jsx}', { cwd: raiz }).map((a) => readFileS
 const acoes = Object.fromEntries([...fontes.matchAll(/acoes\??\.(\w+)|acao: '(\w+)'|'((?:visualizar|gerenciar|editar|criar|cancelar|registrar|excluir|aprovar)[A-Z]\w+)'/g)].map((m) => [m[1] ?? m[2] ?? m[3], true]))
 // Seis telas com dados, para a prova não medir só tela vazia: com foto, o banco de imagens põe os quatro botões na barra.
 const hoje = new Date().toISOString()
+// O número do dia segue o dia da loja: em UTC, depois das 21 h já seria o de amanhã.
+const diaDaLoja = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 const DADOS = {
   '/api/fornecedores': [{ id: 'f1', nome: 'Distribuidora Itália', ativo: true, documento: null, telefone: '11900002005', categoria: 'Insumos' }],
   '/api/lojas': [{ id: 'l1', nome: 'Loja', ativa: true }],
   '/api/produtos/desempenho': { resumo: {}, produtos: [] },
   '/api/pedidos/resumo': { pedidos: 1, vendas: 1, vendido: 314, ticketMedio: 314, aReceber: { valor: 0, pedidos: 0 }, aguardandoPagamento: 0, aguardandoAprovacao: 0, emAndamento: 1, atrasados: 0, cancelados: { valor: 0, pedidos: 0 }, primeiraCompra: 1, recompra: 0, maisVendidos: [], anterior: null },
-  '/api/pedidos': [{ id: 'b4e4f62a-bde6-41ba-9a0f-a59469f522aa', clienteId: 'c1', clienteNome: 'Mariana Silva', clienteApt: 'ap 109', clienteTelefone: '11900001000', status: 'aguardando', total: 314, totalPago: 314, origem: 'web', itensCount: 1, criadoEm: hoje, alteradoEm: hoje, numeroDoDia: 8, dataNumero: hoje.slice(0, 10), aReceber: 0, itensResumo: [{ nome: 'Lasanha Verde 1 kg', quantidade: 1, unidade: 'un' }], situacaoDesde: hoje, atrasado: false }],
-  '/api/kds/pedidos': ['aguardando', 'pronto'].map((status, i) => ({ id: `k${i}`, numeroCurto: `K${i}`, clienteNome: 'Mariana Aparecida Silva', clienteApt: 'ap 109', janela: null, agendadoParaEm: hoje, status, statusRotulo: status, linhas: [], itens: [{ nome: 'Ravioli de Abóbora e Alho-Poró 500 g', variacao: null, qtd: 1, observacao: null, linha: null, molho: null }], inicioPrevistoEm: null, atrasado: false, pagoEm: hoje, criadoEm: hoje, observacoes: null, endereco: 'Rua dos Pinheiros, 1329 - Pinheiros, São Paulo - SP', requerAprovacao: false, motivoRequerAprovacao: null, aReceber: 143, numeroComanda: null, numeroDoDia: i + 1, confirmadoPeloClienteEm: null })),
+  '/api/pedidos': [{ id: 'pd1', clienteId: 'c1', clienteNome: 'Cliente de Exemplo', clienteApt: 'ap 100', clienteTelefone: '11900001000', status: 'aguardando', total: 314, totalPago: 314, origem: 'web', itensCount: 1, criadoEm: hoje, alteradoEm: hoje, numeroDoDia: 8, dataNumero: diaDaLoja, aReceber: 0, itensResumo: [{ nome: 'Lasanha Verde 1 kg', quantidade: 1, unidade: 'un' }], situacaoDesde: hoje, atrasado: false }],
+  '/api/kds/pedidos': ['aguardando', 'pronto'].map((status, i) => ({ id: `k${i}`, numeroCurto: `K${i}`, clienteNome: 'Cliente de Exemplo da Silva', clienteApt: 'ap 100', janela: null, agendadoParaEm: hoje, status, statusRotulo: status, linhas: [], itens: [{ nome: 'Ravioli de Abóbora e Alho-Poró 500 g', variacao: null, qtd: 1, observacao: null, linha: null, molho: null }], inicioPrevistoEm: null, atrasado: false, pagoEm: hoje, criadoEm: hoje, observacoes: null, endereco: 'Rua de Exemplo, 1000 - Bairro, São Paulo - SP', requerAprovacao: false, motivoRequerAprovacao: null, aReceber: 143, numeroComanda: null, numeroDoDia: i + 1, confirmadoPeloClienteEm: null })),
   '/api/contas-a-receber': [{ id: 'cr1', descricao: 'Encomenda corporativa', valorTotal: 440, totalRecebido: 0, pendente: 440, status: 'Aberta', dataEmissao: hoje, origem: 'Manual', parcelas: [{ id: 'p1', numero: 1, valor: 440, valorPago: 0, saldo: 440, dataVencimento: hoje, status: 'Pendente', pagamentos: [] }] }],
   '/api/acervo/imagens': [{ id: 'im1', titulo: 'Lasanha pronta', origem: 'Fotografia', formato: '4:5', itensJson: '[]', sha256: 'fixture', aprovadoEm: hoje }],
   '/api/acervo/cobertura': [{ itemId: 'i1', nome: 'Molho Bolonhesa 500 ml', canal: 'site', total: 0, fotografias: 0, geradas: 0, comunicacoes: 0, adequadas: 0, candidatas: 0, pendentes: 0, fotosNoCardapio: 0, formatosPendentes: ['1:1', '3:2'] }],
 }
 const telas = MODULOS.flatMap((m) => m.telas.filter((t) => !t.indisponivelNaApi && !(m.id === 'atendimento' && t.id === 'balcao')).map((t) => ({ modulo: m, tela: t, hash: hashDoModulo(m.id, t.id) })))
 assert.ok(telas.length >= 40, `catálogo com ${telas.length} telas`)
+// O título exato, pelo mesmo critério da moldura: com abas na barra, módulo e aba; sem abas, a operação leva o nome do módulo.
+const doMenu = (m) => telasDoMenu(m, { fonteApi: true, acoes })
+const comAbas = (m) => doMenu(m).length > 1 && doMenu(m).some((t) => t.tipo === TELA_OPERACAO)
+const tituloDe = (m, t) => comAbas(m) ? `${m.nome}: ${t.rotulo}` : t.tipo === TELA_OPERACAO || !doMenu(m).includes(t) ? m.nome : t.rotulo
 
 const browser = await chromium.launch({ headless: true })
 const falhas = []
@@ -66,7 +72,7 @@ for (const [aparelho, [[largura, altura]]] of Object.entries(LARGURAS)) {
   contextos.set(aparelho, contexto)
 }
 
-const medir = () => {
+const medir = (nomeDoModulo) => {
   // `checkVisibility` também descarta o que está dentro de "Mais filtros" fechado.
   const visivel = (el) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1 && el.checkVisibility({ visibilityProperty: true }) && !el.closest('.sr') }
   const barra = document.querySelector('header')
@@ -88,24 +94,37 @@ const medir = () => {
     return new Set([...f.getClientRects()].map((r) => Math.round(r.top))).size > 1
   }).map((p) => p[0])
   const alto = (rotulo) => [...(barra?.querySelectorAll(`button[aria-label^="${rotulo}"]`) ?? [])].filter(visivel).map((b) => Math.round(b.getBoundingClientRect().top))[0]
-  // A aba aberta já diz o nome da tela: o conteúdo não repete nem ele nem o título.
+  // A aba aberta já diz o nome da tela: o conteúdo não repete nem ele nem o título. O nome do módulo não vira h2; em h3 é nome de grupo (Avisos).
   const nomesNaBarra = [...titulos.map((t) => t.textContent), ...[...(barra?.querySelectorAll('nav [aria-current="page"]') ?? [])].filter(visivel).map((a) => a.textContent)].map((t) => t.trim())
+  // Caixa com rolagem própria esconde o que passa da borda sem alargar a página. Ficam de fora as que rolam de propósito:
+  // abas, tabela, faixa de chips e o texto cortado com reticências.
+  const cortadas = [...(main?.querySelectorAll('*') ?? [])].filter((c) => {
+    const estilo = getComputedStyle(c)
+    return /auto|scroll|hidden/.test(estilo.overflowX) && c.scrollWidth - c.clientWidth > 1 && visivel(c) && estilo.textOverflow !== 'ellipsis' &&
+      !c.matches('input, select, textarea, [role="tablist"]') && !c.querySelector(':scope > table') &&
+      // No celular as colunas da Cozinha passam de lado e os filtros de linha viram faixa rolável.
+      !(innerWidth <= 640 && c.matches('[class*="_colunas_"], [class*="_chipsFiltro_"]'))
+  }).map((c) => `${c.tagName.toLowerCase()}.${c.getAttribute('class')} +${c.scrollWidth - c.clientWidth}px`)
+  const daBarra = [...(barra?.querySelectorAll('button, a') ?? [])].filter((el) => visivel(el) && !el.closest('nav'))
   return {
+    cortadas,
+    // Os ícones comuns ficam no canto: sem ações na tela, nada mais os empurra para lá.
+    ateOCanto: daBarra.length ? Math.round(barra.getBoundingClientRect().right - Math.max(...daBarra.map((el) => el.getBoundingClientRect().right))) : null,
     barra: barra?.innerText.replace(/\s+/g, ' ') ?? '',
     alertas: [...document.querySelectorAll('[role="alert"]')].filter(visivel).map((a) => a.textContent.trim()).filter(Boolean),
     foraDaJanela: [...(barra?.querySelectorAll('h1, button, a') ?? [])].filter((el) => visivel(el) && !el.closest('nav')).filter((el) => { const r = caixa(el); return r.left < -1 || r.right > innerWidth + 1 }).map(nome),
     h1: titulos.map((t) => t.textContent.trim()), h1NaBarra: titulos.every((t) => barra?.contains(t)),
-    repetido: [...(main?.querySelectorAll('h2, h3, legend') ?? [])].filter((t) => visivel(t) && nomesNaBarra.includes(t.textContent.trim())).map((t) => t.textContent.trim()),
+    repetido: [...(main?.querySelectorAll('h2, h3, legend') ?? [])].filter((t) => visivel(t) && (nomesNaBarra.includes(t.textContent.trim()) || (t.tagName === 'H2' && t.textContent.trim() === nomeDoModulo))).map((t) => t.textContent.trim()),
     // Na Cozinha e nas Entregas quem rola é a caixa `.conteudo`, dentro do `main`.
     vaza: Math.max(document.documentElement.scrollWidth - innerWidth, ...[main, ...[...(main?.querySelectorAll('[class*="_conteudo_"]') ?? [])].filter((c) => getComputedStyle(c).overflowY !== 'visible')].filter(Boolean).map((c) => c.scrollWidth - c.clientWidth)),
     // Onde as abas começam e quanto elas distam do título.
     abas: (() => { const a = [...(barra?.querySelectorAll('nav a') ?? [])].find(visivel); return a && titulos[0] ? { x: Math.round(a.getBoundingClientRect().left), vao: Math.round(a.getBoundingClientRect().left - caixa(titulos[0]).right) } : null })(),
-    partidas, buscaDesceu: innerWidth <= 640 && alto('Buscar') !== alto('Menu'),
+    partidas, buscaDesceu: innerWidth <= 640 && (alto('Buscar') === undefined || alto('Menu') === undefined || alto('Buscar') !== alto('Menu')),
     sobrepostos: sobrepostos([...(barra?.querySelectorAll('h1, button, a') ?? [])].filter(visivel)),
     abaEscondida: innerWidth > 640 && [...(barra?.querySelectorAll('nav') ?? [])].some((n) => n.scrollWidth > n.clientWidth),
     // Exceção: "Abrir o caixa" é a ação que o caixa fechado espera, ao lado do saldo inicial.
     cheios: cheios.map(nome), cheiosForaDaBarra: cheios.filter((b) => !barra?.contains(b) && !b.closest('form, [role="dialog"], [class*="_vazio_"]')).map(nome).filter((n) => n !== 'Abrir o caixa'),
-    buscas: [...(main?.querySelectorAll('input[type="search"]') ?? [])].filter(visivel).map((i) => Boolean(i.closest('[data-filtros]')) && i.hasAttribute('data-lupa')),
+    buscas: [...(main?.querySelectorAll('input') ?? [])].filter((i) => visivel(i) && (i.matches('[type="search"], [data-lupa]') || /^Buscar/.test(i.labels?.[0]?.textContent ?? ''))).map((i) => Boolean(i.closest('[data-filtros]')) && i.hasAttribute('data-lupa')),
   }
 }
 
@@ -115,7 +134,7 @@ const fila = Object.keys(LARGURAS).flatMap((aparelho) => MODULOS.map((m) => ({ a
 const pedidos = telas.filter((t) => t.tela.id === 'pedidos')
 fila.push(...Object.keys(LARGURAS).map((aparelho) => ({ aparelho, daquele: pedidos, lojaDesligada: true })))
 const vistas = Object.fromEntries(Object.values(LARGURAS).flat().map(([largura]) => [largura, { buscas: 0, cheios: 0 }]))
-let modulosComAbas = 0
+const modulosComAbas = new Set()
 const trabalhar = async () => {
   for (let v; (v = fila.shift());) {
     const { aparelho, daquele, lojaDesligada } = v
@@ -140,13 +159,15 @@ const trabalhar = async () => {
           onde = `${modulo.id}/${tela.id}${lojaDesligada ? ' com a loja desligada' : ''} a ${largura}`
           await page.setViewportSize({ width: largura, height: altura })
           await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
-          const m = await page.evaluate(medir)
+          const m = await page.evaluate(medir, modulo.nome)
           confere(m.h1.length === 1 && m.h1NaBarra, `um h1 na barra (tem ${JSON.stringify(m.h1)}, na barra: ${m.h1NaBarra})`)
-          confere(m.h1.every((h) => nomes.includes(h)), `o título é o nome do catálogo (${m.h1})`)
+          confere(m.h1.every((h) => h === tituloDe(modulo, tela)), `o título é "${tituloDe(modulo, tela)}" (${m.h1})`)
           confere(m.repetido.length === 0, `o título e a aba não repetem no conteúdo (${m.repetido})`)
           confere(m.alertas.length === 0, `nenhum erro na tela (${m.alertas.join('; ')})`)
           confere(m.foraDaJanela.length === 0, `nada da barra fora da janela (${m.foraDaJanela.join('; ')})`)
           confere(m.vaza <= 0, `nada vaza para o lado (${m.vaza} px)`)
+          confere(m.cortadas.length === 0, `nenhuma caixa corta o conteúdo para o lado (${m.cortadas.join('; ')})`)
+          confere(m.ateOCanto !== null && m.ateOCanto <= 32, `os ícones da barra ficam no canto direito (sobram ${m.ateOCanto} px)`)
           confere(m.sobrepostos.length === 0, `nada se sobrepõe na barra (${m.sobrepostos.join('; ')})`)
           confere(!m.abaEscondida, 'nenhuma aba escondida na barra')
           if (m.abas && largura > 640) {
@@ -156,7 +177,7 @@ const trabalhar = async () => {
             if (largura >= 1180) confere(m.abas.vao >= 0 && m.abas.vao <= 40, `as abas vêm logo depois do título (${m.abas.vao} px)`)
           }
           confere(m.partidas.length === 0, `nenhuma palavra do título partida em duas linhas (${m.partidas.join(', ')})`)
-          confere(!m.buscaDesceu, 'no celular a busca fica na linha do título')
+          confere(!m.buscaDesceu, 'no celular a busca e o menu existem, na mesma linha')
           confere(m.cheios.length <= 1, `um botão cheio por tela (${m.cheios.join(', ')})`)
           confere(m.cheiosForaDaBarra.length === 0, `o botão cheio mora na barra ou no aviso de lista vazia (${m.cheiosForaDaBarra.join(', ')})`)
           confere(m.buscas.every(Boolean), 'a busca mora na linha de filtros, com a lupa')
@@ -166,7 +187,7 @@ const trabalhar = async () => {
         }
       } catch (e) { falhas.push(`${onde}: ${e.message.split('\n')[0]}`) }
     }
-    if (abasEm.size && daquele.length > 1) modulosComAbas++
+    if (abasEm.size && daquele.length > 1) modulosComAbas.add(daquele[0].modulo.id)
     await page.close()
   }
 }
@@ -189,9 +210,54 @@ await Promise.all(Array.from({ length: 6 }, trabalhar))
   } catch (e) { falhas.push(`cardapio/categorias: o ⋮ marca a conversão em andamento (${e.message.split('\n')[0]})`) }
   await page.close()
 }
+// O Início tem barra própria: os comandos ficam numa linha só, dentro dela.
+for (const [aparelho, larguras] of Object.entries(LARGURAS)) {
+  const page = await contextos.get(aparelho).newPage()
+  try {
+    await page.goto(`${URL_CONSOLE}/#/`)
+    await page.locator('header h1').waitFor({ timeout: 8000 })
+    await page.evaluate(() => document.fonts.ready)
+    for (const [largura, altura] of larguras) {
+      await page.setViewportSize({ width: largura, height: altura })
+      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+      const m = await page.evaluate(() => {
+        const barra = document.querySelector('header').getBoundingClientRect()
+        const itens = [...document.querySelectorAll('header h1, header button')].filter((el) => el.getClientRects().length).map((el) => ({ nome: el.getAttribute('aria-label') ?? el.textContent.trim(), botao: el.tagName === 'BUTTON', caixa: el.getBoundingClientRect() }))
+        const meios = itens.filter((i) => i.botao).map((i) => (i.caixa.top + i.caixa.bottom) / 2)
+        return { fora: itens.filter(({ caixa: r }) => r.top < barra.top - 1 || r.bottom > barra.bottom + 1 || r.right > innerWidth + 1).map((i) => i.nome), degrau: Math.round(Math.max(...meios) - Math.min(...meios)) }
+      })
+      if (m.fora.length) falhas.push(`início a ${largura}: nada sai da barra (${m.fora.join('; ')})`)
+      if (m.degrau > 2) falhas.push(`início a ${largura}: os botões da barra ficam numa linha só (degrau de ${m.degrau} px)`)
+    }
+  } catch (e) { falhas.push(`início (${aparelho}): ${e.message.split('\n')[0]}`) }
+  await page.close()
+}
+{
+  const page = await contextos.get('toque').newPage()
+  for (const [largura, altura] of [[390, 844], [360, 740], [320, 640]]) {
+    try {
+      await page.setViewportSize({ width: largura, height: altura })
+      await page.goto(`${URL_CONSOLE}/${hashDoModulo('cardapio', 'categorias')}`)
+      await page.reload()
+      await page.getByRole('button', { name: /^Menu de / }).click()
+      await page.locator('dialog').getByRole('button', { name: /^Conta de / }).click()
+      const camada = page.locator('dialog').getByRole('group', { name: 'Conta', exact: true })
+      await camada.getByRole('button', { name: 'Ajuda' }).waitFor({ timeout: 3000 })
+      const m = await page.evaluate(() => {
+        const caixa = (el) => { const r = el.getBoundingClientRect(); return { esquerda: Math.round(r.left), topo: Math.round(r.top), direita: Math.round(r.right), baixo: Math.round(r.bottom) } }
+        return { avatar: caixa([...document.querySelectorAll('dialog button')].find((b) => /Conta de /.test(b.textContent))), camada: caixa(document.querySelector('dialog [aria-label="Conta"]')) }
+      })
+      if (m.camada.esquerda < 8 || m.camada.direita > largura - 8 || m.camada.topo < 8 || m.camada.baixo > altura - 8) falhas.push(`Menu a ${largura}: a conta abre inteira na tela (${JSON.stringify(m.camada)})`)
+      if (m.camada.baixo > m.avatar.topo && m.camada.esquerda < m.avatar.direita) falhas.push(`Menu a ${largura}: a conta não cobre o avatar (${JSON.stringify(m)})`)
+    } catch (e) { falhas.push(`Menu a ${largura}: ${e.message.split('\n')[0]}`) }
+  }
+  await page.close()
+}
 await browser.close()
+if (falhas.length) { console.error(`${falhas.length} falha(s):\n- ${falhas.slice(0, 60).join('\n- ')}`); process.exit(1) }
 // Sem busca, sem botão cheio ou sem módulo com abas, a prova estaria medindo tela em branco.
 for (const [largura, v] of Object.entries(vistas)) assert.ok(v.buscas >= 5 && v.cheios >= 5, `a prova mediu telas de verdade a ${largura} (${JSON.stringify(v)})`)
-assert.ok(modulosComAbas >= 1, 'a prova mediu as abas de pelo menos um módulo com mais de uma tela')
-if (falhas.length) { console.error(`${falhas.length} falha(s):\n- ${falhas.slice(0, 60).join('\n- ')}`); process.exit(1) }
+const esperados = MODULOS.filter(comAbas).map((m) => m.id).sort()
+assert.ok(esperados.length >= 2, `o catálogo tem os módulos com abas, Atendimento e Entregas (${esperados})`)
+assert.deepEqual([...modulosComAbas].sort(), esperados, 'a prova mediu as abas de todos os módulos que as têm')
 console.log(`ok prova-topo-das-telas-navegador: ${telas.length} telas em ${Object.values(LARGURAS).flat().length} larguras`)

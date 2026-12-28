@@ -6,10 +6,9 @@ import { Vazio } from '../../componentes/Vazio'
 import { faixaDeHorarios } from '../../dominio/entrega'
 import { nomeDoPedido } from '../../dominio/pedido'
 import { rotuloDaSituacao } from '../../dominio/pedidosCadastro'
-import { janelaEncerrada, nomeDaJanela } from '../../dominio/agendaDeEntrega'
+import { janelaEncerrada, nomeDaJanela, ocupacaoNaTela } from '../../dominio/agendaDeEntrega'
 import { rotuloDaData } from '../../dominio/roteiroDoDia'
 import { useAgendaEncomendasApi } from '../../aplicacao/useAgendaEncomendasApi'
-import { ocupacaoNaTela } from './EntregasDoDia'
 import css from './entregasApi.module.css'
 
 const hora = (valor) => String(valor).slice(0, 5)

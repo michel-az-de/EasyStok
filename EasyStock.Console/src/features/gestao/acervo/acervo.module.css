@@ -6,8 +6,6 @@
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
 /* Cada filtro ocupa só o valor escolhido: o nome mais comprido de prato não empurra os outros para baixo. */
 .filtros select { field-sizing: content; }
-/* No celular os dois botões da barra ficam só com o verbo; o leitor de tela continua ouvindo o nome inteiro. */
-@media (max-width: 640px) { .objeto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre; } }
 .grade > :is(div, p):only-child { grid-column: 1 / -1; }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: var(--e-4); }
 .fotosCardapio, .sugestoes { container-type: inline-size; }

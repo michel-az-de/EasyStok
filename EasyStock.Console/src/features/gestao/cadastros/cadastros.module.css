@@ -208,6 +208,8 @@
 @media (min-width: 1280px) {
   .comRelacao:not(.comConvite) { --acoes: calc(var(--toque) + 114px); }
   .comRelacao:not(.comConvite) .rotuloDoPedido { display: inline; }
+  /* Aqui o botão já diz "Continuar pedido". */
+  .comRelacao:not(.comConvite) .pedidoComecado { display: none; }
 }
 .comConvite { --acoes: calc(2 * var(--toque) + 110px); }
 @media (min-width: 1440px) { .comConvite { --acoes: calc(2 * var(--toque) + 206px); } }

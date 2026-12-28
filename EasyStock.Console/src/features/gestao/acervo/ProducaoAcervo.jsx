@@ -56,7 +56,8 @@ export function ProducaoAcervo({ acervo: a }) {
   const ordem = new Map(a.itens.map((i, n) => [i.cardapioItemId, n]))
   linhas.sort((x, y) => ordem.get(x.itemId) - ordem.get(y.itemId))
   const produtos = linhas.reduce((mapa, c) => mapa.set(c.itemId, [...(mapa.get(c.itemId) || []), c]), new Map())
-  const comFalta = [...produtos.values()].filter((canais) => canais.some((c) => c.formatosPendentes.length)).length
+  // O total do cardápio inteiro: os filtros desta seção não mudam o que o título conta.
+  const comFalta = new Set(a.cobertura.filter((c) => c.formatosPendentes.length).map((c) => c.itemId)).size
   const referencias = a.imagens.filter((i) => i.aprovadoEm)
   const referenciasSelecionadas = formulario?.referenciasSelecionadas || []
   return <section className={css.producao} aria-label="Fotos por canal e produção assistida">
