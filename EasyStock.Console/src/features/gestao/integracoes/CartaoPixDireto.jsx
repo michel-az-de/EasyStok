@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useChavePixLoja } from '../../../aplicacao/useChavePixLoja'
 import { situacaoDoPixDireto } from '../../../dominio/cobranca'
 import { Botao } from '../../../componentes/Botao'
+import { Icone } from '../../../componentes/Icone'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Pilula } from '../../../componentes/Pilula'
 import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
@@ -31,9 +32,10 @@ export function CartaoPixDireto() {
 
   return (
     <li className={css.cartao}>
+      <Icone nome="dollar-sign" tamanho={20} className={css.iconeDaLinha} />
       <div className={css.cabecalho}>
         <strong className={css.nomeProvedor}>Pix na chave da loja</strong>
-        <Pilula tom={situacao.tom} fina>{situacao.texto}</Pilula>
+        <Pilula tom={situacao.tom} fina ponto>{situacao.texto}</Pilula>
       </div>
       <div className={css.credencial}>
         <p className={css.motivo}>
@@ -44,11 +46,6 @@ export function CartaoPixDireto() {
         )}
         {erro && <ErroDoCartao>{erro}</ErroDoCartao>}
 
-        {pix && !editando && (
-          <Botao variante="texto" onClick={() => setEditando(true)}>
-            {pix.configurada ? 'Trocar a chave Pix' : 'Cadastrar a chave Pix'}
-          </Botao>
-        )}
         {editando && (
           <div className={css.formularioCredencial}>
             <CampoSelecao rotulo="Tipo da chave" opcoes={TIPOS} value={valores.tipo} onChange={campo('tipo')} />
@@ -64,11 +61,14 @@ export function CartaoPixDireto() {
           </div>
         )}
       </div>
-      {pix?.configurada && (
-        <div className={css.rodapeCartao}>
-          <Botao variante="texto" onClick={remover} disabled={ocupado}>Remover a chave Pix</Botao>
-        </div>
-      )}
+      <div className={css.rodapeCartao}>
+        {pix && !editando && (
+          <Botao variante="secundario" onClick={() => setEditando(true)}>
+            {pix.configurada ? 'Trocar a chave Pix' : 'Cadastrar a chave Pix'}
+          </Botao>
+        )}
+        {pix?.configurada && <Botao variante="texto" onClick={remover} disabled={ocupado}>Remover a chave Pix</Botao>}
+      </div>
     </li>
   )
 }

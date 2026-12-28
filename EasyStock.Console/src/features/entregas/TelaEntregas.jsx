@@ -51,7 +51,7 @@ function TelaEntregasPronta({ estado, acoes }) {
   return (
     <div className={css.pagina}>
       <header className={css.topoPagina}>
-        <h1>Entregas de hoje</h1>
+        <h2>Entregas de hoje</h2>
         <span className={css.horaTopo}>{horaCurta(new Date(agora).toISOString())}</span>
       </header>
       <ConteudoEntregas

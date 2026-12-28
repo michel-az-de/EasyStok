@@ -1,31 +1,20 @@
 /* #2478: Pedidos em Cadastros. A base (painel, superfície, lista, rodapé) vem de cadastros.module.css. */
-.filtros { display: grid; grid-template-columns: minmax(200px, 1fr) repeat(4, minmax(140px, 180px)) auto; gap: var(--e-3); align-items: end; padding: var(--e-2) var(--e-4); }
-/* #3490: rótulo miúdo colado no campo, para a lista começar mais alto. */
-.filtros label { margin: 0; font-size: var(--t-micro); }
-.filtros > div { gap: 0; }
-/* #3627: Atualizar e Excel dividem a última coluna da barra. */
-.filtros > .botoesDaBarra { display: flex; gap: var(--e-2); align-items: flex-end; }
-/* O aviso do Excel espremia o "Atualizar" e o texto saía do botão. */
-.botoesDaBarra > button { flex-shrink: 0; }
-/* Tela baixa: o respiro sob os filtros iguala o de baixo da faixa recolhida. */
-@media (max-height: 760px) and (min-width: 701px) { .filtros { padding-bottom: var(--e-1); } }
 .tabela table { table-layout: fixed; }
-/* #3294: 7 colunas (Pedido, Cliente, Itens, Situação, Entrega, Total, Ações), somando 100%: sem rolagem lateral em 1440. */
+/* #3294: 7 colunas (Pedido, Cliente, Itens, Situação, Entrega, Total, Ações): sem rolagem lateral em 1440. */
 /* Seletor com `table` para vencer o `.lista th:first-child` da base, que vale para Clientes. */
 .tabela table th:nth-child(1) { width: 13%; }
-.tabela table th:nth-child(2) { width: 18%; }
-.tabela table th:nth-child(3) { width: 18%; }
+.tabela table th:nth-child(2) { width: 23%; }
+.tabela table th:nth-child(3) { width: 20%; }
 .tabela table th:nth-child(4) { width: 15%; }
 .tabela table th:nth-child(5) { width: 10%; }
-.tabela table th:nth-child(6) { width: 14%; }
-.tabela table th:nth-child(7) { width: 12%; }
+.tabela table th:nth-child(6) { width: 12%; }
+.tabela table th:nth-child(7) { width: calc(2 * var(--toque) + var(--e-6)); }
 /* #3490: seletor com `table` para vencer o respiro de `.lista` da base, em qualquer ordem de carga do CSS. */
 .tabela table th { padding-inline: var(--e-3); }
 .tabela table td { padding: var(--e-1) var(--e-3); line-height: var(--lh-compacto); overflow-wrap: normal; }
 .tabela table td:nth-child(5), .tabela table td:last-child { padding-inline: var(--e-2); }
 .tabela table td small { margin-top: 0; }
-.tabela table td small.contato { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e-2); }
-.cliente { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); min-width: 0; }
+.tabela td .cliente { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); min-width: 0; }
 .cliente > span:first-child { overflow-wrap: anywhere; }
 /* Cliente nova: fundo tingido de sucesso, contorno uniforme. */
 .primeiraCompra { display: inline-flex; align-items: center; padding: 2px var(--e-2); border: 1px solid var(--sucesso); border-radius: 999px; background: var(--sucesso-pastel); color: var(--sucesso); font-size: var(--t-micro); font-weight: 600; white-space: nowrap; }
@@ -84,29 +73,42 @@
 .recusa { margin: 0; color: var(--alerta); font-weight: 600; }
 /* #3076 (E4, L2): quando entregar, na coluna própria (no celular vai para baixo do número). */
 .entrega { white-space: nowrap; font-variant-numeric: tabular-nums; }
-@media (max-width: 1100px) {
-  .filtros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .filtros > :first-child { grid-column: 1 / -1; }
+/* Entre o celular e a mesa os itens saem e a entrega vai para baixo do número: nome, situação e total cabem sem quebrar. */
+@media (min-width: 701px) and (max-width: 1100px) {
+  .tabela table :is(th, td):is(:nth-child(3), :nth-child(5)) { display: none; }
+  .tabela table th:nth-child(1) { width: 25%; }
+  .tabela table th:nth-child(2) { width: 33%; }
+  .tabela table th:nth-child(4) { width: 17%; }
+  .tabela table th:nth-child(6) { width: 18%; }
+  .tabela .soCelular { display: block; }
+  .tabela .soCelular > :not(:last-child) { display: none; }
 }
 @media (max-width: 700px) {
-  /* Busca na linha toda; período, situação, ordem e Atualizar dois a dois, para a lista aparecer sem rolar. */
-  .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-2); padding: var(--e-3); }
   /* Pedido (com cliente, situação e entrega embaixo), Total e Abrir: as colunas Cliente, Situação e Entrega saem. */
   .tabela table th:first-child { width: auto; }
   .tabela th:nth-child(2), .tabela td:nth-child(2), .tabela th:nth-child(3), .tabela td:nth-child(3),
   .tabela th:nth-child(4), .tabela td:nth-child(4), .tabela th:nth-child(5), .tabela td:nth-child(5) { display: none; }
   .tabela table th, .tabela table td { padding-inline: var(--e-2); }
-  .tabela table th:nth-child(6) { width: 6.5rem; }
-  .tabela table th:last-child { width: 5.75rem; }
-  .acoes { flex-direction: column; align-items: stretch; }
-  .tabela .soCelular { display: grid; gap: var(--e-1); margin-top: var(--e-1); }
-  .tabela .soCelular small:first-child { color: var(--tinta); }
+  /* A faixa, os filtros e a primeira linha juntos: o cabeçalho da tabela fica só para o leitor de tela. */
+  .superficie { gap: var(--e-2); }
+  .tabela table, .tabela tbody { display: block; }
+  .tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Total em cima, ⋮ e seta lado a lado embaixo: a linha fica da altura do texto. */
+  .tabela tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; border-bottom: 1px solid var(--linha); }
+  .tabela table tbody td { border: 0; }
+  .tabela table tbody td:first-child { grid-column: 1; grid-row: 1 / 3; }
+  .tabela td:first-child > strong { display: inline; margin-right: var(--e-2); }
+  .tabela td:first-child > small { display: inline; white-space: nowrap; }
+  .tabela table tbody td:nth-child(6) { grid-column: 2; grid-row: 1; }
+  .tabela table tbody td:last-child { grid-column: 2; grid-row: 2; align-self: end; }
+  /* A cliente numa linha, a situação e a entrega na outra: cinco andares viram quatro. */
+  .tabela .soCelular { display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-2); margin-top: var(--e-1); }
+  .tabela .soCelular small:first-child { flex: 1 0 100%; color: var(--tinta); }
+  .tabela .soCelular .situacao { display: flex; flex-wrap: nowrap; white-space: nowrap; }
   .totais { justify-content: stretch; }
   .totais > div { min-width: 0; }
 }
+.tabela td small .encerrado, .situacao .encerrado { color: var(--tinta-2); }
+.tabela td .situacao small.esperaAtrasada, .tabela .soCelular .situacao .esperaAtrasada { color: var(--erro); font-weight: 600; }
 .linhaNova { background: var(--marca-claro); outline: 1px solid var(--marca); outline-offset: -1px; }
-@media (min-width: 701px) {
-  .acoes button { white-space: nowrap; }
-  .acoes > button:first-child { padding-inline: var(--e-3); }
-}
-@media (min-width: 1280px) { .tabela td:first-child strong { white-space: nowrap; } }
+@media (min-width: 701px) { .tabela td:first-child strong { white-space: nowrap; } }

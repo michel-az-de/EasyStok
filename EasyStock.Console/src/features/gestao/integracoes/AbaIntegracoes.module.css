@@ -23,8 +23,6 @@
 .chipLigar[aria-pressed="false"]::before { content: ''; flex: none; width: var(--ponto); height: var(--ponto); margin-inline: var(--e-1); border-radius: var(--r-pilula); background: var(--tinta-3); }
 
 .credencial { display: flex; flex-direction: column; gap: var(--e-2); }
-/* #2762 (VC13): o botão de texto alinha o ícone pelo texto do cartão (a folga do padding sai pela margem). */
-.credencial > button { align-self: flex-start; white-space: nowrap; margin-inline-start: calc((var(--e-4) + var(--b-1)) * -1); }
 .formularioCredencial { display: flex; flex-direction: column; gap: var(--e-2); }
 .formularioCredencial :global(input) { width: 100%; }
 .botoesCredencial { display: flex; flex-wrap: wrap; gap: var(--e-2); }
@@ -44,3 +42,21 @@
 /* M-4: o código de 36 caracteres inteiro à vista no celular (fonte fixa e menor) e curto quando já está ligado (D-3). */
 .codigo, .campoDoCodigo { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .campoDoCodigo { font-size: var(--t-micro); letter-spacing: -.02em; }
+
+/* Modo API: uma linha por integração (ícone, nome e estado, uma frase, ações à direita). A demonstração segue em cartões. */
+.porLinha { display: block; }
+.porLinha .cartao {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-content: start; gap: 0 var(--e-3);
+  padding: var(--e-2) 0; border: 0; border-bottom: var(--b-1) solid var(--linha); border-radius: 0; background: none;
+}
+.porLinha .cartao > * { grid-column: 2; }
+.porLinha .cartao > .iconeDaLinha { grid-column: 1; grid-row: 1; align-self: center; color: var(--tinta-2); }
+.porLinha .cabecalho { justify-content: flex-start; flex-wrap: wrap; min-height: var(--toque); }
+.porLinha .nomeProvedor { font-size: var(--t-corpo); font-weight: 600; }
+.porLinha .cartao > .rodapeCartao { grid-column: 3; grid-row: 1 / span 3; align-self: center; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--e-2); }
+.porLinha .rodapeCartao:empty { display: none; }
+.porLinha .formularioCredencial { max-width: 420px; padding-block: var(--e-2); }
+@media (max-width: 900px) {
+  .porLinha .cartao { grid-template-columns: 20px minmax(0, 1fr); }
+  .porLinha .cartao > .rodapeCartao { grid-column: 2; grid-row: auto; justify-content: flex-start; padding-top: var(--e-1); }
+}

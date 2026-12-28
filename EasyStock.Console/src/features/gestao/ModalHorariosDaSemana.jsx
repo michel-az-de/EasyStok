@@ -100,9 +100,7 @@ export function ModalHorariosDaSemana({ aoFechar }) {
       <Botao disabled={salvando || gravando} onClick={fechar}>Fechar</Botao>
     </>}>
     <form id={formularioId} onSubmit={salvar}>
-      <p className={css.descricao}>{lojaAberta == null
-        ? 'A loja segue os horários da semana.'
-        : `Loja ${lojaAberta ? 'aberta' : 'fechada'} manualmente. Salvar horários mantém essa escolha.`}</p>
+      {lojaAberta != null && <p className={css.descricao}>Loja {lojaAberta ? 'aberta' : 'fechada'} manualmente. Salvar horários mantém essa escolha.</p>}
       {carga.estado === 'carregando' && <output>Conferindo os horários salvos…</output>}
       {carga.estado === 'erro' && <div className={css.alerta} role="alert"><p>{carga.mensagem}</p><Botao onClick={() => { setCarga({ estado: 'carregando' }); carregar() }}>Tentar de novo</Botao></div>}
       {valor && <fieldset className={css.camposHorarios} disabled={salvando || carga.estado !== 'ok'}>

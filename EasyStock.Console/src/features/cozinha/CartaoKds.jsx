@@ -127,8 +127,9 @@ function CorpoKds({ pedido, agora, linhas, linhaFiltro, urgencia, alca }) {
         {alca}
       </div>
       <p className={css.rotuloSituacao}>
-        {aviso ? aviso.texto : rotuloDoStatusKds(pedido)}
-        {decorrido && <> · <span data-tempo className={css.tempoDecorrido}>{decorrido}</span></>}
+        {/* Atraso é vermelho em qualquer coluna: quem decide é o `atrasado` da API. */}
+        <span className={aviso?.atrasado ? css.comandaAtraso : undefined}>{aviso ? aviso.texto : rotuloDoStatusKds(pedido)}</span>
+        {decorrido && <> · <span data-tempo className={`${css.tempoDecorrido} ${pedido.atrasado ? css.comandaAtraso : ''}`}>{decorrido}</span></>}
       </p>
       {fracao !== null && (
         <div

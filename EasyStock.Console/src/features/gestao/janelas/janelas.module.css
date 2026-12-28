@@ -45,9 +45,6 @@
 }
 .confirmacaoInline p { margin: 0; }
 .acoesTopo { display: flex; gap: var(--e-2); margin-left: auto; flex-wrap: wrap; }
-/* #2762: no celular os três botões (Editar, Pausar, Excluir) cabem numa linha: folga lateral menor e vão curto. */
-@media (max-width: 620px) { .acoesTopo { gap: var(--e-1); } .acoesTopo > button { padding-inline: var(--e-2); } }
-
 .metaLinha {
   display: flex; align-items: center; gap: var(--e-3); flex-wrap: wrap;
   margin: var(--e-2) 0 0; font-size: var(--t-apoio); color: var(--tinta-2);

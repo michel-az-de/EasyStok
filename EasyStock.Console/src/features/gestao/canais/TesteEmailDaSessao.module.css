@@ -1,8 +1,8 @@
-.ferramenta { border-top: var(--b-1) solid var(--linha); padding-top: var(--e-3); color: var(--tinta); }
-.ferramenta summary { cursor: pointer; font-size: var(--t-apoio); }
+.ferramenta { border-top: var(--b-1) solid var(--linha); color: var(--tinta); }
+.ferramenta summary { cursor: pointer; min-height: var(--toque); align-content: center; font-size: var(--t-apoio); }
 .conteudo, .formulario, .resultado { display: flex; flex-direction: column; gap: var(--e-3); align-items: flex-start; }
 .conteudo { margin-top: var(--e-3); }
 .conteudo p { margin: 0; max-width: 68ch; overflow-wrap: anywhere; }
-.formulario { width: min(100%, 40rem); }
-.formulario > div { width: 100%; }
+.formulario { width: min(100%, 40rem); flex-direction: row; flex-wrap: wrap; align-items: end; }
+.formulario > div { flex: 1 1 240px; }
 .erro { color: var(--erro); }

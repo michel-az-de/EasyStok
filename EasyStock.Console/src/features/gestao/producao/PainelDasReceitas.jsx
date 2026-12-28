@@ -1,4 +1,5 @@
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { Chip } from '../../../componentes/Chip'
 import { Icone } from '../../../componentes/Icone'
 import { rotuloDoRendimento } from '../../../aplicacao/receitas'
@@ -25,9 +26,9 @@ export function ResumoDasReceitas({ resumo, aoAplicar }) {
     { rotulo: 'Com receita', valor: `${resumo.comReceita} de ${resumo.total}`, dica: faltaReceita ? 'ver o que falta' : 'ver todas', vista: { filtro: faltaReceita ? 'semReceita' : 'todas' } },
     { rotulo: 'Custo fechado', valor: resumo.custoFechado, dica: 'ver com custo', vista: { filtro: 'comCusto' } },
     { rotulo: 'Incompletos', valor: resumo.incompletos, dica: 'ver pendentes', vista: { filtro: 'incompleta' } },
-    { rotulo: 'Margem média', valor: porcentagem(resumo.margemMedia), dica: 'só insumos', vista: { filtro: 'comCusto' } },
-    { rotulo: 'Menor margem', valor: porcentagem(resumo.menorMargem?.pct), dica: resumo.menorMargem?.nome ?? 'sem margem calculada', vista: { ordem: 'menorMargem' } },
-  ]
+    resumo.margemMedia != null && { rotulo: 'Margem média', valor: porcentagem(resumo.margemMedia), dica: 'só insumos', vista: { filtro: 'comCusto' } },
+    resumo.menorMargem && { rotulo: 'Menor margem', valor: porcentagem(resumo.menorMargem.pct), dica: resumo.menorMargem.nome, vista: { ordem: 'menorMargem' } },
+  ].filter(Boolean)
   return (
     <section className={tabela.resumo} aria-label="Resumo das receitas">
       {itens.map((item) => (
@@ -41,20 +42,18 @@ export function ResumoDasReceitas({ resumo, aoAplicar }) {
   )
 }
 
-export function FiltrosDasReceitas({ analises, vista, aoMudar }) {
+export function FiltrosDasReceitas({ analises, vista, aoMudar, semContagem = false }) {
   const contagem = (filtro) => (filtro === 'todas' ? analises.length : analises.filter((a) => a.situacao === filtro).length)
   return (
     <div className={tabela.filtros}>
-      <div className={tabela.busca}>
-        <CampoTexto rotulo="Buscar prato" rotuloOculto tipo="search" placeholder="Buscar prato" value={vista.busca} onChange={(e) => aoMudar({ busca: e.target.value })} />
-      </div>
-      <div className={tabela.ordem}>
+      <BarraDeFiltros className={tabela.campos}>
+        <CampoTexto rotulo="Buscar prato" rotuloOculto type="search" data-lupa placeholder="Buscar prato" value={vista.busca} onChange={(e) => aoMudar({ busca: e.target.value })} />
         <CampoSelecao rotulo="Ordenar por" rotuloOculto opcoes={ORDENS} value={vista.ordem} onChange={(e) => aoMudar({ ordem: e.target.value })} />
-      </div>
+      </BarraDeFiltros>
       <div className={tabela.escolhas} role="radiogroup" aria-label="Filtrar pratos">
         {FILTROS.map((f) => (
           <Chip key={f.valor} papel="escolha" ativo={vista.filtro === f.valor} onClick={() => aoMudar({ filtro: f.valor })}>
-            {f.rotulo} {contagem(f.valor)}
+            {f.rotulo} {!semContagem && contagem(f.valor)}
           </Chip>
         ))}
       </div>
@@ -100,7 +99,7 @@ export function CelulasDaAnalise({ analise, cardapioPendente }) {
       </td>
       <td className={`${tabela.numero} ${tabela.metrica} ${semMargem ? tabela.semValor : ''}`} data-rotulo="Margem">
         <span>
-          <span className={`${tabela.valor} ${margem < 0 ? tabela.tomPerigo : ''}`}>{margem == null ? '-' : moeda(margem)}</span>
+          {margem == null ? <span className="sr">Sem margem</span> : <span className={`${tabela.valor} ${margem < 0 ? tabela.tomPerigo : ''}`}>{moeda(margem)}</span>}
           {margem != null && <span className={tabela.apoio}>{porcentagem(margemPct)}</span>}
           {margem == null && !semMargem && motivo && <span className={tabela.apoio}>{motivo}</span>}
         </span>

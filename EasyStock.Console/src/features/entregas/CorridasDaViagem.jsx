@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { CampoReais } from '../../componentes/CampoReais'
 import { useCorridasDaViagem } from '../../aplicacao/useCorridasDaViagem'
@@ -63,7 +64,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
           ) : (
             <li key={corrida.id} className={`${css.cartao} ${css.linha}`}>
               <span className={css.cresce}>{resumoDaCorrida(corrida)}</span>
-              <Botao variante="texto" disabled={travado} aria-label={`Corrigir corrida ${resumoDaCorrida(corrida)}`} onClick={() => abrirCorrecao(corrida)}>Corrigir</Botao>
+              <BotaoIcone rotulo={`Corrigir corrida ${resumoDaCorrida(corrida)}`} dica="Corrigir" icone="lapis" disabled={travado} onClick={() => abrirCorrecao(corrida)} />
             </li>
           ))}
         </ul>

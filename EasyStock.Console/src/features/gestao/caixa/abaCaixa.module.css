@@ -2,7 +2,17 @@
    mexe aqui: `gestao.module.css` continua só com a casca (tablist, painel). */
 
 .painel { display: grid; gap: var(--e-24); min-width: 0; container-type: inline-size; }
-.abertura { max-width: 640px; }
+/* Abrir ou confirmar a abertura numa linha só: aviso em cima, campo e botão lado a lado. */
+.painel.abertura { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-3); max-width: 760px; }
+.abertura > * { flex: 1 1 100%; min-width: 0; margin: 0; }
+.abertura > div:not(.abertura):has(input) { flex: 1 1 280px; max-width: 420px; }
+.abertura > button { flex: 0 0 auto; }
+/* A diferença da gaveta só aparece depois de digitar; vai para baixo para não quebrar a linha do campo e do botão. */
+.abertura > .corpoDiferenca { order: 1; }
+/* Vazia, a região fica na árvore (o primeiro aviso é lido) e sai do fluxo. */
+.abertura > .corpoDiferenca:empty { position: absolute; }
+.formaDosNumeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--e-3) var(--e-6); }
+.formaDosNumeros i { height: var(--toque); border-radius: var(--r-1); background: var(--preenchimento); }
 .areaTrabalho { display: grid; gap: var(--e-5); align-items: start; }
 .extrato { min-width: 0; display: grid; gap: var(--e-5); }
 .grupoRegistros { display: grid; gap: var(--e-3); }
@@ -94,6 +104,8 @@
 
 .linhaValor { display: flex; align-items: center; gap: var(--e-2); font-weight: 700; color: var(--tinta); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+/* Coluna fixa do ⋮: a linha sem ação guarda o mesmo espaço, e os valores ficam alinhados. */
+.colunaMenu { flex: 0 0 var(--toque); display: flex; justify-content: flex-end; }
 .acaoEstorno { color: var(--erro); min-height: var(--toque); padding: 0 var(--e-2); }
 .acaoEstorno:hover:not(:disabled) { background: var(--erro-pastel); }
 
@@ -160,12 +172,12 @@
 .notaGaveta { margin: 0; color: var(--tinta-2); font-size: var(--t-micro); line-height: var(--lh-corpo); }
 .caixaApi .extrato { gap: var(--e-6); }
 .caixaApi .lista { gap: 0; }
-.caixaApi .linha { align-items: flex-start; flex-wrap: nowrap; padding: var(--e-3); }
-.caixaApi .linha:nth-child(even) { background: var(--preenchimento); }
-.caixaApi .linhaInfo { flex: 1 1 0; gap: var(--e-1); }
+.caixaApi .linha { align-items: center; flex-wrap: nowrap; padding: var(--e-1) var(--e-2); }
+.caixaApi .lista > li + li { border-top: var(--b-1) solid var(--linha); }
+.caixaApi .linhaInfo { flex: 1 1 0; gap: 0; }
 .caixaApi .linhaInfo strong { font-size: var(--t-corpo); font-weight: 700; line-height: var(--lh-compacto); }
 .caixaApi .dicaItem { line-height: var(--lh-corpo); }
-.caixaApi .linhaValor { width: auto; flex: 0 0 auto; flex-direction: column; align-items: flex-end; flex-wrap: nowrap; gap: var(--e-1); font-size: var(--t-corpo); line-height: var(--lh-compacto); }
+.caixaApi .linhaValor { width: auto; flex: 0 0 auto; align-items: center; flex-wrap: nowrap; gap: var(--e-2); font-size: var(--t-corpo); line-height: var(--lh-compacto); }
 .valorSaida { color: var(--erro); }
 
 /* #1624: fluxo dos últimos 7 dias. Tabela de verdade (dia, entrou, saiu, saldo, situação). */

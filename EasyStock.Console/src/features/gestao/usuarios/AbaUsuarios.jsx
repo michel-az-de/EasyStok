@@ -9,14 +9,19 @@ import {
   reenviarConvite, trocarPerfil,
 } from '../../../aplicacao/usuarios'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { Linha, Linhas } from '../../../componentes/Linhas'
+import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Pilula } from '../../../componentes/Pilula'
 import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { haQuantoTempo } from '../../../dominio/formato'
+import { useMidia } from '../../../hooks/useMidia'
 import {
   AVISO_DE_VERSAO_ANTIGA, CONVITE_VAZIO, DICA_DO_EMAIL_DO_CONVITE, MINIMO_DO_MOTIVO, SITUACAO, confirmacaoDaMarcaDeDona, controlesDaPessoa,
-  ehDona, ehSuporteDaSessao, erroDoMotivo, estadoDoConvite, falhaDoConvite, fraseDeFalha, fraseDeRetorno, instanteDaApi,
+  ehDona, ehSuporteDaSessao, mudaOEstado, erroDoMotivo, estadoDoConvite, falhaDoConvite, fraseDeFalha, fraseDeRetorno, instanteDaApi,
   listaDeVersaoAntiga, opcoesDoPerfilDaPessoa, ordenarPerfis, podeGerarCodigo, situacaoDoUsuario,
 } from '../../../dominio/usuarios'
 import css from './usuarios.module.css'
@@ -26,16 +31,13 @@ const ultimoAcesso = (ms, agora) => {
   const tempo = haQuantoTempo(ms, agora)
   return tempo === 'agora' ? 'Entrou agora há pouco' : `Último acesso há ${tempo}`
 }
-const primeiroControle = (elemento) => elemento?.querySelector('select:not(:disabled), button:not(:disabled)')
-// O que a dona lê em cada controle da linha; trocar o perfil é o seletor, não um botão.
+// "Gerar código" fica de fora: cada código novo revoga o anterior, e um Enter repetido cairia nele.
+const primeiroControle = (elemento) => elemento?.querySelector('select:not(:disabled), button:not(:disabled):not([data-gera-codigo])')
+// O que a dona lê no menu da linha; trocar o perfil é o lápis.
 const ROTULO_DO_CONTROLE = {
   reenviarConvite: 'Reenviar convite', marcarDona: 'Marcar como dona', desmarcarDona: 'Tirar a marca de dona', desativar: 'Desativar', reativar: 'Reativar',
 }
-// O leitor de tela diz de quem é cada botão, já que os rótulos se repetem de linha em linha.
-const ARIA_DO_CONTROLE = {
-  reenviarConvite: (nome) => `Reenviar convite para ${nome}`, desativar: (nome) => `Desativar ${nome}`, reativar: (nome) => `Reativar ${nome}`,
-  marcarDona: (nome) => `Marcar ${nome} como dona`, desmarcarDona: (nome) => `Tirar a marca de dona de ${nome}`,
-}
+const ICONE_DO_CONTROLE = { reenviarConvite: 'email', marcarDona: 'estrela', desmarcarDona: 'estrela', desativar: 'bloqueio', reativar: 'undo-2' }
 
 export function Convite({ perfis, aoConvidar, aoCancelar }) {
   const id = useId()
@@ -153,13 +155,14 @@ export function Pessoa({ usuario, perfis, meuId, agora, ocupado, suporte, aoAgir
   const [confirmando, setConfirmando] = useState(false)
   // Escolher no select não troca nada: seta do teclado num select fechado já mudava o perfil e derrubava a sessão da pessoa.
   const [perfilEscolhido, setPerfilEscolhido] = useState(null)
+  const [editando, setEditando] = useState(false)
   // Marcar ou tirar a marca de dona: a confirmação ocupa a linha inteira, com o motivo quando é o suporte.
   const [marca, setMarca] = useState(null)
   const situacao = situacaoDoUsuario(usuario)
   const controles = controlesDaPessoa(usuario)
   const eu = usuario.usuarioId === meuId
   const ultimo = instanteDaApi(usuario.ultimoAcessoEm)
-  const aberta = confirmando || perfilEscolhido !== null || marca !== null
+  const aberta = confirmando || editando || marca !== null
   const confirmacao = marca ? confirmacaoDaMarcaDeDona(marca.acao, usuario, suporte) : null
 
   // Teclado: a confirmação abre com o foco no motivo, quando há, ou em quem desiste; ao desistir, o foco volta para a linha.
@@ -167,7 +170,7 @@ export function Pessoa({ usuario, perfis, meuId, agora, ocupado, suporte, aoAgir
   useEffect(() => {
     if (aberta) {
       jaAbriu.current = true
-      const motivo = painel.current?.querySelector('input')
+      const motivo = painel.current?.querySelector('input') ?? linha.current?.querySelector('select')
       if (motivo) motivo.focus()
       else cancelar.current?.focus()
       return
@@ -177,10 +180,12 @@ export function Pessoa({ usuario, perfis, meuId, agora, ocupado, suporte, aoAgir
 
   function escolherPerfil(evento) {
     const valor = evento.target.value
-    if (!valor || valor === usuario.perfilId) { setPerfilEscolhido(null); return }
-    setConfirmando(false)
-    setPerfilEscolhido(valor)
-    aoAbrirConfirmacao()
+    setPerfilEscolhido(!valor || valor === usuario.perfilId ? null : valor)
+  }
+
+  function fecharPerfil() {
+    setEditando(false)
+    setPerfilEscolhido(null)
   }
 
   function abrirMarca(acao) {
@@ -206,61 +211,68 @@ export function Pessoa({ usuario, perfis, meuId, agora, ocupado, suporte, aoAgir
     reativar: () => aoAgir('reativar', usuario),
   }
 
+  // Quem nunca entrou é quem precisa do código: o botão fica na linha; para os demais, no menu.
+  const podeCodigo = podeGerarCodigo(usuario, meuId, suporte)
+  const codigoNaLinha = podeCodigo && ultimo === null
+  const celular = useMidia('(max-width: 640px)')
+  const gerarCodigo = () => aoAgir('codigo', usuario)
+
+  const itens = [
+    ...controles.filter((controle) => controle !== 'trocarPerfil' && mudaOEstado(controle, usuario)).map((controle) => ({
+      chave: controle, rotulo: ROTULO_DO_CONTROLE[controle], icone: ICONE_DO_CONTROLE[controle],
+      tom: controle === 'desativar' ? 'perigo' : undefined, aoEscolher: tocar[controle],
+    })),
+    podeCodigo && !codigoNaLinha && { chave: 'codigo', rotulo: 'Gerar código de acesso', icone: 'lock', aoEscolher: gerarCodigo },
+  ]
+
+  // No celular o botão desce para baixo do nome: ao lado dele, o e-mail quebrava no meio.
+  const botaoDoCodigo = codigoNaLinha && (
+    <Botao variante="secundario" data-gera-codigo disabled={ocupado} aria-label={`Gerar código de acesso de ${usuario.nome}`} onClick={gerarCodigo}>Gerar código</Botao>
+  )
+
   return (
-    <li ref={linha} className={css.pessoa} data-usuario={usuario.usuarioId} data-desativado={!usuario.ativo || undefined}>
-      <div className={css.quem}>
-        <span className={css.identificacao}>
-          <strong className={css.nome}>{usuario.nome}{eu && <span className={css.voce}> (você)</span>}</strong>
-          {ehDona(usuario) && <Pilula tom="marca">Dona</Pilula>}
-        </span>
+    <Linha
+      ref={linha} nivel="h4" className={css.pessoa} data-usuario={usuario.usuarioId} data-desativado={!usuario.ativo || undefined}
+      titulo={<>{usuario.nome}{eu && <span className={css.voce}> (você)</span>}{ehDona(usuario) && <> <Pilula tom="marca">Dona</Pilula></>}</>}
+      apoio={<span className={css.dados}>
+        <span>{usuario.perfil ?? 'Sem perfil'}</span>
         <span className={css.email} title={usuario.email}>{usuario.email}</span>
-      </div>
-      <div className={css.perfil}>
-        {controles.includes('trocarPerfil') ? (
-          <CampoSelecao
-            rotulo={`Perfil de ${usuario.nome}`} rotuloOculto className={css.seletor}
-            opcoes={opcoesDoPerfilDaPessoa(usuario, perfis)}
-            value={perfilEscolhido ?? usuario.perfilId ?? ''} disabled={ocupado || marca !== null}
-            onChange={escolherPerfil}
-          />
-        ) : <span className={css.perfilFixo}>{usuario.perfil ?? 'Sem perfil'}</span>}
-      </div>
-      <div className={css.situacao}>
-        {situacao !== SITUACAO.ativo && <Pilula tom={situacao.tom} fina>{situacao.rotulo}</Pilula>}
         <span className={css.acesso}>{ultimoAcesso(ultimo, agora)}</span>
-      </div>
-      {/* Com a confirmação da marca aberta não há ação na linha: a área some, em vez de ocupar a altura de um botão. */}
-      {!confirmacao && <div className={css.acoes}>
-        {!aberta && controles.filter((controle) => controle !== 'trocarPerfil').map((controle) => (
-          <Botao
-            key={controle} variante="texto" className={controle === 'desativar' ? css.desativar : undefined} disabled={ocupado}
-            aria-label={ARIA_DO_CONTROLE[controle]?.(usuario.nome)} onClick={tocar[controle]}
-          >
-            {ROTULO_DO_CONTROLE[controle]}
+        {situacao !== SITUACAO.ativo && <Pilula tom={situacao.tom} fina ponto>{situacao.rotulo}</Pilula>}
+      </span>}
+      acoes={!aberta && <>
+        {!celular && botaoDoCodigo}
+        {controles.includes('trocarPerfil') && (
+          <BotaoIcone
+            rotulo={`Trocar o perfil de ${usuario.nome}`} icone="lapis" disabled={ocupado}
+            onClick={() => { setEditando(true); aoAbrirConfirmacao() }}
+          />
+        )}
+        <MenuDeAcoes rotulo={`Mais opções de ${usuario.nome}`} itens={itens} disabled={ocupado} />
+      </>}
+    >
+      {celular && !aberta && botaoDoCodigo}
+      {editando && (
+        <div className={css.edicao}>
+          <CampoSelecao
+            rotulo={`Perfil de ${usuario.nome}`} rotuloOculto
+            opcoes={opcoesDoPerfilDaPessoa(usuario, perfis)}
+            value={perfilEscolhido ?? usuario.perfilId ?? ''} disabled={ocupado} onChange={escolherPerfil}
+          />
+          <Botao variante="primario" disabled={ocupado || perfilEscolhido === null} onClick={() => { const perfil = perfilEscolhido; fecharPerfil(); aoAgir('perfil', usuario, perfil) }}>
+            Salvar perfil
           </Botao>
-        ))}
-        {podeGerarCodigo(usuario, meuId, suporte) && !aberta && (
-          <Botao variante="texto" disabled={ocupado} aria-label={`Gerar código de acesso de ${usuario.nome}`} onClick={() => aoAgir('codigo', usuario)}>
-            Gerar código de acesso
+          <Botao ref={cancelar} variante="texto" disabled={ocupado} onClick={fecharPerfil}>Cancelar</Botao>
+        </div>
+      )}
+      {confirmando && (
+        <div className={css.edicao}>
+          <Botao variante="perigo" disabled={ocupado} onClick={() => { setConfirmando(false); aoAgir('desativar', usuario) }}>
+            Desativar {usuario.nome.split(' ')[0]}
           </Botao>
-        )}
-        {confirmando && (
-          <>
-            <Botao variante="perigo" disabled={ocupado} onClick={() => { setConfirmando(false); aoAgir('desativar', usuario) }}>
-              Desativar {usuario.nome.split(' ')[0]}
-            </Botao>
-            <Botao ref={cancelar} variante="texto" disabled={ocupado} onClick={() => setConfirmando(false)}>Manter</Botao>
-          </>
-        )}
-        {perfilEscolhido !== null && (
-          <>
-            <Botao variante="primario" disabled={ocupado} onClick={() => { setPerfilEscolhido(null); aoAgir('perfil', usuario, perfilEscolhido) }}>
-              Salvar perfil
-            </Botao>
-            <Botao ref={cancelar} variante="texto" disabled={ocupado} onClick={() => setPerfilEscolhido(null)}>Cancelar</Botao>
-          </>
-        )}
-      </div>}
+          <Botao ref={cancelar} variante="texto" disabled={ocupado} onClick={() => setConfirmando(false)}>Manter</Botao>
+        </div>
+      )}
       {/* Ao entrar com o foco, o leitor de tela anuncia o que se confirma (a legenda) e o efeito (o texto). */}
       {confirmacao && (
         <fieldset ref={painel} className={css.confirmacao} aria-describedby={`${id}-texto`}>
@@ -281,7 +293,7 @@ export function Pessoa({ usuario, perfis, meuId, agora, ocupado, suporte, aoAgir
           </div>
         </fieldset>
       )}
-    </li>
+    </Linha>
   )
 }
 
@@ -396,19 +408,17 @@ export function AbaUsuarios() {
 
   return (
     <div className={css.aba}>
+      <TopoDaTela>
+        {!convidando && (
+          <Botao ref={botaoConvidar} variante="primario" icone="user-plus" disabled={ocupado} onClick={() => setConvidando(true)}>Convidar pessoa</Botao>
+        )}
+      </TopoDaTela>
       <section className={css.secao} aria-labelledby="titulo-pessoas">
-        <div className={css.cabecalho}>
-          <h3 id="titulo-pessoas" ref={titulo} tabIndex={-1}>Quem tem acesso</h3>
-          {!convidando && (
-            <Botao ref={botaoConvidar} variante="primario" disabled={ocupado} onClick={() => setConvidando(true)}>Convidar pessoa</Botao>
-          )}
-        </div>
+        <h3 id="titulo-pessoas" className={css.tituloDaLista} ref={titulo} tabIndex={-1}>Quem tem acesso</h3>
         {convidando && <Convite perfis={estado.perfis} aoConvidar={convidar} aoCancelar={() => setConvidando(false)} />}
         {codigo && <CodigoGerado key={codigo.chave} codigo={codigo} aoCopiar={() => setCodigo((c) => c && { ...c, copiado: true })} aoFechar={() => setCodigo(null)} />}
-        {/* Sempre montado e com a altura reservada: a lista não pula quando o aviso chega. */}
-        <div className={css.aviso}>
-          <output className={css.retorno} data-tom={retorno?.tom} role={retorno?.tom === 'erro' ? 'alert' : undefined}>{retorno?.texto}</output>
-        </div>
+        {/* Sempre montado: a região é a que o leitor de tela acompanha. Só ocupa lugar quando tem mensagem. */}
+        <output className={retorno ? css.retorno : 'sr'} data-tom={retorno?.tom} role={retorno?.tom === 'erro' ? 'alert' : undefined}>{retorno?.texto}</output>
         {estado.erro && (
           <p className={css.desatualizada} role="alert">
             A lista pode estar desatualizada.
@@ -416,14 +426,14 @@ export function AbaUsuarios() {
           </p>
         )}
         {versaoAntiga && <output className={css.desatualizada}>{AVISO_DE_VERSAO_ANTIGA}</output>}
-        <ul ref={lista} className={css.pessoas}>
+        <div ref={lista}><Linhas colunas className={css.pessoas}>
           {pessoas.map((usuario) => (
             <Pessoa
               key={usuario.usuarioId} usuario={usuario} perfis={estado.perfis} meuId={meuId} agora={agora} ocupado={ocupado}
               suporte={suporte} aoAgir={agir} aoAbrirConfirmacao={limparRetorno}
             />
           ))}
-        </ul>
+        </Linhas></div>
       </section>
     </div>
   )

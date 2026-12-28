@@ -29,7 +29,7 @@ export function ConectarAparelho() {
   return (
     <span className={css.aparelho}>
       {estado && <span className={css.estadoDoAparelho}>{estado}</span>}
-      <Botao variante="secundario" icone="phone" aria-haspopup="dialog" onClick={() => setAberto(true)}>Conectar aparelho</Botao>
+      <Botao variante="secundario" icone="celular" aria-haspopup="dialog" onClick={() => setAberto(true)}>Conectar aparelho</Botao>
       {aberto && <ModalDoCodigo aoFechar={() => setAberto(false)} />}
     </span>
   )

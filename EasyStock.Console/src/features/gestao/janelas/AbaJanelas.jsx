@@ -7,6 +7,7 @@
 // `estado.catalogo.janelas` e `ocupacaoDeHoje` (mesmas funções de sempre).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { CampoTexto } from '../../../componentes/Campo'
 import { Chip } from '../../../componentes/Chip'
 import { Icone } from '../../../componentes/Icone'
@@ -190,26 +191,18 @@ function CartaoJanela({ janela, ocupacao, temPedidos, aoSalvar, aoPausar, aoReat
           <strong>{janela.faixa}</strong>
         </span>
         <div className={css.acoesTopo}>
-          <Botao variante="texto" icone="lapis" aria-expanded={editando} onClick={() => setEditando((v) => !v)}>
-            {editando ? 'Fechar' : 'Editar'}
-          </Botao>
-          {pausada ? (
-            <Botao variante="texto" icone="play" onClick={aoReativar}>Reativar</Botao>
-          ) : (
-            <Botao variante="texto" icone="pause" onClick={aoPausar}>Pausar</Botao>
-          )}
-          <Botao
-            variante="texto"
+          <BotaoIcone rotulo={editando ? 'Fechar' : 'Editar'} icone={editando ? 'fechar' : 'lapis'} aria-expanded={editando} onClick={() => setEditando((v) => !v)} />
+          <BotaoIcone rotulo={pausada ? 'Reativar' : 'Pausar'} icone={pausada ? 'play' : 'pause'} onClick={pausada ? aoReativar : aoPausar} />
+          <BotaoIcone
+            rotulo="Excluir"
             icone="lixeira"
             disabled={temPedidos}
-            title={temPedidos ? MOTIVO_SEM_EXCLUIR : undefined}
+            dica={temPedidos ? MOTIVO_SEM_EXCLUIR : undefined}
             aria-describedby={temPedidos ? `${idBase}-sem-excluir` : undefined}
             ref={excluirRef}
             aria-expanded={confirmacaoAberta}
             onClick={() => setConfirmando(true)}
-          >
-            Excluir
-          </Botao>
+          />
         </div>
       </div>
 

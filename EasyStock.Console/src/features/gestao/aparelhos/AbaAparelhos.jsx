@@ -4,6 +4,9 @@ import { useSyncExternalStore } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { Chip } from '../../../componentes/Chip'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { Icone } from '../../../componentes/Icone'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { Vazio } from '../../../componentes/Vazio'
 import { useAparelhosDaGestao } from '../../../aplicacao/aparelhosDaGestao'
 import css from './aparelhos.module.css'
@@ -38,6 +41,7 @@ function Aparelho({ aparelho, celular }) {
   const selo = SELO[aparelho.situacao.nivel]
   return (
     <li className={css.aparelho}>
+      <Icone nome="celular" tamanho={20} className={css.icone} />
       <h3 className={css.nome}>
         {aparelho.nome}
         {aparelho.diferencial && <span className={css.diferencial}> · {aparelho.diferencial}</span>}
@@ -63,10 +67,14 @@ export function CorpoDosAparelhos({ carregando, erro, aparelhos, tentarDeNovo })
   const celular = useNoCelular()
   return (
     <div className={css.aba}>
-      <p className={css.descricao}>
-        O que cada aparelho contou ao EasyStok. Situação: se o aparelho está em dia ou precisa de atenção.
-        Fila na abertura: itens que esperavam envio quando o app abriu, não é em tempo real.
-      </p>
+      {aparelhos.length > 0 && (
+        <TopoDaTela>
+          <Explicacao rotulo="O que cada campo mostra">
+            O que cada aparelho contou ao EasyStok. Situação: se o aparelho está em dia ou precisa de atenção.
+            Fila na abertura: itens que esperavam envio quando o app abriu, não é em tempo real.
+          </Explicacao>
+        </TopoDaTela>
+      )}
       {erro && (
         <div className={css.erro} role="alert">
           <p>Não foi possível carregar os aparelhos.</p>
@@ -75,7 +83,7 @@ export function CorpoDosAparelhos({ carregando, erro, aparelhos, tentarDeNovo })
       )}
       {carregando && <EsqueletoDeLista linhas={3}>Carregando os aparelhos…</EsqueletoDeLista>}
       {!carregando && !erro && aparelhos.length === 0 && (
-        <Vazio titulo="Nenhum aparelho conectado">Quando um aparelho se conectar, o estado dele aparece aqui.</Vazio>
+        <Vazio icone="celular" titulo="Nenhum celular ou tablet conectado">Quando um celular ou tablet da loja se conectar, o estado dele aparece aqui.</Vazio>
       )}
       {aparelhos.length > 0 && (
         <ul className={css.lista}>

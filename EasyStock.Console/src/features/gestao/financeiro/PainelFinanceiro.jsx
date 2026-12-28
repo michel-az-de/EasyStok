@@ -4,12 +4,21 @@ import { CampoTexto, CampoSelecao } from '../../../componentes/Campo'
 import { Modal } from '../../../componentes/Modal'
 import { Pilula } from '../../../componentes/Pilula'
 import { IconeDoModulo } from '../../../componentes/IconeDoModulo'
+import { Icone } from '../../../componentes/Icone'
 import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
+import { Linhas, Linha } from '../../../componentes/Linhas'
+import { Secao } from '../../../componentes/Secao'
+import { Numeros, Numero } from '../../../componentes/Numeros'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendentes'
 import { useConsultaFinanceira, listarContasFinanceiras, listarContasEmAberto, obterContaFinanceira, obterResumoFinanceiro, obterExtratoFinanceiro, obterRelatorioFinanceiro, listarCategoriasFinanceiras, listarCentrosFinanceiros, emitirContaFinanceira, cancelarContaFinanceira, estornarParcelaFinanceira, removerParcelaFinanceira, inativarCadastroFinanceiro, reativarCadastroFinanceiro } from '../../../aplicacao/useFinanceiroApi'
-import { nomeDoTipoDeCategoria, STATUS_CONTAS, nomeStatusConta, tomDoStatusConta, nomeStatusPagamento, palavrasDoLado, statusDaConta, parcelasDoDia, somaSaldos, diaFinanceiro, periodoFinanceiro, mesFinanceiro, CHIPS_CONTAS, CHIP_PADRAO, planoDoChip, filtrosDaApi, saldoPrevisto30d, aReceberAte30d, aPagarAte30d, escalaDasBarras, faltaDaLista, ordenarPorVencimento, paginaDaLista, paginaValida, TAMANHO_PAGINA, proximaParcela, parcelaEmAberto, valorDaLinha, valorLancado, podeEditarConta, podeRegistrarNaConta, cancelamentoExigeEstorno, hashDoChip, chipDaHash } from '../../../dominio/financeiro'
+import { nomeDoTipoDeCategoria, STATUS_CONTAS, nomeStatusConta, tomDoStatusConta, nomeStatusPagamento, palavrasDoLado, statusDaConta, parcelasDoDia, somaSaldos, diaFinanceiro, periodoFinanceiro, mesFinanceiro, CHIPS_CONTAS, CHIP_PADRAO, planoDoChip, filtrosDaApi, saldoPrevisto30d, aReceberAte30d, aPagarAte30d, escalaDasBarras, faltaDaLista, FAIXA_DO_CHIP, linhaDaConta, somaDoPrazo, descricaoDoMovimento, ordenarPorVencimento, paginaDaLista, paginaValida, TAMANHO_PAGINA, proximaParcela, parcelaEmAberto, valorLancado, podeEditarConta, podeRegistrarNaConta, cancelamentoExigeEstorno, hashDoChip, chipDaHash } from '../../../dominio/financeiro'
 import { dataPorExtenso, moeda } from '../../../dominio/formato'
 import { avisoDeDevolucoesNoExtrato, nomeDoMetodoCaixa } from '../../../dominio/caixa'
 import { hashDoModulo } from '../../../dominio/modulos'
@@ -22,6 +31,10 @@ import css from './financeiro.module.css'
 const ATALHOS = [['pagar', 'Contas a pagar'], ['receber', 'Contas a receber'], ['caixa', 'Caixa do dia'], ['extrato', 'Extrato'], ['relatorios', 'Relatórios']]
 const MODULO_FINANCEIRO = { id: 'financeiro', icone: 'dollar-sign' }
 const dataCurta = (valor) => diaFinanceiro(valor).split('-').reverse().join('/')
+// Extrato: os movimentos por dia, na ordem em que a API devolve.
+const agruparPorDia = (linhas) => [...linhas.reduce((dias, item) => dias.set(diaFinanceiro(item.em), [...(dias.get(diaFinanceiro(item.em)) ?? []), item]), new Map())]
+const somaDosLados = (linhas, lado) => linhas.filter((item) => !item.estornado && item.lado === lado).reduce((soma, item) => soma + Math.round(item.valor * 100), 0) / 100
+const nomeDoDia = (dia) => (dia === diaFinanceiro() ? 'Hoje' : dia.split('-').reverse().join('/'))
 const carregarCadastros = async () => { const [categorias, centros] = await Promise.all([listarCategoriasFinanceiras(), listarCentrosFinanceiros()]); return { categorias, centros } }
 const pagoNaConta = (conta) => conta.totalPago ?? conta.totalRecebido
 const podeVer = (acoes, lado) => acoes[lado === 'pagar' ? 'visualizarContasPagar' : 'visualizarContasReceber'] === true
@@ -46,22 +59,32 @@ function EstadoFinanceiro({ consulta, children }) {
 // #3393: zero esmaecido; o valor que importa salta sozinho.
 const classeDoValor = (valor, negativoEmErro) => (negativoEmErro && valor < 0 ? css.valorSaida : !valor ? css.zero : undefined)
 // #3393 (r6): `sinal` mostra + e − e pinta pelo sinal, como o número principal da Visão geral.
-function Indicador({ nome, valor, detalhe, negativoEmErro = false, sinal = false, children }) { return <div className={css.indicador}><span>{nome}</span><strong className={sinal ? tomDoSaldo(valor) : classeDoValor(valor, negativoEmErro)}>{sinal ? comSinal(valor) : moeda(valor)}</strong>{detalhe && <small>{detalhe}</small>}{children}</div> }
+function Indicador({ nome, valor, detalhe, negativoEmErro = false, sinal = false, children }) { return <Numero className={css.indicador} rotulo={nome} valor={<span className={sinal ? tomDoSaldo(valor) : classeDoValor(valor, negativoEmErro)}>{sinal ? comSinal(valor) : moeda(valor)}</span>} apoio={detalhe}>{children}</Numero> }
 const comSinal = (valor) => `${valor > 0 ? '+ ' : valor < 0 ? '− ' : ''}${moeda(Math.abs(valor))}`
 const tomDoSaldo = (valor) => (valor > 0 ? css.saldoPositivo : valor < 0 ? css.saldoNegativo : css.zero)
 // #3393: o número principal da Visão geral. Só com os dois lados à vista (#2105, achado 10): com um lado só o sinal mentiria.
 function SaldoPrevisto({ resumo }) {
   const saldo = saldoPrevisto30d(resumo)
   const receber = aReceberAte30d(resumo), pagar = aPagarAte30d(resumo)
-  const vencidoReceber = resumo.totalVencidoReceber ?? 0, vencidoPagar = resumo.totalVencidoPagar ?? 0
   const [largReceber, largPagar] = escalaDasBarras([receber, pagar])
   return <section className={css.saldo} aria-label="A receber menos a pagar até 30 dias, com as vencidas">
     <div className={css.saldoNumero}><span>A receber menos a pagar · vencidas e próximos 30 dias</span><strong className={tomDoSaldo(saldo)}>{comSinal(saldo)}</strong><small>Sem o dinheiro em caixa e sem os pedidos sem conta.</small></div>
-    <dl className={css.barrasSaldo}>
-      <div><dt>A receber</dt><dd><span className={css.trilhoBarra}><i className={css.barraRecebido} style={{ width: `${largReceber}%` }} /></span><b>{moeda(receber)}{vencidoReceber > 0 && <small>{moeda(vencidoReceber)} vencidas</small>}</b></dd></div>
-      <div><dt>A pagar</dt><dd><span className={css.trilhoBarra}><i className={css.barraPago} style={{ width: `${largPagar}%` }} /></span><b>{moeda(pagar)}{vencidoPagar > 0 && <small>{moeda(vencidoPagar)} vencidas</small>}</b></dd></div>
-    </dl>
+    <div className={css.barrasSaldo} aria-hidden="true">
+      <span>A receber</span><span className={css.trilhoBarra}><i className={css.barraRecebido} style={{ width: `${largReceber}%` }} /></span>
+      <span>A pagar</span><span className={css.trilhoBarra}><i className={css.barraPago} style={{ width: `${largPagar}%` }} /></span>
+    </div>
   </section>
+}
+// Um bloco por lado: o total em aberto em destaque e, em apoio, de que ele é feito e o que já saiu ou entrou no mês.
+function BlocoDoLado({ nome, total, vencido, proximos, contas, noMes, rotuloDoMes, children }) {
+  return <Numero rotulo={nome} valor={moeda(total)} apoio="em aberto: vencidas e próximos 30 dias">
+    <ul className={css.apoioLado}>
+      <li className={vencido > 0 ? css.valorSaida : undefined}><span>Vencidas</span><b>{moeda(vencido)}</b></li>
+      <li><span>Vence nos próximos 30 dias · {contas} {contas === 1 ? 'conta' : 'contas'}</span><b>{moeda(proximos)}</b></li>
+      <li><span><span>{rotuloDoMes}</span> <small>contas, pedidos e Caixa</small></span><b>{moeda(noMes)}</b></li>
+    </ul>
+    {children}
+  </Numero>
 }
 // #3076 (E4, L3): pedidos sem conta a receber, em linha própria; o número do card segue só com as contas. Sem o campo
 // (API antiga) ou sem pedido, a linha não aparece.
@@ -77,12 +100,11 @@ function ListaDoDia({ titulo, lado, chip, itens, podeGerenciar, aoPagar, vazio }
   const palavras = palavrasDoLado(lado)
   // Cada item é uma parcela: o "Falta" e o total do bloco são o saldo dela, e o botão paga essa mesma parcela.
   return <section className={css.blocoDia} aria-label={`${titulo} a ${lado}`}>
-    <div className={css.barra}><h3>{titulo}{itens.length ? ` · ${moeda(somaSaldos(itens))}` : ''}</h3>{itens.length > 0 && <a className={css.verLista} href={hashDoChip(lado, chip)}>Ver lista ›</a>}</div>
-    {itens.length ? <ul className={css.itensDia}>{itens.slice(0, 5).map(({ conta, parcela }) => <li key={parcela.id} className={css.itemDia}>
-      <div><strong>{conta.descricao}</strong><small>{quandoVence(parcela)}{conta.parcelas.length > 1 ? ` · parcela ${parcela.numero} de ${conta.parcelas.length}` : ''}</small></div>
-      <span className={css.valor}><small>Falta</small> {moeda(parcela.saldo)}</span>
-      {podeGerenciar && <Botao aria-haspopup="dialog" aria-label={`${palavras.verbo} ${conta.descricao}`} onClick={() => aoPagar({ lado, conta, parcela })}>{palavras.verbo}</Botao>}
-    </li>)}</ul> : <p className={css.apoio}>{vazio}</p>}
+    <div className={css.barra}><h3>{titulo}{itens.length ? ` · ${moeda(somaSaldos(itens))}` : ''}</h3>{itens.length > 0 && <a className={css.verLista} href={hashDoChip(lado, chip)}>Ver lista<Icone nome="chevron-right" tamanho={16} /></a>}</div>
+    {itens.length ? <Linhas>{itens.slice(0, 5).map(({ conta, parcela }) => <Linha key={parcela.id} nivel="h4" className={css.itemDia} titulo={conta.descricao}
+      apoio={`${quandoVence(parcela)}${conta.parcelas.length > 1 ? ` · parcela ${parcela.numero} de ${conta.parcelas.length}` : ''}`}
+      acoes={<span className={css.pagarItem}><span className={css.valor}><small>Falta</small> {moeda(parcela.saldo)}</span>
+        {podeGerenciar && <Botao aria-haspopup="dialog" aria-label={`${palavras.verbo} ${conta.descricao}`} onClick={() => aoPagar({ lado, conta, parcela })}>{palavras.verbo}</Botao>}</span>} />)}</Linhas> : <p className={css.apoio}>{vazio}</p>}
   </section>
 }
 
@@ -90,7 +112,7 @@ function ResumoFinanceiro() {
   const { acoes } = useAcessoModulos()
   const verPagar = podeVer(acoes, 'pagar'), verReceber = podeVer(acoes, 'receber')
   const carregar = useCallback(async () => {
-    const lados = [verPagar && 'pagar', verReceber && 'receber'].filter(Boolean)
+    const lados = [verReceber && 'receber', verPagar && 'pagar'].filter(Boolean)
     // Só as contas em aberto; vencidas, hoje e semana saem da mesma regra dos chips e da pílula.
     const [resumo, ...listas] = await Promise.all([obterResumoFinanceiro(), ...lados.map((lado) => listarContasEmAberto(lado))])
     const hoje = diaFinanceiro()
@@ -100,27 +122,25 @@ function ResumoFinanceiro() {
   const [pagamento, setPagamento] = useState(null)
   const resumo = consulta.dados?.resumo
   return <EstadoFinanceiro consulta={consulta}>{resumo && <div className={css.painel}>
-    <div className={css.barra}><p className={css.aviso}>Abaixo, por lado: o que venceu, vence hoje e nos próximos 7 dias.</p><Botao icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar}>Atualizar</Botao></div>
+    <TopoDaTela titulo="Visão geral"><BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar} /></TopoDaTela>
     {verPagar && verReceber && <SaldoPrevisto resumo={resumo} />}
+    {/* Quem só vê um lado não vê os números do outro (#2105, achado 10). */}
+    <Numeros className={css.lados}>
+      {verReceber && <BlocoDoLado nome="A receber" total={aReceberAte30d(resumo)} vencido={resumo.totalVencidoReceber ?? 0} proximos={resumo.totalAVencer30dReceber} contas={resumo.qtdContasReceberAVencer30d} rotuloDoMes="Recebido no mês" noMes={resumo.totalRecebidoMes}>
+        <PedidosAReceber total={resumo.totalPedidosAReceber} qtd={resumo.qtdPedidosAReceber} />
+      </BlocoDoLado>}
+      {verPagar && <BlocoDoLado nome="A pagar" total={aPagarAte30d(resumo)} vencido={resumo.totalVencidoPagar ?? 0} proximos={resumo.totalAVencer30dPagar} contas={resumo.qtdContasPagarAVencer30d} rotuloDoMes="Pago no mês" noMes={resumo.totalPagoMes} />}
+    </Numeros>
     <div className={css.dia}>{Object.entries(consulta.dados.porLado).map(([lado, listas]) => {
       const vencido = somaSaldos(listas.vencida)
       return <section key={lado} className={css.ladoDia} aria-label={`Contas a ${lado}`}>
-        <h2>{lado === 'pagar' ? 'A pagar' : 'A receber'}</h2>
+        <h2>{lado === 'pagar' ? 'O que pagar' : 'O que receber'}</h2>
         {/* #3393: "Vencidas R$ 0,00" ocupava o lugar mais nobre sem pedir nada; só aparece quando há o que cobrar. */}
-        {vencido > 0 && <a className={`${css.cartaoVencidas} ${css.temVencida}`} href={hashDoChip(lado, 'vencidas')}><span>Vencidas</span><strong>{moeda(vencido)}</strong><small>Ver as vencidas</small></a>}
+        {vencido > 0 && <a className={`${css.cartaoVencidas} ${css.temVencida}`} href={hashDoChip(lado, 'vencidas')}><span>Vencidas</span><strong>{moeda(vencido)}</strong><small>Ver as vencidas<Icone nome="chevron-right" tamanho={16} /></small></a>}
         <ListaDoDia titulo="Vence hoje" lado={lado} chip="hoje" itens={listas.hoje} podeGerenciar={podeGerenciarLado(acoes, lado)} aoPagar={setPagamento} vazio={`Nada a ${lado} hoje.`} />
         <ListaDoDia titulo="Próximos 7 dias" lado={lado} chip="semana" itens={listas.semana} podeGerenciar={podeGerenciarLado(acoes, lado)} aoPagar={setPagamento} vazio={`Nada a ${lado} nos próximos 7 dias.`} />
       </section>
     })}</div>
-    {/* Quem só vê um lado não vê os números do outro (#2105, achado 10). */}
-    <div className={css.indicadores}>
-      {verPagar && <Indicador nome="A pagar nos próximos 30 dias" valor={resumo.totalAVencer30dPagar} detalhe={`${resumo.qtdContasPagarAVencer30d} ${resumo.qtdContasPagarAVencer30d === 1 ? 'conta' : 'contas'}`} />}
-      {verReceber && <Indicador nome="A receber nos próximos 30 dias" valor={resumo.totalAVencer30dReceber} detalhe={`${resumo.qtdContasReceberAVencer30d} ${resumo.qtdContasReceberAVencer30d === 1 ? 'conta' : 'contas'}`}>
-        <PedidosAReceber total={resumo.totalPedidosAReceber} qtd={resumo.qtdPedidosAReceber} />
-      </Indicador>}
-      {verPagar && <Indicador nome="Pago no mês" valor={resumo.totalPagoMes} detalhe="Contas, pedidos e Caixa" />}
-      {verReceber && <Indicador nome="Recebido no mês" valor={resumo.totalRecebidoMes} detalhe="Contas, pedidos e Caixa" />}
-    </div>
     <div className={css.atalhos}>{ATALHOS.filter(([id]) => !['pagar', 'receber'].includes(id) || podeVer(acoes, id)).map(([id, nome]) => <a key={id} className={css.atalho} href={hashDoModulo('financeiro', id)}><IconeDoModulo modulo={MODULO_FINANCEIRO} telaId={id} tamanho={28} />{nome}</a>)}</div>
     {pagamento && <ModalPagamentoFinanceiro lado={pagamento.lado} conta={pagamento.conta} parcela={pagamento.parcela} aoFechar={() => setPagamento(null)} aoGravar={consulta.recarregar} />}
   </div>}</EstadoFinanceiro>
@@ -195,49 +215,64 @@ function ContasFinanceiras({ lado }) {
   const selecionar = (conta) => { setSelecionadaId(conta.id); if (telaEstreita()) setDetalheId(conta.id) }
   const comAvancado = Object.values(avancadoAplicado).some(Boolean)
   const faltaNaLista = faltaDaLista(consulta.dados?.itens ?? [])
+  const chipLigado = comAvancado ? 'todas' : chip
+  const doPrazo = FAIXA_DO_CHIP[chipLigado] ? somaDoPrazo(consulta.dados?.itens ?? [], chipLigado) : null
+  const vencidoNaLista = somaDoPrazo(consulta.dados?.itens ?? [], 'vencidas')
+  const onde = total > TAMANHO_PAGINA ? 'nesta página' : 'nesta lista'
   const nomeDaCategoria = (conta) => cadastros.dados?.categorias?.find((item) => item.id === conta.categoriaFinanceiraId)?.nome
   const nomeDoChip = CHIPS_CONTAS.find((item) => item.id === chip)?.rotulo
   return <div className={css.painel}>
-    <div className={css.barra}>
-      <fieldset className={css.chips}><legend className="sr">Mostrar contas</legend>{CHIPS_CONTAS.map((item) => <button key={item.id} type="button" className={`${css.chip} ${chip === item.id && !comAvancado ? css.chipAtivo : ''}`} aria-pressed={chip === item.id && !comAvancado} onClick={() => escolherChip(item.id)}>{item.rotulo}</button>)}</fieldset>
-      <div className={css.acoes}><Botao onClick={consulta.recarregar} icone="refresh-cw" disabled={consulta.carregando}>Atualizar</Botao>{podeGerenciar && <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Nova conta a {lado}</Botao>}</div>
-    </div>
-    <div className={css.ferramentas}>
-      <form className={css.busca} onSubmit={(evento) => { evento.preventDefault(); clearTimeout(espera.current); aplicarBusca(busca) }}>
-        <CampoTexto rotulo="Buscar conta" rotuloOculto placeholder="Buscar conta" tipo="search" value={busca} onChange={(e) => digitarBusca(e.target.value)} />
+    <TopoDaTela titulo={`Contas a ${lado}`}>
+      <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar} />
+      {podeGerenciar && <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Nova conta a {lado}</Botao>}
+    </TopoDaTela>
+    <BarraDeFiltros>
+      <form onSubmit={(evento) => { evento.preventDefault(); clearTimeout(espera.current); aplicarBusca(busca) }}>
+        <CampoTexto rotulo="Buscar conta" rotuloOculto placeholder="Buscar conta" tipo="search" data-lupa value={busca} onChange={(e) => digitarBusca(e.target.value)} />
       </form>
+      <div className={css.faixa}>
+      <fieldset className={css.chips}><legend className="sr">Mostrar contas</legend>{CHIPS_CONTAS.map((item) => <button key={item.id} type="button" className={`${css.chip} ${chip === item.id && !comAvancado ? css.chipAtivo : ''}`} aria-pressed={chip === item.id && !comAvancado} onClick={() => escolherChip(item.id)}>{item.rotulo}</button>)}</fieldset>
       <details className={css.maisFiltros} open={comAvancado || undefined}>
         <summary>Mais filtros{comAvancado ? ' (ligados)' : ''}</summary>
         <form className={css.filtros} onSubmit={(evento) => { evento.preventDefault(); esquecerSelecionada(); setAvancadoAplicado(avancado); setChip('todas'); setPagina(1) }}>
           <CampoSelecao rotulo="Situação" value={avancado.status} onChange={(e) => campo('status', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todas' }, ...STATUS_CONTAS.map((valor) => ({ valor, rotulo: nomeStatusConta(valor, lado) }))]} />
           <CampoTexto rotulo="Vencimento de" tipo="date" value={avancado.vencimentoDe} onChange={(e) => campo('vencimentoDe', e.target.value)} />
           <CampoTexto rotulo="Vencimento até" tipo="date" min={avancado.vencimentoDe || undefined} value={avancado.vencimentoAte} onChange={(e) => campo('vencimentoAte', e.target.value)} />
-          <Botao tipo="submit" variante="primario" icone="busca">Filtrar</Botao>
+          <Botao tipo="submit" icone="busca">Filtrar</Botao>
           {comAvancado && <Botao onClick={() => escolherChip(CHIP_PADRAO)}>Limpar filtros</Botao>}
         </form>
       </details>
-      <p className={css.aviso} aria-live="polite">{consulta.dados ? `${total} ${total === 1 ? 'conta' : 'contas'}${comAvancado ? ' com os filtros' : ` · ${nomeDoChip}`}` : 'Consulte vencimentos, parcelas e pagamentos.'}</p>
-    </div>
+      </div>
+    </BarraDeFiltros>
+    {/* #3393: o que ainda falta nas contas à vista. */}
+    {consulta.dados && <Numeros aria-live="polite">
+      <Numero rotulo={comAvancado ? 'Com os filtros' : nomeDoChip} valor={`${total} ${total === 1 ? 'conta' : 'contas'}`} />
+      {doPrazo !== null
+        ? <Numero rotulo={`${{ vencidas: 'Vencido', hoje: 'Vence hoje', semana: 'Vence em 7 dias' }[chipLigado]} ${onde}`} valor={moeda(doPrazo)} />
+        : faltaNaLista > 0 && <Numero rotulo={`Falta ${lado} ${onde}`} valor={moeda(faltaNaLista)} apoio="com todas as parcelas" />}
+      {doPrazo === null && vencidoNaLista > 0 && <Numero rotulo={`Já vencido ${onde}`} valor={moeda(vencidoNaLista)} tom="perigo" />}
+    </Numeros>}
     <EstadoFinanceiro consulta={consulta}>
       <div className={selecionada ? css.comContexto : css.painel}>
         <div className={css.painel}>
-          {consulta.dados?.itens.length === 0 && <Vazio icone="recibo" acao={buscaAplicada || comAvancado ? undefined : chip !== 'todas' ? <Botao onClick={() => escolherChip('todas')}>Ver todas</Botao> : podeGerenciar ? <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Cadastrar a primeira conta</Botao> : undefined} titulo={buscaAplicada || comAvancado ? 'Nenhuma conta encontrada' : chip === 'todas' ? `Nenhuma conta a ${lado} ainda` : 'Nenhuma conta nesta lista'}>{buscaAplicada || comAvancado ? 'Limpe a busca ou os filtros para ver mais contas.' : chip === 'todas' ? `Use Nova conta a ${lado}, no topo, para acompanhar vencimentos e pagamentos.` : 'Escolha Todas para ver as demais ou cadastre uma conta nova.'}</Vazio>}
+          {consulta.dados?.itens.length === 0 && <Vazio icone={lado === 'receber' ? 'entrada' : 'recibo'} acao={buscaAplicada || comAvancado ? undefined : chip !== 'todas' ? <Botao onClick={() => escolherChip('todas')}>Ver todas</Botao> : podeGerenciar ? <Botao icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Cadastrar a primeira conta</Botao> : undefined} titulo={buscaAplicada || comAvancado ? 'Nenhuma conta encontrada' : chip === 'todas' ? `Nenhuma conta a ${lado} ainda` : 'Nenhuma conta nesta lista'}>{buscaAplicada || comAvancado ? 'Limpe a busca ou os filtros para ver mais contas.' : chip === 'todas' ? `Use Nova conta a ${lado}, no topo, para acompanhar vencimentos e pagamentos.` : 'Escolha Todas para ver as demais ou cadastre uma conta nova.'}</Vazio>}
           <ul className={css.lista}>{consulta.dados?.itens.map((conta) => {
-            const parcela = proximaParcela(conta)
-            const linha = valorDaLinha(conta, lado)
+            const linha = linhaDaConta(conta, chipLigado, lado)
+            const { parcela } = linha
             const parcelas = conta.parcelas.length
+            const situacao = statusDaConta(conta)
+            const daParcela = parcelas > 1 && parcela ? `, parcela ${parcela.numero} de ${parcelas}` : ''
+            const apoio = [linha.faltaNoTotal !== null ? `Falta ${moeda(linha.faltaNoTotal)} no total` : parcelas > 1 && `${parcelas} parcelas`, nomeDaCategoria(conta)].filter(Boolean)
             return <li key={conta.id} className={`${css.linha} ${conta.id === selecionadaId ? css.linhaSelecionada : ''}`}>
-              <span className={`${css.vence} ${atrasada(conta, parcela) ? css.venceAtrasada : ''}`}>{parcela && conta.status !== 'Cancelada' ? dataCurta(parcela.dataVencimento).slice(0, 5) : ''}</span>
-              <button type="button" className={css.selecionar} aria-current={conta.id === selecionadaId ? 'true' : undefined} onClick={() => selecionar(conta)}><strong>{conta.descricao}</strong><small><SituacaoConta status={statusDaConta(conta)} lado={lado} />{conta.status !== 'Cancelada' && parcela ? ` · ${quandoVence(parcela)}` : ''}{parcelas > 1 ? ` · ${parcelas} parcelas` : ''}{nomeDaCategoria(conta) ? ` · ${nomeDaCategoria(conta)}` : ''}</small></button>
+              <span className={`${css.vence} ${atrasada(conta, parcela) ? css.venceAtrasada : ''}`}>{parcela && conta.status !== 'Cancelada' ? quandoVence(parcela) : ''}</span>
+              <button type="button" className={css.selecionar} aria-current={conta.id === selecionadaId ? 'true' : undefined} onClick={() => selecionar(conta)}><strong>{conta.descricao}</strong><small>{(situacao === 'Vencida' ? !atrasada(conta, parcela) : situacao !== 'Aberta') && <SituacaoConta status={situacao} lado={lado} />}{apoio.map((texto) => <span key={texto}>{texto}</span>)}</small></button>
               <span className={css.valorLinha}><small>{linha.rotulo}</small><span className={css.valor}>{moeda(linha.valor)}</span></span>
               <div className={css.acoesLinha}>
-                {podeRegistrarNaConta(conta, podeGerenciar) && <Botao aria-haspopup="dialog" aria-label={`${palavras.verbo} ${conta.descricao}`} onClick={() => { setSelecionadaId(conta.id); setPagamento({ conta, parcela }) }}>{palavras.verbo}</Botao>}
-                <Botao aria-label={`Abrir conta ${conta.descricao}`} aria-haspopup="dialog" onClick={() => { setSelecionadaId(conta.id); setDetalheId(conta.id) }}>Abrir</Botao>
+                {podeRegistrarNaConta(conta, podeGerenciar) && <Botao aria-haspopup="dialog" aria-label={`${palavras.verbo} ${conta.descricao}${daParcela}`} onClick={() => { setSelecionadaId(conta.id); setPagamento({ conta, parcela }) }}>{palavras.verbo}</Botao>}
+                <BotaoIcone rotulo={`Abrir conta ${conta.descricao}`} icone="chevron-right" aria-haspopup="dialog" onClick={() => { setSelecionadaId(conta.id); setDetalheId(conta.id) }} />
               </div>
             </li>
           })}</ul>
-          {/* #3393: o rodapé soma o que ainda falta nas contas à vista. */}
-          {faltaNaLista > 0 && <p className={css.somaLista}><span>Falta {lado} {total > TAMANHO_PAGINA ? 'nesta página' : 'nesta lista'}</span><strong>{moeda(faltaNaLista)}</strong></p>}
           {total > TAMANHO_PAGINA && <div className={css.paginacao}><Botao disabled={paginaAtual === 1 || consulta.carregando} onClick={() => setPagina(paginaAtual - 1)}>Anterior</Botao><span>Página {paginaAtual} de {Math.ceil(total / TAMANHO_PAGINA)}</span><Botao disabled={paginaAtual * TAMANHO_PAGINA >= total || consulta.carregando} onClick={() => setPagina(paginaAtual + 1)}>Próxima</Botao></div>}
         </div>
         {selecionada && <aside className={css.contexto} aria-label="Resumo da conta selecionada">
@@ -246,7 +281,7 @@ function ContasFinanceiras({ lado }) {
             ? <div><dt>Valor lançado</dt><dd>{moeda(valorLancado(selecionada))}</dd></div>
             : <><div><dt>Total</dt><dd>{moeda(selecionada.valorTotal)}</dd></div><div><dt>{palavras.feito}</dt><dd>{moeda(pagoNaConta(selecionada))}</dd></div><div><dt>Falta</dt><dd>{moeda(selecionada.pendente)}</dd></div></>}
             <div><dt>Emissão</dt><dd>{dataCurta(selecionada.dataEmissao)}</dd></div></dl>
-          {podeRegistrarNaConta(selecionada, podeGerenciar) && <Botao aria-haspopup="dialog" onClick={() => setPagamento({ conta: selecionada, parcela: proximaParcela(selecionada) })}>{palavras.verbo} a próxima parcela</Botao>}
+          {podeRegistrarNaConta(selecionada, podeGerenciar) && <Botao aria-haspopup="dialog" onClick={() => setPagamento({ conta: selecionada, parcela: proximaParcela(selecionada) })}>{palavras.verbo} {selecionada.parcelas.length > 1 ? `a parcela ${proximaParcela(selecionada)?.numero} de ${selecionada.parcelas.length}` : 'a próxima parcela'}</Botao>}
           <Botao aria-haspopup="dialog" onClick={() => setDetalheId(selecionada.id)}>Parcelas e histórico</Botao>
         </aside>}
       </div>
@@ -315,15 +350,24 @@ function ExtratoFinanceiro() {
   const linhas = consulta.dados ?? []
   // #2267: recebimento de pedido cancelado entra nas entradas; o aviso diz que ainda há o que devolver.
   const avisoDevolucoes = avisoDeDevolucoesNoExtrato(useDevolucoesPendentes(true))
-  const total = (lado) => linhas.filter((item) => !item.estornado && item.lado === lado).reduce((soma, item) => soma + Math.round(item.valor * 100), 0) / 100
+  const total = (lado) => somaDosLados(linhas, lado)
   return <div className={css.painel}>
-    <form className={css.filtros} onSubmit={(e) => { e.preventDefault(); setPeriodo(rascunho) }}><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} /><Botao tipo="submit" variante="primario">Consultar extrato</Botao></form>
+    <TopoDaTela titulo="Extrato"><Explicacao rotulo="O que entra no extrato">Tudo que entrou e saiu no período: Caixa, pedidos, vendas e as contas que o seu perfil pode ver. O que veio do Caixa aparece uma vez só, e os estornos continuam no histórico.</Explicacao></TopoDaTela>
+    <form onSubmit={(e) => { e.preventDefault(); setPeriodo(rascunho) }}><BarraDeFiltros><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} /><Botao tipo="submit" variante="primario">Consultar extrato</Botao></BarraDeFiltros></form>
     <EstadoFinanceiro consulta={consulta}><div className={css.painel}>
-      <p className={css.aviso}>Tudo que entrou e saiu no período: Caixa, pedidos, vendas e as contas que o seu perfil pode ver. O que veio do Caixa aparece uma vez só, e os estornos continuam no histórico.</p>
-      <div className={`${css.indicadores} ${css.indicadoresTres}`}><Indicador nome="Entradas do período" valor={total('receber')} /><Indicador nome="Saídas do período" valor={total('pagar')} /><Indicador nome="Resultado dos movimentos" valor={total('receber') - total('pagar')} sinal /></div>
+      <Numeros className={css.indicadoresTres}><Indicador nome="Entradas" valor={total('receber')} /><Indicador nome="Saídas" valor={total('pagar')} /><Indicador nome="Resultado" valor={total('receber') - total('pagar')} sinal /></Numeros>
       {avisoDevolucoes && <output className={css.avisoAtencao}>{avisoDevolucoes}</output>}
-      {!linhas.length && <Vazio titulo="Sem movimentos no período">Escolha outro período e toque em Consultar extrato.</Vazio>}
-      <ul className={css.lista}>{linhas.map((item) => <li key={item.id} className={`${css.linha} ${css.linhaExtrato}`}><div><strong>{item.descricao}</strong><p className={css.apoio}>{dataCurta(item.em)} · {nomeDoMetodoCaixa(item.metodo)} · {item.lado === 'pagar' ? 'Saída' : 'Entrada'}{item.estornado ? ' · Estornado' : ''}</p></div><span className={`${css.valor} ${item.estornado ? css.estornado : item.lado === 'pagar' ? css.valorSaida : css.valorEntrada}`}>{item.lado === 'pagar' ? '−' : '+'} {moeda(item.valor)}</span><Botao aria-haspopup="dialog" aria-label={`Detalhes de ${item.descricao}`} onClick={() => setLinha(item)}>Detalhes</Botao></li>)}</ul>
+      {!linhas.length && <Vazio icone="extrato" titulo="Sem movimentos no período">Escolha outro período e toque em Consultar extrato.</Vazio>}
+      {agruparPorDia(linhas).map(([dia, doDia]) => {
+        const doResultado = somaDosLados(doDia, 'receber') - somaDosLados(doDia, 'pagar')
+        return <Secao key={dia} titulo={nomeDoDia(dia)} acoes={<span className={`${css.valor} ${tomDoSaldo(doResultado)}`} title="Resultado do dia">{comSinal(doResultado)}</span>}>
+          <Linhas>{doDia.map((item) => {
+            const { nome, parcela } = descricaoDoMovimento(item.descricao)
+            return <Linha key={item.id} nivel="h3" titulo={nome} apoio={[parcela, nomeDoMetodoCaixa(item.metodo), item.estornado && 'Estornado'].filter(Boolean).join(' · ')}
+              acoes={<><span className={`${css.valor} ${item.estornado ? css.estornado : item.lado === 'pagar' ? css.valorSaida : css.valorEntrada}`}>{item.lado === 'pagar' ? '−' : '+'} {moeda(item.valor)}</span><BotaoIcone rotulo={`Detalhes de ${nome}${parcela ? `, ${parcela}` : ''}`} icone="chevron-right" aria-haspopup="dialog" onClick={() => setLinha(item)} /></>} />
+          })}</Linhas>
+        </Secao>
+      })}
     </div></EstadoFinanceiro>
     {linha && <Modal titulo="Movimento financeiro" aoFechar={() => setLinha(null)}><dl className={css.detalhes}><div><dt>Descrição</dt><dd>{linha.descricao}</dd></div><div><dt>Data</dt><dd>{dataCurta(linha.em)}</dd></div><div><dt>Valor</dt><dd>{linha.lado === 'pagar' ? '−' : '+'} {moeda(linha.valor)}</dd></div><div><dt>Situação</dt><dd>{linha.estornado ? 'Estornado' : 'Registrado'}</dd></div></dl>{linha.contaId && <a className={css.atalho} href={hashDoModulo('financeiro', linha.lado)} onClick={() => setLinha(null)}>Consultar conta a {linha.lado}</a>}</Modal>}
   </div>
@@ -342,12 +386,12 @@ function RelatoriosFinanceiros() {
   const [exportando, setExportando] = useState(false)
   const [erroExportacao, setErroExportacao] = useState(null)
   const campo = (nome, valor) => setRascunho((atual) => ({ ...atual, [nome]: valor }))
-  const tabela = <div className={css.tabelaRolavel}><table className={css.tabela}><caption className="sr">Fluxo de caixa previsto e realizado de {dataPorExtenso(filtros.inicio)} a {dataPorExtenso(filtros.fim)}</caption><thead><tr>{['Período', 'A pagar', 'A receber', 'Pago', 'Recebido', 'Saldo realizado'].map((nome) => <th scope="col" key={nome}>{nome}</th>)}</tr></thead><tbody>{consulta.dados?.map((item) => <tr key={item.inicioBucket ?? item.rotulo}><th scope="row">{item.rotulo}</th>{[item.previstoPagar, item.previstoReceber, item.realizadoPagar, item.realizadoReceber, item.realizadoReceber - item.realizadoPagar].map((valor, indice) => <td key={indice}>{moeda(valor)}</td>)}</tr>)}</tbody></table></div>
+  const tabela = <div className={css.tabelaRolavel}><table className={`${css.tabela} ${css.tabelaEmpilha}`}><caption className="sr">Fluxo de caixa previsto e realizado de {dataPorExtenso(filtros.inicio)} a {dataPorExtenso(filtros.fim)}</caption><thead><tr>{['Período', 'A pagar', 'A receber', 'Pago', 'Recebido', 'Saldo realizado'].map((nome) => <th scope="col" key={nome}>{nome}</th>)}</tr></thead><tbody>{consulta.dados?.map((item) => <tr key={item.inicioBucket ?? item.rotulo}><th scope="row">{item.rotulo}</th>{[item.previstoPagar, item.previstoReceber, item.realizadoPagar, item.realizadoReceber, item.realizadoReceber - item.realizadoPagar].map((valor, indice) => <td key={indice} data-rotulo={['A pagar', 'A receber', 'Pago', 'Recebido', 'Saldo realizado'][indice]}>{moeda(valor)}</td>)}</tr>)}</tbody></table></div>
   // #3393: barras pareadas Recebido x Pago por período; a tabela abaixo é o texto equivalente.
   const linhasGrafico = consulta.dados ?? []
   const escala = escalaDasBarras(linhasGrafico.flatMap((item) => [item.realizadoReceber, item.realizadoPagar]))
   const grafico = escala.some(Boolean) && <figure className={css.grafico}>
-    <figcaption className={css.legendaGrafico}><span><i className={css.barraRecebido} />Recebido</span><span><i className={css.barraPago} />Pago</span><span>Saldo do período à direita; os valores exatos estão na tabela.</span></figcaption>
+    <figcaption className={css.legendaGrafico}><span><i className={css.barraRecebido} />Recebido</span><span><i className={css.barraPago} />Pago</span><span>Saldo do período à direita; os valores exatos vêm abaixo.</span></figcaption>
     <ol aria-hidden="true">{linhasGrafico.map((item, indice) => <li key={item.inicioBucket ?? item.rotulo}><span className={css.rotuloGrafico}>{item.rotulo}</span>
       <span className={css.parBarras}><i className={css.barraRecebido} style={{ width: `${escala[indice * 2]}%` }} /><i className={css.barraPago} style={{ width: `${escala[indice * 2 + 1]}%` }} /></span>
       <b className={tomDoSaldo(item.realizadoReceber - item.realizadoPagar)}>{comSinal(item.realizadoReceber - item.realizadoPagar)}</b></li>)}</ol>
@@ -359,15 +403,22 @@ function RelatoriosFinanceiros() {
       baixarCsv(`financeiro-${filtros.inicio}-${filtros.fim}.csv`, ['Período', 'A pagar', 'A receber', 'Pago', 'Recebido', 'Saldo realizado'], consulta.dados.map((item) => [item.rotulo, item.previstoPagar, item.previstoReceber, item.realizadoPagar, item.realizadoReceber, item.realizadoReceber - item.realizadoPagar]))
     } catch (erro) { setErroExportacao(erro.message) } finally { setExportando(false) }
   }
+  const semRecorte = !filtros.categoriaId && !filtros.centroCustoId
   return <div className={css.painel}>
-    <h2>Fluxo de caixa</h2>
-    <form className={css.filtros} onSubmit={(e) => { e.preventDefault(); setFiltros(rascunho) }}><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} />
-      <CampoSelecao rotulo="Agrupar por" value={rascunho.periodicidade} onChange={(e) => campo('periodicidade', e.target.value)} opcoes={['Diario', 'Semanal', 'Mensal'].map((valor) => ({ valor, rotulo: { Diario: 'Dia', Semanal: 'Semana', Mensal: 'Mês' }[valor] }))} />
-      <CampoSelecao rotulo="Categoria" value={rascunho.categoriaId} onChange={(e) => campo('categoriaId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todas' }, ...(cadastros.dados?.categorias ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
-      <CampoSelecao rotulo="Centro de custo" value={rascunho.centroCustoId} onChange={(e) => campo('centroCustoId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todos' }, ...(cadastros.dados?.centros ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
-      <Botao tipo="submit" variante="primario">Gerar relatório</Botao>
-    </form><ErroFinanceiro erro={cadastros.erro} />
-    <EstadoFinanceiro consulta={consulta}><div className={css.painel}><div className={css.barra}><p className={css.aviso}>{filtros.categoriaId || filtros.centroCustoId ? 'Previsto por vencimento; Pago e Recebido só das contas, porque pedidos e vendas não têm categoria nem centro de custo.' : 'Previsto por vencimento; o período já vem até o fim do mês. Pago e Recebido somam contas, pedidos, vendas e movimentos do Caixa, como o Extrato.'}</p><div className={css.acoes}><Botao disabled={!consulta.dados?.length} aria-haspopup="dialog" onClick={() => setAberto(true)}>Ampliar relatório</Botao><Botao disabled={!consulta.dados?.length || exportando} onClick={exportar}>Exportar CSV</Botao></div></div>{erroExportacao && <div ref={trazerParaATela}><ErroFinanceiro erro={erroExportacao} /></div>}{consulta.dados?.every((i) => !i.previstoPagar && !i.previstoReceber && !i.realizadoPagar && !i.realizadoReceber) && <p className={css.aviso}>Sem movimentos neste período. Cadastre contas ou registre vendas para ver o fluxo.</p>}{grafico}{tabela}</div></EstadoFinanceiro>
+    <TopoDaTela titulo="Relatórios" />
+    <Secao titulo="Fluxo de caixa" acoes={<>
+      <Explicacao rotulo="Como ler o fluxo de caixa">Previsto por vencimento; o período já vem até o fim do mês. {semRecorte ? 'Pago e Recebido somam contas, pedidos, vendas e movimentos do Caixa, como o Extrato.' : 'Com categoria ou centro de custo, Pago e Recebido são só das contas.'}</Explicacao>
+      <BotaoIcone rotulo="Ampliar relatório" icone="ampliar" disabled={!consulta.dados?.length} aria-haspopup="dialog" onClick={() => setAberto(true)} />
+      <Botao icone="download" disabled={!consulta.dados?.length || exportando} onClick={exportar}><span><span className="sr-no-celular">Exportar </span>CSV</span></Botao>
+    </>}>
+      <form onSubmit={(e) => { e.preventDefault(); setFiltros(rascunho) }}><BarraDeFiltros><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} />
+        <CampoSelecao rotulo="Agrupar por" value={rascunho.periodicidade} onChange={(e) => campo('periodicidade', e.target.value)} opcoes={['Diario', 'Semanal', 'Mensal'].map((valor) => ({ valor, rotulo: { Diario: 'Dia', Semanal: 'Semana', Mensal: 'Mês' }[valor] }))} />
+        <CampoSelecao rotulo="Categoria" value={rascunho.categoriaId} onChange={(e) => campo('categoriaId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todas' }, ...(cadastros.dados?.categorias ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
+        <CampoSelecao rotulo="Centro de custo" value={rascunho.centroCustoId} onChange={(e) => campo('centroCustoId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todos' }, ...(cadastros.dados?.centros ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
+        <Botao tipo="submit" variante="primario">Gerar relatório</Botao>
+      </BarraDeFiltros></form><ErroFinanceiro erro={cadastros.erro} />
+      <EstadoFinanceiro consulta={consulta}><div className={css.painel}>{!semRecorte && <p className={css.aviso}>Previsto por vencimento; Pago e Recebido só das contas, porque pedidos e vendas não têm categoria nem centro de custo.</p>}{erroExportacao && <div ref={trazerParaATela}><ErroFinanceiro erro={erroExportacao} /></div>}{consulta.dados?.every((i) => !i.previstoPagar && !i.previstoReceber && !i.realizadoPagar && !i.realizadoReceber) && <p className={css.aviso}>Sem movimentos neste período. Cadastre contas ou registre vendas para ver o fluxo.</p>}{grafico}{tabela}</div></EstadoFinanceiro>
+    </Secao>
     {aberto && <Modal titulo="Relatório de fluxo de caixa" aoFechar={() => setAberto(false)} largura="min(1100px, calc(100vw - 24px))">{tabela}</Modal>}
   </div>
 }
@@ -380,8 +431,36 @@ function CadastrosFinanceiros({ tipo }) {
   const [modal, setModal] = useState(null)
   const [busca, setBusca] = useState('')
   const itens = consulta.dados?.filter((item) => item.nome.toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR'))) ?? []
-  return <div className={css.painel}><div className={css.barra}><CampoTexto rotulo={categoria ? 'Buscar categoria' : 'Buscar centro de custo'} rotuloOculto placeholder={categoria ? 'Buscar categoria' : 'Buscar centro de custo'} tipo="search" value={busca} onChange={(e) => setBusca(e.target.value)} />{podeGerenciar && <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={() => setModal({ tipo: 'editar' })}>{categoria ? 'Nova categoria' : 'Novo centro de custo'}</Botao>}</div>
-    <EstadoFinanceiro consulta={consulta}><ul className={css.lista}>{itens.map((item) => <li key={item.id} className={css.linha}><div><strong>{item.nome}</strong><p className={css.apoio}>{categoria ? nomeDoTipoDeCategoria(item.tipo) : item.codigo} · <Pilula tom={(categoria ? item.ativa : item.ativo) ? 'ok' : 'neutro'}>{(categoria ? item.ativa : item.ativo) ? (categoria ? 'Ativa' : 'Ativo') : (categoria ? 'Inativa' : 'Inativo')}</Pilula></p></div>{podeGerenciar && <div className={css.acoes}><Botao aria-haspopup="dialog" aria-label={`Editar ${item.nome}`} onClick={() => setModal({ tipo: 'editar', item })}>Editar</Botao>{(categoria ? item.ativa : item.ativo) ? <Botao aria-haspopup="dialog" aria-label={`Inativar ${item.nome}`} onClick={() => setModal({ tipo: 'inativar', item })}>Inativar</Botao> : <Botao aria-haspopup="dialog" aria-label={`Reativar ${item.nome}`} onClick={() => setModal({ tipo: 'reativar', item })}>Reativar</Botao>}</div>}</li>)}</ul>{!itens.length && <Vazio titulo={busca ? 'Nada encontrado' : categoria ? 'Nenhuma categoria ainda' : 'Nenhum centro de custo ainda'}>{busca ? 'Revise o texto da busca.' : categoria ? 'Crie categorias como Aluguel ou Fornecedores para organizar as contas e os relatórios.' : 'Crie centros de custo como Cozinha ou Entregas para ver quanto cada área gasta.'}</Vazio>}</EstadoFinanceiro>
+  // Categoria separa Receita de Despesa; centro de custo não tem tipo.
+  const grupos = categoria
+    ? [...new Set(['Receita', 'Despesa', ...itens.map((item) => nomeDoTipoDeCategoria(item.tipo))])].map((tipo) => [tipo, itens.filter((item) => nomeDoTipoDeCategoria(item.tipo) === tipo)]).filter(([, doGrupo]) => doGrupo.length)
+    : itens.length ? [[null, itens]] : []
+  const nova = categoria ? 'Nova categoria' : 'Novo centro de custo'
+  const abrirNovo = () => setModal({ tipo: 'editar' })
+  const temCadastro = consulta.dados?.length > 0
+  const titulo = categoria ? 'Categorias financeiras' : 'Centros de custo'
+  return <div className={css.painel}>
+    <TopoDaTela titulo={titulo}>{podeGerenciar && <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={abrirNovo}>{nova}</Botao>}</TopoDaTela>
+    {temCadastro && <BarraDeFiltros><CampoTexto rotulo={categoria ? 'Buscar categoria' : 'Buscar centro de custo'} rotuloOculto placeholder={categoria ? 'Buscar categoria' : 'Buscar centro de custo'} tipo="search" data-lupa value={busca} onChange={(e) => setBusca(e.target.value)} /></BarraDeFiltros>}
+    <EstadoFinanceiro consulta={consulta}>
+      <div className={categoria ? css.porTipo : css.listaUnica}>{grupos.map(([tipo, doGrupo]) => {
+        const lista = <Linhas>{doGrupo.map((item) => {
+          const ativo = categoria ? item.ativa : item.ativo
+          return <Linha key={item.id} nivel={tipo ? 'h3' : 'h2'} titulo={item.nome}
+            apoio={<>{categoria ? null : item.codigo}{!ativo && <> <Pilula tom="neutro">{categoria ? 'Inativa' : 'Inativo'}</Pilula></>}</>}
+            acoes={podeGerenciar && <>
+              <BotaoIcone rotulo={`Editar ${item.nome}`} icone="lapis" aria-haspopup="dialog" onClick={() => setModal({ tipo: 'editar', item })} />
+              <MenuDeAcoes rotulo={`Mais opções de ${item.nome}`} itens={[ativo
+                ? { chave: 'inativar', rotulo: 'Inativar', icone: 'circle-x', abreJanela: true, aoEscolher: () => setModal({ tipo: 'inativar', item }) }
+                : { chave: 'reativar', rotulo: 'Reativar', icone: 'refresh-cw', abreJanela: true, aoEscolher: () => setModal({ tipo: 'reativar', item }) }]} />
+            </>} />
+        })}</Linhas>
+        return tipo ? <Secao key={tipo} titulo={tipo} contagem={doGrupo.length}>{lista}</Secao> : <div key="centros">{lista}</div>
+      })}</div>
+      {!itens.length && (busca
+        ? <Vazio icone="search" titulo="Nada encontrado">Revise o texto da busca.</Vazio>
+        : <Vazio icone={categoria ? 'etiqueta' : 'alvo'} titulo={categoria ? 'Nenhuma categoria ainda' : 'Nenhum centro de custo ainda'} acao={podeGerenciar ? <Botao icone="mais" aria-haspopup="dialog" onClick={abrirNovo}>{categoria ? 'Cadastrar a primeira categoria' : 'Cadastrar o primeiro centro'}</Botao> : undefined}>{categoria ? 'Categorias como Aluguel ou Fornecedores organizam as contas.' : 'Centros como Cozinha ou Entregas mostram quanto cada área gasta.'}</Vazio>)}
+    </EstadoFinanceiro>
     {modal?.tipo === 'editar' && <ModalCadastroFinanceiro tipo={tipo} item={modal.item} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
     {modal?.tipo === 'reativar' && <ModalConfirmacaoFinanceira titulo="Reativar cadastro" descricao={`Reativar ${modal.item.nome}? Volta a aparecer na escolha das contas novas.`} acao={() => reativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
     {modal?.tipo === 'inativar' && <ModalConfirmacaoFinanceira titulo={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} salvar={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} variante="perigo" descricao={`Inativar ${modal.item.nome}? As contas existentes conservam seu histórico.`} acao={() => inativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}

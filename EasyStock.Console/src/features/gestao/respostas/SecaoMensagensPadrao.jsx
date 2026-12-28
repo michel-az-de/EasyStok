@@ -1,5 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { Linha, Linhas } from '../../../componentes/Linhas'
+import { Secao } from '../../../componentes/Secao'
 import { Vazio } from '../../../componentes/Vazio'
 import { CampoArea, CampoTexto } from '../../../componentes/Campo'
 import { useAtendimento } from '../../../aplicacao/contextos'
@@ -83,6 +87,17 @@ function FormMensagemPadrao({ inicial, aoSalvar, aoCancelar }) {
   )
 }
 
+// Texto longo fica em duas linhas, com "ver tudo" para abrir.
+function TextoRecolhido({ texto }) {
+  const [aberto, abrir] = useState(false)
+  return (
+    <>
+      <p className={aberto ? css.textoInteiro : css.texto}>{texto}</p>
+      {texto.length > 140 && <button type="button" className={css.verTudo} aria-expanded={aberto} onClick={() => abrir(!aberto)}>{aberto ? 'ver menos' : 'ver tudo'}</button>}
+    </>
+  )
+}
+
 export function SecaoMensagensPadrao() {
   const { fonteApi } = useAtendimento()
   const { acoes } = useAcessoModulos()
@@ -115,23 +130,20 @@ export function SecaoMensagensPadrao() {
     setGravando(null)
   }
 
-  return (
-    <section className={css.secao} aria-labelledby="gestao-mensagens-padrao">
-      <header className={css.topo}>
-        <div>
-          <h3 id="gestao-mensagens-padrao">Mensagens padrão</h3>
-          <p className={css.descricao}>É o que dá para enviar quando o cliente ficou mais de 24 horas sem escrever.</p>
-          <p className={css.descricao}>{plural(ativas, 'mensagem ativa', 'mensagens ativas')}.</p>
-          {!editavel && <p className={css.descricao}>Somente a gerência pode criar, editar e arquivar mensagens padrão.</p>}
-        </div>
-        {editavel && <Botao ref={novaRef} variante="primario" icone="plus" onClick={() => setEditando('nova')} disabled={editando !== null}>Nova mensagem padrão</Botao>}
-      </header>
+  const semNada = itens !== null && itens.length === 0
+  const botaoNova = editavel && <Botao ref={novaRef} icone="plus" aria-label="Nova mensagem padrão" onClick={() => setEditando('nova')} disabled={editando !== null}>Nova mensagem</Botao>
 
-      <label className={css.chave}>
-        <input type="checkbox" disabled={editando !== null} checked={verArquivadas} onChange={(e) => setVerArquivadas(e.target.checked)} />
-        Mostrar arquivadas
-      </label>
-      <p className={css.descricao} role="status">{aviso}</p>
+  return (
+    <Secao titulo="Mensagens padrão" nivel="h3" contagem={plural(ativas, 'mensagem ativa', 'mensagens ativas')}
+      apoio="Para quando o cliente ficou mais de 24 horas sem escrever." acoes={!semNada && botaoNova}>
+      {!editavel && <p className={css.descricao}>Somente a gerência pode criar, editar e arquivar mensagens padrão.</p>}
+      {!semNada && <BarraDeFiltros>
+        <label className={css.chave}>
+          <input type="checkbox" aria-label="Mostrar arquivadas nas mensagens padrão" disabled={editando !== null} checked={verArquivadas} onChange={(e) => setVerArquivadas(e.target.checked)} />
+          Mostrar arquivadas
+        </label>
+      </BarraDeFiltros>}
+      <p className={css.retorno} role="status">{aviso}</p>
       {erroDaLista && <p className={css.alerta} role="alert">{erroDaLista}</p>}
 
       {editando === 'nova' && (
@@ -139,38 +151,29 @@ export function SecaoMensagensPadrao() {
       )}
 
       {itens !== null && lista.length === 0 ? (
-        <Vazio icone="respostas" titulo="Nenhuma mensagem padrão ainda">
-          {editavel ? 'Use Nova mensagem padrão para cadastrar a primeira, ou comece por uma sugestão pronta.' : 'Peça à gerência para cadastrar mensagens padrão.'}
+        editando === null && <Vazio icone="respostas" titulo="Nenhuma mensagem padrão ainda" acao={semNada ? botaoNova || null : null}>
+          {editavel ? 'Cadastre a primeira ou comece por uma sugestão pronta.' : 'Peça à gerência para cadastrar mensagens padrão.'}
         </Vazio>
       ) : (
-        <ul className={css.lista}>
-          {lista.map((m) => (
-            <li key={m.id} className={`${css.linha} ${m.arquivado ? css.arquivada : ''}`}>
-              {editando === m.id ? (
-                <FormMensagemPadrao inicial={m}
-                  aoSalvar={async (dados) => { const r = await editar(m.id, dados); if (r.ok) fechar(); return r }} aoCancelar={fechar} />
-              ) : (
-                <>
-                  <div className={css.resumo}>
-                    <span className={css.titulo}>{tituloDoNome(m.nome)}</span>
-                    <span className={css.atalho}>{m.nome}</span>
-                    {m.arquivado && <span className={css.selo}>Arquivada</span>}
-                    <span className={css.texto}>{previaDoCorpo(m.corpo)}</span>
-                  </div>
-                  {editavel && <div className={css.acoesLinha}>
-                    {!m.arquivado && <Botao variante="texto" icone="lapis" disabled={editando !== null || gravando !== null}
-                      aria-label={`Editar mensagem padrão ${tituloDoNome(m.nome)}`} onClick={() => setEditando(m.id)}>Editar</Botao>}
-                    <Botao variante="texto" icone={m.arquivado ? 'undo-2' : 'archive'} disabled={editando !== null || gravando !== null}
-                      aria-label={`${m.arquivado ? 'Restaurar' : 'Arquivar'} mensagem padrão ${tituloDoNome(m.nome)}`} onClick={() => alternar(m)}>
-                      {m.arquivado ? 'Restaurar' : 'Arquivar'}
-                    </Botao>
-                  </div>}
-                </>
-              )}
+        <Linhas className={css.lista}>
+          {lista.map((m) => editando === m.id ? (
+            <li key={m.id} className={css.editando}>
+              <FormMensagemPadrao inicial={m}
+                aoSalvar={async (dados) => { const r = await editar(m.id, dados); if (r.ok) fechar(); return r }} aoCancelar={fechar} />
             </li>
+          ) : (
+            <Linha key={m.id} nivel="h4" titulo={tituloDoNome(m.nome)} className={`${css.linha} ${m.arquivado ? css.arquivada : ''}`}
+              apoio={<>{m.nome}{m.arquivado && <> · <span>Arquivada</span></>}</>}
+              acoes={editavel && <>
+                {!m.arquivado && <BotaoIcone rotulo={`Editar mensagem padrão ${tituloDoNome(m.nome)}`} icone="lapis" disabled={editando !== null || gravando !== null} onClick={() => setEditando(m.id)} />}
+                <BotaoIcone rotulo={`${m.arquivado ? 'Restaurar' : 'Arquivar'} mensagem padrão ${tituloDoNome(m.nome)}`} icone={m.arquivado ? 'undo-2' : 'archive'}
+                  disabled={editando !== null || gravando !== null} onClick={() => alternar(m)} />
+              </>}>
+              <TextoRecolhido texto={previaDoCorpo(m.corpo)} />
+            </Linha>
           ))}
-        </ul>
+        </Linhas>
       )}
-    </section>
+    </Secao>
   )
 }

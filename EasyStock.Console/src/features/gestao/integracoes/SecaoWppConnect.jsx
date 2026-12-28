@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { Pilula } from '../../../componentes/Pilula'
 import css from './SecaoWhatsApp.module.css'
 
@@ -38,8 +39,14 @@ export function SecaoWppConnect({ wpp, aoConectar }) {
 
   return (
     <div className={css.resultado}>
-      <h4 className={css.subtitulo}>Conexão provisória por QR</h4>
-      {sessao && <Pilula tom={sessao.conectado ? 'ok' : 'aviso'}>{textoDoStatus(sessao, ocupado)}</Pilula>}
+      <div className={css.cabecaDoQr}>
+        <h4 className={css.subtitulo}>Conexão provisória por QR</h4>
+        <Explicacao rotulo="O que a conexão por QR faz" alinhamento="esquerda">
+          A conexão provisória recebe texto, imagem e áudio e permite responder pelo Atendimento.
+          Respostas feitas no celular não são sincronizadas por esta conexão. Modelos aprovados pela Meta não estão disponíveis.
+        </Explicacao>
+      </div>
+      {sessao && <Pilula tom={sessao.conectado ? 'ok' : 'aviso'} ponto>{textoDoStatus(sessao, ocupado)}</Pilula>}
       <p className={css.texto}>Use um número de teste enquanto a conexão pela Meta está pendente.
         Esta conexão não oficial pode sofrer interrupções ou bloqueio do número.</p>
       {!ocupado && !conectado && sessao?.qrCode && <>
@@ -63,8 +70,6 @@ export function SecaoWppConnect({ wpp, aoConectar }) {
       )}
       {ocupado && !confirmando && <p className={css.texto} role="status">Atualizando a conexão…</p>}
       {erro && <p className={css.erro} role="alert">{erro}</p>}
-      <p className={css.explicacao}>A conexão provisória recebe texto, imagem e áudio e permite responder pelas Conversas.
-        Respostas feitas no celular não são sincronizadas por esta conexão. Modelos aprovados pela Meta não estão disponíveis.</p>
     </div>
   )
 }

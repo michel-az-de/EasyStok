@@ -25,7 +25,7 @@ export function CartaoIfood() {
 
   if (!carregado) {
     return (
-      <CartaoDeIntegracao nome="iFood">
+      <CartaoDeIntegracao nome="iFood" icone="shopping-cart">
         <EsqueletoDeLista linhas={1} altura="var(--toque)">Carregando a conexão com o iFood…</EsqueletoDeLista>
       </CartaoDeIntegracao>
     )
@@ -33,10 +33,10 @@ export function CartaoIfood() {
 
   if (falhouLeitura) {
     return (
-      <CartaoDeIntegracao nome="iFood">
+      <CartaoDeIntegracao nome="iFood" icone="shopping-cart">
         <ErroDoCartao>{erro}</ErroDoCartao>
         <div className={css.rodapeCartao}>
-          <Botao variante="texto" onClick={tentarDeNovo} disabled={ocupado}>{ocupado ? 'Tentando…' : 'Tentar de novo'}</Botao>
+          <Botao variante="secundario" onClick={tentarDeNovo} disabled={ocupado}>{ocupado ? 'Tentando…' : 'Tentar de novo'}</Botao>
         </div>
       </CartaoDeIntegracao>
     )
@@ -46,7 +46,7 @@ export function CartaoIfood() {
   const ligada = conexao?.modo === 'producao' || conexao?.modo === 'somenteConsulta'
   const erroDoCampo = erroDoIdentificadorDoIfood(valor) ?? (editando && origemDoErro === 'conectar' ? erro : null)
   return (
-    <CartaoDeIntegracao nome="iFood" pilula={<output><Pilula tom={situacao.pilula.tom} fina>{situacao.pilula.texto}</Pilula></output>}>
+    <CartaoDeIntegracao nome="iFood" icone="shopping-cart" pilula={<output><Pilula tom={situacao.pilula.tom} fina ponto>{situacao.pilula.texto}</Pilula></output>}>
       <output className={css.avisos}>
         {situacao.avisos.map((a) => <p key={a.texto} className={[css.motivo, CLASSE_DO_TOM[a.tom]].filter(Boolean).join(' ')}>{a.texto}</p>)}
         {aviso && <p className={css.motivo}>{aviso}</p>}
@@ -58,9 +58,6 @@ export function CartaoIfood() {
             : 'Vincule a loja ao iFood.'}
         </p>
         {erro && !editando && <ErroDoCartao>{erro}</ErroDoCartao>}
-        {situacao.podeConectar && !editando && (
-          <Botao ref={botaoAbrir} variante="texto" onClick={() => { limparErro(); abrir(ligada ? conexao.identificadorExterno : '') }}>{situacao.acaoDeConectar}</Botao>
-        )}
         {editando && (
           <div className={css.formularioCredencial}>
             <CampoTexto rotulo="Código da loja no iFood" dica={DICA_DO_CODIGO} erro={erroDoCampo} autoComplete="off" ref={campoRef}
@@ -73,12 +70,15 @@ export function CartaoIfood() {
           </div>
         )}
       </div>
-      {situacao.podeDesconectar && (
-        <div className={css.rodapeCartao}>
-          {situacao.podeTestar && <Botao variante="texto" onClick={testar} disabled={ocupado}>{ocupado ? 'Testando…' : ACAO_TESTAR}</Botao>}
+      <div className={css.rodapeCartao}>
+        {situacao.podeConectar && !editando && (
+          <Botao ref={botaoAbrir} variante="secundario" onClick={() => { limparErro(); abrir(ligada ? conexao.identificadorExterno : '') }}>{situacao.acaoDeConectar}</Botao>
+        )}
+        {situacao.podeDesconectar && <>
+          {situacao.podeTestar && <Botao variante="secundario" onClick={testar} disabled={ocupado}>{ocupado ? 'Testando…' : ACAO_TESTAR}</Botao>}
           <Botao ref={botaoDesconectar} variante="texto" onClick={() => { fechar(); setConfirmando(true) }} disabled={ocupado}>Desconectar o iFood</Botao>
-        </div>
-      )}
+        </>}
+      </div>
       {confirmando && (
         <Modal titulo="Desconectar o iFood?" aoFechar={ocupado ? undefined : () => setConfirmando(false)} segurarFechamento={ocupado}
           rodape={<>

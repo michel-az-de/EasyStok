@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMiniaturaAcervo } from '../../../aplicacao/useAcervo'
 import { Botao } from '../../../componentes/Botao'
 import { Modal } from '../../../componentes/Modal'
+import { Secao } from '../../../componentes/Secao'
 import css from './acervo.module.css'
 
 // #1808 item 5: a IA propõe qual imagem aprovada combina com qual prato. Só propõe: cada par passa
@@ -35,11 +36,8 @@ export function SugestoesDoAcervo({ acervo: a }) {
     if (ok !== false) { tirar(s); setConferindo(null); setAviso(`Publicado em ${s.prato}.`) }
   }
 
-  return <section className={css.fotosCardapio} aria-label="Sugestões de imagem para os pratos">
-    <div className={css.cabecalho}>
-      <div><h3>Sugestões de imagem para os pratos</h3><p>Confira as imagens sugeridas antes de publicar.</p></div>
-      <Botao disabled={pedindo || a.ocupado} onClick={sugerir}>{pedindo ? 'Buscando sugestões…' : 'Sugerir imagens'}</Botao>
-    </div>
+  return <Secao titulo="Sugestões de imagem para os pratos" className={css.sugestoes}
+    acoes={<Botao disabled={pedindo || a.ocupado} onClick={sugerir}>{pedindo ? 'Buscando sugestões…' : 'Sugerir imagens'}</Botao>}>
     {erro && <p role="alert" className={css.erro}>{erro}</p>}
     {aviso && <output>{aviso}</output>}
     {resultado && <>
@@ -67,5 +65,5 @@ export function SugestoesDoAcervo({ acervo: a }) {
         <Botao variante="primario" disabled={a.ocupado} onClick={publicar}>Confirmar publicação</Botao>
       </div>
     </Modal>}
-  </section>
+  </Secao>
 }

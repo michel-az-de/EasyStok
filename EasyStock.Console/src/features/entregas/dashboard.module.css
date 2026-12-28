@@ -47,17 +47,13 @@
   padding: var(--e-3) var(--e-4); border-bottom: 0;
   flex-shrink: 0;
 }
-.topoPagina h1 { margin: 0; font-size: var(--t-forte); font-weight: 700; flex: 1; }
-.paginaApi { composes: densidade-compacta from global; min-width: 0; background: var(--papel); }
-.paginaApi > * { width: 100%; max-width: 1384px; margin-inline: auto; }
-.paginaApi .topoPagina { padding: var(--e-4) var(--e-5) var(--e-3); border-bottom: 0; }
-.paginaApi .topoPagina h1 { font-family: var(--f-corpo); font-size: var(--t-titulo); font-weight: 800; line-height: var(--lh-compacto); }
-.paginaApi > :last-child { padding: var(--e-3) var(--e-5) var(--e-4); }
+.topoPagina h2 { margin: 0; font-size: var(--t-forte); font-weight: 700; flex: 1; }
+.paginaApi { composes: densidade-compacta from global; min-width: 0; background: var(--fundo); padding: 0 var(--e-2) var(--e-2); }
+/* A mesma folha branca das outras telas. */
+.paginaApi > :last-child { min-height: 0; background: var(--papel); border-radius: var(--r-2); padding: var(--e-3) var(--e-4) var(--e-4); }
 @media (max-width: 640px) {
-  .paginaApi .topoPagina { padding: var(--e-3); }
-  .paginaApi .topoPagina h1 { font-size: var(--t-titulo); }
-  /* #2762 (VH11): a 390 px o conteúdo ficava a 12 px da borda; o gutter de 16 px é o das telas de Janelas. */
-  .paginaApi > :last-child { padding: var(--e-3) var(--e-4); }
+  .paginaApi { padding: 0 var(--e-1) var(--e-1); }
+  .paginaApi > :last-child { padding: var(--e-3); }
 }
 .horaTopo { font-family: var(--f-dado); color: var(--tinta-2); font-size: var(--t-apoio); }
 

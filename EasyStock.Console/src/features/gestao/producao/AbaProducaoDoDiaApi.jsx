@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { Botao } from '../../../componentes/Botao'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Chip } from '../../../componentes/Chip'
@@ -138,6 +140,7 @@ export function AbaProducaoDoDiaApi() {
   const [revisando, setRevisando] = useState(false)
   // #3301: o que o "Pôr tudo no lote" fez, dito uma vez; some quando ela mexe no lote.
   const [avisoDoPorTudo, setAvisoDoPorTudo] = useState(null)
+  const [soAVencer, setSoAVencer] = useState(false)
   // #2364: o cartão cuja quantidade está sendo digitada: { cartao, texto, erro }.
   const [digitando, setDigitando] = useState(null)
   const segurar = useRef(null)
@@ -199,7 +202,6 @@ export function AbaProducaoDoDiaApi() {
 
   const cartoes = useMemo(() => cartoesDaGrade(pratos, estoque.pratos), [pratos, estoque.pratos])
   const categorias = categoriasDaGrade(cartoes)
-  const visiveis = filtrarGrade(cartoes, { categoria, busca })
   const falta = faltaProduzir(sugestao?.pratos, cartoes)
   const resumo = resumoDoLote(linhas)
   const apoio = { pratos, novaLinha }
@@ -207,6 +209,11 @@ export function AbaProducaoDoDiaApi() {
   // muda os grupos, só um estoque ou uma sugestão novos mudam.
   const leituras = useMemo(() => leituraDaGrade(cartoes, { estoque: estoque.pratos, sugestao }), [cartoes, estoque.pratos, sugestao])
   const resumoDaTela = resumoDaLeitura(leituras, { sugestaoCarregada: sugestao != null, falta })
+  // "Ver os N": só quando a frase do topo é a do vencimento; o número é o mesmo dela.
+  const aVencer = cartoes.filter((c) => leituras.get(c.chave)?.nivel === 'vence')
+  const avisaVencimento = resumoDaTela?.texto.endsWith('perto de vencer.') === true
+  const filtraVencimento = soAVencer && avisaVencimento
+  const visiveis = filtrarGrade(filtraVencimento ? aVencer : cartoes, { categoria, busca })
   const { pedem, emDia } = agruparPelaLeitura(visiveis, leituras)
   const ordenados = pedem.length === 0 ? visiveis : [
     { titulo: 'Pedem produção', chave: 'grupo-pedem', total: pedem.length },
@@ -324,16 +331,47 @@ export function AbaProducaoDoDiaApi() {
   const semLote = linhas.length === 0
   const rotuloDoConfirmar = enviando ? 'Confirmando…' : 'Confirmar produção'
 
+  const lancadas = lotes.reduce((soma, lote) => soma + lote.pratos.reduce((n, p) => n + (Number(p.porcoes) || 0), 0), 0)
+
   return (
     <div className={css.aba}>
-      {/* #2235: orientação em uma linha e detalhes a pedido; ao lado, o pareamento do aparelho. */}
+      <TopoDaTela><ConectarAparelho /></TopoDaTela>
+
+      {/* #1585: um aviso por lote lançado na visita, o mais novo primeiro, até ela fechar. */}
+      {lotes.length > 0 && (
+        <section id={ID_DOS_AVISOS} className={`${css.secao} ${grade.aparecer}`} aria-label="Lotes lançados nesta visita">
+          <p className={grade.totalLancado}><strong>{plural(lancadas, 'porção', 'porções')}</strong> em {plural(lotes.length, 'lote', 'lotes')} nesta visita</p>
+          {lotes.map((lote) => (
+            <output key={lote.loteId} className={css.aviso}>
+              <strong>Lote {lote.codigo}</strong> lançado: {lote.pratos.map((p) => `${p.porcoes}× ${p.nome}${p.sobraG ? ` (sobra ${p.sobraG} g)` : ''}`).join(', ')}.
+              <span className={grade.acoesDoAviso}>
+                <BotaoIcone icone="printer" disabled={buscandoEtiquetas} rotulo={`Etiquetas do lote ${lote.codigo}`} dica="Etiquetas" onClick={() => abrirPrevia(lote.loteId)} />
+                <Botao variante="texto" disabled={buscandoEtiquetas} aria-label={`Fechar o aviso do lote ${lote.codigo}`} onClick={() => dispensar(lote.loteId)}>Fechar aviso</Botao>
+              </span>
+              {impressao?.loteId === lote.loteId && impressao.erro && <>{' '}<strong>Não foi possível carregar as etiquetas deste lote. {impressao.erro}</strong></>}
+              {lote.avisos.length > 0 && (
+                <ul aria-label="Avisos de insumo">
+                  {lote.avisos.map((a) => <li key={a}>{a}</li>)}
+                </ul>
+              )}
+            </output>
+          ))}
+        </section>
+      )}
+
+      {/* #3301: o que os dados dizem, numa frase, antes da grade; o passo a passo abre a pedido, na mesma linha.
+          Fechar à mão também conta como visto. */}
       <div className={grade.topoDaProducao}>
-        {/* #2235 (banca P2-1): uma linha de dica; o passo a passo abre a pedido. Fechar à mão também conta como visto.
-            A dica e o aparelho dividem a primeira linha; o "Ver passo a passo" vem embaixo, só com o rótulo. */}
-        <div className={grade.linhaDoTopo}>
-          <p className={grade.dicaDosPassos}>Selecione os pratos prontos. O estoque só muda após confirmar.</p>
-          <div className={grade.acoesDoTopo}><ConectarAparelho /></div>
-        </div>
+        {resumoDaTela && (
+          <p className={`${grade.leitura} ${TOM[resumoDaTela.tom]}`}>
+            <Icone nome={ICONE_DO_TOM[resumoDaTela.tom]} tamanho={20} />{resumoDaTela.texto}
+          </p>
+        )}
+        {avisaVencimento && (
+          <Botao onClick={() => { setSoAVencer(!soAVencer); setBusca(''); setCategoria(null) }}>
+            {soAVencer ? 'Ver todos os pratos' : aVencer.length === 1 ? 'Ver o prato' : `Ver os ${aVencer.length}`}
+          </Botao>
+        )}
         <details className={grade.ajudaDosPassos} open={passosAbertos} onToggle={(e) => {
           const aberto = e.currentTarget.open
           setPassosAbertos(aberto)
@@ -347,13 +385,6 @@ export function AbaProducaoDoDiaApi() {
           </ol>
         </details>
       </div>
-
-      {/* #3301: o que os dados dizem, numa frase, antes da grade: quem pede produção, quanto falta, o que vence. */}
-      {resumoDaTela && (
-        <p className={`${grade.leitura} ${TOM[resumoDaTela.tom]}`}>
-          <Icone nome={ICONE_DO_TOM[resumoDaTela.tom]} tamanho={20} />{resumoDaTela.texto}
-        </p>
-      )}
 
       {falta.length > 0 && (
         <section className={grade.falta} aria-label="Falta produzir">
@@ -392,18 +423,14 @@ export function AbaProducaoDoDiaApi() {
         <div className={grade.bancada}>
           <section className={grade.cardapio} aria-label="Pratos para produzir">
             {/* #2235 (banca T3-4): buscar é o atalho mais rápido e vem antes dos filtros. */}
-            {cartoes.length > 0 && <div className={grade.filtros}>
-              <div className={grade.busca}>
-                <CampoTexto rotulo="Buscar prato" rotuloOculto tipo="search" placeholder="Buscar prato" value={busca} onChange={(e) => setBusca(e.target.value)} />
-              </div>
+            {cartoes.length > 0 && <BarraDeFiltros className={grade.filtros}>
+              <CampoTexto rotulo="Buscar prato" rotuloOculto type="search" data-lupa placeholder="Buscar prato" value={busca} onChange={(e) => { setSoAVencer(false); setBusca(e.target.value) }} />
               {/* #2439: a categoria é uma seleção ao lado da busca; os chips quebravam em várias linhas. */}
               {categorias.length > 1 && (
-                <div className={grade.categoria}>
-                  <CampoSelecao rotulo="Categoria" rotuloOculto value={categoria ?? ''} onChange={(e) => setCategoria(e.target.value || null)}
-                    opcoes={[{ valor: '', rotulo: 'Todas as categorias' }, ...categorias.map((c) => ({ valor: c, rotulo: c }))]} />
-                </div>
+                <CampoSelecao rotulo="Categoria" rotuloOculto value={categoria ?? ''} onChange={(e) => { setSoAVencer(false); setCategoria(e.target.value || null) }}
+                  opcoes={[{ valor: '', rotulo: 'Todas as categorias' }, ...categorias.map((c) => ({ valor: c, rotulo: c }))]} />
               )}
-            </div>}
+            </BarraDeFiltros>}
             {estoque.estado === 'erro' && cartoes.length > 0 && (
               <p className={css.aviso}>
                 Não foi possível carregar o saldo dos pratos. Você pode registrar a produção mesmo assim.
@@ -420,7 +447,7 @@ export function AbaProducaoDoDiaApi() {
             ) : visiveis.length === 0 ? (
               <p className={css.descricao}>
                 Nenhum prato com esse nome.
-                {' '}<Botao variante="texto" onClick={() => { setBusca(''); setCategoria(null) }}>Ver todos os pratos</Botao>
+                {' '}<Botao variante="texto" onClick={() => { setSoAVencer(false); setBusca(''); setCategoria(null) }}>Ver todos os pratos</Botao>
               </p>
             ) : (
               <ul className={grade.grade}>
@@ -452,11 +479,8 @@ export function AbaProducaoDoDiaApi() {
                         onPointerDown={comecarASegurar(cartao)} onPointerUp={soltar} onPointerLeave={soltar} onPointerCancel={soltar}
                         onContextMenu={(e) => e.preventDefault()}>
                         {gradeComFoto && <FotoDoCartao foto={cartao.foto} selo={tamanho} />}
-                        <span className={grade.linhaDoNome}>
-                          <span className={grade.nomeDoPrato}>{nomeVisual}</span>
-                          {/* #2439: o "+" mostra que o toque soma; o botão é o cartão inteiro. */}
-                          <span className={grade.mais} aria-hidden="true"><Icone nome="mais" tamanho={20} /></span>
-                        </span>
+                        <span className={grade.linhaDoNome}><span className={grade.nomeDoPrato}>{nomeVisual}</span></span>
+                        <span className={grade.tamanhoESaldo}>
                         {tamanho && <span className={gradeComFoto ? grade.tamanhoComFoto : grade.tamanho}>{tamanho}</span>}
                         {idDoSaldo && (
                     <span id={idDoSaldo} className={grade.descricaoDoCartao}>
@@ -473,6 +497,9 @@ export function AbaProducaoDoDiaApi() {
                       )}
                     </span>
                   )}
+                        </span>
+                        {/* #2439: o "+" mostra que o toque soma; o botão é o cartão inteiro. Fica no pé, fechando o "− 3 +". */}
+                        <span className={grade.mais} aria-hidden="true"><Icone nome="mais" tamanho={20} /></span>
                       </button>
                       {noLote > 0 && (
                         <div className={grade.passo}>
@@ -492,27 +519,6 @@ export function AbaProducaoDoDiaApi() {
           </section>
 
           <div className={grade.colunaDoLote}>
-            {/* #1585: um aviso por lote lançado na visita, o mais novo primeiro, até ela fechar. */}
-            {lotes.length > 0 && (
-              <section id={ID_DOS_AVISOS} className={`${css.secao} ${grade.aparecer}`} aria-label="Lotes lançados nesta visita">
-                {lotes.map((lote) => (
-                  <output key={lote.loteId} className={css.aviso}>
-                    <strong>Lote {lote.codigo}</strong> lançado: {lote.pratos.map((p) => `${p.porcoes}× ${p.nome}${p.sobraG ? ` (sobra ${p.sobraG} g)` : ''}`).join(', ')}.
-                    <span className={grade.acoesDoAviso}>
-                      <BotaoIcone icone="printer" disabled={buscandoEtiquetas} rotulo={`Etiquetas do lote ${lote.codigo}`} dica="Etiquetas" onClick={() => abrirPrevia(lote.loteId)} />
-                      <Botao variante="texto" disabled={buscandoEtiquetas} aria-label={`Fechar o aviso do lote ${lote.codigo}`} onClick={() => dispensar(lote.loteId)}>Fechar aviso</Botao>
-                    </span>
-                    {impressao?.loteId === lote.loteId && impressao.erro && <>{' '}<strong>Não foi possível carregar as etiquetas deste lote. {impressao.erro}</strong></>}
-                    {lote.avisos.length > 0 && (
-                      <ul aria-label="Avisos de insumo">
-                        {lote.avisos.map((a) => <li key={a}>{a}</li>)}
-                      </ul>
-                    )}
-                  </output>
-                ))}
-              </section>
-            )}
-
             {revisando && <Modal titulo="Conferir produção" largura="680px" aoFechar={enviando ? undefined : () => setRevisando(false)}
               descricao="Confira as porções, a validade e o peso. Ao confirmar, o lote entra no estoque e as etiquetas ficam prontas."
               rodape={<>
@@ -585,7 +591,7 @@ export function AbaProducaoDoDiaApi() {
         </div>
 
         {/* #2439: "Lote a registrar" fica ao lado da grade no largo, sempre à vista; no estreito, é a barra fixa do rodapé. */}
-        <aside className={grade.barraDoLote} aria-labelledby="titulo-do-lote">
+        <aside className={`${grade.barraDoLote} ${semLote ? grade.semNada : ''}`} aria-labelledby="titulo-do-lote">
           <h3 id="titulo-do-lote" className={grade.tituloDoLote}>
             <Icone nome="package" tamanho={20} />
             <span>Lote a registrar{!semLote && <span className={grade.itensDoLote}> · {plural(resumo.pratos, 'item', 'itens')}</span>}</span>

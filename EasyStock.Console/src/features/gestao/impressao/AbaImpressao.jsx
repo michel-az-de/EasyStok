@@ -2,12 +2,14 @@
 // topo dos impressos, e as escolhas DESTE aparelho (papel padrão de cada documento e logo na
 // térmica), guardadas no navegador porque cada aparelho tem a sua impressora.
 import { useEffect, useId, useRef, useState } from 'react'
+import { useMidia } from '../../../hooks/useMidia'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import {
   enviarLogoDaLoja, gravarPreferenciasImpressao, lerPreferenciasImpressao, obterLojaDaEmpresa,
 } from '../../../aplicacao/impressos'
 import { Botao } from '../../../componentes/Botao'
 import { CampoSelecao } from '../../../componentes/Campo'
+import { Explicacao } from '../../../componentes/Explicacao'
 import {
   DOCUMENTOS, PAPEIS, PERFIS_IMPRESSAO, orientacaoDoPapel, perfilDeImpressao, trocarCanhotoAutomatico, trocarLogoNaTermica, trocarPapelPadrao, trocarPerfilPadrao,
 } from '../../../dominio/impressos'
@@ -59,7 +61,7 @@ function LogoDaLoja() {
   return (
     <section className={css.secao} aria-labelledby={`${id}-logo`}>
       <h3 id={`${id}-logo`}>Logo da loja</h3>
-      <p className={css.descricao}>PNG ou JPG; aparece no topo dos impressos. Na térmica só sai em preto.</p>
+      <p className={css.descricao}>PNG ou JPG; aparece no topo dos impressos.</p>
       <div className={css.logo}>
         {loja?.logoUrl
           ? <img className={css.previa} src={loja.logoUrl} alt={`Logo de ${loja.nome || 'a loja'}`} />
@@ -104,17 +106,19 @@ function CanhotoSozinho({ ligado, aoMudar }) {
         Pedidos pagos são impressos enquanto o sistema estiver aberto. Só uma aba imprime.
       </p>
       {ligado && (
-        <div className={css.aviso}>
-          <p className={css.passo}>Para imprimir sem a janela de confirmação:</p>
-          <ol className={css.passos}>
-            <li>Escolha a impressora térmica como padrão do Windows.</li>
-            <li>
-              Abra o Chrome deste PC por um atalho com <code>--kiosk-printing</code>. No destino do atalho:
-              <code className={css.atalho}>{atalhoDoChrome(enderecoDoConsole())}</code>
-            </li>
-            <li>Abra o sistema por esse atalho e mantenha a janela aberta.</li>
-          </ol>
-        </div>
+        <p className={css.passo}>
+          Para imprimir sem a janela de confirmação
+          <Explicacao rotulo="Como imprimir sem a janela de confirmação" alinhamento="esquerda">
+            <ol className={css.passos}>
+              <li>Escolha a impressora térmica como padrão do Windows.</li>
+              <li>
+                Abra o Chrome deste PC por um atalho com <code>--kiosk-printing</code>. No destino do atalho:
+                <code className={css.atalho}>{atalhoDoChrome(enderecoDoConsole())}</code>
+              </li>
+              <li>Abra o sistema por esse atalho e mantenha a janela aberta.</li>
+            </ol>
+          </Explicacao>
+        </p>
       )}
     </div>
   )
@@ -122,6 +126,8 @@ function CanhotoSozinho({ ligado, aoMudar }) {
 
 function PapeisDoAparelho() {
   const id = useId()
+  // No celular os campos empilham e o cabeçalho das colunas some: o rótulo de cada um volta a aparecer.
+  const empilhado = useMidia('(max-width: 640px)')
   const [preferencias, setPreferencias] = useState(lerPreferenciasImpressao)
   // null: nada mudou ainda. true/false: se o navegador guardou a última troca.
   const [guardou, setGuardou] = useState(null)
@@ -132,30 +138,42 @@ function PapeisDoAparelho() {
 
   return (
     <section className={css.secao} aria-labelledby={`${id}-papeis`}>
-      <h3 id={`${id}-papeis`}>Impressora e papel neste aparelho</h3>
+      <div className={css.tituloComAjuda}>
+        <h3 id={`${id}-papeis`}>Impressora e papel neste aparelho</h3>
+        <Explicacao rotulo="Como configurar a impressora" alinhamento="esquerda">
+          {DOCUMENTOS.map((documento) => (
+            <p key={documento.valor}><strong>{documento.rotulo}:</strong> {orientacaoDoPapel(preferencias.papeis[documento.valor])}</p>
+          ))}
+        </Explicacao>
+      </div>
       <p className={css.descricao}>
         Escolha o padrão deste aparelho. Você pode trocar a impressora e o papel ao imprimir.
       </p>
       <div className={css.papeis}>
+        {/* Cabeçalho só para os olhos: cada campo mantém o próprio rótulo para o leitor de tela. */}
+        <div className={css.colunas} aria-hidden="true"><span>Impressora</span><span>Papel</span></div>
         {DOCUMENTOS.map((documento) => {
           const perfil = preferencias.perfis[documento.valor]
           const papel = preferencias.papeis[documento.valor]
           return (
             <fieldset key={documento.valor} className={css.documento}>
               <legend>{documento.rotulo}</legend>
-              <CampoSelecao
-                rotulo="Impressora"
-                opcoes={PERFIS_IMPRESSAO}
-                value={perfil}
-                onChange={(evento) => aplicar(trocarPerfilPadrao(preferencias, documento.valor, evento.target.value))}
-              />
-              <CampoSelecao
-                rotulo="Papel"
-                opcoes={PAPEIS.filter((p) => perfilDeImpressao(perfil).papeis.includes(p.valor))}
-                value={papel}
-                onChange={(evento) => aplicar(trocarPapelPadrao(preferencias, documento.valor, evento.target.value))}
-              />
-              <p className={css.descricao}>{orientacaoDoPapel(papel)}</p>
+              <div className={css.campos}>
+                <CampoSelecao
+                  rotulo="Impressora"
+                  rotuloOculto={!empilhado}
+                  opcoes={PERFIS_IMPRESSAO}
+                  value={perfil}
+                  onChange={(evento) => aplicar(trocarPerfilPadrao(preferencias, documento.valor, evento.target.value))}
+                />
+                <CampoSelecao
+                  rotulo="Papel"
+                  rotuloOculto={!empilhado}
+                  opcoes={PAPEIS.filter((p) => perfilDeImpressao(perfil).papeis.includes(p.valor))}
+                  value={papel}
+                  onChange={(evento) => aplicar(trocarPapelPadrao(preferencias, documento.valor, evento.target.value))}
+                />
+              </div>
             </fieldset>
           )
         })}
@@ -166,15 +184,17 @@ function PapeisDoAparelho() {
           role="switch"
           checked={preferencias.logoTermica}
           aria-checked={preferencias.logoTermica}
-          aria-describedby={`${id}-termica`}
+          aria-describedby={preferencias.logoTermica ? `${id}-termica` : undefined}
           onChange={(evento) => aplicar(trocarLogoNaTermica(preferencias, evento.target.checked))}
         />
         Usar o logo também na térmica
       </label>
-      <p id={`${id}-termica`} className={css.aviso}>
-        A térmica só imprime preto: logo colorido pode sair falhado. O padrão é o nome da casa em texto,
-        que sai sempre nítido.
-      </p>
+      {preferencias.logoTermica && (
+        <p id={`${id}-termica`} className={css.aviso}>
+          A térmica só imprime preto: logo colorido pode sair falhado. O padrão é o nome da casa em texto,
+          que sai sempre nítido.
+        </p>
+      )}
       <CanhotoSozinho ligado={preferencias.canhotoAutomatico} aoMudar={(ligado) => aplicar(trocarCanhotoAutomatico(preferencias, ligado, Date.now()))} />
       {guardou === true && <output className={css.retorno}>Guardado neste aparelho.</output>}
       {guardou === false && (

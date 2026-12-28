@@ -2,6 +2,8 @@
 // É arquivo histórico: o aparelho nunca mais envia fechamento (#2030), então a tela não edita, não apaga nem reenvia nada.
 // A rota é da policy Gerente; quem não pode nem vê a tela (`acao` em dominio/modulos.js).
 import { Botao } from '../../../componentes/Botao'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { Pilula } from '../../../componentes/Pilula'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Vazio } from '../../../componentes/Vazio'
@@ -15,10 +17,6 @@ export function CorpoDosFechamentosLegados({ carregando, erro, itens, ignorados,
   const aviso = avisoDeIgnorados(ignorados)
   return (
     <div className={css.aba}>
-      <p className={css.descricao}>
-        Caixas fechados no aparelho antigo, do mais recente para o mais antigo. É um arquivo só para consulta: o aparelho
-        não envia mais fechamentos, e o fechamento do dia continua no Caixa do dia.
-      </p>
       {aviso && <output className={css.aviso}>{aviso}</output>}
       {erro && (
         <p className={css.erro} role="alert">
@@ -28,8 +26,9 @@ export function CorpoDosFechamentosLegados({ carregando, erro, itens, ignorados,
       )}
       {carregando && <EsqueletoDeLista linhas={4}>Carregando os fechamentos…</EsqueletoDeLista>}
       {!carregando && !erro && itens.length === 0 && (
-        <Vazio titulo="Nenhum fechamento do aparelho">
-          Os caixas fechados no aparelho antigo aparecem aqui quando o histórico dele estiver no EasyStok.
+        <Vazio centro icone="historico" titulo="Nenhum fechamento do aparelho"
+          acao={<a className={css.irAoCaixa} href="#/m/financeiro/caixa">Ir para o Caixa do dia</a>}>
+          O fechamento do dia fica no Caixa do dia.
         </Vazio>
       )}
       {itens.length > 0 && (
@@ -60,5 +59,16 @@ export function CorpoDosFechamentosLegados({ carregando, erro, itens, ignorados,
 
 export function AbaFechamentosLegados() {
   const leitura = useFechamentosLegados()
-  return <CorpoDosFechamentosLegados {...leitura} />
+  // A explicação mora no topo, fora do corpo: a lista continua sem botão nenhum.
+  return (
+    <>
+      <TopoDaTela>
+        <Explicacao rotulo="Sobre este arquivo">
+          Caixas fechados no aparelho antigo, do mais recente para o mais antigo. É um arquivo só para consulta: o aparelho
+          não envia mais fechamentos, e o fechamento do dia continua no Caixa do dia.
+        </Explicacao>
+      </TopoDaTela>
+      <CorpoDosFechamentosLegados {...leitura} />
+    </>
+  )
 }

@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { Icone } from '../../componentes/Icone'
 import { CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { CampoReais } from '../../componentes/CampoReais'
@@ -8,7 +9,7 @@ import { faixaDeHorarios } from '../../dominio/entrega'
 import { DIAS_BLOQUEIO, DIAS_DA_SEMANA, avisoDeSobreposicao, camposDaZona, corpoBloqueio, corpoZona } from '../../dominio/entregasApi'
 import { centavosDoTexto, dataCurtaComSemana, dataIsoNoFuso, faixaDeCep, lerMoeda, moeda, textoDosCentavos } from '../../dominio/formato'
 import { diaDaSemanaDaData } from '../../dominio/roteiroDoDia'
-import { JanelasDaLoja } from './JanelasDaLoja'
+import { JanelasDaLoja, NoTopo } from './JanelasDaLoja'
 import { FreteRaioDaLoja } from './FreteRaioDaLoja'
 import { DescontoPrimeiroPedido } from './DescontoPrimeiroPedido'
 import css from './entregasApi.module.css'
@@ -96,16 +97,16 @@ function LinhaZona({ zona, zonas, acoes, ocupado, focoAlternativo }) {
         </div>
       ) : (
         <div className={css.linha}>
-          <Botao ref={editarRef} variante="texto" icone="lapis" disabled={ocupado} aria-label={`Editar zona ${zona.label}`} onClick={() => setModo('editar')}>Editar</Botao>
-          <Botao variante="texto" disabled={ocupado} aria-label={`${zona.ativa ? 'Desativar' : 'Ativar'} zona ${zona.label}`} onClick={() => acoes.alternarZona(zona)}>{zona.ativa ? 'Desativar' : 'Ativar'}</Botao>
-          <Botao variante="texto" icone="x" disabled={ocupado} aria-label={`Excluir zona ${zona.label}`} onClick={() => setModo('excluir')}>Excluir</Botao>
+          <BotaoIcone ref={editarRef} rotulo={`Editar zona ${zona.label}`} dica="Editar" icone="lapis" disabled={ocupado} onClick={() => setModo('editar')} />
+          <BotaoIcone rotulo={`${zona.ativa ? 'Desativar' : 'Ativar'} zona ${zona.label}`} dica={zona.ativa ? 'Desativar' : 'Ativar'} icone={zona.ativa ? 'pause' : 'play'} disabled={ocupado} onClick={() => acoes.alternarZona(zona)} />
+          <BotaoIcone rotulo={`Excluir zona ${zona.label}`} dica="Excluir" icone="lixeira" disabled={ocupado} onClick={() => setModo('excluir')} />
         </div>
       )}
     </li>
   )
 }
 
-export function CadastroEntregaApi() {
+export function CadastroEntregaApi({ naGaveta } = {}) {
   const { janelas, zonas, bloqueios, freteRaio, erro, enviando, acoes, recarregar, limparErro } = useCadastroEntregaApi()
   const b = useFormulario(BLOQUEIO_VAZIO, enviando)
   // O dia de abertura basta para o calendário; a API confere o dia certo na gravação.
@@ -169,7 +170,7 @@ export function CadastroEntregaApi() {
         ))}
       </div>
       <div id={`${id}-painel-janelas`} role="tabpanel" aria-labelledby={`${id}-janelas`} hidden={aba !== 'janelas'} tabIndex={0}>
-        <JanelasDaLoja janelas={janelas} acoes={acoes} ocupado={enviando} />
+        <JanelasDaLoja janelas={janelas} acoes={acoes} ocupado={enviando} naGaveta={naGaveta} ativa={aba === 'janelas'} />
       </div>
 
       <section id={`${id}-painel-zonas`} className={css.secao} role="tabpanel" aria-labelledby={`${id}-zonas`} hidden={aba !== 'zonas'} tabIndex={0}>
@@ -177,7 +178,9 @@ export function CadastroEntregaApi() {
         <DescontoPrimeiroPedido />
         <div className={layout.cabecalho}>
           <div><h2>Zonas de frete</h2><p className={css.apoio}>Valor e prazo por bairro ou faixa de CEP.</p></div>
-          <Botao ref={zonaRef} variante="primario" icone="plus" disabled={enviando} aria-expanded={criandoZona} aria-controls={`${id}-zona-nova`} onClick={() => setCriandoZona(true)}>Nova zona</Botao>
+          <NoTopo naGaveta={naGaveta} ativa={aba === 'zonas'}>
+            <Botao ref={zonaRef} variante="primario" icone="plus" disabled={enviando} aria-expanded={criandoZona} aria-controls={`${id}-zona-nova`} onClick={() => setCriandoZona(true)}>Nova zona</Botao>
+          </NoTopo>
         </div>
         <FormularioZona id={`${id}-zona-nova`} hidden={!criandoZona} inicial={ZONA_VAZIA} zonas={zonas} rotuloSalvar="Criar zona"
           ocupado={enviando} aoSalvar={(corpo) => acoes.criarZona(corpo).then((ok) => { if (ok) fecharZona(); return ok })} aoCancelar={fecharZona} />
@@ -190,7 +193,9 @@ export function CadastroEntregaApi() {
       <section id={`${id}-painel-bloqueios`} className={css.secao} role="tabpanel" aria-labelledby={`${id}-bloqueios`} hidden={aba !== 'bloqueios'} tabIndex={0}>
         <div className={layout.cabecalho}>
           <div><h2>Bloqueios</h2><p className={css.apoio}>Fechamentos de dia ou horário, de hoje a um ano.</p></div>
-          <Botao ref={bloqueioRef} variante="primario" icone="plus" disabled={enviando} aria-expanded={criandoBloqueio} aria-controls={`${id}-bloqueio-novo`} onClick={() => setCriandoBloqueio(true)}>Novo bloqueio</Botao>
+          <NoTopo naGaveta={naGaveta} ativa={aba === 'bloqueios'}>
+            <Botao ref={bloqueioRef} variante="primario" icone="plus" disabled={enviando} aria-expanded={criandoBloqueio} aria-controls={`${id}-bloqueio-novo`} onClick={() => setCriandoBloqueio(true)}>Novo bloqueio</Botao>
+          </NoTopo>
         </div>
         <form id={`${id}-bloqueio-novo`} hidden={!criandoBloqueio} className={`${css.formulario} ${layout.formularioBloqueio}`} onSubmit={(e) => enviar(e, acoes.criarBloqueio, b, corpoBloqueio, fecharBloqueio)}>
           <CampoTexto rotulo="Data" tipo="date" min={hoje} max={ultimoDia} {...b.campo('data')} required />

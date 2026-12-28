@@ -10,7 +10,7 @@ import { ImprimirPedido } from '../../../componentes/ImprimirPedido'
 import { Modal } from '../../../componentes/Modal'
 import { Pilula } from '../../../componentes/Pilula'
 import { telefoneNaTela } from '../../../dominio/cadastros'
-import { dataHora, lerMoeda, moeda, moedaAltaDemais, plural } from '../../../dominio/formato'
+import { complementoNaTela, dataHora, lerMoeda, moeda, moedaAltaDemais, plural } from '../../../dominio/formato'
 import {
   COMPLEMENTO_COM_CONVERSA, linhaDoTempoDoPedido, pagamentoNoDetalhe, quandoEntregar, rotuloDaSituacao, rotuloDoCanal, rotuloDoMetodo, situacaoDoPagamento, situacaoPedeAcao, tituloDoPedido,
 } from '../../../dominio/pedidosCadastro'
@@ -52,7 +52,7 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
       {avisoDe && <output className={css.avisoDoPedido}>{avisoDe(pedido)}</output>}
       <dl className={css.resumo}>
         <div><dt>Situação</dt><dd>{situacaoPedeAcao(pedido.status) ? <Pilula tom="aviso">{rotuloDaSituacao(pedido.status)}</Pilula> : rotuloDaSituacao(pedido.status)}</dd></div>
-        <div><dt>Cliente</dt><dd>{pedido.clienteNome || 'Cliente sem nome'}{telefone && <small>{telefone}</small>}{pedido.clienteApt && <small>Apto {pedido.clienteApt}</small>}</dd></div>
+        <div><dt>Cliente</dt><dd>{pedido.clienteNome || 'Cliente sem nome'}{telefone && <small>{telefone}</small>}{pedido.clienteApt && <small>{complementoNaTela(pedido.clienteApt)}</small>}</dd></div>
         <div><dt>Feito em</dt><dd>{pedido.criadoEm ? dataHora(pedido.criadoEm) : 'Data não informada'}{canal && <small>{canal}</small>}</dd></div>
         <div><dt>Entrega</dt><dd>{quandoEntregar(pedido)}<small>{pedido.enderecoEntrega || 'Sem endereço no pedido'}</small></dd></div>
         <div><dt>Pagamento</dt><dd>{saldo.texto}{formas && <small>{formas}</small>}</dd></div>

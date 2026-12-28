@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
+import { MenuDeAcoes } from '../../componentes/MenuDeAcoes'
+import { TopoDaTela } from '../../componentes/TopoDaTela'
 import { Chip } from '../../componentes/Chip'
 import { CampoTexto } from '../../componentes/Campo'
 import { Pilula } from '../../componentes/Pilula'
@@ -18,6 +21,12 @@ import layout from './cadastroEntrega.module.css'
 // semana que começa na segunda, que é como a loja pensa a agenda.
 const ORDEM_DA_SEMANA = [1, 2, 3, 4, 5, 6, 0]
 const JANELA_NOVA = { dias: [], horaInicio: '12:00', horaFim: '14:00', capacidadeMaxima: '4', label: '' }
+
+// O botão de criar sobe para a barra; na gaveta, que não tem barra própria, fica na tela.
+export function NoTopo({ naGaveta, ativa = true, children }) {
+  if (!ativa) return null
+  return naGaveta ? <div className={layout.cabecalho}>{children}</div> : <TopoDaTela>{children}</TopoDaTela>
+}
 
 function Dias({ dias, umSo, aoMudar, ocupado }) {
   const alternar = (valor) => {
@@ -107,8 +116,8 @@ function LinhaJanela({ janela, janelas, acoes, ocupado, aoExcluir, focoAlternati
         {mostraNome && <span className={css.apoio}>{janela.label}</span>}
       </div>
       <div className={layout.capacidade}>
-        <strong>{plural(janela.capacidadeMaxima, 'vaga', 'vagas')}</strong>
-        <Pilula tom={janela.ativa ? 'ok' : 'neutro'}>{janela.ativa ? 'Ativa' : 'Pausada'}</Pilula>
+        <span>{plural(janela.capacidadeMaxima, 'vaga', 'vagas')}</span>
+        {!janela.ativa && <Pilula tom="neutro">Pausada</Pilula>}
       </div>
       {modo === 'excluir' ? (
         <div className={`${css.linha} ${layout.confirmacao}`}>
@@ -118,38 +127,37 @@ function LinhaJanela({ janela, janelas, acoes, ocupado, aoExcluir, focoAlternati
         </div>
       ) : (
         <div className={`${css.linha} ${layout.acoes}`}>
-          <Botao ref={editarRef} variante="texto" icone="lapis" disabled={ocupado} aria-label={`Editar janela ${faixa}`} onClick={() => setModo('editar')}>Editar</Botao>
-          <Botao variante="texto" disabled={ocupado} icone={janela.ativa ? 'pause' : 'play'} onClick={() => acoes.alternarJanela(janela)}>
-            {janela.ativa ? 'Pausar' : 'Reativar'}
-          </Botao>
-          <Botao variante="texto" icone="x" disabled={ocupado} aria-label={`Excluir janela ${faixa}`} onClick={() => setModo('excluir')}>Excluir</Botao>
+          <BotaoIcone ref={editarRef} rotulo={`Editar janela ${faixa}`} dica="Editar" icone="lapis" disabled={ocupado} onClick={() => setModo('editar')} />
+          <MenuDeAcoes rotulo={`Mais opções da janela ${faixa}`} disabled={ocupado} itens={[
+            { chave: 'alternar', rotulo: janela.ativa ? 'Pausar' : 'Reativar', icone: janela.ativa ? 'pause' : 'play', aoEscolher: () => acoes.alternarJanela(janela) },
+            { chave: 'excluir', rotulo: 'Excluir janela', icone: 'lixeira', tom: 'perigo', aoEscolher: () => setModo('excluir') },
+          ]} />
         </div>
       )}
     </li>
   )
 }
 
-export function JanelasDaLoja({ janelas, acoes, ocupado }) {
+export function JanelasDaLoja({ janelas, acoes, ocupado, naGaveta, ativa }) {
   const [criando, setCriando] = useState(false)
   const criarRef = useRef(null)
   const lista = janelas ?? []
+  const focarCriar = () => requestAnimationFrame(() => criarRef.current?.focus())
   const dias = ORDEM_DA_SEMANA.filter((d) => lista.some((j) => j.diaDaSemana === d))
 
   return (
     <section className={css.secao} aria-label="Janelas de entrega">
-      <div className={layout.cabecalho}>
-        <h2>Horários da semana</h2>
-        <Botao ref={criarRef} variante={criando ? 'texto' : 'primario'} disabled={ocupado} icone={criando ? undefined : 'plus'} aria-expanded={criando} onClick={() => setCriando((v) => !v)}>
+      <h2 className="sr">Horários da semana</h2>
+      {/* Lista vazia: o botão de criar fica no aviso, não nos dois lugares. */}
+      {(lista.length > 0 || criando) && <NoTopo naGaveta={naGaveta} ativa={ativa}>
+        <Botao ref={criarRef} variante={criando ? 'texto' : 'primario'} disabled={ocupado} icone={criando ? undefined : 'plus'} aria-expanded={criando} onClick={() => { setCriando(!criando); if (criando) focarCriar() }}>
           {criando ? 'Cancelar' : 'Nova janela'}
         </Botao>
-      </div>
-      <p className={css.apoio}>
-        Horário e capacidade por dia. Fechamentos pontuais ficam em Bloqueios.
-      </p>
+      </NoTopo>}
       {criando && (
         <div className={css.cartao}>
           <FormularioJanela inicial={JANELA_NOVA} janelas={lista} ocupado={ocupado} aoSalvar={(f) => acoes.criarJanelas(corposJanela(f)).then((ok) => {
-            if (ok) { setCriando(false); requestAnimationFrame(() => criarRef.current?.focus()) }
+            if (ok) { setCriando(false); focarCriar() }
             return ok
           })} />
         </div>
@@ -157,7 +165,7 @@ export function JanelasDaLoja({ janelas, acoes, ocupado }) {
       {lista.length === 0 && !criando && (
         <Vazio
           icone="relogio" titulo="Nenhuma janela cadastrada"
-          acao={<Botao variante="primario" disabled={ocupado} icone="plus" onClick={() => setCriando(true)}>Nova janela</Botao>}
+          acao={<Botao ref={criarRef} variante="primario" disabled={ocupado} icone="plus" onClick={() => setCriando(true)}>Nova janela</Botao>}
         >
           Sem janela, o cliente não tem horário para escolher.
         </Vazio>
@@ -170,7 +178,7 @@ export function JanelasDaLoja({ janelas, acoes, ocupado }) {
               .filter((j) => j.diaDaSemana === d)
               .sort((a, b) => String(a.horaInicio).localeCompare(String(b.horaInicio)))
               .map((j) => <LinhaJanela key={j.id} janela={j} janelas={lista} acoes={acoes} ocupado={ocupado} focoAlternativo={criarRef} aoExcluir={() => acoes.excluirJanela(j.id).then((ok) => {
-                if (ok) requestAnimationFrame(() => criarRef.current?.focus())
+                if (ok) focarCriar()
               })} />)}
           </ul>
         </div>

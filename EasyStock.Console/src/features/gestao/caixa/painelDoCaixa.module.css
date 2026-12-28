@@ -3,26 +3,14 @@
    a altura vem de --valor (0 a 1), calculado no domínio. Verde entrou, vermelho saiu, tracejado é a média. */
 
 /* --- Faixa ---------------------------------------------------------------------------------------- */
-.faixa {
-  display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 1px;
-  background: var(--linha); border: var(--b-1) solid var(--linha); border-radius: var(--r-2); overflow: hidden;
-}
-.grupo { display: flex; flex-direction: column; gap: var(--e-1); min-width: 0; padding: var(--e-3) var(--e-4); background: var(--papel); }
-.grupo h3 { margin: 0; color: var(--tinta-2); font-size: var(--t-micro); font-weight: 600; }
-.grupo small { display: flex; align-items: center; gap: var(--e-1); color: var(--tinta-2); font-size: var(--t-micro); line-height: var(--lh-corpo); font-variant-numeric: tabular-nums; }
-.numero { font-family: var(--f-dado); font-size: var(--t-valor); font-weight: 700; line-height: 1.1; letter-spacing: var(--ls-display); font-variant-numeric: tabular-nums; color: var(--tinta); white-space: nowrap; }
-.grupo:first-child .numero { font-size: calc(var(--t-valor) * 1.25); }
-.grupo small.bom { color: var(--sucesso); font-weight: 600; }
-.grupo small.perigo { color: var(--erro); font-weight: 600; }
-.numero.bom { color: var(--sucesso); }
-.numero.perigo { color: var(--erro); }
-.numero.zero { color: var(--tinta-3); }
-.seta { flex-shrink: 0; }
+.bom { color: var(--sucesso); }
+.perigo { color: var(--erro); }
+.seta { display: inline-block; vertical-align: text-bottom; margin-right: var(--e-1); }
 
 /* --- Blocos de análise ----------------------------------------------------------------------------- */
-.analise { display: grid; gap: var(--e-4); grid-template-columns: minmax(0, 1fr); }
+.analise { display: grid; gap: var(--e-4) var(--e-6); grid-template-columns: minmax(0, 1fr); }
 @container (min-width: 880px) { .analise { grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr); } }
-.bloco { display: grid; gap: var(--e-3); align-content: start; min-width: 0; padding: var(--e-3) var(--e-4); border: var(--b-1) solid var(--linha); border-radius: var(--r-2); background: var(--papel); }
+.bloco { display: grid; gap: var(--e-3); align-content: start; min-width: 0; padding-top: var(--e-3); border-top: var(--b-1) solid var(--linha); }
 .cabecaBloco { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--e-1) var(--e-3); }
 .tituloBloco { margin: 0; font-size: var(--t-apoio); font-weight: 700; color: var(--tinta); }
 .destaques { display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-4); margin: 0; color: var(--tinta-2); font-size: var(--t-micro); font-variant-numeric: tabular-nums; }
@@ -76,8 +64,8 @@
 @container (max-width: 520px) {
   .ritmo { --altura: 104px; gap: 2px; }
   .coluna:nth-child(even):not(.agora) .hora { visibility: hidden; }
-  /* "agora" é mais largo que a coluna estreita: transborda por cima dos vizinhos, cujo rótulo some. */
-  .agora .hora { overflow: visible; }
+  /* O rótulo é mais largo que a coluna estreita: transborda por cima do vizinho, cujo rótulo some. */
+  .hora { overflow: visible; margin-inline: calc(var(--e-1) * -1); }
   .agora + .coluna .hora, .coluna:has(+ .agora) .hora { visibility: hidden; }
 }
 
@@ -143,12 +131,4 @@
 .pilulaFiltro { border-color: var(--marca); background: var(--marca-claro); min-height: 28px; padding: 0 var(--e-2); }
 @media (pointer: coarse) { .tipo, .pilulaFiltro, .forma { min-height: var(--toque); } }
 
-/* --- Faixa em telas menores ------------------------------------------------------------------------ */
-@container (max-width: 1000px) { .faixa { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grupo:first-child .numero { font-size: var(--t-valor); } }
-@container (max-width: 520px) {
-  .grupo { padding: var(--e-2) var(--e-3); }
-  .numero { font-size: var(--t-titulo); }
-  .grupo:first-child .numero { font-size: var(--t-titulo); }
-  .bloco { padding: var(--e-3); }
-}
 @media (prefers-reduced-motion: reduce) { .barra, .trilho, .dica, .fatia, .forma, .tipo { transition: none; } }

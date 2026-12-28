@@ -3,6 +3,12 @@ import { aprovarModeloCadastro, definirEtiquetaPadrao, duplicarEtiquetaCadastro,
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useRascunhoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
 import { BarraDeAbas } from '../../../componentes/BarraDeAbas'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { Linha, Linhas } from '../../../componentes/Linhas'
+import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { Secao } from '../../../componentes/Secao'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { Botao } from '../../../componentes/Botao'
 import { CampoArea, CampoTexto } from '../../../componentes/Campo'
 import { Combobox } from '../../../componentes/Combobox'
@@ -35,8 +41,8 @@ export function ModelosCadastro({ contexto, respostas, impressao }) {
   const atual = abas.find(a => a.id === aba)?.id ?? abas[0].id
   const abasNomeadas = abas.map(a => ({ ...a, nome: a.rotulo }))
   return <section className={css.painel} aria-label="Modelos">
-    <header className={css.cabecalho}><div><h2>Modelos</h2><p>Textos, etiquetas e impressos da loja.</p></div></header>
-    <BarraDeAbas rotulo="Tipos de modelo" abas={abasNomeadas} ativa={atual} aoTrocar={id => guardar({ ...memoria, aba: id })} idPainel="modelos-painel" prefixoId="modelos-aba" />
+    <TopoDaTela titulo="Modelos" />
+    <BarraDeAbas className={css.abasDaTela} rotulo="Tipos de modelo" abas={abasNomeadas} ativa={atual} aoTrocar={id => guardar({ ...memoria, aba: id })} idPainel="modelos-painel" prefixoId="modelos-aba" />
     <div id="modelos-painel" role="tabpanel" aria-labelledby={`modelos-aba-${atual}`}>
       {atual === 'respostas' && respostas}
       {atual === 'impressao' && impressao}
@@ -73,18 +79,25 @@ function ListaModelos({ contexto }) {
     catch (e) { falhar(e.message) } finally { emVoo.current = false; ocupar(false) }
   }
   const novo = () => { const dados = novoModeloCadastro(); mudar({ editor: { dados, inicial: dados } }) }
-  return <div className={css.painel}>
-    <div className={css.barra}><Combobox rotulo="Canal" valor={memoria.filtro} opcoes={CANAIS} aoMudar={filtro => mudar({ filtro, pagina: 1 })} /><Botao variante="primario" icone="mais" onClick={novo}>Novo modelo</Botao></div>
+  // A lista só muda quando chega resposta: voltar o canal para "Todos" não prova que não há modelo nenhum.
+  const [resposta, anotarResposta] = useState({ itens: null, semCanal: false })
+  if (resposta.itens !== consulta.itens) anotarResposta({ itens: consulta.itens, semCanal: !memoria.filtro })
+  const nenhum = !consulta.carregando && !consulta.erro && consulta.itens.length === 0 && !memoria.filtro && resposta.semCanal
+  const botaoNovo = <Botao variante="primario" icone="mais" onClick={novo}>Novo modelo</Botao>
+  return <Secao titulo="E-mail e SMS" contagem={consulta.total || null} acoes={nenhum ? null : botaoNovo}>
+    {!nenhum && <BarraDeFiltros><Combobox rotulo="Canal" valor={memoria.filtro} opcoes={CANAIS} aoMudar={filtro => mudar({ filtro, pagina: 1 })} /></BarraDeFiltros>}
     {sucesso && <p role="status" className={css.sucesso}>{sucesso}</p>}
     {(erro || consulta.erro) && <div role="alert" className={css.erro}>{erro || consulta.erro}<Botao onClick={() => { falhar(null); consulta.recarregar() }}>Tentar de novo</Botao></div>}
     {/* #3016: na recarga a lista fica (aria-busy); o esqueleto é só da primeira carga. */}
-    {consulta.carregando && consulta.itens.length === 0 ? <EsqueletoDeLista linhas={3}>Carregando modelos…</EsqueletoDeLista> : consulta.itens.length === 0 ? <Vazio titulo="Nenhum modelo neste canal">Crie o primeiro modelo da loja.</Vazio> : <ul className={css.cartoes} aria-busy={consulta.carregando}>{consulta.itens.map(m => <li key={m.id}>
-      <div><small>{NOMES_CANAIS_MODELO[m.canal] ?? m.canal} · versão {m.versao}</small><h3>{m.nome}</h3><p className={css.amostra}>{m.assuntoTemplate || m.corpoTemplate}</p>{m.aprovado ? <span className={css.situacao}>Aprovado na loja</span> : <Pilula tom="aviso">Aguardando revisão</Pilula>}</div>
-      <div className={css.acoes}><Botao disabled={ocupado} onClick={() => abrir(m)}>Editar</Botao>{!m.aprovado && <Botao disabled={ocupado} onClick={() => aprovar(m)}>Aprovar na loja</Botao>}</div>
-    </li>)}</ul>}
-    <div className={css.rodape}><span>{consulta.total} {consulta.total === 1 ? 'modelo' : 'modelos'}</span>{(memoria.pagina > 1 || temProximaPagina(memoria.pagina, consulta.total)) && <div className={css.acoes}><Botao disabled={memoria.pagina <= 1 || consulta.carregando} onClick={() => mudar({ pagina: memoria.pagina - 1 })}>Anterior</Botao><span>Página {memoria.pagina}</span><Botao disabled={!temProximaPagina(memoria.pagina, consulta.total) || consulta.carregando} onClick={() => mudar({ pagina: memoria.pagina + 1 })}>Próxima</Botao></div>}</div>
+    {consulta.carregando && consulta.itens.length === 0 ? <EsqueletoDeLista linhas={3}>Carregando modelos…</EsqueletoDeLista>
+      : nenhum ? <Vazio titulo="Nenhum modelo de e-mail ou SMS" icone="conversa" centro acao={botaoNovo} />
+      : consulta.itens.length === 0 ? <Vazio titulo="Nenhum modelo neste canal">Escolha outro canal.</Vazio>
+      : <Linhas className={css.linhasDeModelo} aria-busy={consulta.carregando}>{consulta.itens.map(m => <Linha key={m.id} nivel="h3" titulo={m.nome}
+        apoio={<><span className={css.amostra}>{NOMES_CANAIS_MODELO[m.canal] ?? m.canal} · versão {m.versao} · {m.assuntoTemplate || m.corpoTemplate}</span>{m.aprovado ? <span className={css.situacao}>Aprovado na loja</span> : <Pilula tom="aviso">Aguardando revisão</Pilula>}</>}
+        acoes={<>{!m.aprovado && <Botao disabled={ocupado} onClick={() => aprovar(m)}>Aprovar na loja</Botao>}<BotaoIcone rotulo="Editar" icone="lapis" disabled={ocupado} onClick={() => abrir(m)} /></>} />)}</Linhas>}
+    {(memoria.pagina > 1 || temProximaPagina(memoria.pagina, consulta.total)) && <div className={css.acoes}><Botao disabled={memoria.pagina <= 1 || consulta.carregando} onClick={() => mudar({ pagina: memoria.pagina - 1 })}>Anterior</Botao><span>Página {memoria.pagina}</span><Botao disabled={!temProximaPagina(memoria.pagina, consulta.total) || consulta.carregando} onClick={() => mudar({ pagina: memoria.pagina + 1 })}>Próxima</Botao></div>}
     {memoria.editor && <EditorModelo contexto={contexto} editor={memoria.editor} aoMudar={editor => mudar({ editor })} aoFechar={() => mudar({ editor: null })} aoSalvo={() => { mudar({ editor: null }); avisar('Modelo salvo para revisão.'); consulta.recarregar() }} />}
-  </div>
+  </Secao>
 }
 
 function EditorModelo({ contexto, editor, aoMudar, aoFechar, aoSalvo }) {
@@ -154,11 +167,15 @@ function EtiquetasCadastro({ contexto }) {
     try { const layout = JSON.parse(item.layoutJson); if (!layout.size || !Array.isArray(layout.elements)) throw new Error('O desenho desta etiqueta não pôde ser aberto.'); desenhar(layout); escolher(item); editar(existente); nomear(existente ? item.nome : `${item.nome} · loja`); falhar(null) }
     catch { falhar('O desenho desta etiqueta não pôde ser aberto. Atualize a lista e tente de novo.') }
   }
-  return <div className={css.painel}>
+  return <Secao titulo="Etiquetas" contagem={consulta.itens.length || null}
+    acoes={<BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar} />}>
     {sucesso && <p className={css.sucesso} role="status">{sucesso}</p>}
     {(erro || consulta.erro) && <p className={css.erro} role="alert">{erro || consulta.erro}</p>}
-    <div className={css.barra}><p>Modelos de etiqueta usados pela loja.</p><Botao onClick={consulta.recarregar} disabled={consulta.carregando}>Atualizar</Botao></div>
-    {consulta.carregando && consulta.itens.length === 0 ? <EsqueletoDeLista linhas={3}>Carregando etiquetas…</EsqueletoDeLista> : consulta.itens.length === 0 ? <Vazio titulo="Nenhum modelo de etiqueta disponível" /> : <ul className={css.cartoes} aria-busy={consulta.carregando}>{consulta.itens.map(m => <li key={`${m.origem}:${m.id}`}><div><small>{m.origem === 'Sistema' ? 'Modelo de origem' : 'Modelo da loja'}</small><h3>{m.nome}</h3><p>{m.descricao}</p>{m.isDefault && <span className={css.situacao}>Padrão</span>}</div><div className={css.acoes}>{m.origem === 'Empresa' && <Botao disabled={ocupado} onClick={() => abrir(m, true)}>Editar textos</Botao>}<Botao disabled={ocupado} onClick={() => abrir(m, false)}>Criar a partir deste</Botao><Botao disabled={ocupado || m.isDefault} onClick={() => executar(m)}>Usar como padrão</Botao></div></li>)}</ul>}
+    {consulta.carregando && consulta.itens.length === 0 ? <EsqueletoDeLista linhas={3}>Carregando etiquetas…</EsqueletoDeLista> : consulta.itens.length === 0 ? <Vazio titulo="Nenhum modelo de etiqueta disponível" icone="etiqueta" centro />
+      : <Linhas className={css.linhasDeModelo} aria-busy={consulta.carregando}>{consulta.itens.map(m => <Linha key={`${m.origem}:${m.id}`} nivel="h3" titulo={m.nome}
+        apoio={<><span className={css.amostra}>{[m.origem === 'Sistema' ? 'Modelo de origem' : 'Modelo da loja', m.descricao].filter(Boolean).join(' · ')}</span>{m.isDefault && <span className={css.situacao}>Padrão</span>}</>}
+        acoes={<>{m.origem === 'Empresa' && <BotaoIcone rotulo="Editar textos" icone="lapis" disabled={ocupado} onClick={() => abrir(m, true)} />}<Botao disabled={ocupado} onClick={() => abrir(m, false)}>Criar a partir deste</Botao>
+          <MenuDeAcoes rotulo={`Mais opções de ${m.nome}`} itens={[!m.isDefault && { chave: 'padrao', rotulo: 'Usar como padrão', icone: 'etiqueta', desabilitado: ocupado, aoEscolher: () => executar(m) }]} /></>} />)}</Linhas>}
     {copiar && <Modal titulo={edicao ? 'Editar modelo de etiqueta' : 'Criar modelo de etiqueta'} largura="md" aoFechar={ocupado ? undefined : () => escolher(null)} segurarFechamento={ocupado} confirmarDescarte={nome !== copiar.nome || JSON.stringify(desenho) !== copiar.layoutJson}
       rodape={<><Botao disabled={ocupado} onClick={e => e.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))}>Cancelar</Botao><Botao variante="primario" disabled={ocupado || !nome.trim()} onClick={() => executar(copiar, true)}>{ocupado ? 'Salvando…' : 'Salvar modelo'}</Botao></>}>
       <div className={css.painel}><CampoTexto rotulo="Nome" disabled={ocupado} value={nome} onChange={e => nomear(e.target.value)} /><p>Formato: {desenho.size.w_mm} × {desenho.size.h_mm} mm. Posições e códigos serão preservados.</p>
@@ -166,5 +183,5 @@ function EtiquetasCadastro({ contexto }) {
       {desenho.elements.filter(e => e.type === 'text').map((elemento, indice) => <CampoArea key={elemento.id} rotulo={`Texto ${indice + 1}`} dica="Os campos entre chaves serão preenchidos na impressão." disabled={ocupado} erro={elemento.content?.length > 500 ? `Use até 500 caracteres. Agora tem ${elemento.content.length}.` : undefined} value={elemento.content ?? ''} onChange={e => desenhar({ ...desenho, elements: desenho.elements.map(atual => atual.id === elemento.id ? { ...atual, content: e.target.value } : atual) })} />)}
       {erro && <p className={css.erro} role="alert">{erro}</p>}</div>
     </Modal>}
-  </div>
+  </Secao>
 }
