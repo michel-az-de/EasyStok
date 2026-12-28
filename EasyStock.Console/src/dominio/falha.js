@@ -11,7 +11,8 @@ const ENVIO_REPETIDO = new Set(['IDEMPOTENCY_IN_FLIGHT', 'IDEMPOTENCY_PAYLOAD_MI
 const juntar = (...frases) => frases.filter(Boolean).join(' ')
 function motivo(erro) {
   const texto = (typeof erro === 'string' ? erro : erro?.message ?? '').trim()
-  return texto.startsWith('Não deu certo') || texto === FRASE_NAO_ENCONTRADO ? '' : texto
+  if (!texto || texto.startsWith('Não deu certo') || texto === FRASE_NAO_ENCONTRADO) return ''
+  return /[.!?…]$/.test(texto) ? texto : `${texto}.` // a API às vezes manda o motivo sem ponto
 }
 const semAcesso = (erro) => erro?.status === 403
 // Leitura feita por POST (prévia do papel, abrir a conversa) recebe da rede a frase da gravação: nela não há o que conferir.

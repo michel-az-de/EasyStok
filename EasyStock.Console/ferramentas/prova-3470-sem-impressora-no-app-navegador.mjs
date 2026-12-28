@@ -202,13 +202,13 @@ try {
     assert.deepEqual({ impressoes: r.impressoes, abas: r.abas, navegou: r.navegou, quadros: r.quadros }, { impressoes: 0, abas: 0, navegou: false, quadros: 0 })
   })
 
-  await conferir('Exportar CSV do Financeiro', async () => {
+  await conferir('Exportar planilha do Financeiro', async () => {
     downloads = 0
     // Tela do celular medida no emulador: o aviso nascia no fim do relatório, fora dela.
     await page.setViewportSize({ width: 360, height: 652 })
     try {
       await page.goto(origem + '/#/m/financeiro/relatorios')
-      await page.getByRole('button', { name: 'Exportar CSV', exact: true }).click()
+      await page.getByRole('button', { name: 'Exportar planilha', exact: true }).click()
       const aviso = page.getByText(NAO_SALVA)
       await aviso.waitFor()
       await page.waitForTimeout(300)

@@ -1,3 +1,4 @@
+import { falhaDeEscrita } from './falha.js'
 import { mascaraTelefone } from './formato.js'
 const texto = (v) => typeof v === 'string' ? v.trim() || null : v ?? null
 const campos = (dados, nomes) => Object.fromEntries(nomes.map(nome => [nome, texto(dados[nome])]))
@@ -134,9 +135,10 @@ export function confirmacaoDeAtividade(tela, item) {
 }
 // A API responde sem acento e o 403 chega sem corpo: a frase diz o que fazer.
 export function mensagemDeAtividade(tela, ativar, erro) {
-  if (erro?.status === 403) return `Seu acesso não permite ${ativar ? 'reativar' : 'inativar'} ${SINGULAR_ATIVIDADE[tela]}. Peça a quem administra a loja.`
-  if (tela === 'fornecedores' && !ativar && /pedido aberto/i.test(erro?.message ?? '')) return 'Este fornecedor tem pedido de compra aberto ou em trânsito. Conclua ou cancele o pedido antes de inativar.'
-  return erro?.message || 'Não deu para concluir agora. Tente de novo.'
+  const oQue = `O ${SINGULAR_ATIVIDADE[tela]} não foi ${ativar ? 'reativado' : 'inativado'}.`
+  if (tela === 'fornecedores' && !ativar && /pedido aberto/i.test(erro?.message ?? ''))
+    return falhaDeEscrita(oQue, { status: erro.status, message: 'Este fornecedor tem pedido de compra aberto ou em trânsito. Conclua ou cancele o pedido antes de inativar.' })
+  return falhaDeEscrita(oQue, erro)
 }
 // #2849: os dados de contato da ficha em leitura. Telefone, e-mail e documento aparecem sempre (vazio vira
 // null e a tela diz "Não informado"); o resto só entra preenchido. Com endereço na lista do cadastro, o

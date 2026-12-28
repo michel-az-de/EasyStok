@@ -244,7 +244,7 @@ test('a planilha de Clientes leva contato, situação e o relacionamento com a l
     relacao: { estagio: 'recorrente', emRisco: true, compras: 4, gastoTotal: 480.5, ticketMedio: 120.13, ultimaCompraEm: '2026-11-20T18:00:00Z', criadoEm: '2025-03-02T10:00:00Z', tags: ['vip_natal'] } }
   const spec = planilhaDeClientes([cliente], { total: 1, cortado: false }, new Date(2026, 11, 4, 12, 13))
   assert.equal(spec.nome, 'clientes-2026-12-04.xlsx')
-  assert.deepEqual(spec.colunas.map((c) => c.titulo), ['Nome', 'Telefone', 'E-mail', 'Situação', 'Estágio', 'Em risco', 'Compras', 'Gasto total', 'Ticket médio', 'Última compra', 'Cliente desde', 'Tags'])
+  assert.deepEqual(spec.colunas.map((c) => c.titulo), ['Nome', 'Telefone', 'E-mail', 'Situação', 'Estágio', 'Em risco', 'Compras', 'Gasto total', 'Valor médio', 'Última compra', 'Cliente desde', 'Tags'])
   const linha = linhaDa(spec, cliente)
   assert.deepEqual([linha[0], linha[2], linha[3], linha[5], linha[6], linha[7], linha[8], linha[9], linha[10], linha[11]],
     ['Bia Souza', 'bia@exemplo.com', 'Cliente', true, 4, 480.5, 120.13, new Date('2026-11-20T18:00:00Z'), new Date('2025-03-02T10:00:00Z'), 'vip natal'])

@@ -18,7 +18,7 @@ export function useFechamentosLegados() {
       .then((lista) => { if (!controle.signal.aborted) setEstado({ carregando: false, erro: null, ...lista }) })
       .catch((falha) => {
         if (controle.signal.aborted) return
-        setEstado({ ...CARREGANDO, carregando: false, erro: falha?.message || 'Não deu certo. Tente de novo.' })
+        setEstado({ ...CARREGANDO, carregando: false, erro: falha?.message || 'Não deu certo. Tente de novo.', falha })
       })
     return () => controle.abort()
   }, [tentativa])

@@ -15,10 +15,10 @@
 .acao { display: grid; gap: 2px; width: 100%; margin: 0; padding: 0; list-style: none; font-size: var(--t-apoio); }
 .acao li { display: flex; align-items: center; gap: var(--e-2); min-height: 28px; }
 .n { min-width: 2ch; font-family: var(--f-dado); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.acao li.perigo { color: var(--erro); font-weight: 600; }
 .zero { color: var(--tinta-3); }
 .filtro { display: inline-flex; align-items: center; gap: var(--e-2); min-height: 28px; margin-inline: calc(-1 * var(--e-2)); padding: 0 var(--e-2); border: 1px solid transparent; border-radius: var(--r-1); background: none; color: var(--tinta); font: inherit; font-size: var(--t-apoio); text-align: start; cursor: pointer; }
 .filtro.atencao { color: var(--alerta); font-weight: 600; }
+.filtro.perigo { color: var(--erro); font-weight: 600; }
 .filtro:hover:not(:disabled) { background: var(--elevado); text-decoration: underline; text-underline-offset: 3px; }
 .filtro:focus-visible { outline: var(--anel-foco); outline-offset: 1px; }
 .filtro[aria-pressed='true'] { border-color: var(--marca); background: var(--marca-claro); color: var(--tinta); }

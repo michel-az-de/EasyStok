@@ -9,7 +9,7 @@ import css from './abaCaixa.module.css'
 // reaproveitando a MESMA ação `marcarEstorno`). Mesmo padrão de campo e
 // validação de `features/ficha-cliente/BlocoOcorrencia.jsx` ("Confirmar
 // reembolso"), só que sem valor parcial: aqui é o toque único do caixa.
-export function PromptEstorno({ rotulo, aoCancelar, aoConfirmar, enviando = false }) {
+export function PromptEstorno({ rotulo, aoCancelar, aoConfirmar, enviando = false, erro = null }) {
   const [motivo, setMotivo] = useState('')
   return (
     <div className={css.promptEstorno}>
@@ -33,6 +33,7 @@ export function PromptEstorno({ rotulo, aoCancelar, aoConfirmar, enviando = fals
           {enviando ? 'Estornando…' : 'Confirmar estorno'}
         </Botao>
       </p>
+      {erro}
     </div>
   )
 }

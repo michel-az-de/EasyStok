@@ -52,6 +52,12 @@ const casos = [
     const e = await erroDa(corpo(409, { error: { code: 'C', message: 'Conflito de concorrência', detail: 'O pedido mudou. Atualize a lista.' } }))
     assert.equal(falhaDeLeitura('O pedido não abriu.', e), 'O pedido não abriu. O pedido mudou. Atualize a lista.')
   }],
+  ['o motivo que a API manda sem ponto não cola na frase seguinte', async () => {
+    const negado = await erroDa(corpo(403, { error: { code: 'FORBIDDEN', message: 'Acesso negado', detail: 'Só a gerência vê o financeiro' } }))
+    assert.equal(falhaDeLeitura('A conta não abriu.', negado), 'A conta não abriu. Só a gerência vê o financeiro. Peça a quem administra a loja.')
+    assert.equal(falhaDeEscrita('A conta não foi salva.', { status: 422, message: 'Valor acima do limite' }, { fica: CONTINUA_AQUI }), `A conta não foi salva. Valor acima do limite. ${CONTINUA_AQUI}`)
+    assert.equal(falhaDeLeitura('A conta não abriu.', { status: 409, message: 'Conta fechada!' }), 'A conta não abriu. Conta fechada!')
+  }],
   ['o que sumiu diz o motivo da API e pede a lista nova', async () => {
     const e = await erroDa(sumiu())
     assert.equal(falhaDeLeitura('O pedido não abriu.', e), 'O pedido não abriu. Pedido não encontrado.')

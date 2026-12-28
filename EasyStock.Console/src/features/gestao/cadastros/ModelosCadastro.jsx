@@ -18,6 +18,7 @@ import { Pilula } from '../../../componentes/Pilula'
 import { Vazio } from '../../../componentes/Vazio'
 import { dicaDasVariaveis } from '../../../dominio/variaveisDoModelo'
 import { EVENTOS_MODELO, MENSAGEM_CADASTRO_REPETIDO, NOMES_CANAIS_MODELO, novoModeloCadastro, temProximaPagina } from '../../../dominio/cadastros'
+import { CONTINUA_AQUI, falhaDeEscrita } from '../../../dominio/falha'
 import css from './cadastros.module.css'
 
 // Limite do nome no servidor; o editor avisa enquanto se digita e explica o botão parado.
@@ -126,7 +127,10 @@ function EditorModelo({ contexto, editor, aoMudar, aoFechar, aoSalvo }) {
     try {
       if (salvar) { await salvarCadastro('modelos', dados, contexto); aoSalvo() }
       else mostrarPrevia(await previaModeloCadastro(dados, contexto))
-    } catch (e) { falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO : e.message) } finally { emVoo.current = false; ocupar(false) }
+    } catch (e) {
+      falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO
+        : salvar ? falhaDeEscrita('O cadastro não foi salvo.', e, { fica: CONTINUA_AQUI, comChave: !dados.id }) : e.message)
+    } finally { emVoo.current = false; ocupar(false) }
   }
   function enviar(e) {
     e.preventDefault()

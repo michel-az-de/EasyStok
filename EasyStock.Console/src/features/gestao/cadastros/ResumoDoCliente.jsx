@@ -9,12 +9,11 @@ import { baixarPdf } from '../../../componentes/pdfNoNavegador'
 import { dadosDeContato, situacaoDaLinha, telefoneCadastro } from '../../../dominio/cadastros'
 import { nomeExibido } from '../../../dominio/nomeDoContato'
 import { quadroDoCliente } from '../../../dominio/fichaCliente'
+import { falhaDeEscrita, falhaDeLeitura } from '../../../dominio/falha'
 import { avisoDeCelularBr } from '../../../dominio/validacaoDoCadastro'
 import { mesPorExtenso } from '../../../dominio/formato'
 import css from './cadastros.module.css'
 import perfil from './perfilDoCliente.module.css'
-
-const FALHA = { foto: 'Não foi possível alterar a foto. Tente de novo.', pdf: 'Não foi possível baixar a ficha. Tente de novo.' }
 
 // #2849: o topo da ficha do cliente, sempre em leitura e sempre na mesma ordem: quem é e a situação, os
 // números (com as palavras da Ficha do Atendimento) e os dados de contato. O formulário fica atrás de
@@ -32,17 +31,18 @@ export function ResumoDoCliente({ dados, relacionamento, carregando, editando, a
   const quadro = quadroDoCliente(relacionamento)
   const nome = nomeExibido({ nome: dados.nome, telefone: telefoneCadastro(dados) })
 
-  async function executar(tipo, acao) {
+  async function executar(tipo, acao, descrever) {
     if (ocupado) return
     ocupar(tipo); falhar(null)
-    try { await acao() } catch (falha) { falhar(falha.message || FALHA[tipo]) } finally { ocupar(null) }
+    try { await acao() } catch (e) { falhar(descrever(e)) } finally { ocupar(null) }
   }
   const mudarFoto = (escolhido = null) => executar('foto', async () => {
     if (escolhido) await enviarFotoCliente(dados.id, escolhido)
     else await removerFotoCliente(dados.id)
     aoMudarFoto()
-  })
-  const baixar = () => executar('pdf', async () => baixarPdf(await gerarFichaClientePdf(dados.id)))
+  }, (e) => falhaDeEscrita(escolhido ? 'A foto não foi salva.' : 'A foto não foi removida.', e))
+  const baixar = () => executar('pdf', async () => baixarPdf(await gerarFichaClientePdf(dados.id)),
+    (e) => falhaDeLeitura('A ficha em PDF não foi baixada.', e))
 
   // #3249 (#3155): o principal que o Novo pedido recusa ganha o selo e o motivo no cartão, à vista em qualquer aba.
   const avisoDoTelefone = avisoDeCelularBr(telefoneCadastro(dados) ?? '')
@@ -81,7 +81,7 @@ export function ResumoDoCliente({ dados, relacionamento, carregando, editando, a
     </dl>}
     {!editando && <dl className={`${css.contatoCliente} ${perfil.contatos}`} aria-label="Dados de contato">
       {dadosDeContato(dados).map(d => <div key={d.rotulo}><dt>{d.rotulo}</dt><dd className={d.valor ? undefined : css.naoInformado}>{d.valor ?? 'Não informado'}</dd>
-        {d.rotulo === 'Telefone' && avisoDoTelefone && <dd className={perfil.selo}><Pilula tom="aviso" fina titulo={avisoDoTelefone}>Sem Novo pedido</Pilula></dd>}
+        {d.rotulo === 'Telefone' && avisoDoTelefone && <dd className={perfil.selo}><Pilula tom="aviso" fina titulo={avisoDoTelefone}>Não abre pedido</Pilula></dd>}
       </div>)}
     </dl>}
     {!editando && avisoDoTelefone && <p className={css.legenda}>{avisoDoTelefone}</p>}

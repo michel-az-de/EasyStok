@@ -268,7 +268,7 @@ await confere('C13 vitrine desligada vira aviso acionável', () => {
   assert.equal(plano.lojaDesligada({ status: 404, codigo: 'NOT_FOUND', message: 'A empresa não tem vitrine ativa.' }), false)
   // #3154: diz quem liga, sem o termo interno "vitrine".
   assert.equal(texto, 'Loja online desligada: sem cardápio. Peça ao suporte do EasyStok para ligar.')
-  assert.equal(plano.avisoDoCardapio({ status: 500, message: 'Fora' }), 'Cardápio: Fora')
+  assert.equal(plano.avisoDoCardapio({ status: 500, message: 'Fora.' }), 'O cardápio não carregou. Fora.')
 })
 await confere('C13 escolher janela e criar pedido limpam o aviso velho', async () => {
   const despachos = []

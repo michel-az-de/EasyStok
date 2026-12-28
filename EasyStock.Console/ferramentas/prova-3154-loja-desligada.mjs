@@ -14,7 +14,7 @@ const { buscarDestinosDoConsole, modulosDoHall } = await import('../src/dominio/
 const aviso = avisoDoCardapio({ status: 200, codigo: 'VITRINE_DESLIGADA', message: 'A empresa não tem vitrine ativa.' })
 assert.match(aviso, /suporte do EasyStok/, 'diz quem liga a loja')
 assert.doesNotMatch(aviso, /vitrine/i, 'sem o termo interno')
-assert.equal(avisoDoCardapio({ status: 500, message: 'Fora' }), 'Cardápio: Fora', 'outra falha segue como antes')
+assert.equal(avisoDoCardapio({ status: 500, message: 'Fora.' }), 'O cardápio não carregou. Fora.', 'outra falha diz o que não carregou, com o motivo')
 
 // 2. Sem itens e com o cardápio recusado, o Continuar diz o motivo real, curto (a frase inteira fica no corpo da etapa).
 assert.equal(motivoDeBloqueio({ passo: 'itens', itens: [], cardapio: { tipo: 'falhou', mensagem: aviso, lojaDesligada: true } }), 'Loja online desligada')

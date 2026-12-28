@@ -7,12 +7,12 @@ export function useConsultaFinanceira(carregar) {
   const versao = useRef(0)
   const recarregar = useCallback(async () => {
     const atual = ++versao.current
-    setCarga((antes) => ({ ...antes, carregando: true, erro: null }))
+    setCarga((antes) => ({ ...antes, carregando: true, erro: null, falha: null }))
     try {
       const dados = await carregar()
       if (versao.current === atual) setCarga({ dados, erro: null, carregando: false })
     } catch (erro) {
-      if (versao.current === atual) setCarga({ dados: null, erro: erro.message, carregando: false })
+      if (versao.current === atual) setCarga({ dados: null, erro: erro.message, falha: erro, carregando: false })
     }
   }, [carregar])
   useEffect(() => { recarregar(); return () => { versao.current += 1 } }, [recarregar])
@@ -32,7 +32,7 @@ export function useOperacaoFinanceira(aoGravar) {
       setEstado({ ocupado: false, erro: null })
       return true
     } catch (erro) {
-      setEstado({ ocupado: false, erro: erro.message })
+      setEstado({ ocupado: false, erro: erro.message, falha: erro })
       return false
     } finally { emCurso.current = false }
   }

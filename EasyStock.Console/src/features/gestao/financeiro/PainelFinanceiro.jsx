@@ -18,12 +18,13 @@ import { Explicacao } from '../../../componentes/Explicacao'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendentes'
 import { useConsultaFinanceira, listarContasFinanceiras, listarContasEmAberto, obterContaFinanceira, obterResumoFinanceiro, obterExtratoFinanceiro, obterRelatorioFinanceiro, listarCategoriasFinanceiras, listarCentrosFinanceiros, emitirContaFinanceira, cancelarContaFinanceira, estornarParcelaFinanceira, removerParcelaFinanceira, inativarCadastroFinanceiro, reativarCadastroFinanceiro } from '../../../aplicacao/useFinanceiroApi'
-import { nomeDoTipoDeCategoria, STATUS_CONTAS, nomeStatusConta, tomDoStatusConta, nomeStatusPagamento, palavrasDoLado, statusDaConta, parcelasDoDia, somaSaldos, diaFinanceiro, periodoFinanceiro, mesFinanceiro, CHIPS_CONTAS, CHIP_PADRAO, planoDoChip, filtrosDaApi, saldoPrevisto30d, aReceberAte30d, aPagarAte30d, escalaDasBarras, faltaDaLista, FAIXA_DO_CHIP, linhaDaConta, somaDoPrazo, descricaoDoMovimento, ordenarPorVencimento, paginaDaLista, paginaValida, TAMANHO_PAGINA, proximaParcela, parcelaEmAberto, valorLancado, podeEditarConta, podeRegistrarNaConta, cancelamentoExigeEstorno, hashDoChip, chipDaHash } from '../../../dominio/financeiro'
+import { nomeDoTipoDeCategoria, STATUS_CONTAS, nomeStatusConta, tomDoStatusConta, nomeStatusPagamento, palavrasDoLado, statusDaConta, parcelasDoDia, somaSaldos, diaFinanceiro, periodoFinanceiro, mesFinanceiro, CHIPS_CONTAS, CHIP_PADRAO, planoDoChip, filtrosDaApi, saldoPrevisto30d, aReceberAte30d, aPagarAte30d, escalaDasBarras, falhaFinanceira, faltaDaLista, FAIXA_DO_CHIP, linhaDaConta, somaDoPrazo, descricaoDoMovimento, ordenarPorVencimento, paginaDaLista, paginaValida, TAMANHO_PAGINA, proximaParcela, parcelaEmAberto, valorLancado, podeEditarConta, podeRegistrarNaConta, cancelamentoExigeEstorno, hashDoChip, chipDaHash } from '../../../dominio/financeiro'
 import { dataPorExtenso, moeda } from '../../../dominio/formato'
 import { avisoDeDevolucoesNoExtrato, nomeDoMetodoCaixa } from '../../../dominio/caixa'
 import { hashDoModulo } from '../../../dominio/modulos'
+import { falhaDeLeitura } from '../../../dominio/falha'
 import { PedidosPorAnuncio } from './PedidosPorAnuncio'
-import { ModalContaFinanceira, ModalPagamentoFinanceiro, ModalConfirmacaoFinanceira, ModalCadastroFinanceiro, ModalParcelaFinanceira, ErroFinanceiro } from './ModaisFinanceiras'
+import { ModalContaFinanceira, ModalPagamentoFinanceiro, ModalConfirmacaoFinanceira, ModalCadastroFinanceiro, ModalParcelaFinanceira, ErroFinanceiro, FalhaFinanceira } from './ModaisFinanceiras'
 import css from './financeiro.module.css'
 
 // #2258 (F7): um ícone por atalho; antes "Contas a pagar" e "Caixa do dia" desenhavam o mesmo.
@@ -35,6 +36,8 @@ const dataCurta = (valor) => diaFinanceiro(valor).split('-').reverse().join('/')
 const agruparPorDia = (linhas) => [...linhas.reduce((dias, item) => dias.set(diaFinanceiro(item.em), [...(dias.get(diaFinanceiro(item.em)) ?? []), item]), new Map())]
 const somaDosLados = (linhas, lado) => linhas.filter((item) => !item.estornado && item.lado === lado).reduce((soma, item) => soma + Math.round(item.valor * 100), 0) / 100
 const nomeDoDia = (dia) => (dia === diaFinanceiro() ? 'Hoje' : dia.split('-').reverse().join('/'))
+// #4124: "Previsto" separa o que vence no período do "em aberto" da Visão geral.
+const COLUNAS_DO_FLUXO = ['Período', 'Previsto a pagar', 'Previsto a receber', 'Pago', 'Recebido', 'Saldo realizado']
 const carregarCadastros = async () => { const [categorias, centros] = await Promise.all([listarCategoriasFinanceiras(), listarCentrosFinanceiros()]); return { categorias, centros } }
 const pagoNaConta = (conta) => conta.totalPago ?? conta.totalRecebido
 const podeVer = (acoes, lado) => acoes[lado === 'pagar' ? 'visualizarContasPagar' : 'visualizarContasReceber'] === true
@@ -51,8 +54,8 @@ function quandoVence(parcela) {
 // #3393: a data da coluna de vencimento fica vermelha só quando a parcela venceu e ainda falta.
 const atrasada = (conta, parcela) => Boolean(parcela) && conta.status !== 'Cancelada' && parcelaEmAberto(parcela) && diaFinanceiro(parcela.dataVencimento) < diaFinanceiro()
 
-function EstadoFinanceiro({ consulta, children }) {
-  if (consulta.erro) return <div className={css.painel}><ErroFinanceiro erro={consulta.erro} /><Botao icone="refresh-cw" onClick={consulta.recarregar}>Tentar de novo</Botao></div>
+function EstadoFinanceiro({ oQue, consulta, aoAtualizar, children }) {
+  if (consulta.erro) return <FalhaFinanceira oQue={oQue} consulta={consulta} aoAtualizar={aoAtualizar} />
   if (consulta.carregando && !consulta.dados) return <EsqueletoDeLista linhas={4} altura="var(--toque)">Carregando financeiro…</EsqueletoDeLista>
   return <div className={css.estado} aria-busy={consulta.carregando}>{children}</div>
 }
@@ -68,7 +71,7 @@ function SaldoPrevisto({ resumo }) {
   const receber = aReceberAte30d(resumo), pagar = aPagarAte30d(resumo)
   const [largReceber, largPagar] = escalaDasBarras([receber, pagar])
   return <section className={css.saldo} aria-label="A receber menos a pagar até 30 dias, com as vencidas">
-    <div className={css.saldoNumero}><span>A receber menos a pagar · vencidas e próximos 30 dias</span><strong className={tomDoSaldo(saldo)}>{comSinal(saldo)}</strong><small>Sem o dinheiro em caixa e sem os pedidos sem conta.</small></div>
+    <div className={css.saldoNumero}><span>A receber menos a pagar · vencidas e próximos 30 dias</span><strong className={tomDoSaldo(saldo)}>{comSinal(saldo)}</strong><small>Não conta o dinheiro que já está no caixa nem os pedidos a receber.</small></div>
     <div className={css.barrasSaldo} aria-hidden="true">
       <span>A receber</span><span className={css.trilhoBarra}><i className={css.barraRecebido} style={{ width: `${largReceber}%` }} /></span>
       <span>A pagar</span><span className={css.trilhoBarra}><i className={css.barraPago} style={{ width: `${largPagar}%` }} /></span>
@@ -81,7 +84,7 @@ function BlocoDoLado({ nome, total, vencido, proximos, contas, noMes, rotuloDoMe
     <ul className={css.apoioLado}>
       <li className={vencido > 0 ? css.valorSaida : undefined}><span>Vencidas</span><b>{moeda(vencido)}</b></li>
       <li><span>Vence nos próximos 30 dias · {contas} {contas === 1 ? 'conta' : 'contas'}</span><b>{moeda(proximos)}</b></li>
-      <li><span><span>{rotuloDoMes}</span> <small>contas, pedidos e Caixa</small></span><b>{moeda(noMes)}</b></li>
+      <li><span><span>{rotuloDoMes}</span> <small>soma contas, pedidos e Caixa</small></span><b>{moeda(noMes)}</b></li>
     </ul>
     {children}
   </Numero>
@@ -121,7 +124,7 @@ function ResumoFinanceiro() {
   const consulta = useConsultaFinanceira(carregar)
   const [pagamento, setPagamento] = useState(null)
   const resumo = consulta.dados?.resumo
-  return <EstadoFinanceiro consulta={consulta}>{resumo && <div className={css.painel}>
+  return <EstadoFinanceiro oQue="A visão geral não carregou." consulta={consulta}>{resumo && <div className={css.painel}>
     <TopoDaTela titulo="Visão geral"><BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar} /></TopoDaTela>
     {verPagar && verReceber && <SaldoPrevisto resumo={resumo} />}
     {/* Quem só vê um lado não vê os números do outro (#2105, achado 10). */}
@@ -212,6 +215,7 @@ function ContasFinanceiras({ lado }) {
     try { history.replaceState(null, '', hashDoChip(lado, id)) } catch { /* a rota segue a mesma */ }
   }
   const campo = (nome, valor) => setAvancado((atual) => ({ ...atual, [nome]: valor }))
+  const limparBuscaEFiltros = () => { clearTimeout(espera.current); setBusca(''); aplicarBusca(''); escolherChip(CHIP_PADRAO) }
   const selecionar = (conta) => { setSelecionadaId(conta.id); if (telaEstreita()) setDetalheId(conta.id) }
   const comAvancado = Object.values(avancadoAplicado).some(Boolean)
   const faltaNaLista = faltaDaLista(consulta.dados?.itens ?? [])
@@ -252,10 +256,10 @@ function ContasFinanceiras({ lado }) {
         : faltaNaLista > 0 && <Numero rotulo={`Falta ${lado} ${onde}`} valor={moeda(faltaNaLista)} apoio="com todas as parcelas" />}
       {doPrazo === null && vencidoNaLista > 0 && <Numero rotulo={`Já vencido ${onde}`} valor={moeda(vencidoNaLista)} tom="perigo" />}
     </Numeros>}
-    <EstadoFinanceiro consulta={consulta}>
+    <EstadoFinanceiro oQue={`As contas a ${lado} não carregaram.`} consulta={consulta}>
       <div className={selecionada ? css.comContexto : css.painel}>
         <div className={css.painel}>
-          {consulta.dados?.itens.length === 0 && <Vazio icone={lado === 'receber' ? 'entrada' : 'recibo'} acao={buscaAplicada || comAvancado ? undefined : chip !== 'todas' ? <Botao onClick={() => escolherChip('todas')}>Ver todas</Botao> : podeGerenciar ? <Botao icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Cadastrar a primeira conta</Botao> : undefined} titulo={buscaAplicada || comAvancado ? 'Nenhuma conta encontrada' : chip === 'todas' ? `Nenhuma conta a ${lado} ainda` : 'Nenhuma conta nesta lista'}>{buscaAplicada || comAvancado ? 'Limpe a busca ou os filtros para ver mais contas.' : chip === 'todas' ? `Use Nova conta a ${lado}, no topo, para acompanhar vencimentos e pagamentos.` : 'Escolha Todas para ver as demais ou cadastre uma conta nova.'}</Vazio>}
+          {consulta.dados?.itens.length === 0 && <Vazio icone={lado === 'receber' ? 'entrada' : 'recibo'} acao={buscaAplicada || comAvancado ? <Botao onClick={limparBuscaEFiltros}>Limpar busca e filtros</Botao> : chip !== 'todas' ? <Botao onClick={() => escolherChip('todas')}>Ver todas</Botao> : podeGerenciar ? <Botao icone="mais" aria-haspopup="dialog" onClick={() => setNova(true)}>Cadastrar a primeira conta</Botao> : undefined} titulo={buscaAplicada || comAvancado ? 'Nenhuma conta encontrada' : chip === 'todas' ? `Nenhuma conta a ${lado} ainda` : 'Nenhuma conta nesta lista'}>{buscaAplicada || comAvancado ? 'Limpe a busca ou os filtros para ver mais contas.' : chip === 'todas' ? `Use Nova conta a ${lado}, no topo, para acompanhar vencimentos e pagamentos.` : 'Escolha Todas para ver as demais ou cadastre uma conta nova.'}</Vazio>}
           <ul className={css.lista}>{consulta.dados?.itens.map((conta) => {
             const linha = linhaDaConta(conta, chipLigado, lado)
             const { parcela } = linha
@@ -293,7 +297,7 @@ function ContasFinanceiras({ lado }) {
 }
 
 function EstadoCadastroEmModal({ consulta, aoFechar, children }) {
-  return consulta.dados && !consulta.erro ? children : <Modal titulo="Cadastros financeiros" aoFechar={aoFechar}><EstadoFinanceiro consulta={consulta} /></Modal>
+  return consulta.dados && !consulta.erro ? children : <Modal titulo="Cadastros financeiros" aoFechar={aoFechar}><EstadoFinanceiro oQue='As categorias e os centros de custo não carregaram.' consulta={consulta} /></Modal>
 }
 
 function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGravar }) {
@@ -307,25 +311,25 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
   const cancelada = conta?.status === 'Cancelada'
   const motivoCancelamento = cancelamentoExigeEstorno(conta) ? `Estorne o ${palavras.registro} parcial antes de cancelar a conta.` : null
   return <Modal titulo={conta?.descricao ?? 'Detalhes da conta'} aoFechar={aoFechar} largura="min(900px, calc(100vw - 24px))">
-    <EstadoFinanceiro consulta={consulta}>{conta && <div className={css.painel}>
+    <EstadoFinanceiro oQue="Esta conta não abriu." consulta={consulta} aoAtualizar={() => { aoFechar(); aoGravar() }}>{conta && <div className={css.painel}>
       <div className={css.barra}><SituacaoConta status={statusDaConta(conta)} lado={lado} /><div className={css.acoes}>{podeGerenciar && <>
         {podeEditarConta(conta, podeGerenciar) && <Botao aria-haspopup="dialog" onClick={() => setModal({ tipo: 'editar' })}>Editar conta</Botao>}
-        {conta.status === 'Rascunho' && <><Botao aria-haspopup="dialog" onClick={() => setModal({ tipo: 'parcela' })}>Adicionar parcela</Botao><Botao variante="primario" aria-haspopup="dialog" onClick={() => confirmar('Emitir conta', 'A conta emitida passa a compor os vencimentos do financeiro.', () => emitirContaFinanceira(lado, id))}>Emitir conta</Botao></>}
-        {!['Cancelada', 'Paga'].includes(conta.status) && <Botao aria-haspopup="dialog" disabled={Boolean(motivoCancelamento)} motivo={motivoCancelamento} onClick={() => confirmar('Cancelar conta', `A conta sai dos vencimentos e deixa de aceitar ${palavras.registros}. O que já foi ${palavras.feito.toLowerCase()} continua no histórico; para devolver um valor, estorne o registro na parcela. Escreva o motivo do cancelamento.`, (motivo) => cancelarContaFinanceira(lado, id, motivo), true, { salvar: 'Cancelar a conta', fechar: 'Voltar', variante: 'perigo' })}>Cancelar conta</Botao>}
+        {conta.status === 'Rascunho' && <><Botao aria-haspopup="dialog" onClick={() => setModal({ tipo: 'parcela' })}>Adicionar parcela</Botao><Botao variante="primario" aria-haspopup="dialog" onClick={() => confirmar('Emitir conta', 'A conta emitida passa a compor os vencimentos do financeiro.', () => emitirContaFinanceira(lado, id), false, { oQue: 'A conta não foi emitida.' })}>Emitir conta</Botao></>}
+        {!['Cancelada', 'Paga'].includes(conta.status) && <Botao aria-haspopup="dialog" disabled={Boolean(motivoCancelamento)} motivo={motivoCancelamento} onClick={() => confirmar('Cancelar conta', `A conta sai dos vencimentos e deixa de aceitar ${palavras.registros}. O que já foi ${palavras.feito.toLowerCase()} continua no histórico; para devolver um valor, estorne o registro na parcela. Escreva o motivo do cancelamento.`, (motivo) => cancelarContaFinanceira(lado, id, motivo), true, { oQue: 'A conta não foi cancelada.', salvar: 'Cancelar a conta', fechar: 'Voltar', variante: 'perigo' })}>Cancelar conta</Botao>}
       </>}</div></div>
       <dl className={css.detalhes}>{cancelada
         ? <><div><dt>Valor lançado</dt><dd>{moeda(valorLancado(conta))}</dd></div><div><dt>Situação</dt><dd>Cancelada: nada mais a {lado}</dd></div></>
         : <><div><dt>Valor total</dt><dd>{moeda(conta.valorTotal)}</dd></div><div><dt>Falta {lado}</dt><dd>{moeda(conta.pendente)}</dd></div></>}
-        <div><dt>Categoria</dt><dd>{cadastros.dados?.categorias?.find((item) => item.id === conta.categoriaFinanceiraId)?.nome ?? 'Categoria indisponível'}</dd></div><div><dt>Centro de custo</dt><dd>{cadastros.dados?.centros.find((item) => item.id === conta.centroCustoId)?.nome ?? 'Sem centro de custo'}</dd></div></dl>
+        <div><dt>Categoria</dt><dd>{cadastros.dados?.categorias?.find((item) => item.id === conta.categoriaFinanceiraId)?.nome ?? (cadastros.erro ? 'Não carregou' : 'Categoria indisponível')}</dd></div><div><dt>Centro de custo</dt><dd>{cadastros.dados?.centros.find((item) => item.id === conta.centroCustoId)?.nome ?? (cadastros.erro ? 'Não carregou' : 'Sem centro de custo')}</dd></div></dl>
       {conta.observacoes && <p>{conta.observacoes}</p>}
       {conta.parcelas.map((parcela) => {
         const parcelaCancelada = cancelada || parcela.status === 'Cancelada'
         return <section key={parcela.id} className={css.parcela} aria-label={`Parcela ${parcela.numero}`}>
           <div className={css.barra}><h3>Parcela {parcela.numero} · {parcelaCancelada ? 'Cancelada' : `vence ${dataCurta(parcela.dataVencimento)}`}</h3><span className={css.valor}>{moeda(parcela.valor)}{parcelaCancelada ? '' : parcela.saldo > 0 ? ` · Falta ${moeda(parcela.saldo)}` : ` · ${palavras.feito}`}</span></div>
           <div className={css.acoes}>{podeGerenciar && parcelaEmAberto(parcela) && !['Rascunho', 'Cancelada'].includes(conta.status) && <Botao variante="primario" aria-haspopup="dialog" onClick={() => setModal({ tipo: 'pagamento', parcela })}>{lado === 'pagar' ? 'Registrar pagamento' : 'Registrar recebimento'}</Botao>}
-            {podeGerenciar && conta.status === 'Rascunho' && conta.parcelas.length > 1 && <Botao aria-haspopup="dialog" onClick={() => confirmar('Remover parcela', `Remover a parcela ${parcela.numero} de ${moeda(parcela.valor)} do rascunho?`, () => removerParcelaFinanceira(lado, id, parcela.id))}>Remover parcela</Botao>}
+            {podeGerenciar && conta.status === 'Rascunho' && conta.parcelas.length > 1 && <Botao aria-haspopup="dialog" onClick={() => confirmar('Remover parcela', `Remover a parcela ${parcela.numero} de ${moeda(parcela.valor)} do rascunho?`, () => removerParcelaFinanceira(lado, id, parcela.id), false, { oQue: 'A parcela não foi removida.' })}>Remover parcela</Botao>}
           </div>
-          {parcela.pagamentos.length ? <ul className={css.historico}>{parcela.pagamentos.map((pagamento) => <li key={pagamento.id}><div className={css.barra}><span>{dataCurta(pagamento.dataPagamento)} · {nomeDoMetodoCaixa(pagamento.metodo)} · {moeda(pagamento.valor)} · {nomeStatusPagamento(pagamento.status)}</span>{podeGerenciar && pagamento.status !== 'Estornado' && <Botao aria-haspopup="dialog" onClick={() => confirmar('Estornar registro', 'O estorno corrige o registro financeiro e o Caixa. Informe o motivo.', (motivo) => estornarParcelaFinanceira(lado, parcela.id, pagamento.id, motivo), true, { variante: 'perigo' })}>Estornar</Botao>}</div>{pagamento.observacao && <p className={css.apoio}>{pagamento.observacao}</p>}{pagamento.motivoEstorno && <p className={css.apoio}>Motivo: {pagamento.motivoEstorno}</p>}</li>)}</ul> : <p className={css.apoio}>Nenhum {palavras.registro} registrado nesta parcela.</p>}
+          {parcela.pagamentos.length ? <ul className={css.historico}>{parcela.pagamentos.map((pagamento) => <li key={pagamento.id}><div className={css.barra}><span>{dataCurta(pagamento.dataPagamento)} · {nomeDoMetodoCaixa(pagamento.metodo)} · {moeda(pagamento.valor)} · {nomeStatusPagamento(pagamento.status)}</span>{podeGerenciar && pagamento.status !== 'Estornado' && <Botao aria-haspopup="dialog" onClick={() => confirmar('Estornar registro', 'O estorno corrige o registro financeiro e o Caixa. Informe o motivo.', (motivo) => estornarParcelaFinanceira(lado, parcela.id, pagamento.id, motivo), true, { oQue: `O ${palavras.registro} não foi estornado.`, variante: 'perigo' })}>Estornar</Botao>}</div>{pagamento.observacao && <p className={css.apoio}>{pagamento.observacao}</p>}{pagamento.motivoEstorno && <p className={css.apoio}>Motivo: {pagamento.motivoEstorno}</p>}</li>)}</ul> : <p className={css.apoio}>Nenhum {palavras.registro} registrado nesta parcela.</p>}
         </section>
       })}
     </div>}</EstadoFinanceiro>
@@ -354,7 +358,7 @@ function ExtratoFinanceiro() {
   return <div className={css.painel}>
     <TopoDaTela titulo="Extrato"><Explicacao rotulo="O que entra no extrato">Tudo que entrou e saiu no período: Caixa, pedidos, vendas e as contas que o seu perfil pode ver. O que veio do Caixa aparece uma vez só, e os estornos continuam no histórico.</Explicacao></TopoDaTela>
     <form onSubmit={(e) => { e.preventDefault(); setPeriodo(rascunho) }}><BarraDeFiltros><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} /><Botao tipo="submit" variante="primario">Consultar extrato</Botao></BarraDeFiltros></form>
-    <EstadoFinanceiro consulta={consulta}><div className={css.painel}>
+    <EstadoFinanceiro oQue="O extrato não carregou." consulta={consulta}><div className={css.painel}>
       <Numeros className={css.indicadoresTres}><Indicador nome="Entradas" valor={total('receber')} /><Indicador nome="Saídas" valor={total('pagar')} /><Indicador nome="Resultado" valor={total('receber') - total('pagar')} sinal /></Numeros>
       {avisoDevolucoes && <output className={css.avisoAtencao}>{avisoDevolucoes}</output>}
       {!linhas.length && <Vazio icone="extrato" titulo="Sem movimentos no período">Escolha outro período e toque em Consultar extrato.</Vazio>}
@@ -386,7 +390,7 @@ function RelatoriosFinanceiros() {
   const [exportando, setExportando] = useState(false)
   const [erroExportacao, setErroExportacao] = useState(null)
   const campo = (nome, valor) => setRascunho((atual) => ({ ...atual, [nome]: valor }))
-  const tabela = <div className={css.tabelaRolavel}><table className={`${css.tabela} ${css.tabelaEmpilha}`}><caption className="sr">Fluxo de caixa previsto e realizado de {dataPorExtenso(filtros.inicio)} a {dataPorExtenso(filtros.fim)}</caption><thead><tr>{['Período', 'A pagar', 'A receber', 'Pago', 'Recebido', 'Saldo realizado'].map((nome) => <th scope="col" key={nome}>{nome}</th>)}</tr></thead><tbody>{consulta.dados?.map((item) => <tr key={item.inicioBucket ?? item.rotulo}><th scope="row">{item.rotulo}</th>{[item.previstoPagar, item.previstoReceber, item.realizadoPagar, item.realizadoReceber, item.realizadoReceber - item.realizadoPagar].map((valor, indice) => <td key={indice} data-rotulo={['A pagar', 'A receber', 'Pago', 'Recebido', 'Saldo realizado'][indice]}>{moeda(valor)}</td>)}</tr>)}</tbody></table></div>
+  const tabela = <div className={css.tabelaRolavel}><table className={`${css.tabela} ${css.tabelaEmpilha}`}><caption className="sr">Fluxo de caixa previsto e realizado de {dataPorExtenso(filtros.inicio)} a {dataPorExtenso(filtros.fim)}</caption><thead><tr>{COLUNAS_DO_FLUXO.map((nome) => <th scope="col" key={nome}>{nome}</th>)}</tr></thead><tbody>{consulta.dados?.map((item) => <tr key={item.inicioBucket ?? item.rotulo}><th scope="row">{item.rotulo}</th>{[item.previstoPagar, item.previstoReceber, item.realizadoPagar, item.realizadoReceber, item.realizadoReceber - item.realizadoPagar].map((valor, indice) => <td key={indice} data-rotulo={COLUNAS_DO_FLUXO[indice + 1]}>{moeda(valor)}</td>)}</tr>)}</tbody></table></div>
   // #3393: barras pareadas Recebido x Pago por período; a tabela abaixo é o texto equivalente.
   const linhasGrafico = consulta.dados ?? []
   const escala = escalaDasBarras(linhasGrafico.flatMap((item) => [item.realizadoReceber, item.realizadoPagar]))
@@ -400,24 +404,24 @@ function RelatoriosFinanceiros() {
     setExportando(true); setErroExportacao(null)
     try {
       const { baixarCsv } = await import('../../../componentes/baixarCsv')
-      baixarCsv(`financeiro-${filtros.inicio}-${filtros.fim}.csv`, ['Período', 'A pagar', 'A receber', 'Pago', 'Recebido', 'Saldo realizado'], consulta.dados.map((item) => [item.rotulo, item.previstoPagar, item.previstoReceber, item.realizadoPagar, item.realizadoReceber, item.realizadoReceber - item.realizadoPagar]))
-    } catch (erro) { setErroExportacao(erro.message) } finally { setExportando(false) }
+      baixarCsv(`financeiro-${filtros.inicio}-${filtros.fim}.csv`, COLUNAS_DO_FLUXO, consulta.dados.map((item) => [item.rotulo, item.previstoPagar, item.previstoReceber, item.realizadoPagar, item.realizadoReceber, item.realizadoReceber - item.realizadoPagar]))
+    } catch (erro) { setErroExportacao(falhaDeLeitura('A planilha não foi gerada.', falhaFinanceira(erro))) } finally { setExportando(false) }
   }
   const semRecorte = !filtros.categoriaId && !filtros.centroCustoId
   return <div className={css.painel}>
     <TopoDaTela titulo="Relatórios" />
     <Secao titulo="Fluxo de caixa" acoes={<>
-      <Explicacao rotulo="Como ler o fluxo de caixa">Previsto por vencimento; o período já vem até o fim do mês. {semRecorte ? 'Pago e Recebido somam contas, pedidos, vendas e movimentos do Caixa, como o Extrato.' : 'Com categoria ou centro de custo, Pago e Recebido são só das contas.'}</Explicacao>
+      <Explicacao rotulo="Como ler o fluxo de caixa">Previsto por vencimento; o período já vem até o fim do mês. Soma o que vence no período, inclusive o que já foi pago. {semRecorte ? 'Pago e Recebido somam contas, pedidos, vendas e movimentos do Caixa, como o Extrato.' : 'Com categoria ou centro de custo, Pago e Recebido são só das contas.'}</Explicacao>
       <BotaoIcone rotulo="Ampliar relatório" icone="ampliar" disabled={!consulta.dados?.length} aria-haspopup="dialog" onClick={() => setAberto(true)} />
-      <Botao icone="download" disabled={!consulta.dados?.length || exportando} onClick={exportar}><span><span className="sr-no-celular">Exportar </span>CSV</span></Botao>
+      <Botao icone="download" disabled={!consulta.dados?.length || exportando} onClick={exportar}>Exportar planilha</Botao>
     </>}>
       <form onSubmit={(e) => { e.preventDefault(); setFiltros(rascunho) }}><BarraDeFiltros><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} />
         <CampoSelecao rotulo="Agrupar por" value={rascunho.periodicidade} onChange={(e) => campo('periodicidade', e.target.value)} opcoes={['Diario', 'Semanal', 'Mensal'].map((valor) => ({ valor, rotulo: { Diario: 'Dia', Semanal: 'Semana', Mensal: 'Mês' }[valor] }))} />
         <CampoSelecao rotulo="Categoria" value={rascunho.categoriaId} onChange={(e) => campo('categoriaId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todas' }, ...(cadastros.dados?.categorias ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
         <CampoSelecao rotulo="Centro de custo" value={rascunho.centroCustoId} onChange={(e) => campo('centroCustoId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todos' }, ...(cadastros.dados?.centros ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
         <Botao tipo="submit" variante="primario">Gerar relatório</Botao>
-      </BarraDeFiltros></form><ErroFinanceiro erro={cadastros.erro} />
-      <EstadoFinanceiro consulta={consulta}><div className={css.painel}>{!semRecorte && <p className={css.aviso}>Previsto por vencimento; Pago e Recebido só das contas, porque pedidos e vendas não têm categoria nem centro de custo.</p>}{erroExportacao && <div ref={trazerParaATela}><ErroFinanceiro erro={erroExportacao} /></div>}{consulta.dados?.every((i) => !i.previstoPagar && !i.previstoReceber && !i.realizadoPagar && !i.realizadoReceber) && <p className={css.aviso}>Sem movimentos neste período. Cadastre contas ou registre vendas para ver o fluxo.</p>}{grafico}{tabela}</div></EstadoFinanceiro>
+      </BarraDeFiltros></form>{cadastros.erro && <FalhaFinanceira oQue='As categorias e os centros de custo não carregaram.' consulta={cadastros} />}
+      <EstadoFinanceiro oQue="O relatório não carregou." consulta={consulta}><div className={css.painel}>{!semRecorte && <p className={css.aviso}>Previsto por vencimento; Pago e Recebido só das contas, porque pedidos e vendas não têm categoria nem centro de custo.</p>}{erroExportacao && <div ref={trazerParaATela}><ErroFinanceiro erro={erroExportacao} /></div>}{consulta.dados?.every((i) => !i.previstoPagar && !i.previstoReceber && !i.realizadoPagar && !i.realizadoReceber) && <p className={css.aviso}>Sem movimentos neste período. Cadastre contas ou registre vendas para ver o fluxo.</p>}{grafico}{tabela}</div></EstadoFinanceiro>
     </Secao>
     {aberto && <Modal titulo="Relatório de fluxo de caixa" aoFechar={() => setAberto(false)} largura="min(1100px, calc(100vw - 24px))">{tabela}</Modal>}
   </div>
@@ -442,7 +446,7 @@ function CadastrosFinanceiros({ tipo }) {
   return <div className={css.painel}>
     <TopoDaTela titulo={titulo}>{podeGerenciar && <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={abrirNovo}>{nova}</Botao>}</TopoDaTela>
     {temCadastro && <BarraDeFiltros><CampoTexto rotulo={categoria ? 'Buscar categoria' : 'Buscar centro de custo'} rotuloOculto placeholder={categoria ? 'Buscar categoria' : 'Buscar centro de custo'} tipo="search" data-lupa value={busca} onChange={(e) => setBusca(e.target.value)} /></BarraDeFiltros>}
-    <EstadoFinanceiro consulta={consulta}>
+    <EstadoFinanceiro oQue={categoria ? 'As categorias não carregaram.' : 'Os centros de custo não carregaram.'} consulta={consulta}>
       <div className={categoria ? css.porTipo : css.listaUnica}>{grupos.map(([tipo, doGrupo]) => {
         const lista = <Linhas>{doGrupo.map((item) => {
           const ativo = categoria ? item.ativa : item.ativo
@@ -462,8 +466,8 @@ function CadastrosFinanceiros({ tipo }) {
         : <Vazio icone={categoria ? 'etiqueta' : 'alvo'} titulo={categoria ? 'Nenhuma categoria ainda' : 'Nenhum centro de custo ainda'} acao={podeGerenciar ? <Botao icone="mais" aria-haspopup="dialog" onClick={abrirNovo}>{categoria ? 'Cadastrar a primeira categoria' : 'Cadastrar o primeiro centro'}</Botao> : undefined}>{categoria ? 'Categorias como Aluguel ou Fornecedores organizam as contas.' : 'Centros como Cozinha ou Entregas mostram quanto cada área gasta.'}</Vazio>)}
     </EstadoFinanceiro>
     {modal?.tipo === 'editar' && <ModalCadastroFinanceiro tipo={tipo} item={modal.item} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
-    {modal?.tipo === 'reativar' && <ModalConfirmacaoFinanceira titulo="Reativar cadastro" descricao={`Reativar ${modal.item.nome}? Volta a aparecer na escolha das contas novas.`} acao={() => reativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
-    {modal?.tipo === 'inativar' && <ModalConfirmacaoFinanceira titulo={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} salvar={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} variante="perigo" descricao={`Inativar ${modal.item.nome}? As contas existentes conservam seu histórico.`} acao={() => inativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
+    {modal?.tipo === 'reativar' && <ModalConfirmacaoFinanceira oQue={categoria ? 'A categoria não foi reativada.' : 'O centro de custo não foi reativado.'} titulo="Reativar cadastro" descricao={`Reativar ${modal.item.nome}? Volta a aparecer na escolha das contas novas.`} acao={() => reativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
+    {modal?.tipo === 'inativar' && <ModalConfirmacaoFinanceira oQue={categoria ? 'A categoria não foi inativada.' : 'O centro de custo não foi inativado.'} titulo={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} salvar={categoria ? 'Inativar categoria' : 'Inativar centro de custo'} variante="perigo" descricao={`Inativar ${modal.item.nome}? As contas existentes conservam seu histórico.`} acao={() => inativarCadastroFinanceiro(categoria ? tipo : 'centros-custo', modal.item.id)} aoFechar={() => setModal(null)} aoGravar={consulta.recarregar} />}
   </div>
 }
 

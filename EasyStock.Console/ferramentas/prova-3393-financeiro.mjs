@@ -122,7 +122,7 @@ caso('#3393 extrato: o nome vem primeiro e a parcela só quando há mais de uma;
 
 caso('#3393 visão geral: herói do saldo só com os dois lados e diz o que fica de fora', () => {
   assert.match(painel, /verPagar && verReceber && <SaldoPrevisto/)
-  assert.match(painel, /Sem o dinheiro em caixa e sem os pedidos sem conta/)
+  assert.match(painel, /Não conta o dinheiro que já está no caixa nem os pedidos a receber/)
   // Polimento: a parte vencida passou para o bloco de cada lado, em vermelho.
   assert.match(painel, /<li className=\{vencido > 0 \? css\.valorSaida : undefined\}><span>Vencidas<\/span><b>\{moeda\(vencido\)\}<\/b><\/li>/, 'o topo mostra a parte vencida (r6)')
   assert.match(painel, /vencido=\{resumo\.totalVencidoPagar \?\? 0\}/)

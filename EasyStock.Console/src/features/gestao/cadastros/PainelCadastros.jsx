@@ -5,6 +5,8 @@ import { anunciarAberturaDeConversa } from '../../../aplicacao/aberturaDeConvers
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useNovoPedidoDoCliente } from '../../../aplicacao/novoPedidoDoCliente'
 import { useConviteDeRecompra } from '../../../aplicacao/conviteDeRecompra'
+import { falhaDeEscrita } from '../../../dominio/falha'
+import { AvisoDeFalha } from './AvisoDeFalha'
 import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
 import { contextoCadastro, obterCadastro, salvarCadastro, todosOsCadastros, useContextoVisualCadastro, useDesempenhoDosProdutos, useListaCadastros } from '../../../aplicacao/cadastros'
 import { useFotoCliente } from '../../../aplicacao/useFotoCliente'
@@ -30,7 +32,7 @@ import { hashDoModulo } from '../../../dominio/modulos'
 import { planilhaDeClientes } from '../../../dominio/planilhaDeClientes'
 import { clienteDaHash } from '../../../dominio/fichaCliente'
 import { conversasDoCliente } from '../../../dominio/conversa'
-import { mesPorExtenso, moeda, moedaCheia, plural } from '../../../dominio/formato'
+import { FUSO, moeda, moedaCheia, plural } from '../../../dominio/formato'
 import { diasDesde, estagioDoCliente, percentualDoGasto, posicaoDoEstagio, tagsVisiveis } from '../../../dominio/relacionamento'
 import { rotuloDaTag } from '../../../dominio/tag'
 import { DIAS_PARADA } from '../../../dominio/leituraDoCliente'
@@ -68,7 +70,7 @@ function CelulasDaRelacao({ relacao: r = {}, totalDaCarteira }) {
   const pct = percentualDoGasto(r.gastoTotal, totalDaCarteira)
   const dias = diasDesde(r.ultimaCompraEm)
   const parada = dias !== null && dias >= DIAS_PARADA && r.compras > 0
-  const desde = r.criadoEm && Number.isFinite(Date.parse(r.criadoEm)) ? mesPorExtenso(Date.parse(r.criadoEm)) : null
+  const desde = r.criadoEm && Number.isFinite(Date.parse(r.criadoEm)) ? new Date(r.criadoEm).toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric', timeZone: FUSO }) : null
   const tags = tagsVisiveis(r.tags)
   return <>
     <td>{estagio ? <div className={css.estagio}><strong>{estagio}</strong>
@@ -76,9 +78,9 @@ function CelulasDaRelacao({ relacao: r = {}, totalDaCarteira }) {
       {r.emRisco && <Pilula tom="aviso" tamanho="inline" titulo="Comprou 2 vezes ou mais e está há 30 dias sem pedir.">Em risco</Pilula>}</div> : <Traco />}</td>
     <td>{temGasto ? <div className={css.gasto}><strong>{r.gastoTotal > 0 ? moedaCheia(r.gastoTotal) : 'Sem gasto ainda'}</strong>
       {Number.isFinite(totalDaCarteira) && <span className={css.trilhoGasto} aria-hidden="true"><i style={{ width: `${r.gastoTotal > 0 && totalDaCarteira > 0 ? Math.max(pct, 2) : 0}%` }} /></span>}
-      <span className={css.corridos}>{r.gastoTotal > 0 && totalDaCarteira > 0 && <small>{textoDoPercentual(pct)} da carteira</small>}
-        {Number.isFinite(r.ticketMedio) && r.compras > 0 && <small>ticket {moedaCheia(r.ticketMedio)}</small>}</span></div> : <Traco />}</td>
-    <td>{dias === null && !desde && r.compras !== 0 ? <Traco /> : <div className={parada ? `${css.gasto} ${css.recenciaParada}` : css.gasto}>{dias !== null ? <strong>{parada && <><Icone nome="alerta" tamanho={16} /><span className="sr">{DIAS_PARADA} dias ou mais sem pedir: </span></>}{textoDosDias(dias)}</strong> : r.compras === 0 ? <strong>Sem compra ainda</strong> : <Traco />}{desde && <small>desde {desde}</small>}</div>}</td>
+      <span className={css.corridos}>{r.gastoTotal > 0 && totalDaCarteira > 0 && <small>{textoDoPercentual(pct)} do total</small>}
+        {Number.isFinite(r.ticketMedio) && r.compras > 0 && <small>valor médio {moedaCheia(r.ticketMedio)}</small>}</span></div> : <Traco />}</td>
+    <td>{dias === null && !desde && r.compras !== 0 ? <Traco /> : <div className={parada ? `${css.gasto} ${css.recenciaParada}` : css.gasto}>{dias !== null ? <strong>{parada && <><Icone nome="alerta" tamanho={16} /><span className="sr">{DIAS_PARADA} dias ou mais sem pedir: </span></>}{textoDosDias(dias)}</strong> : r.compras === 0 ? <strong>Sem compra ainda</strong> : <Traco />}{desde && <small>cadastro em {desde}</small>}</div>}</td>
     <td><div className={css.sinais}>
       {r.ocorrenciasAbertas > 0 ? <Pilula tom="perigo" tamanho="inline" titulo={r.ocorrenciasAbertas === 1 ? "1 reclamação ainda aberta." : `${r.ocorrenciasAbertas} reclamações ainda abertas.`}>Reclamação</Pilula>
         : r.ocorrenciasTotal > 0 ? <small>{r.ocorrenciasTotal === 1 ? '1 reclamação resolvida' : `${r.ocorrenciasTotal} reclamações resolvidas`}</small> : null}
@@ -140,6 +142,7 @@ const nome = (c) => nomeExibido({ nome: c.nome || c.contatoInformado?.nome, tele
 const telefone = (item) => telefoneNaTela(telefoneCadastro(item))
 const SEM_RESTRICOES = []
 const ID_MOTIVO_NOVO_PEDIDO = 'cadastros-motivo-novo-pedido'
+const LISTA_NAO_CARREGOU = { clientes: 'Os clientes não carregaram.', produtos: 'Os produtos não carregaram.', fornecedores: 'Os fornecedores não carregaram.', bancos: 'As contas não carregaram.' }
 
 export function PainelCadastros({ tela, respostas, impressao, aoAbrirConversa }) {
   const { selecionada, conversas } = useAtendimento()
@@ -198,6 +201,7 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
   const [reversao, prepararReversao] = useState(null)
   const [desfazendo, iniciarDesfazer] = useGravacaoDoAjuste(`cadastros:bancos:${reversao?.id}`)
   const [abrindo, abrir] = useState(null)
+  const [naoAbriu, anotarNaoAbriu] = useState(null)
   const [erro, falhar] = useState(null)
   const pedido = useRef(null)
   const tabela = useRef(null)
@@ -235,12 +239,12 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
     if (abrindo || desfazendo) return
     prepararReversao(null)
     aoFixarContexto(true)
-    falhar(null); abrir(item.id ?? item.produtoId)
+    falhar(null); anotarNaoAbriu(null); abrir(item.id ?? item.produtoId)
     const abortar = new AbortController(); pedido.current = abortar
     try {
       const dados = tela === 'bancos' ? abrirEdicaoCadastro(tela, item) : await obterCadastro(tela, item.id ?? item.produtoId, contexto, abortar.signal)
       if (!abortar.signal.aborted) definir({ editor: { dados, inicial: dados, ...(tela === 'clientes' && item.relacao ? { relacao: item.relacao } : {}) } })
-    } catch (e) { if (!abortar.signal.aborted) { falhar(e.message); aoFixarContexto(false) } }
+    } catch (e) { if (!abortar.signal.aborted) { anotarNaoAbriu({ item, e }); aoFixarContexto(false) } }
     finally { if (!abortar.signal.aborted) abrir(null) }
   }
   const novo = () => {
@@ -313,7 +317,7 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
       {tela === 'clientes' && !soLeads && <BotaoExcel rotulo="Exportar os clientes do filtro para Excel" disabled={consulta.carregando || lista.length === 0} motivo={!consulta.carregando && lista.length === 0 ? 'Nenhum cliente na lista para exportar.' : undefined}
         planilha={async () => { const coleta = await todosOsCadastros('clientes', filtrosDaLista, contexto); return planilhaDeClientes(coleta.itens, coleta) }} />}
       {/* #3281: os limites do estágio são os da API (spec 3237, seção 4, item 1); mudou lá, muda aqui. */}
-      {comRelacao && <Explicacao rotulo="Como ler o estágio e o gasto"><p>Estágio pelas compras: Sem pedido: nenhuma · Primeira compra: 1 · Recorrente: 2 a 4 · Fiel: 5 compras ou mais.</p><p>A barra do gasto é a parte da pessoa no gasto de todos os clientes (% da carteira).</p></Explicacao>}
+      {comRelacao && <Explicacao rotulo="Como ler o estágio e o gasto"><p>Estágio é quantas vezes a pessoa comprou. Sem pedido: nenhuma. Primeira compra: 1. Recorrente: 2 a 4. Fiel: 5 ou mais. Em risco: 2 compras ou mais e 30 dias sem pedir.</p><p>A barra é a parte dela no gasto de todos os clientes. Valor médio é quanto ela costuma gastar por compra.</p><p>Sinais são notas, tags e reclamações.</p></Explicacao>}
       {!nadaCadastrado && botaoNovo}
     </TopoDaTela>
     {conversa && <div className={css.contexto}><Icone nome="conversa" tamanho={20} /><span>Atendimento de <strong>{nome(conversa)}</strong></span>
@@ -323,10 +327,12 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
     </div>}
     {pendencia && <div className={css.erro} role="alert"><p>{pendencia}</p><Botao onClick={() => anotarPendencia(null)}>Entendi</Botao></div>}
     {emRecompra && recompra.convite && <div className={css.contexto} role="status"><span>Convite aberto para <strong>{recompra.convite.nome}</strong>. Sai da lista por 30 dias.</span><Botao variante="texto" onClick={recompra.desfazer} aria-label={`Desfazer o convite de ${recompra.convite.nome}`}>Desfazer</Botao></div>}
-    {emRecompra && recompra.erro && <div className={css.erro} role="alert"><p>{recompra.erro}</p></div>}
+    {emRecompra && recompra.erro && <div className={css.erro} role="alert"><p>{falhaDeEscrita(recompra.erro, recompra.falha)}</p><Botao onClick={recompra.limparErro}>Entendi</Botao></div>}
     {reversao && podeEditar && <div className={css.contexto}><span>Desfazer restaura somente a edição da conta <strong>{reversao.nome}</strong> e registra uma nova alteração.</span><Botao disabled={desfazendo} onClick={desfazer}>{desfazendo ? 'Desfazendo…' : 'Desfazer edição desta conta'}</Botao></div>}
     {novoPedido.falha && !editor && !celularDe && <div ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert"><p>{novoPedido.falha}</p><Botao onClick={novoPedido.limparErro}>Entendi</Botao></div>}
-    {(erro || consulta.erro) && <div className={css.erro} role="alert"><p>{erro || consulta.erro}</p><Botao onClick={() => { falhar(null); consulta.recarregar() }}>Tentar de novo</Botao></div>}
+    {erro && <div className={css.erro} role="alert"><p>{erro}</p><Botao onClick={() => { falhar(null); consulta.recarregar() }}>Tentar de novo</Botao></div>}
+    {naoAbriu && <AvisoDeFalha oQue={tela === 'clientes' ? 'A ficha não abriu.' : 'O cadastro não abriu.'} erro={naoAbriu.e} aoRepetir={() => editar(naoAbriu.item)} aoAtualizar={() => { anotarNaoAbriu(null); consulta.recarregar() }} />}
+    {consulta.erro && <AvisoDeFalha oQue={LISTA_NAO_CARREGOU[tela]} erro={consulta.falha ?? consulta.erro} aoRepetir={consulta.recarregar} />}
     <div className={css.superficie}>
       {/* #2792: abas de verdade (tablist, aria-selected e setas), como em Modelos. */}
       {tela === 'clientes' && <div className={css.topoDasAbas}><BarraDeAbas className={css.abasDaTela} rotulo="Tipos de cadastro" abas={abas} ativa={tipo} aoTrocar={valor => definir({ tipo: valor, pagina: 1, filtro: '', posicao: 0 })} idPainel="cadastros-painel" prefixoId="cadastros-aba" />

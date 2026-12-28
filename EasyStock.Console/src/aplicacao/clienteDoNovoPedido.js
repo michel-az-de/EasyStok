@@ -14,23 +14,26 @@ export function useBuscaDeClientes(termo) {
   const busca = termo.trim()
   const ativa = Boolean(buscarClientesParaChamar) && busca.length >= MINIMO_DE_LETRAS
   const [achados, guardar] = useState({ termo: '', lista: [], erro: null })
+  const [tentativa, setTentativa] = useState(0)
   useEffect(() => {
     if (!ativa) return undefined
     let vivo = true
     const espera = setTimeout(() => {
       buscarClientesParaChamar(busca).then(
         (lista) => { if (vivo) guardar({ termo: busca, lista, erro: null }) },
-        (e) => { if (vivo) guardar({ termo: busca, lista: [], erro: e.message || 'Não consegui buscar os clientes. Tente de novo.' }) },
+        (e) => { if (vivo) guardar({ termo: busca, lista: [], erro: e.message || 'Não consegui buscar os clientes. Tente de novo.', falha: e }) },
       )
     }, ESPERA_DA_DIGITACAO_MS)
     return () => { vivo = false; clearTimeout(espera) }
-  }, [ativa, busca, buscarClientesParaChamar])
+  }, [ativa, busca, buscarClientesParaChamar, tentativa])
   const atual = ativa && achados.termo === busca
   return {
     curta: busca.length < MINIMO_DE_LETRAS,
     carregando: ativa && !atual,
     opcoes: atual ? achados.lista.map(opcaoDoCliente) : [],
     erro: atual ? achados.erro : null,
+    falha: atual ? achados.falha : null,
+    repetir: () => { guardar({ termo: '', lista: [], erro: null }); setTentativa((n) => n + 1) },
     vazia: atual && !achados.erro && achados.lista.length === 0,
   }
 }
@@ -43,13 +46,15 @@ export const dadosNaTela = (cadastro) => ({
 // Antes de gerar: relê o detalhe, mescla o que mudou na tela e salva. Falhou (inclusive 409), o pedido não sai.
 export async function salvarCadastroDoNovoPedido({ visto, tela, contexto, ler = obterCadastro, salvar = salvarCadastro }) {
   if (!visto) return { ok: true }
+  let gravando = false
   try {
     if (!mesclarCadastro({ visto, tela, detalhe: visto })) return { ok: true }
     const dados = mesclarCadastro({ visto, tela, detalhe: await ler('clientes', visto.id, contexto) })
+    gravando = true
     await salvar('clientes', dados, contexto)
     return { ok: true, salvo: true }
   } catch (erro) {
-    return { erro: motivoDoCadastroNaoSalvo(erro) }
+    return { erro: motivoDoCadastroNaoSalvo(erro, gravando) }
   }
 }
 
@@ -63,14 +68,14 @@ export function useClienteDoNovoPedido(clienteId) {
     const controle = new AbortController()
     obterCadastro('clientes', clienteId, contextoCadastro(), controle.signal).then(
       (visto) => { if (!controle.signal.aborted) guardar({ visto, erro: null }) },
-      (e) => { if (!controle.signal.aborted) guardar((antes) => ({ visto: antes.visto, erro: e.message || 'Não consegui carregar o cadastro.' })) },
+      (e) => { if (!controle.signal.aborted) guardar((antes) => ({ visto: antes.visto, erro: e.message || 'Não consegui carregar o cadastro.', falha: e })) },
     )
     return () => controle.abort()
   }, [clienteId, leitura])
   const tela = lido.visto ? { ...dadosNaTela(lido.visto), ...mudancas } : null
   const recarregar = () => reler((n) => n + 1)
   return {
-    visto: lido.visto, erro: lido.erro, tela, enderecos: lido.visto?.detalhe?.enderecos ?? [], recarregar,
+    visto: lido.visto, erro: lido.erro, falha: lido.falha, tela, enderecos: lido.visto?.detalhe?.enderecos ?? [], recarregar,
     mudar: (campo, valor) => mudar((antes) => ({ ...antes, [campo]: valor })),
     salvar: async () => {
       const resposta = await salvarCadastroDoNovoPedido({ visto: lido.visto, tela, contexto: contextoCadastro() })

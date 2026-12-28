@@ -20,7 +20,7 @@ const COLUNAS = [
   { titulo: 'Em risco', tipo: 'simNao', valor: (c) => c.relacao?.emRisco === true },
   { titulo: 'Compras', tipo: 'inteiro', valor: (c) => numero(c.relacao?.compras) },
   { titulo: 'Gasto total', tipo: 'moeda', valor: (c) => numero(c.relacao?.gastoTotal) },
-  { titulo: 'Ticket médio', tipo: 'moeda', valor: (c) => numero(c.relacao?.ticketMedio) },
+  { titulo: 'Valor médio', tipo: 'moeda', valor: (c) => numero(c.relacao?.ticketMedio) },
   // Instantes UTC viram o dia de quem exporta: compra às 22h de Brasília não pode cair no dia seguinte.
   { titulo: 'Última compra', tipo: 'data', valor: (c) => instante(c.relacao?.ultimaCompraEm) },
   { titulo: 'Cliente desde', tipo: 'data', valor: (c) => instante(c.relacao?.criadoEm) },

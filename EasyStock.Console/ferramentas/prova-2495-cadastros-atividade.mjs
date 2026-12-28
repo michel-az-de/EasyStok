@@ -37,10 +37,10 @@ assert.equal(confirmacaoDeAtividade('clientes', { nome: 'Bia', status: 'Inativo'
 // Erro do fornecedor com pedido aberto: frase com acento e o próximo passo.
 const pedidoAberto = { status: 400, message: 'Nao e permitido desativar fornecedor com pedido aberto ou em transito.' }
 assert.equal(mensagemDeAtividade('fornecedores', false, pedidoAberto),
-  'Este fornecedor tem pedido de compra aberto ou em trânsito. Conclua ou cancele o pedido antes de inativar.')
+  'O fornecedor não foi inativado. Este fornecedor tem pedido de compra aberto ou em trânsito. Conclua ou cancele o pedido antes de inativar.')
 assert.equal(mensagemDeAtividade('clientes', false, { status: 403, message: 'Seu usuário não tem permissão para isso.' }),
-  'Seu acesso não permite inativar cliente. Peça a quem administra a loja.')
+  'O cliente não foi inativado. Seu usuário não tem permissão para isso. Peça a quem administra a loja.')
 assert.equal(mensagemDeAtividade('fornecedores', true, { status: 403, message: 'x' }),
-  'Seu acesso não permite reativar fornecedor. Peça a quem administra a loja.')
-assert.equal(mensagemDeAtividade('clientes', false, { status: 500, message: 'Falhou no servidor.' }), 'Falhou no servidor.', 'O resto segue a mensagem da API')
+  'O fornecedor não foi reativado. x. Peça a quem administra a loja.')
+assert.equal(mensagemDeAtividade('clientes', false, { status: 500, message: 'Falhou no servidor.' }), 'Não deu para saber se o cliente foi inativado. Confira antes de repetir.', 'Sem confirmação não afirma que não foi feito')
 console.log('#2495 S2 domínio: inativar e reativar só no editor de cliente e fornecedor, com texto e erro legíveis.')

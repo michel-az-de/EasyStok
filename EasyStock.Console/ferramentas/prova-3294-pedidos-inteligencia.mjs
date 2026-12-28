@@ -126,7 +126,7 @@ for (const largura of [1920, 1440, 390]) {
       await faixa.getByText('R$ 312,50', { exact: true }).waitFor()
       await faixa.getByText('74%').waitFor()
       await faixa.getByText(/Mais pedidos: 41× Quiche de alho-poró, 33× Torta de limão, 2,5× Brownie/).waitFor()
-      const regra = page.getByText(/Vendido e ticket contam só compras/)
+      const regra = page.getByText(/Vendido e valor médio contam só compras/)
       assert.equal(await regra.count(), 0, 'a regra fica atrás do "?"')
       await faixa.getByRole('button', { name: 'Como estes números são contados' }).click()
       await regra.waitFor()
@@ -186,7 +186,7 @@ for (const largura of [1920, 1440, 390]) {
 if (!SO_PRINTS) {
   const { contexto, page } = await preparar(1440, { semResumo: true })
   await item('resumo fora do ar não derruba a lista', async () => {
-    await page.getByText('Os indicadores não carregaram.').waitFor()
+    await page.getByText('Os números dos pedidos não carregaram.').waitFor()
     assert.ok(await page.locator('tbody tr').count() > 0)
   })
   await contexto.close()

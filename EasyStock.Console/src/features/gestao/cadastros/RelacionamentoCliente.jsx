@@ -8,6 +8,7 @@ import { Modal } from '../../../componentes/Modal'
 import { Vazio } from '../../../componentes/Vazio'
 import { ehRestricao, ordenarTags, ROTULO_RESTRICAO, rotuloDaTag } from '../../../dominio/cliente'
 import { previaDasNotas } from '../../../dominio/ficha'
+import { AvisoDeFalha } from './AvisoDeFalha'
 import { avisoDasNotas, erroDaNota, erroDaTag, LIMITE_DA_NOTA, LIMITE_DA_TAG, mensagemDaFicha } from '../../../dominio/fichaCliente'
 import { plural } from '../../../dominio/formato'
 import css from './cadastros.module.css'
@@ -52,7 +53,7 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
   if (!dados) {
     return <div className={css.relacionamento}>
       {erroDeLeitura
-        ? <div className={css.erro} role="alert"><p>{erroDeLeitura.message || 'As notas e as tags não carregaram.'}</p><Botao onClick={recarregar}>Tentar de novo</Botao></div>
+        ? <AvisoDeFalha oQue="As notas e as tags não carregaram." erro={erroDeLeitura} aoRepetir={recarregar} />
         : <p className={css.legenda}>Carregando notas e tags…</p>}
     </div>
   }
@@ -90,7 +91,7 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
     } catch (e) {
       if (!montado.current) return
       // A tag que outra pessoa acabou de pôr volta como 409: o motivo fica no campo e a lista é relida.
-      if (acao === 'tag' && e.status === 409) { recusar(TAG_REPETIDA); recarregar(); focarCampo() } else falhar(mensagemDaFicha(e))
+      if (acao === 'tag' && e.status === 409) { recusar(TAG_REPETIDA); recarregar(); focarCampo() } else falhar(mensagemDaFicha(acao, e))
     } finally { emVoo.current = false; if (montado.current) ocupar(false) }
   }
 

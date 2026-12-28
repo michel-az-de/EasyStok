@@ -8,6 +8,7 @@ import { TAG_RECOMPRA_CONVIDADA } from '../dominio/recompra'
 export function useConviteDeRecompra({ aoMudar }) {
   const [convite, definir] = useState(null)
   const [erro, falhar] = useState(null)
+  const [falha, guardarFalha] = useState(null)
   const emCurso = useRef(new Set())
   async function convidar(clienteId, nome) {
     // Dois cliques seguidos não disputam o mesmo cliente: o segundo cairia no 409 e trocaria a tag no meio do primeiro.
@@ -20,16 +21,16 @@ export function useConviteDeRecompra({ aoMudar }) {
         await removerTagCliente(clienteId, TAG_RECOMPRA_CONVIDADA)
         await adicionarTagCliente(clienteId, TAG_RECOMPRA_CONVIDADA)
       }
-    } catch { falhar(`Não consegui registrar o convite de ${nome}. Ele continua na lista.`); return } finally { emCurso.current.delete(clienteId) }
+    } catch (e) { guardarFalha(e); falhar(`O convite de ${nome} não foi registrado.`); return } finally { emCurso.current.delete(clienteId) }
     definir({ clienteId, nome }); aoMudar()
   }
   async function desfazer() {
     if (!convite) return
     falhar(null)
     try { await removerTagCliente(convite.clienteId, TAG_RECOMPRA_CONVIDADA) } catch (e) {
-      if (e?.status !== 404) { falhar(`Não consegui desfazer o convite de ${convite.nome}. Tente de novo.`); return }
+      if (e?.status !== 404) { guardarFalha(e); falhar(`O convite de ${convite.nome} não foi desfeito.`); return }
     }
     definir(null); aoMudar()
   }
-  return { convite, erro, convidar, desfazer, limpar: () => { definir(null); falhar(null) } }
+  return { convite, erro, falha, convidar, desfazer, limparErro: () => falhar(null), limpar: () => { definir(null); falhar(null) } }
 }

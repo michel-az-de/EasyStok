@@ -139,7 +139,7 @@ caso('F8: indicadores em grade 2x2 fixa e os quatro com detalhe', () => {
   assert.doesNotMatch(grade, /auto-fit/)
   assert.match(painel, /rotuloDoMes="Pago no mês" noMes=\{resumo\.totalPagoMes\}/)
   assert.match(painel, /rotuloDoMes="Recebido no mês" noMes=\{resumo\.totalRecebidoMes\}/)
-  assert.match(painel, /<span>\{rotuloDoMes\}<\/span> <small>contas, pedidos e Caixa<\/small>/)
+  assert.match(painel, /<span>\{rotuloDoMes\}<\/span> <small>soma contas, pedidos e Caixa<\/small>/)
 })
 
 // ---- F9: um caminho só

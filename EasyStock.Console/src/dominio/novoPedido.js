@@ -2,6 +2,7 @@
 import { janelaDoId } from './agendaDeEntrega'
 import { CAMPOS_CLIENTE, documentoNaTela, reconferirCadastroCliente, telefoneNaTela } from './cadastros'
 import { erroDoCelular } from './celularDoPedido'
+import { falhaDeEscrita, falhaDeLeitura } from './falha'
 import { linhaDoEndereco } from './fichaCliente'
 import { MEIOS_NA_ENTREGA, MEIO_PIX_DIRETO, MOTIVO_BAIXA_SEM_APROVACAO, baixaEsperaAprovacao } from './cobranca'
 import { saldoApi } from './pagamento'
@@ -34,10 +35,11 @@ export function mesclarCadastro({ visto, tela, detalhe }) {
   return reconferirCadastroCliente({ dados, inicial: visto }, detalhe).dados
 }
 
-// Cadastro que não salvou barra o pedido: ele sairia com o dado antigo.
-export const motivoDoCadastroNaoSalvo = (erro) => (erro?.codigo === 'CLIENTE_ALTERADO'
-  ? 'O cadastro mudou em outro lugar e o pedido não foi gerado. Confira os dados e gere de novo.'
-  : `O cadastro não foi salvo e o pedido não foi gerado. ${erro?.message ?? 'Tente de novo.'}`)
+// Cadastro que não salvou barra o pedido: ele sairia com o dado antigo. `gravando`: falhou a gravação, e não a
+// leitura antes dela; só a gravação sem resposta pode ter sido feita, e repeti-la grava o mesmo dado (#4124).
+export const motivoDoCadastroNaoSalvo = (erro, gravando = true) => (erro?.codigo === 'CLIENTE_ALTERADO'
+  ? 'O cadastro mudou em outro lugar. Confira os dados e registre de novo.'
+  : gravando ? falhaDeEscrita('O cadastro não foi salvo.', erro, { comChave: true }) : falhaDeLeitura('O cadastro não foi salvo.', erro))
 
 // Endereço do pedido: a escolha feita (`null` = digitado) enquanto estiver no cadastro; senão o padrão salvo.
 export function escolhaDeEndereco(enderecos, escolha) {

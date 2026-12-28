@@ -8,20 +8,22 @@ import { Pilula } from '../../../componentes/Pilula'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Vazio } from '../../../componentes/Vazio'
 import { useFechamentosLegados } from '../../../aplicacao/fechamentosLegados'
+import { falhaDeLeitura, saidaDaFalha } from '../../../dominio/falha'
 import { ROTULO_GAVETA_NAO_CONFERIDA, avisoDeIgnorados, diaDoFechamento, quemFechou, totaisDoFechamento } from '../../../dominio/fechamentosLegados'
 import css from './fechamentosLegados.module.css'
 
 // Só desenha o estado recebido; a leitura mora no hook. Carregando, erro e vazio nunca aparecem juntos: lista vazia
 // sem leitura concluída é "carregando" ou "erro", não "nenhum fechamento".
-export function CorpoDosFechamentosLegados({ carregando, erro, itens, ignorados, tentarDeNovo }) {
+export function CorpoDosFechamentosLegados({ carregando, erro, falha = erro, itens, ignorados, tentarDeNovo }) {
   const aviso = avisoDeIgnorados(ignorados)
+  const saida = saidaDaFalha(falha)
   return (
     <div className={css.aba}>
       {aviso && <output className={css.aviso}>{aviso}</output>}
       {erro && (
         <p className={css.erro} role="alert">
-          Os fechamentos não carregaram: {erro}{' '}
-          <Botao variante="texto" onClick={tentarDeNovo}>Tentar de novo</Botao>
+          {falhaDeLeitura('Os fechamentos antigos não carregaram.', falha)}{' '}
+          {saida && <Botao variante="texto" onClick={tentarDeNovo}>{saida === 'atualizar' ? 'Atualizar a lista' : 'Tentar de novo'}</Botao>}
         </p>
       )}
       {carregando && <EsqueletoDeLista linhas={4}>Carregando os fechamentos…</EsqueletoDeLista>}

@@ -36,6 +36,7 @@ import { descartarComandaCliente, listarComandasCliente } from '../infra/api/com
 import { lerSessao } from '../infra/api/sessao'
 import { lerMoeda, moeda } from '../dominio/formato'
 import { linhasDaRevisao } from '../dominio/resumoPedido'
+import { falhaDeEscrita } from '../dominio/falha'
 import { apagarRascunhoDoPedido, escolhasDe, gravarRascunhoDoPedido, lerRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 import { hashDoModulo } from '../dominio/modulos'
 import { PaginaDoPedido, areaDoPedido } from './PaginaDoPedido'
@@ -120,6 +121,12 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const catalogo = useCatalogo()
   const { cardapio } = catalogo
   const leitura = situacaoDoCardapio(catalogo)
+  const [relendoCardapio, setRelendoCardapio] = useState(false)
+  // A releitura que falha deixa o aviso de ação no rodapé, repetindo o que o corpo já diz (#4124).
+  const relerCardapio = () => {
+    setRelendoCardapio(true)
+    acoes.recarregarCardapio().then(() => { acoes.fecharAvisoApi(); setRelendoCardapio(false) })
+  }
   // #3537: `escolha` é o endereço marcado (undefined = ainda não marcou; null = digitado). O pedido da janela é o da
   // conversa com o endereço salvo que vale, para a simulação, o rascunho e o Registrar.
   const cadastro = useClienteDoNovoPedido(janela.clienteId)
@@ -469,7 +476,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     })
     // Sem confirmação, o pedido que chegar depois pode ser este: dizer que os itens ficaram de fora levaria a lançar duas vezes.
     if (resultado.incerto) { doSemCliente.current = false; marcarSemConfirmacao(true) }
-    if (resultado.erro) { enviandoRef.current = false; setErro(resultado.erro); setRegistrando(false); return }
+    if (resultado.erro) { enviandoRef.current = false; setErro(resultado.incerto ? resultado.erro : naoRegistrado(resultado.erro)); setRegistrando(false); return }
     const pedidoId = resultado.pedido?.pedidoId
     if (!pedidoId) return
     if (recebeAgora) {
@@ -607,7 +614,11 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
           <div className={css.tres}>
             <section className={css.cardapio} aria-label="Cardápio do dia" tabIndex={-1} data-campo="cardapio">
               {leitura.tipo === 'carregando' ? <EsqueletoDeLista linhas={4}>Carregando o cardápio…</EsqueletoDeLista>
-                : leitura.tipo === 'falhou' ? <output className={css.aviso}>{leitura.mensagem}</output>
+                : leitura.tipo === 'falhou' ? (leitura.lojaDesligada ? <output className={css.aviso}>{leitura.mensagem}</output>
+                  : <div className={css.aviso} role="alert">
+                    <p>{leitura.mensagem}</p>
+                    <Botao onClick={relerCardapio} ocupado={relendoCardapio}>Tentar de novo</Botao>
+                  </div>)
                   : <EscolhaDoCardapio variante="cartao" pedido={pedido} aoEscolher={somarDoCardapio} aoAjustar={ajustarDoCardapio} />}
             </section>
             <div className={css.centro}>
@@ -708,6 +719,9 @@ function CampoDeQuantidade({ qtd, nome, aoDefinir }) {
 function ValorDaLinha({ valor }) {
   return valor == null ? null : <span className={css.valor}>{moeda(valor)}</span>
 }
+
+// O motivo vem com o começo de outra frase ("Pedido não criado: o frete...") ou já com a nossa no meio (#4124).
+const naoRegistrado = (motivo) => falhaDeEscrita('O pedido não foi registrado.', motivo.replace(/^Pedido não criado: (.)/, (_, letra) => letra.toUpperCase()).replace('O pedido não foi registrado. ', ''), { fica: 'O que você montou continua aqui.' })
 
 function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
   const nomeDe = (sku) => itemPorSku(cardapio, sku)?.nome ?? sku

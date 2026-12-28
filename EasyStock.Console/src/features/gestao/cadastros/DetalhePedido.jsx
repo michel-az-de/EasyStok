@@ -3,6 +3,7 @@ import { contextoCadastro } from '../../../aplicacao/cadastros'
 import { impressaoDoPedido } from '../../../aplicacao/impressos'
 import { obterPedido, registrarPagamentoDoDetalhe } from '../../../aplicacao/pedidosCadastro'
 import { useMetodosPagamento } from '../../../aplicacao/useMetodosPagamento'
+import { useAviso } from '../../../componentes/Aviso'
 import { Botao } from '../../../componentes/Botao'
 import { CampoSelecao } from '../../../componentes/Campo'
 import { CampoReais } from '../../../componentes/CampoReais'
@@ -10,6 +11,7 @@ import { ImprimirPedido } from '../../../componentes/ImprimirPedido'
 import { Modal } from '../../../componentes/Modal'
 import { Pilula } from '../../../componentes/Pilula'
 import { telefoneNaTela } from '../../../dominio/cadastros'
+import { falhaDeLeitura, saidaDaFalha } from '../../../dominio/falha'
 import { complementoNaTela, dataHora, lerMoeda, moeda, moedaAltaDemais, plural } from '../../../dominio/formato'
 import {
   COMPLEMENTO_COM_CONVERSA, linhaDoTempoDoPedido, pagamentoNoDetalhe, quandoEntregar, rotuloDaSituacao, rotuloDoCanal, rotuloDoMetodo, situacaoDoPagamento, situacaoPedeAcao, tituloDoPedido,
@@ -24,6 +26,7 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
   const id = useId()
   const [dados, atualizar] = useState(inicial)
   const [recebendo, receber] = useState(false)
+  const { mostrar: confirmarNaTela } = useAviso()
   // Re-pontuação da #3076: o botão vira formulário e some; o foco vai para o valor e, no Voltar, volta ao botão.
   const botaoReceber = useRef(null)
   const voltou = useRef(false)
@@ -42,7 +45,7 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
   const canal = rotuloDoCanal(pedido.origem)
   const rodape = <>
     {abrirConversa && <Botao variante="primario" icone="conversa" onClick={() => { aoFechar(); abrirConversa() }}>Abrir conversa</Botao>}
-    <ImprimirPedido {...impressaoDoPedido(pedido.id, null, pedido.clienteNome)} />
+    <ImprimirPedido {...impressaoDoPedido(pedido.id, null, pedido.clienteNome)} {...(tituloDoPedido(pedido).startsWith('Pedido Nº') && { titulo: 'Imprimir', contexto: tituloDoPedido(pedido) })} />
     <Botao variante="texto" onClick={aoFechar}>Fechar</Botao>
   </>
 
@@ -61,7 +64,7 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
       </dl>
 
       {saldo.botao && <section className={css.receber} aria-label="Receber pagamento">
-        {recebendo ? <ReceberNoDetalhe pedido={pedido} sugerido={saldo.botao.valor ?? saldo.falta} temConversa={Boolean(abrirConversa)} aoVoltar={() => { voltou.current = true; receber(false) }} aoRegistrar={async () => { receber(false); await reler() }} aoConferir={reler} />
+        {recebendo ? <ReceberNoDetalhe pedido={pedido} sugerido={saldo.botao.valor ?? saldo.falta} temConversa={Boolean(abrirConversa)} aoVoltar={() => { voltou.current = true; receber(false) }} aoRegistrar={async () => { receber(false); confirmarNaTela({ texto: 'Pagamento registrado.', tom: 'sucesso' }); await reler() }} aoConferir={reler} />
           : <Botao ref={botaoReceber} variante={saldo.botao.ligado ? 'primario' : 'secundario'} icone="circle-check" disabled={!saldo.botao.ligado} motivo={motivo ?? undefined} onClick={() => receber(true)}>Registrar pagamento</Botao>}
       </section>}
 
@@ -136,7 +139,8 @@ function ReceberNoDetalhe({ pedido, sugerido, temConversa, aoVoltar, aoRegistrar
     <CampoReais ref={campo} rotulo="Valor recebido" centavos={centavos} ler={lerMoeda} erro={alto ? 'Valor alto demais.' : centavos <= 0 ? 'Informe um valor maior que zero.' : null} aoMudar={(v) => mudar(v ?? 0)} />
     <CampoSelecao rotulo="Como recebeu" value={metodo} disabled={formas.carregando || enviando} onChange={(e) => escolher(e.target.value)}
       opcoes={[{ valor: '', rotulo: formas.carregando ? 'Carregando formas…' : 'Selecione' }, ...formas.opcoes]} />
-    {formas.erro && <p className={css.recusa} role="alert">{formas.erro}</p>}
+    {formas.erro && <div className={css.recusa} role="alert"><p>{falhaDeLeitura('As formas de pagamento não carregaram.', formas.falha)}</p>
+      {saidaDaFalha(formas.falha) && <Botao onClick={formas.recarregar}>Tentar de novo</Botao>}</div>}
     {recusa && <p className={css.recusa} role="alert">{recusa}</p>}
     <div className={css.acoesReceber}>
       <Botao tipo="submit" variante="primario" disabled={!valido || enviando} aria-busy={enviando || undefined}>{enviando ? 'Registrando…' : 'Confirmar pagamento'}</Botao>

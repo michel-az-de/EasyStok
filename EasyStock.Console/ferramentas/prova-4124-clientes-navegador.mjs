@@ -1,0 +1,272 @@
+// #4124: textos e saídas de erro da área Clientes. Chromium, Console real, HTTP controlado: nada sai para API ou WhatsApp reais.
+//   CONSOLE_URL=http://127.0.0.1:5735 node ferramentas/prova-4124-clientes-navegador.mjs
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+const URL_CONSOLE = process.env.CONSOLE_URL ?? process.env.CONSOLE_TEST_URL ?? 'http://127.0.0.1:5735'
+const pasta = resolve(import.meta.dirname, '../.build/4124')
+mkdirSync(pasta, { recursive: true })
+
+const agora = new Date().toISOString()
+const pessoa = (id, nome, mais) => ({ id, revisao: 1, nome, email: '', documento: '', tipoPessoa: 'fisica', ativo: true, ...mais })
+const ANA = pessoa('ana', 'Ana Paula', { telefone: '+5511999990000', orderCount: 3, ehCliente: true, gastoTotal: 100, compras: 3, ticketMedio: 120, criadoEm: '2026-03-10T15:00:00Z', ultimaCompraEm: agora, estagio: 'recorrente' })
+const BRUNO = pessoa('bruno', 'Bruno Lima', { telefone: '1133334444', orderCount: 0, ehCliente: false, gastoTotal: 0, compras: 0, criadoEm: '2026-03-10T15:00:00Z', estagio: 'sem_pedido' })
+const PEDIDO = { id: '11111111-2222-3333-4444-555555555555', numeroDoDia: 1, clienteId: 'ana', clienteNome: 'Ana Paula', status: 'entregue', total: 40, totalPago: 40, aReceber: 0, origem: 'whatsapp', criadoEm: agora, alteradoEm: agora, itensCount: 1 }
+const ACOES = Object.fromEntries(['verPedidos', 'atenderConversas', 'editarAtendimento', 'verCadastrosClientes', 'editarCadastrosClientes', 'verCadastrosProdutos', 'editarCadastrosProdutos', 'verCadastrosFornecedores', 'editarCadastrosFornecedores', 'gerenciarCadastrosFinanceiros', 'verCadastrosFinanceiros', 'criarPedidos'].map((nome) => [nome, true]))
+const INTERNO = { status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Erro interno do servidor', detail: 'Ocorreu um erro inesperado. Use o CorrelationId para rastreamento.' } } }
+const MOTIVO = 'O limite deste cadastro acabou.'
+const recusa = (status, message = MOTIVO) => ({ status, json: { error: { code: 'VALIDATION_ERROR', message } } })
+const RECUSADO = recusa(400)
+const NAO_EXISTE = { status: 404, json: { error: { code: 'NOT_FOUND', message: 'Recurso nao encontrado', detail: 'Pedido não encontrado.' } } }
+const GENERICA = /Erro interno|Não deu certo|CorrelationId/
+const CONTINUA = 'O que você digitou continua aqui.'
+
+const browser = await chromium.launch({ headless: true })
+const falhas = [], erros = []
+async function abrir(largura, tela) {
+  const toque = largura < 700
+  const contexto = await browser.newContext({ viewport: { width: largura, height: toque ? 844 : 900 }, isMobile: toque, hasTouch: toque, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
+  await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { id: 'dona', nome: 'Pessoa de teste' } })))
+  // `falha[chave]` é a resposta de erro da vez; sem ela, a rota responde bem. `escrita` vale para toda gravação.
+  const mock = { falha: {}, escrita: RECUSADO, lidos: {} }
+  await contexto.route('**/api/**', async (route) => {
+    const req = route.request(), path = new URL(req.url()).pathname, metodo = req.method()
+    if (!path.startsWith('/api/')) return route.continue()
+    const ok = (data, extra = {}) => route.fulfill({ json: { data, ...extra } })
+    const ler = (chave, data, extra) => { mock.lidos[chave] = (mock.lidos[chave] ?? 0) + 1; return mock.falha[chave] ? route.fulfill(mock.falha[chave]) : ok(data, extra) }
+    if (metodo !== 'GET') return route.fulfill(mock.escrita)
+    if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros', 'cardapio', 'financeiro', 'pedidos'].map((id) => ({ id, liberado: true })), acoes: ACOES })
+    if (path === '/api/clientes') return ler('clientes', [ANA, BRUNO], { meta: { total: 2, totalCount: 2, page: 1, limit: 20, gastoTotalDaCarteira: 10000 } })
+    if (path === '/api/produtos' || path === '/api/fornecedores' || path === '/api/cadastros/contas-bancarias') return ler(path.split('/').at(-1), [], { meta: { total: 0, totalCount: 0 } })
+    if (/^\/api\/clientes\/(ana|bruno)$/.test(path)) { const c = path.endsWith('ana') ? ANA : BRUNO; return ler('ficha', { cliente: c, enderecos: [], telefones: c === BRUNO ? [{ id: 'tel-bruno', numero: BRUNO.telefone, principal: true }] : [], documentos: [], alteracoes: [] }) }
+    if (path.endsWith('/dossie')) {
+      const c = path.includes('/ana/') ? ANA : BRUNO
+      return ler('dossie', { cliente: { id: c.id, nome: c.nome, telefone: c.telefone, email: null, observacoes: null, motivoBloqueio: null, fotoUrl: null }, enderecos: [], tags: [{ tag: 'vizinha' }], notas: [], ultimosPedidos: [], itemFavorito: null, ultimaCompraEm: null, totalPedidos: 3, bloqueado: false, conversasRecentes: [], pedidoEmAndamento: null, contatoInformado: null, totalGasto: 300 })
+    }
+    if (path === `/api/pedidos/${PEDIDO.id}`) return ler('pedido', { pedido: PEDIDO, itens: [], eventos: [], pagamentos: [] })
+    if (path === '/api/pedidos') return ler('pedidos', [PEDIDO], { meta: { total: 1, totalCount: 1 } })
+    if (path === '/api/atendimento/conversas') return ok([])
+    if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
+    if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
+    if (path === '/api/notificacoes/badge') return ok({ count: 0 })
+    return ok([], { meta: { total: 0, totalCount: 0 } })
+  })
+  const page = await contexto.newPage()
+  page.setDefaultTimeout(8000)
+  page.on('pageerror', (e) => erros.push(e.message))
+  const ir = async () => { await page.goto(`${URL_CONSOLE}/#/m/cadastros/${tela}`, { timeout: 60000 }) }
+  return { contexto, page, mock, ir }
+}
+const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })
+const caso = async (nome, largura, fn, { tela = 'clientes', antes } = {}) => {
+  if (process.env.SO && !new RegExp(process.env.SO).test(nome)) return
+  const cena = await abrir(largura, tela)
+  try {
+    antes?.(cena.mock); await cena.ir()
+    if (!antes) await cena.page.locator('tbody tr').first().waitFor({ timeout: 60000 })
+    await fn(cena)
+    assert.equal(await cena.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'sem rolagem lateral')
+    console.log(`ok    ${largura} ${nome}`)
+  } catch (e) {
+    const motivo = e.message.split('\n').filter(Boolean).slice(0, 5).join(' | ').slice(0, 420)
+    falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${motivo}`)
+    await cena.page.screenshot({ path: `${pasta}/clientes-${falhas.length}.png` }).catch(() => {})
+  } finally { await cena.contexto.close() }
+}
+// O alerta certo, uma vez só, e nenhuma frase genérica ao lado.
+async function alerta(onde, texto) {
+  // Expressão sensível a maiúsculas: 'dos produtos não carregaram' é outro aviso.
+  const comeco = new RegExp(texto.slice(0, 25).replace(/[.?]/g, '\\$&'))
+  const alvo = onde.getByRole('alert').filter({ hasText: comeco }).first()
+  await alvo.waitFor()
+  const lido = await alvo.evaluate((el) => (el.querySelector('p') ?? el).textContent.trim())
+  assert.equal(lido, texto)
+  const iguais = await onde.getByRole('alert').filter({ hasText: comeco }).allInnerTexts()
+  assert.equal(iguais.length, 1, `um aviso só: ${iguais.join(' // ')}`)
+  assert.doesNotMatch(await onde.locator('body, :scope').first().innerText(), GENERICA)
+  return alvo
+}
+const ficha = async (page, nome = 'Ana Paula') => {
+  await botao(page, `Abrir ficha de ${nome}`).click()
+  const d = page.getByRole('dialog').first(); await d.waitFor()
+  return d
+}
+
+for (const largura of [1440, 390]) {
+  await caso('L02 a ficha que não abriu reabre a mesma ficha', largura, async ({ page, mock }) => {
+    mock.falha.ficha = INTERNO
+    await botao(page, 'Abrir ficha de Ana Paula').click()
+    const a = await alerta(page, 'A ficha não abriu.')
+    delete mock.falha.ficha
+    await botao(a, 'Tentar de novo').click()
+    await page.getByRole('dialog').getByText('Ana Paula').first().waitFor()
+  })
+  await caso('L06 a lista que não carregou', largura, async ({ page, mock }) => {
+    const a = await alerta(page, 'Os clientes não carregaram.')
+    delete mock.falha.clientes
+    await botao(a, 'Tentar de novo').click()
+    await page.locator('tbody tr').first().waitFor()
+  }, { antes: (mock) => { mock.falha.clientes = INTERNO } })
+}
+for (const [tela, chave, frase] of [['produtos', 'produtos', 'Os produtos não carregaram.'], ['fornecedores', 'fornecedores', 'Os fornecedores não carregaram.'], ['bancos', 'contas-bancarias', 'As contas não carregaram.']]) {
+  await caso(`L06 ${tela}`, 1440, async ({ page }) => { await alerta(page, `${frase} ${MOTIVO}`) }, { tela, antes: (mock) => { mock.falha[chave] = RECUSADO } })
+}
+await caso('L02 404 pede a lista nova', 1440, async ({ page, mock }) => {
+  mock.falha.ficha = recusa(404, 'Cliente não encontrado.')
+  await botao(page, 'Abrir ficha de Ana Paula').click()
+  const a = await alerta(page, 'A ficha não abriu. Cliente não encontrado.')
+  await botao(a, 'Atualizar a lista').click()
+  await a.waitFor({ state: 'detached' })
+})
+for (const largura of [1440, 390]) {
+  await caso('L03 sugestões, pedidos e notas não carregaram', largura, async ({ page, mock }) => {
+    Object.assign(mock.falha, { pedidos: INTERNO, dossie: INTERNO })
+    const d = await ficha(page)
+    const notas = await alerta(d, 'As notas e as tags não carregaram.')
+    const pedidos = await alerta(d, 'Os pedidos não carregaram.')
+    const sugestoes = await alerta(d, 'As sugestões não carregaram.')
+    assert.doesNotMatch(await d.innerText(), /Sem sugestão de pratos/)
+    for (const [chave, a] of [['dossie', notas], ['pedidos', pedidos]]) { delete mock.falha[chave]; await botao(a, 'Tentar de novo').click(); await a.waitFor({ state: 'detached' }) }
+    await botao(sugestoes, 'Tentar de novo').click()
+    await sugestoes.waitFor({ state: 'detached' })
+  })
+  await caso('L09 o pedido da ficha que não abriu', largura, async ({ page, mock }) => {
+    const d = await ficha(page)
+    mock.falha.pedido = INTERNO
+    await d.getByRole('list', { name: 'Últimos pedidos' }).getByRole('button').first().click()
+    const a = await alerta(d, 'O pedido não abriu.')
+    const antes = mock.lidos.pedido
+    await botao(a, 'Tentar de novo').click()
+    await page.waitForFunction(() => true); await alerta(d, 'O pedido não abriu.')
+    assert.ok(mock.lidos.pedido > antes, 'repetiu a mesma leitura')
+  })
+}
+await caso('L04 edição recusada e sem resposta', 1440, async ({ page, mock }) => {
+  const d = await ficha(page)
+  await botao(d, 'Editar dados').click()
+  await d.getByLabel(/^Nome/).first().fill('Ana Paula Souza')
+  await botao(d, 'Salvar cadastro').click()
+  await alerta(d, `O cadastro não foi salvo. ${MOTIVO} ${CONTINUA}`)
+  mock.escrita = INTERNO
+  await botao(d, 'Salvar cadastro').click()
+  await alerta(d, 'Não deu para saber se o cadastro foi salvo. Confira antes de repetir.')
+})
+await caso('L04 cadastro novo repetido e sem resposta', 390, async ({ page, mock }) => {
+  mock.escrita = recusa(409, 'Conflito.')
+  await botao(page, 'Novo cliente').click()
+  const d = page.getByRole('dialog').first()
+  await d.getByLabel(/^Nome/).first().fill('Carla Teste')
+  await botao(d, 'Salvar cadastro').click()
+  await alerta(d, `O cadastro não foi salvo. Já existe um cadastro com estes dados. Confira nome, código e documento. ${CONTINUA}`)
+  mock.escrita = INTERNO
+  await botao(d, 'Salvar cadastro').click()
+  await alerta(d, 'Não deu para saber se o cadastro foi salvo. Pode tentar de novo: não vai duplicar.')
+})
+await caso('L05 nota e tag', 1440, async ({ page, mock }) => {
+  const d = await ficha(page)
+  await botao(d, 'Adicionar nota').click()
+  const modal = page.getByRole('dialog').last()
+  await modal.getByLabel('Texto da nota').fill('Prefere sem cebola.')
+  await botao(modal, 'Fixar nota').click()
+  await alerta(modal, `A nota não foi salva. ${MOTIVO} ${CONTINUA}`)
+  mock.escrita = INTERNO
+  await botao(modal, 'Fixar nota').click()
+  await alerta(modal, 'Não deu para saber se a nota foi salva. Confira antes de repetir.')
+  await botao(modal, 'Cancelar').click()
+  await botao(page, 'Sair').click()
+  mock.escrita = RECUSADO
+  await d.getByRole('button', { name: /^Tirar tag vizinha/i }).click().catch(async (e) => { throw new Error(`${(await d.getByRole('button').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label') ?? b.textContent))).join(' / ')} | ${e.message}`) })
+  await botao(page.getByRole('dialog').last(), 'Tirar tag').click()
+  await alerta(page.getByRole('dialog').last(), `A tag não foi removida. ${MOTIVO}`)
+})
+await caso('L05 telefone e inativar', 1440, async ({ page }) => {
+  const d = await ficha(page)
+  await d.getByRole('tab', { name: /Telefones/ }).click()
+  await botao(d, 'Adicionar telefone').click()
+  const modal = page.getByRole('dialog').last()
+  await modal.getByLabel(/^Telefone/).fill('11988887777')
+  await botao(modal, 'Adicionar telefone').click()
+  await alerta(modal, `O telefone não foi salvo. ${MOTIVO} ${CONTINUA}`)
+  await botao(modal, 'Cancelar').click()
+  await botao(page, 'Sair').click()
+  await botao(d, 'Inativar').click()
+  const confirma = page.getByRole('dialog').last()
+  await botao(confirma, 'Inativar cliente').click()
+  await alerta(confirma, `O cliente não foi inativado. ${MOTIVO}`)
+})
+await caso('L07 PDF e foto', 390, async ({ page, mock }) => {
+  const d = await ficha(page)
+  await d.getByRole('button', { name: 'Baixar PDF' }).click()
+  // O PDF é GET: cai no padrão da rota e não é um PDF.
+  await d.getByRole('alert').filter({ hasText: 'A ficha em PDF não foi baixada.' }).waitFor()
+  await d.locator('input[type=file]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
+  // O id fictício não é um GUID: o próprio Console recusa, e o motivo entra depois da frase.
+  await alerta(d, 'A foto não foi salva. Cliente inválido.')
+})
+await caso('L08 convite não registrado: Entendi', 1440, async ({ page }) => {
+  await page.getByRole('tab', { name: /Recompra/ }).or(botao(page, 'Recompra')).first().click()
+  const link = page.getByRole('link', { name: 'Chamar Ana Paula no WhatsApp' })
+  await link.evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()))
+  await link.click()
+  const a = await alerta(page, `O convite de Ana Paula não foi registrado. ${MOTIVO}`)
+  await botao(a, 'Entendi').click()
+  await a.waitFor({ state: 'detached' })
+})
+await caso('L08 desfazer que falha mantém o Desfazer', 1440, async ({ page, mock }) => {
+  mock.escrita = { status: 200, json: { data: {} } }
+  await page.getByRole('tab', { name: /Recompra/ }).or(botao(page, 'Recompra')).first().click()
+  const link = page.getByRole('link', { name: 'Chamar Ana Paula no WhatsApp' })
+  await link.evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()))
+  await link.click()
+  const desfazer = botao(page, 'Desfazer o convite de Ana Paula'); await desfazer.waitFor()
+  mock.escrita = RECUSADO
+  await desfazer.click()
+  const a = await alerta(page, `O convite de Ana Paula não foi desfeito. ${MOTIVO}`)
+  await botao(a, 'Entendi').click()
+  await a.waitFor({ state: 'detached' })
+  assert.equal(await desfazer.count(), 1)
+})
+await caso('L10 como ler o estágio e o gasto', 1440, async ({ page }) => {
+  await botao(page, 'Como ler o estágio e o gasto').click()
+  const texto = await page.locator('body').innerText()
+  for (const frase of ['Estágio é quantas vezes a pessoa comprou. Sem pedido: nenhuma. Primeira compra: 1. Recorrente: 2 a 4. Fiel: 5 ou mais. Em risco: 2 compras ou mais e 30 dias sem pedir.', 'A barra é a parte dela no gasto de todos os clientes. Valor médio é quanto ela costuma gastar por compra.', 'Sinais são notas, tags e reclamações.']) assert.ok(texto.includes(frase), frase)
+})
+for (const largura of [1440, 1180]) {
+  await caso('L11 palavras das células sem a linha crescer', largura, async ({ page }) => {
+    const linha = page.locator('tbody tr').first()
+    const texto = await linha.innerText()
+    assert.match(texto, /1% do total/)
+    assert.match(texto, /valor médio R\$\s120/)
+    assert.match(texto, /cadastro em 03\/2026/)
+    const alturas = await page.locator('tbody tr').evaluateAll((l) => l.map((tr) => Math.round(tr.getBoundingClientRect().height)))
+    console.log(`      altura das linhas em ${largura}: ${alturas.join(', ')}`)
+    await page.screenshot({ path: `${pasta}/clientes-lista-${largura}.png` })
+    // A linha não cresce: com os textos antigos no mesmo lugar, a altura é a mesma ou maior que a nova.
+    await page.locator('tbody small').evaluateAll((l) => l.forEach((s) => { s.textContent = s.textContent.replace('do total', 'da carteira').replace('valor médio', 'ticket').replace('cadastro em 03/2026', 'desde março de 2026') }))
+    const antigas = await page.locator('tbody tr').evaluateAll((l) => l.map((tr) => Math.round(tr.getBoundingClientRect().height)))
+    console.log(`      com o texto antigo: ${antigas.join(', ')}`)
+    assert.ok(alturas.every((h, i) => h <= antigas[i]), 'a linha não cresceu')
+  })
+}
+await caso('L12 telefone que não abre pedido', 390, async ({ page }) => {
+  await ficha(page, 'Bruno Lima').then(async (d) => {
+    await d.getByText('Não abre pedido', { exact: true }).first().waitFor()
+    await d.getByRole('tab', { name: /Telefones/ }).click()
+    await d.getByText('Este número não abre pedido. Cadastre um celular do Brasil com DDD.').first().waitFor()
+    await d.getByRole('listitem').filter({ hasText: 'Principal' }).getByText('Não abre pedido', { exact: true }).waitFor() // o selo da lista, além do selo do resumo
+    assert.doesNotMatch(await d.innerText(), /Sem Novo pedido|não recebe Novo pedido/)
+  })
+})
+await caso('F17 valor médio na ficha e na planilha', 1440, async ({ page }) => {
+  const d = await ficha(page)
+  await d.getByText('Valor médio', { exact: true }).waitFor()
+  assert.doesNotMatch(await d.innerText(), /ticket/i)
+  const fonte = await page.evaluate(async () => (await (await fetch('/src/dominio/planilhaDeClientes.js')).text()))
+  assert.match(fonte, /Valor médio/); assert.doesNotMatch(fonte, /Ticket médio/)
+})
+
+await browser.close()
+if (erros.length) console.log(`erros de página: ${[...new Set(erros)].join(' | ')}`)
+assert.deepEqual([falhas, erros], [[], []])
