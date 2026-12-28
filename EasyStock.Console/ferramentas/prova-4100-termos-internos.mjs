@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const ler = (arquivo) => readFileSync(fileURLToPath(new URL(`../src/${arquivo}`, import.meta.url)), 'utf8')
+const ler = (arquivo) => readFileSync(fileURLToPath(new URL(`../src/${arquivo}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 
 // [arquivo, o que a tela diz, o que não pode voltar]
 const CASOS = [
