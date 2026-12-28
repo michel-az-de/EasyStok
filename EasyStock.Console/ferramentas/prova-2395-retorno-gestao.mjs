@@ -46,7 +46,7 @@ try {
   const gestao = page.getByRole('dialog', { name: 'Gestão da loja', exact: true })
   // #2832: no modo API a Gestão abre no painel Agora; a busca das telas fica em Todas as telas.
   await gestao.getByRole('button', { name: 'Todas as telas', exact: true }).tap()
-  await gestao.getByRole('button', { name: 'Leads e clientes', exact: true }).tap()
+  await gestao.getByRole('button', { name: 'Clientes', exact: true }).tap()
   await gestao.getByRole('button', { name: 'Cadastrar pessoa da conversa', exact: true }).tap()
   const editor = page.getByRole('dialog', { name: 'Novo cliente', exact: true })
   await editor.getByRole('textbox', { name: 'Nome', exact: true }).fill('Regressão R4 retorno mobile')

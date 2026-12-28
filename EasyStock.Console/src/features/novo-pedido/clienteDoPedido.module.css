@@ -18,6 +18,7 @@
 .soLeitor { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .apoio { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
 .erro { margin: 0; color: var(--erro); }
+.falhou { display: flex; flex-wrap: wrap; gap: var(--e-2); align-items: center; justify-content: space-between; }
 @container pedido (max-width: 559px) { .dados { grid-template-columns: minmax(0, 1fr); } }
 @container pedido (min-width: 760px) {
   .cliente { grid-template-columns: minmax(0, 320px) minmax(0, 1fr); }

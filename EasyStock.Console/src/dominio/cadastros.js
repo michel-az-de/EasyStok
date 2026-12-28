@@ -36,7 +36,7 @@ export const bloqueiaRepeticaoDoCadastro = (tela, dados, erro) => {
 export const MENSAGEM_CADASTRO_REPETIDO = 'Este cadastro já foi enviado com outros dados. Confira a lista antes de salvar de novo.'
 export const novoModeloCadastro = (novaOperacao = () => crypto.randomUUID()) =>
   ({ nome: '', codigo: '', canal: 'Email', tipoEvento: 'ReembolsoEfetuado', assuntoTemplate: '', corpoTemplate: '', requestId: novaOperacao() })
-export const relacionamentoCadastro = (cliente) => !Number.isInteger(cliente.orderCount) || cliente.orderCount < 0 ? 'Histórico não informado' : cliente.orderCount === 0 ? 'Lead' : 'Cliente'
+export const relacionamentoCadastro = (cliente) => !Number.isInteger(cliente.orderCount) || cliente.orderCount < 0 ? 'Histórico não informado' : cliente.orderCount === 0 ? 'Sem pedido' : 'Cliente'
 
 export function corpoCliente(dados, empresaId) {
   if (dados.id && (!Number.isInteger(dados.revisao) || dados.revisao < 0)) throw new Error('Reabra o cadastro para conferir a versão antes de salvar.')
@@ -112,7 +112,7 @@ export function documentoParaApi(valor) {
   return SO_NUMERO_DE_DOCUMENTO.test(bruto) && (d.length === 11 || d.length === 14) ? d : bruto
 }
 
-// #2476 (U6): a pílula é só do estado que pede ação (Pilula.module.css): o contato sem cadastro e o Lead, que
+// #2476 (U6): a pílula é só do estado que pede ação (Pilula.module.css): o contato sem cadastro e quem
 // ainda não comprou. Ativo, Inativo e Cliente são texto.
 export const emAtividadeCadastro = (item) => item.ativo !== false && item.status !== 'Inativo' && item.status !== 1
 // #2495 (S2, I1): inativar e reativar pelo editor. Só cliente e fornecedor usam DELETE e /reativar; produto tem
@@ -163,7 +163,7 @@ export function situacaoDaLinha(tela, item, soLeads) {
   if (!emAtividadeCadastro(item)) return { texto: 'Inativo', tom: null }
   if (tela !== 'clientes') return { texto: 'Ativo', tom: null }
   const relacao = relacionamentoCadastro(item)
-  return relacao === 'Lead' ? { texto: relacao, rotulo: 'Sem pedido ainda', tom: 'marca', titulo: 'Lead: pessoa cadastrada que ainda não fez nenhum pedido.' } : { texto: relacao, tom: null }
+  return relacao === 'Sem pedido' ? { texto: relacao, rotulo: 'Sem pedido ainda', tom: 'marca', titulo: 'Pessoa cadastrada que ainda não fez nenhum pedido.' } : { texto: relacao, tom: null }
 }
 
 // #2476 (A4): um tamanho de página para o pedido à API e para o "Próxima" das listas.
@@ -265,7 +265,7 @@ export const TEXTOS_CADASTRO = {
   bancos: { busca: 'Nome ou instituição', novo: 'Nova conta', itens: 'contas', semItens: 'Nenhuma conta cadastrada', vazio: 'Cadastre a conta que recebe os pagamentos da loja.' },
 }
 
-export const TITULOS_CADASTROS = { clientes: 'Leads e clientes', produtos: 'Produtos', categorias: 'Categorias de produto', fornecedores: 'Fornecedores', bancos: 'Contas bancárias', pagamentos: 'Formas de pagamento', modelos: 'Modelos' }
+export const TITULOS_CADASTROS = { clientes: 'Clientes', produtos: 'Produtos', categorias: 'Categorias de produto', fornecedores: 'Fornecedores', bancos: 'Contas bancárias', pagamentos: 'Formas de pagamento', modelos: 'Modelos' }
 export const NOMES_CANAIS_MODELO = { Email: 'E-mail', Sms: 'SMS', WhatsApp: 'WhatsApp', 1: 'E-mail', 2: 'SMS', 3: 'WhatsApp' }
 export const EVENTOS_MODELO = [
   ['ReembolsoEfetuado', 'Reembolso efetuado'], ['CampanhaMarketing', 'Campanha'],

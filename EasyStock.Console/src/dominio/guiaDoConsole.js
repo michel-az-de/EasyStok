@@ -6,8 +6,8 @@ import { hashDoModulo, modulosDoHall } from './modulos'
 
 const PASSOS_POR_TELA = {
   cadastros: {
-    clientes: 'Em Leads e clientes, busque a pessoa, confira os contatos e volte à conversa quando necessário.',
-    pedidos: 'Em Pedidos, ache qualquer pedido pelo número, nome ou telefone e abra para ver itens, pagamentos e histórico.',
+    clientes: 'Em Clientes, busque a pessoa, confira os contatos e volte à conversa quando necessário.',
+    pedidos: 'Em Pedidos, ache pelo número, nome ou telefone. Abra para ver itens, receber ou imprimir. Para cancelar, toque nos três pontos. Para montar um pedido, use Novo pedido.',
     produtos: 'Em Produtos, confira os dados e a situação antes de salvar o cadastro.',
     categorias: 'Em Categorias de produto, crie as categorias e subcategorias que organizam os produtos.',
     fornecedores: 'Em Fornecedores, mantenha contatos e condições de compra.',
@@ -24,7 +24,7 @@ const PASSOS_POR_TELA = {
     caixa: 'No Caixa do dia, confira os lançamentos e os totais.',
     pagar: 'Em Contas a pagar, confira os compromissos da loja.',
     receber: 'Em Contas a receber, acompanhe os valores a receber.',
-    relatorios: 'Em Relatórios, escolha o período; Exportar CSV leva os dados para a planilha.',
+    relatorios: 'Em Relatórios, escolha o período. Exportar planilha baixa os dados.',
   },
 }
 

@@ -5,6 +5,7 @@ import { lerSessao } from '../infra/api/sessao'
 import { temRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 import { useAcessoModulos } from './acessoModulos'
 import { motivoDoNovoPedido, novoPedidoDisponivel, rotuloDoNovoPedido } from './janelaDoPedido'
+import { falhaDeLeitura, semConfirmacao } from '../dominio/falha.js'
 
 // #2871, #2921: "Novo pedido" na lista e na Ficha de Clientes, em Pedidos e na busca do Balcão. O cliente pediu pelo
 // WhatsApp pessoal da dona; a equipe registra pelo Console. A API abre (ou reaproveita) a conversa do WhatsApp da loja com
@@ -24,19 +25,21 @@ export function useNovoPedidoDoCliente({ aoAbrir, daMontagem = false } = {}) {
   // só com estado e ações (provas de Cadastros) seguem sem motivo.
   const motivo = motivoDoNovoPedido(useCatalogoOpcional())
   const [abrindo, marcarAbrindo] = useState(null)
-  const [erro, falhar] = useState(null)
+  // #4124: `erro` é a frase da API, para o Atendimento; `falha` diz o que não abriu e `repetir` tenta de novo com o mesmo
+  // cliente (abrir reaproveita a conversa). Recusa da API não se resolve repetindo: fica sem `repetir`.
+  const [falhou, falhar] = useState(null)
   const emVoo = useRef(false)
   // #3537 F11: sair da tela ou abrir outro cliente descarta a abertura no ar.
   const aberturaRef = useRef(null)
   useEffect(() => () => aberturaRef.current?.cancelar(), [])
   // #3155: o botão desligado durante o "Abrindo…" perde o foco; a recusa (celular que não é celular, 400 da API) recebe o
-  // foco para quem usa teclado ou leitor de tela não ficar sem saber. Quem mostra `erro` liga `refDoErro` e `tabIndex={-1}`.
+  // foco para quem usa teclado ou leitor de tela não ficar sem saber. Quem mostra a falha liga `refDoErro` e `tabIndex={-1}`.
   // Quem deu Enter no campo do celular fica nele: é o campo que precisa corrigir.
   const refDoErro = useRef(null)
   useEffect(() => {
-    if (!erro || document.activeElement?.matches?.('input:enabled, textarea:enabled, select:enabled')) return
+    if (!falhou || document.activeElement?.matches?.('input:enabled, textarea:enabled, select:enabled')) return
     refDoErro.current?.focus()
-  }, [erro])
+  }, [falhou])
   // #2930: `celular` vem do campo da escolha do cliente quando o cadastro está sem telefone.
   const iniciar = async (clienteId, { celular, nome } = {}) => {
     if (!disponivel || motivo || !clienteId || emVoo.current) return false
@@ -53,7 +56,11 @@ export function useNovoPedidoDoCliente({ aoAbrir, daMontagem = false } = {}) {
       aoAbrir?.(resumo.id)
       return true
     } catch (e) {
-      if (abertura.vale()) falhar(e.message || 'Não consegui abrir o pedido deste cliente. Tente de novo.')
+      if (abertura.vale()) falhar({
+        erro: e.message || 'Não consegui abrir o pedido deste cliente. Tente de novo.',
+        falha: falhaDeLeitura('O pedido deste cliente não abriu.', e),
+        repetir: semConfirmacao(e) ? () => iniciar(clienteId, { celular, nome }) : null,
+      })
       return false
     } finally {
       window.removeEventListener('hashchange', sair)
@@ -71,5 +78,5 @@ export function useNovoPedidoDoCliente({ aoAbrir, daMontagem = false } = {}) {
   const comecado = (clienteId) => temRascunhoDoPedido(lerSessao(), clienteId)
   // #3537: abre a janela de tela cheia sem cliente; a escolha no combo segue por `iniciar`.
   const abrirSemCliente = () => { if (!disponivel || motivo) return; falhar(null); abrirJanelaSemCliente?.() }
-  return { disponivel, motivo, abrindo, erro, refDoErro, iniciar, cancelar, rotulo, comecado, abrirSemCliente, limparErro: () => falhar(null) }
+  return { disponivel, motivo, abrindo, erro: falhou?.erro ?? null, falha: falhou?.falha ?? null, repetir: falhou?.repetir ?? null, refDoErro, iniciar, cancelar, rotulo, comecado, abrirSemCliente, limparErro: () => falhar(null) }
 }

@@ -41,9 +41,9 @@ export const TELA_AJUSTE = 'ajuste'
 export const MODULOS = [
   {
     numero: 9, id: 'cadastros', nome: 'Cadastros', icone: 'usuarios',
-    resumo: 'Leads, clientes e dados da operação',
+    resumo: 'Clientes e dados da operação',
     telas: [
-      { id: 'clientes', rotulo: 'Leads e clientes', apoio: 'Contatos, compras e histórico', tipo: TELA_AJUSTE, aba: 'cadastros-clientes', soApi: true },
+      { id: 'clientes', rotulo: 'Clientes', apoio: 'Contatos, compras e histórico', tipo: TELA_AJUSTE, aba: 'cadastros-clientes', soApi: true },
       // #2478: todos os pedidos, de qualquer canal e dia; a API libera pela policy de `GET api/pedidos`.
       { id: 'pedidos', rotulo: 'Pedidos', apoio: 'De qualquer canal e de qualquer dia', tipo: TELA_AJUSTE, aba: 'cadastros-pedidos', soApi: true, acao: 'verPedidos' },
       { id: 'produtos', rotulo: 'Produtos', apoio: 'O que a loja compra, produz e vende', tipo: TELA_AJUSTE, aba: 'cadastros-produtos', soApi: true, acao: 'verCadastrosProdutos' },

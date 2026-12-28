@@ -45,7 +45,7 @@ export function BotaoExcel({ planilha, rotulo = 'Exportar para Excel', disabled,
       if (naTela.current) menu?.fechar()
     } catch (e) {
       // TypeError é falha técnica (o gerador não baixou): a mensagem dele não diz nada a quem usa.
-      const falha = e instanceof TypeError || !e?.message ? 'Não foi possível gerar a planilha. Recarregue a página e tente de novo.' : e.message
+      const falha = e instanceof TypeError || !e?.message ? 'A planilha não foi gerada. Recarregue a página e tente de novo.' : e.message
       if (naTela.current) setErro(falha); else menu?.avisar(falha)
     } finally {
       setGerando(false)

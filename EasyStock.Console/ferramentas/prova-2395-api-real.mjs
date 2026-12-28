@@ -208,7 +208,7 @@ try {
   const restrito = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
   const consulta = await restrito.newPage()
   await login(consulta, fixture.identidades.find(i => i.perfil === 'Atendimento'), '#/m/cadastros/clientes')
-  await consulta.getByRole('heading', { name: 'Leads e clientes', exact: true }).first().waitFor()
+  await consulta.getByRole('heading', { name: 'Clientes', exact: true }).first().waitFor()
   assert.equal(await consulta.locator('a[href="#/m/cadastros/bancos"]').count(), 0)
   assert.equal((await ler(consulta, '/api/cadastros/contas-bancarias')).status, 403)
   await restrito.close()

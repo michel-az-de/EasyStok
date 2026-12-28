@@ -4,6 +4,7 @@ import { obterSessaoNativa, temSessaoNativa } from '../sessaoNativa'
 import { combinarSinais } from './sinais'
 import { MENSAGEM_ESCRITA_SEM_RESPOSTA, MENSAGEM_LEITURA_SEM_RESPOSTA, prazoDaChamada } from './prazo'
 import { camposDoErro } from './errosDeCampo.js'
+import { FRASE_GENERICA, FRASE_GENERICA_DE_ESCRITA, FRASE_NAO_ENCONTRADO } from '../../dominio/falha.js'
 
 // Erro de chamada à API com o que a tela precisa para falar com a dona:
 // status HTTP, código da API (`error.code` ou `erro`), mensagem legível e o detalhe
@@ -75,7 +76,7 @@ export async function garantirSessao({ forcar = false } = {}) {
 const MENSAGEM_POR_STATUS = {
   401: 'Sessão expirada. Entre de novo.',
   403: 'Seu usuário não tem permissão para isso.',
-  404: 'Não encontrado.',
+  404: FRASE_NAO_ENCONTRADO,
   502: 'O canal não respondeu. Tente de novo.',
 }
 
@@ -84,17 +85,30 @@ const MENSAGEM_POR_STATUS = {
 const MENSAGENS_GENERICAS = new Set([
   'Requisição inválida', 'Violação de regra de negócio', 'Argumento invalido', 'Operacao invalida',
   'Formato invalido', 'Quantidade inválida', 'Registro duplicado', 'Conflito de concorrência',
-  'Acesso negado',
+  'Acesso negado', FRASE_NAO_ENCONTRADO, 'Limite do plano atingido',
 ])
+const RECURSO_NAO_ENCONTRADO = /^Recurso n[aã]o encontrado\.?$/
 
-function mensagemDoErro(json, status) {
-  const mensagem = json?.error?.message
+// #4124: o que a API escreve para quem programa, dito para quem está na loja.
+const MENSAGEM_POR_CODIGO = {
+  IDEMPOTENCY_IN_FLIGHT: 'O envio anterior ainda não terminou. Espere um pouco e tente de novo.',
+  IDEMPOTENCY_PAYLOAD_MISMATCH: 'Este envio já foi feito com outros dados. Confira antes de salvar de novo.',
+}
+// Página de erro do servidor da frente (Caddy, nginx) no lugar do corpo da API: ela nem respondeu.
+const FORA_DO_AR = new Set([502, 503, 504])
+
+function mensagemDoErro(json, status, metodo) {
+  const leitura = metodo === 'GET'
+  if (json?.error?.code === 'INTERNAL_ERROR') return leitura ? FRASE_GENERICA : FRASE_GENERICA_DE_ESCRITA
+  if (!json && FORA_DO_AR.has(status)) return leitura ? 'O EasyStok não respondeu.' : MENSAGEM_ESCRITA_SEM_RESPOSTA
+  const daApi = MENSAGEM_POR_CODIGO[json?.error?.code] ?? json?.error?.message
+  const mensagem = RECURSO_NAO_ENCONTRADO.test(daApi) ? FRASE_NAO_ENCONTRADO : daApi
   const detalhe = json?.error?.detail
   if (typeof detalhe === 'string' && detalhe.trim() && (!mensagem || MENSAGENS_GENERICAS.has(mensagem))) return detalhe
   // #1989: `Problem(motivo, 409)` do controller chega como ProblemDetails, com a frase em `detail`
   // ("O pedido mudou desde a solicitação. Gere um novo link…"). Ela diz o próximo passo.
   const problema = !mensagem && typeof json?.detail === 'string' && json.detail.trim() ? json.detail : null
-  return mensagem ?? problema ?? MENSAGEM_POR_STATUS[status] ?? (json?.title ? 'Confira os campos.' : 'Não deu certo. Tente de novo.')
+  return mensagem ?? problema ?? MENSAGEM_POR_STATUS[status] ?? (json?.title ? 'Confira os campos.' : FRASE_GENERICA)
 }
 
 const comoJson = (texto) => {
@@ -195,7 +209,7 @@ export async function chamarApi(caminho, {
     } else expirar(sessao)
   }
   const codigo = json?.error?.code ?? json?.erro ?? `HTTP_${resposta.status}`
-  const mensagem = mensagemDoErro(json, resposta.status)
+  const mensagem = mensagemDoErro(json, resposta.status, metodo)
   const erro = new ErroApi(resposta.status, codigo, mensagem, json?.error?.detail ?? null, json?.error?.details ?? null)
   // #2457 (B5): o formulário mostra cada erro de validação embaixo do próprio campo.
   erro.campos = camposDoErro(json)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useBuscaDeClientes, useCadastroComSelo } from '../../aplicacao/clienteDoNovoPedido'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
+import { Botao } from '../../componentes/Botao'
 import { BuscaComSugestoes } from '../../componentes/BuscaComSugestoes'
 import { CampoTexto } from '../../componentes/Campo'
 import { nomeExibido } from '../../dominio/nomeDoContato'
@@ -49,7 +50,10 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
             {campoDoCelular(semCelular.id, novoPedido)}
           </div>
         )}
-        {novoPedido.erro && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.erro}</p>}
+        {novoPedido.falha && <div ref={novoPedido.refDoErro} tabIndex={-1} className={css.falhou} role="alert">
+          <p className={css.erro}>{novoPedido.falha}</p>
+          {novoPedido.repetir && <Botao onClick={novoPedido.repetir}>Tentar de novo</Botao>}
+        </div>}
       </div>
       {/* #3537 F10: sem cliente o cadastro e o endereço aparecem, desabilitados; o motivo é um só, ao lado do combo. */}
       <div className={css.dados}>

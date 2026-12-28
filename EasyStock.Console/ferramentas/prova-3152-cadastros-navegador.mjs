@@ -101,7 +101,7 @@ for (const largura of [1440, 390]) {
     await contexto.close()
   })
 
-  for (const [hash, titulo] of [['#/m/cadastros/clientes', 'Leads e clientes'], ['#/m/cadastros/pedidos', 'Pedidos']]) {
+  for (const [hash, titulo] of [['#/m/cadastros/clientes', 'Clientes'], ['#/m/cadastros/pedidos', 'Pedidos']]) {
     await item(`C1 ${largura} ${titulo}: o título aparece uma vez (a casca mantém o H1 para o leitor de tela)`, async () => {
       const { contexto, page } = await preparar({ largura, altura: altura(largura), hash })
       await page.getByRole('heading', { name: titulo, exact: true }).first().waitFor({ state: 'attached' })

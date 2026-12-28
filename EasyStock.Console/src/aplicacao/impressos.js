@@ -1,3 +1,4 @@
+import { falhaDeLeitura } from '../dominio/falha.js'
 import { DOCUMENTOS, PAPEIS, PERFIS_IMPRESSAO, orientacaoDoPapel } from '../dominio/impressos'
 import { confirmarDocumentoImpresso, enviarLogoDaLoja, historicoDoPedido, obterOriginalImpresso, obterLojaDaEmpresa, prepararImpresso, previaDoImpresso, resumoDoAtendimentoImpresso } from '../infra/api/impressosApi'
 import { confirmarImpressao, listarCanhotosPendentesDoPedido } from '../infra/api/kdsApi'
@@ -7,6 +8,8 @@ import { gravarPreferenciasImpressao, lerPreferenciasImpressao } from '../infra/
 // o que a ação "Imprimir" de um pedido precisa. As preferências são lidas na hora do clique,
 // então a troca feita em Configurações › Impressão vale na próxima impressão.
 export { enviarLogoDaLoja, gravarPreferenciasImpressao, lerPreferenciasImpressao, obterLojaDaEmpresa }
+
+const semPrevia = (erro) => { throw new Error(falhaDeLeitura('A prévia do papel não carregou.', erro)) }
 
 // Propriedades de `componentes/ImprimirPedido` para um pedido que existe no EasyStok.
 export const impressaoDoPedido = (pedidoId, canhotoId = null, clienteNome = null) => ({
@@ -24,7 +27,7 @@ export const impressaoDoPedido = (pedidoId, canhotoId = null, clienteNome = null
     const html = await obterOriginalImpresso(pedidoId, registro.id, sinal)
     return { ...registro, html }
   },
-  obterPrevia: (opcoes, sinal) => previaDoImpresso(pedidoId, { ...opcoes, logoTermica: lerPreferenciasImpressao().logoTermica }, sinal),
+  obterPrevia: (opcoes, sinal) => previaDoImpresso(pedidoId, { ...opcoes, logoTermica: lerPreferenciasImpressao().logoTermica }, sinal).catch(semPrevia),
   historico: (pagina, sinal) => historicoDoPedido(pedidoId, pagina, sinal),
   confirmar: (registro) => confirmarDocumentoImpresso(registro.id, saiuOCanhoto(registro) ? canhotoId : null),
 })
@@ -58,7 +61,7 @@ export const impressaoDoResumo = (corpo) => ({
   semHistorico: true,
   semCodigo: true,
   titulo: 'Imprimir resumo do atendimento',
-  obterPrevia: ({ modelo }, sinal) => resumoDoAtendimentoImpresso(modelo, corpo, sinal),
+  obterPrevia: ({ modelo }, sinal) => resumoDoAtendimentoImpresso(modelo, corpo, sinal).catch(semPrevia),
   preparar: async () => null,
   historico: async () => [],
   confirmar: async () => {},

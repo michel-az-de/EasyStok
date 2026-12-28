@@ -165,7 +165,7 @@ try {
     await botao.click()
     const aviso = page.locator('header').getByRole('alert')
     await aviso.waitFor()
-    assert.match(await aviso.innerText(), /^Não foi possível gerar a planilha\./)
+    assert.match(await aviso.innerText(), /^A planilha não foi gerada\./)
     await aviso.getByRole('button', { name: 'Fechar aviso' }).click()
     assert.equal(await aviso.count(), 0)
     assert.equal(await botao.evaluate((e) => e === document.activeElement), true, 'o foco volta ao Excel')

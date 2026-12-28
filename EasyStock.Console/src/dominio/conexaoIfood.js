@@ -1,4 +1,6 @@
 // F1.10 (#3866): o que o cartão do iFood mostra, só com o que a API entrega (modo, saúde, falhas).
+import { falhaDeLeitura } from './falha.js'
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ZERADO = '00000000-0000-0000-0000-000000000000'
 
@@ -41,8 +43,7 @@ export const textoDaConfirmacaoDeDesligar = (modo) => `A loja deixa de estar vin
 // DELETE devolveu 200 mas o modo não saiu do lugar: diz por quê, em vez de fechar a janela em silêncio.
 export const fraseDoDesligarSemMudanca = (modo) => (modo === 'somenteConsulta' ? FRASE_DESLIGAR_COM_PEDIDO : FRASE_DESLIGAR_SEM_MUDANCA)
 
-// Erro de leitura: a frase da API só entra quando diz algo além do genérico dela ("Não deu certo. Tente de novo.").
-export const fraseDaFalhaDeLeitura = (mensagem) => (!mensagem || mensagem.startsWith('Não deu certo') ? FRASE_FALHA_DE_LEITURA : `${FRASE_FALHA_DE_LEITURA} ${mensagem}`)
+export const fraseDaFalhaDeLeitura = (mensagem) => falhaDeLeitura(FRASE_FALHA_DE_LEITURA, mensagem)
 // M-8: o que a dona faz quando o iFood derrubou a autorização do app (UC01).
 export const INSTRUCAO_VENCIDA = 'O iFood não aceita mais o acesso do app. No Portal do Parceiro do iFood, abra a aba Permissões e aprove o app; depois toque em Testar de novo.'
 export const ACAO_TESTAR = 'Testar de novo'
