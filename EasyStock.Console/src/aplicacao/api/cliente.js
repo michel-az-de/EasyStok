@@ -24,6 +24,7 @@ export const precisaLerFicha = (c) => deveCarregarDossie(c)
 // (o efeito do Provider depende de um booleano e não rodaria outra vez). A primeira tentativa mais quatro.
 const ESPERA_DO_DOSSIE_MS = 8000
 const RETENTATIVAS_DO_DOSSIE = 4
+const FICHA_NAO_CARREGOU = 'A ficha do cliente não carregou.'
 
 // Código do 409 de `POST .../cliente` quando o telefone informado pelo visitante já é de um cadastro (#1430).
 const TELEFONE_JA_CADASTRADO = 'TELEFONE_JA_CADASTRADO'
@@ -109,25 +110,32 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
   }
 
   // A ficha está à vista na conversa selecionada e na janela Novo pedido, que abre sem selecionar (#3076).
-  const fichaAVista = (id) => [estadoRef.current.selecionadaId, estadoRef.current.janelaDoPedido?.conversaId].includes(id)
+  const noNovoPedido = (id) => estadoRef.current.janelaDoPedido?.conversaId === id
+  const fichaAVista = (id) => estadoRef.current.selecionadaId === id || noNovoPedido(id)
+  // #4124: o aviso sai quando a ficha chega ou deixa de estar à vista; o de outra falha fica.
+  let fichaAvisada = null
+  const avisarFicha = (id, saida) => { fichaAvisada = id; avisar(`${FICHA_NAO_CARREGOU} ${saida}`) }
+  const recolherAvisoDaFicha = (id) => {
+    if (fichaAvisada !== id) return
+    fichaAvisada = null
+    if (estadoRef.current.sincronizacao?.aviso?.startsWith(FICHA_NAO_CARREGOU)) despachar({ tipo: acao.FECHAR_AVISO_API })
+  }
 
   // #1474: o clique em `selecionar` e o efeito da conversa restaurada podem pedir o mesmo
   // dossiê juntos; com um em voo, o segundo recebe a mesma promessa.
   function carregarClienteDaConversa(id, retentativas = RETENTATIVAS_DO_DOSSIE, revisao = undefined) {
     if (!lendoDossie.has(id)) {
-      lendoDossie.set(id, carregar(id, revisao).then(() => true, () => {
+      lendoDossie.set(id, carregar(id, revisao).then(() => { recolherAvisoDaFicha(id); return true }, () => {
         // Releitura de uma Ficha que já está na tela (SSE) que falha fica quieta, como antes: nada a avisar.
         // #4124: a de uma conversa que ninguém tem à vista também: quem grava em Clientes pede essa releitura.
         if (!fichaAVista(id) || !precisaLerFicha(conversaDe(id))) return false
         const vaiTentar = retentativas > 0
-        avisar(vaiTentar
-          ? 'A ficha do cliente não carregou. O EasyStok tenta de novo em instantes.'
-          : 'A ficha do cliente não carregou. Abra a conversa de novo para tentar.')
+        avisarFicha(id, vaiTentar ? 'O EasyStok tenta de novo em instantes.'
+          : noNovoPedido(id) ? 'Feche o Novo pedido e abra de novo para tentar.' : 'Abra a conversa de novo para tentar.')
         if (vaiTentar) {
           setTimeout(() => {
-            if (fichaAVista(id) && precisaLerFicha(conversaDe(id))) {
-              carregarClienteDaConversa(id, retentativas - 1)
-            }
+            if (fichaAVista(id) && precisaLerFicha(conversaDe(id))) carregarClienteDaConversa(id, retentativas - 1)
+            else recolherAvisoDaFicha(id)
           }, ESPERA_DO_DOSSIE_MS)
         }
         return false

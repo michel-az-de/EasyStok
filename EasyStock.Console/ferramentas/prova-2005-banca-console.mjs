@@ -455,22 +455,49 @@ await confere('03. a conversa que não está aberta e não releu fica quieta', a
 })
 
 // #3076: a janela "Novo pedido" abre sem selecionar a conversa e lê a ficha dela (endereço Padrão e celular).
-await confere('03. a ficha que não carregou na janela Novo pedido avisa e tenta de novo', async () => {
-  ligarRelogio()
+const fichaNaJanela = async () => {
   const { criarAcoesClienteApi } = await import('../src/aplicacao/api/cliente.js')
+  const cena = { leituras: 0, fora: true }
   const conversa = { id: 'c1', clienteId: CLIENTE_DA_FICHA, canal: 'WhatsApp', cliente: { tags: [], notas: [] } }
-  const estado = { conversas: [conversa], selecionadaId: null, janelaDoPedido: { conversaId: 'c1' } }
-  const avisos = []
-  let leituras = 0
-  globalThis.fetch = async () => { leituras += 1; return erroHttp(503, 'Fora do ar') }
-  const acoes = criarAcoesClienteApi({ estadoRef: { current: estado }, despachar: (a) => { if (a.tipo === acao.AVISO_API) avisos.push(a.mensagem) } })
-  await acoes.relerClienteDaConversa('c1')
-  assert.match(avisos[0] ?? '', /ficha do cliente não carregou/, 'a falha precisa aparecer')
-  andar(8000); await umInstante(); await umInstante()
-  assert.equal(leituras, 2, 'a nova tentativa prometida acontece')
-  estado.janelaDoPedido = null
-  andar(8000); await umInstante(); await umInstante()
-  assert.equal(leituras, 2, 'janela fechada: sem mais tentativas')
+  const estado = { conversas: [conversa], selecionadaId: null, janelaDoPedido: { conversaId: 'c1' }, sincronizacao: { aviso: null } }
+  const dossie = { cliente: { id: CLIENTE_DA_FICHA, nome: 'Gabi Prova' }, enderecos: [], notas: [], tags: [] }
+  globalThis.fetch = async () => { cena.leituras += 1; return cena.fora ? erroHttp(503, 'Fora do ar') : corpo(dossie) }
+  const despachar = (a) => {
+    if (a.tipo === acao.AVISO_API) estado.sincronizacao.aviso = a.mensagem
+    if (a.tipo === acao.FECHAR_AVISO_API) estado.sincronizacao.aviso = null
+  }
+  await criarAcoesClienteApi({ estadoRef: { current: estado }, despachar }).relerClienteDaConversa('c1')
+  const esperar = async () => { andar(8000); for (let i = 0; i < 3; i += 1) await umInstante() }
+  return Object.assign(cena, { estado, esperar, aviso: () => estado.sincronizacao.aviso })
+}
+await confere('03. a ficha que não carregou no Novo pedido avisa, tenta de novo e o aviso sai quando ela chega', async () => {
+  ligarRelogio()
+  const cena = await fichaNaJanela()
+  assert.match(cena.aviso() ?? '', /ficha do cliente não carregou.*tenta de novo/, 'a falha precisa aparecer')
+  await cena.esperar()
+  assert.equal(cena.leituras, 2, 'a nova tentativa prometida acontece')
+  cena.fora = false
+  await cena.esperar()
+  assert.equal(cena.leituras, 3)
+  assert.equal(cena.aviso(), null, 'ficha carregada: o aviso sai')
+})
+await confere('03. a última falha da ficha no Novo pedido diz o que fazer ali', async () => {
+  ligarRelogio()
+  const cena = await fichaNaJanela()
+  for (let i = 0; i < 5; i += 1) await cena.esperar()
+  assert.equal(cena.leituras, 5, 'quatro novas tentativas e nada mais')
+  assert.equal(cena.aviso(), 'A ficha do cliente não carregou. Feche o Novo pedido e abra de novo para tentar.')
+})
+await confere('03. Novo pedido fechado: a ficha não é mais tentada e só o aviso dela sai', async () => {
+  ligarRelogio()
+  for (const outro of [null, 'O cardápio não carregou.']) {
+    const cena = await fichaNaJanela()
+    cena.estado.janelaDoPedido = null
+    if (outro) cena.estado.sincronizacao.aviso = outro
+    await cena.esperar()
+    assert.equal(cena.leituras, 1, 'sem nova tentativa')
+    assert.equal(cena.aviso(), outro)
+  }
 })
 
 // ================================================================================================

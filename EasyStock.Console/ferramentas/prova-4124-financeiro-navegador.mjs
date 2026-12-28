@@ -32,7 +32,7 @@ async function novaPagina(largura) {
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname, metodo = req.method()
     if (!path.startsWith('/api/')) return route.continue()
-    if (metodo === 'GET' && mock.demora[path]) await new Promise((r) => setTimeout(r, mock.demora[path]))
+    if (metodo === 'GET' && mock.demora[path]) await (mock.demora[path].then ? mock.demora[path] : new Promise((r) => setTimeout(r, mock.demora[path])))
     const ok = (data, meta = {}) => route.fulfill({ json: { data, meta } })
     const chave = Object.keys(mock.falha).find((c) => mock.falha[c] && (metodo === 'GET' ? !c.includes(' ') && path.endsWith(c) : c.startsWith(`${metodo} `) && path.endsWith(c.split(' ')[1])))
     if (chave) return route.fulfill(mock.falha[chave])
@@ -407,20 +407,28 @@ try {
     await ficha.locator('dd').getByText('Gás', { exact: true }).waitFor()
   })
   // As categorias que caíram voltam pela saída que a pessoa usar, e enquanto não chegam o detalhe não diz que faltam.
-  for (const saida of ['Atualizar', 'Tentar de novo']) await caso(`F20 ${saida} traz de volta as categorias que não carregaram`, 1440, 'pagar', { falha: { '/financeiro/categorias': INTERNO } }, async ({ page, mock }) => {
+  const COM_CENTRO = { ...CONTA, centroCustoId: 'cc' }, SEM_CATEGORIAS = { '/financeiro/categorias': INTERNO }
+  for (const saida of ['Atualizar', 'Tentar de novo']) await caso(`F20 ${saida} traz de volta as categorias que não carregaram`, 1440, 'pagar', { conta: COM_CENTRO, falha: SEM_CATEGORIAS }, async ({ page, mock }) => {
     await (await detalhe(page)).getByText('Não carregou', { exact: true }).first().waitFor()
     await page.keyboard.press('Escape')
     if (saida === 'Tentar de novo') { mock.falha['/api/contas-a-pagar'] = INTERNO; await botao(page, 'Atualizar').click(); await botao(page, saida).waitFor() }
-    Object.assign(mock.falha, { '/financeiro/categorias': null, '/api/contas-a-pagar': null }); mock.demora['/api/financeiro/categorias'] = 1500
+    let soltar
+    mock.demora['/api/financeiro/categorias'] = new Promise((r) => { soltar = r }); mock.falha = {}
     await botao(page, saida).click()
     const conta = await detalhe(page)
-    await conta.locator('dd').getByText('Carregando…', { exact: true }).first().waitFor()
-    await conta.locator('dd').getByText('Operação', { exact: true }).waitFor()
+    await conta.locator('dd').getByText('Carregando…', { exact: true }).nth(1).waitFor()
+    soltar()
+    for (const nome of ['Operação', 'Cozinha']) await conta.locator('dd').getByText(nome, { exact: true }).waitFor()
   })
-  await caso('F20 detalhe sem os cadastros diz que não carregou', 1440, 'pagar', { falha: { '/financeiro/categorias': INTERNO } }, async ({ page }) => {
+  await caso('F20 detalhe sem os cadastros diz que não carregou', 1440, 'pagar', { conta: COM_CENTRO, falha: SEM_CATEGORIAS }, async ({ page }) => {
     const conta = await detalhe(page)
     await conta.getByText('Não carregou', { exact: true }).nth(1).waitFor()
     assert.equal(await conta.getByText(/Categoria indisponível|Sem centro de custo/).count(), 0)
+  })
+  await caso('F20 conta sem centro de custo não diz que ele não carregou', 1440, 'pagar', { falha: SEM_CATEGORIAS }, async ({ page }) => {
+    const conta = await detalhe(page)
+    await conta.locator('dd').getByText('Sem centro de custo', { exact: true }).waitFor()
+    await conta.locator('dd').getByText('Não carregou', { exact: true }).waitFor()
   })
 } finally { await browser.close() }
 if (erros.length) console.log('pageerror:', erros.slice(0, 5))

@@ -319,7 +319,7 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
   const consulta = useConsultaFinanceira(carregar)
   const conta = consulta.dados
   const contaDaJanela = useUltimaLeitura(conta)
-  const semNome = (vazio) => (cadastros.carregando ? 'Carregando…' : cadastros.erro ? 'Não carregou' : vazio)
+  const semNome = (idDoCadastro, vazio) => (!idDoCadastro ? vazio : cadastros.carregando ? 'Carregando…' : cadastros.erro ? 'Não carregou' : vazio)
   const palavras = palavrasDoLado(lado)
   const [modal, setModal] = useState(null)
   const atualizado = async () => { await Promise.all([consulta.recarregar(), aoGravar()]) }
@@ -336,7 +336,7 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
       <dl className={css.detalhes}>{cancelada
         ? <><div><dt>Valor lançado</dt><dd>{moeda(valorLancado(conta))}</dd></div><div><dt>Situação</dt><dd>Cancelada: nada mais a {lado}</dd></div></>
         : <><div><dt>Valor total</dt><dd>{moeda(conta.valorTotal)}</dd></div><div><dt>Falta {lado}</dt><dd>{moeda(conta.pendente)}</dd></div></>}
-        <div><dt>Categoria</dt><dd>{cadastros.dados?.categorias?.find((item) => item.id === conta.categoriaFinanceiraId)?.nome ?? semNome('Categoria indisponível')}</dd></div><div><dt>Centro de custo</dt><dd>{cadastros.dados?.centros.find((item) => item.id === conta.centroCustoId)?.nome ?? semNome('Sem centro de custo')}</dd></div></dl>
+        <div><dt>Categoria</dt><dd>{cadastros.dados?.categorias?.find((item) => item.id === conta.categoriaFinanceiraId)?.nome ?? semNome(conta.categoriaFinanceiraId, 'Categoria indisponível')}</dd></div><div><dt>Centro de custo</dt><dd>{cadastros.dados?.centros.find((item) => item.id === conta.centroCustoId)?.nome ?? semNome(conta.centroCustoId, 'Sem centro de custo')}</dd></div></dl>
       {conta.observacoes && <p>{conta.observacoes}</p>}
       {conta.parcelas.map((parcela) => {
         const parcelaCancelada = cancelada || parcela.status === 'Cancelada'
