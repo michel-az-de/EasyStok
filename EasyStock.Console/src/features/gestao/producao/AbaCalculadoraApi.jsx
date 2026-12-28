@@ -11,6 +11,7 @@ import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { Explicacao } from '../../../componentes/Explicacao'
 import { hashDoModulo } from '../../../dominio/modulos'
+import { unidadesDaFamilia } from '../../../dominio/decisaoDaReceita'
 import { moeda } from '../../../dominio/formato'
 import css from '../cardapio/abaCardapio.module.css'
 import producao from './producao.module.css'
@@ -31,6 +32,10 @@ export function AbaCalculadoraApi() {
   const [erro, setErro] = useState(null)
   const [ocupado, setOcupado] = useState(false)
   const enviando = useRef(false)
+  // #3637: a conta só converte dentro da mesma família (massa, volume ou porções). Trocar a receita troca as unidades.
+  const rendimento = catalogo.receitas?.find((r) => r.produtoId === produtoId)?.unidadeRendimento
+  const unidadesDaReceita = unidadesDaFamilia(rendimento)
+  const unidadeValida = unidadesDaReceita.includes(unidade) ? unidade : rendimento
   const calcular = async (evento) => {
     evento.preventDefault()
     // #2235 (banca C4): o botão fica ativo; o que falta aparece no próprio campo.
@@ -43,7 +48,7 @@ export function AbaCalculadoraApi() {
     }
     if (enviando.current) return
     enviando.current = true; setOcupado(true); setErro(null)
-    try { setResultado(await calcularReceita(produtoId, numeroDaReceita(quantidade), unidade)) }
+    try { setResultado(await calcularReceita(produtoId, numeroDaReceita(quantidade), unidadeValida)) }
     catch (e) { setErro(e.message) }
     finally { enviando.current = false; setOcupado(false) }
   }
@@ -83,7 +88,8 @@ export function AbaCalculadoraApi() {
         opcoes={[{ valor: '', rotulo: 'Escolha uma receita' }, ...montadas.map((r) => ({ valor: r.produtoId, rotulo: r.nome }))]} />
       <CampoTexto rotulo="Quantidade desejada" aria-required="true" inputMode="decimal" placeholder="Ex.: 12" disabled={ocupado} value={quantidade} onChange={(e) => setQuantidade(e.target.value)}
         aria-invalid={faltaQuantidade || undefined} dica={faltaQuantidade ? 'Diga quanto quer produzir, maior que zero.' : undefined} />
-      <CampoSelecao rotulo="Unidade desejada" disabled={ocupado} value={unidade} onChange={(e) => setUnidade(e.target.value)} opcoes={UNIDADES} />
+      <CampoSelecao rotulo="Unidade desejada" disabled={ocupado} value={unidadeValida} onChange={(e) => setUnidade(e.target.value)}
+        opcoes={UNIDADES.filter((u) => unidadesDaReceita.includes(u.valor))} />
       <Botao tipo="submit" variante="primario" icone="nota" className={css.semQuebra} disabled={ocupado}>{ocupado ? 'Calculando…' : 'Calcular insumos e custo'}</Botao>
     </form>
     {erro && <p className={css.aviso} role="alert">{erro}</p>}

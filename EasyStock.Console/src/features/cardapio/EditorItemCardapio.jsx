@@ -10,10 +10,10 @@ import { converterCategoriasAntigas, lerAvisoDeCategoriasAntigas, lerCategoriasD
 import { useMiniaturaAcervo } from '../../aplicacao/useAcervo'
 import { catalogoDeAdicionais } from '../../dominio/cardapio'
 import { fotoDoItem } from '../../dominio/vitrineCardapio'
-import { lerMoeda, moeda, moedaAltaDemais } from '../../dominio/formato'
+import { centavosDoTexto, lerMoeda, moeda, moedaAltaDemais } from '../../dominio/formato'
 import { algumPassaDoLimite, erroDoLimite } from '../../componentes/limiteDoCampo'
 import { AnuncioDoLimite } from '../../componentes/Campo'
-import { corpoDasPorcoes, erroDasPorcoes, porcoesMudaram, rascunhoDasPorcoes, resumoDoItem } from '../../dominio/porcoes'
+import { corpoDasPorcoes, erroDasPorcoes, porcoesMudaram, rascunhoDasPorcoes, resumoDoItem, soAUnica } from '../../dominio/porcoes'
 import { EditorPorcoes } from './EditorPorcoes'
 import { porcoesPassamDoLimite } from './limitesDaPorcao'
 import { EscolherFotoDoAcervo } from './EscolherFotoDoAcervo'
@@ -146,6 +146,13 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
     setAlterado(true)
   }
   const resumo = porcoes.length ? resumoDoItem(porcoes) : null
+  // #3637: quem desiste da segunda porção volta ao tamanho único, com o que mudou nele.
+  const mudarPorcoes = (novas) => {
+    const unica = novas.length < porcoes.length ? soAUnica(novas) : null
+    if (unica) { setPorcao(unica.rotulo); setCentavos(centavosDoTexto(unica.preco) ?? 0) }
+    setPorcoes(unica ? [] : novas)
+    setAlterado(true)
+  }
   const foto = preview ?? previaAcervo.url ?? detalhe?.foto ?? fotoDoItem(item ?? {})
   const fotosDoPrato = detalhe?.fotos?.length ? detalhe.fotos : detalhe?.foto ? [detalhe.foto] : []
   const indiceRemovendo = removendo ? (detalhe?.fotosOriginais ?? []).indexOf(removendo) : -1
@@ -355,7 +362,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
                 {/* #2080: reais como em todo campo ("100" é R$ 100,00, igual à porção e ao caixa), não máscara de centavos. */}
                 <CampoReais rotulo="Preço" centavos={centavos} ler={lerMoeda} erro={moedaAltaDemais(centavos) ? 'Valor alto demais' : null} aoMudar={(c) => { setCentavos(c ?? 0); setAlterado(true) }} />
               </div>}
-              {fonteApi && <EditorPorcoes linhas={porcoes} embalagens={embalagens} aoMudar={(p) => { setPorcoes(p); setAlterado(true) }} />}
+              {fonteApi && <EditorPorcoes linhas={porcoes} embalagens={embalagens} unica={{ porcao, centavos }} aoMudar={mudarPorcoes} />}
             </section>
             <section className={css.secao}>
               <h3>Informações para atender bem</h3>
