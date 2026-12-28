@@ -152,9 +152,16 @@ export function faltaProduzir(sugestoes, cartoes) {
   })
 }
 
-// #3301: "Pôr tudo no lote". Cada prato de um tamanho só entra com o que falta, sem nunca ficar abaixo do
-// que ela já pôs (o `Math.max` do toque em "Falta produzir") e sem passar do teto do lote: o que não cabe fica
-// em `cortados`. Prato com porções fica em `semTamanho`: o tamanho não se adivinha, ela escolhe na grade.
+// #3316: o que já está no lote desconta do que falta. As fichas e o total do topo leem daqui, para a conta bater.
+// A falta é do prato: porção de qualquer tamanho dele conta.
+export const descontarDoLote = (falta, linhas) => falta.map((item) => {
+  const noLote = resumoDoLote(linhas.filter((l) => l.sku === item.sku)).porcoes
+  return { ...item, noLote, restante: Math.max(0, item.quantidade - noLote) }
+})
+
+// #3301: "Pôr tudo no lote" e o toque na ficha. Cada prato de um tamanho só entra com o que falta, sem nunca
+// ficar abaixo do que ela já pôs e sem passar do teto do lote: o que não cabe fica em `cortados`. Prato com
+// porções fica em `semTamanho`: o tamanho não se adivinha, ela escolhe na grade.
 export function porTudoNoLote(linhas, falta, apoio) {
   let atual = linhas
   const postos = []
@@ -163,7 +170,7 @@ export function porTudoNoLote(linhas, falta, apoio) {
   for (const item of falta) {
     if (!item.cartao) { semTamanho.push(item); continue }
     const jaNoLote = porcoesNoLote(atual, item.cartao)
-    const alvo = Math.max(item.quantidade, jaNoLote)
+    const alvo = jaNoLote + descontarDoLote([item], atual)[0].restante
     if (alvo === jaNoLote) continue
     const cabe = TETO_PORCOES_POR_LOTE - (resumoDoLote(atual).porcoes - jaNoLote)
     const final = Math.min(alvo, cabe)

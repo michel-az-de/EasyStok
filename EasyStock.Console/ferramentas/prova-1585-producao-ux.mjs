@@ -457,10 +457,99 @@ await confere('Produção do dia: as porções vindas do Planejamento entram jun
   assert.equal(levarParaProducao([{ sku: 'i-2', porcoes: '8' }, { sku: 'i-9', porcoes: '0' }]), 1)
   const t = montar(AbaProducaoDoDiaApi)
   revisar(t)
-  assert.deepEqual(cartoes(t.renderizar()).map((c) => texto(andar(c, (n) => n.type === 'h4')[0])), ['Ravióli', 'Lasanha'])
+  assert.deepEqual(cartoes(t.renderizar()).map((c) => texto(andar(c, (n) => n.props?.className === 'nomeDoItem')[0])), ['Ravióli', 'Lasanha'])
   assert.deepEqual(campos(t.arvore, 'CampoTexto', 'Porções').map((c) => c.props.value), ['5', '8'])
   assert.equal(campos(t.arvore, 'CampoTexto', 'Validade (dias)')[1].props.value, '5', 'a planejada ganha a validade padrão')
   zerar()
+})
+
+// #3316: sobras do acabamento (#3301). Um prato pede 6; o outro está em dia.
+const abrirComSugestao = async (...rotas) => {
+  zerar()
+  montarFetch([
+    [(m, u) => m === 'GET' && u.includes('/producao/sugestao'), { data: { ate: '2026-10-12', pratos: [{ cardapioItemId: 'i-1', produtoId: 'p-1', nome: 'ravióli', minimo: 5, saldo: 1, agendados: 2, descoberto: 0, sugestao: 6 }] } }],
+    ...rotas,
+  ])
+  const t = montar(AbaProducaoDoDiaApi)
+  await t.assentar()
+  return t
+}
+const porTudo = (t) => { botoes(t.renderizar(), 'Pôr tudo no lote')[0].props.onClick(); return t.renderizar() }
+const daClasse = (no, classe) => andar(no, (n) => String(n.props?.className ?? '').split(' ').includes(classe))
+const topo = (t) => texto(daClasse(t.renderizar(), 'leitura')[0]).replace(/\u00a0/g, ' ')
+
+await confere('Produção do dia: tocar no que o lote já cobre mantém o erro do envio e a pergunta do Limpar (#3316)', async () => {
+  const t = await abrirComSugestao([PRODUZIR, { cair: true }])
+  porTudo(t)
+  await confirmar(t)
+  const erroDoEnvio = () => alertas(formulario(t.renderizar())).map(texto)
+  assert.match(erroDoEnvio()[0], /Sem conexão/)
+  botoes(t.arvore, 'Limpar')[0].props.onClick()
+  porTudo(t)
+  assert.match(texto(t.arvore), /O lote já cobre o que falta\./, 'o toque responde')
+  assert.match(String(erroDoEnvio()[0]), /Sem conexão/, 'o lote é o mesmo: o erro do envio segue valendo')
+  assert.equal(botoes(t.arvore, 'Sim, limpar').length, 1, 'a pergunta do Limpar segue aberta')
+  andar(t.arvore, (n) => n.type === 'Chip')[0].props.onClick()
+  assert.deepEqual([erroDoEnvio().length, botoes(t.renderizar(), 'Sim, limpar').length], [1, 1], 'a ficha que já está no lote também não muda nada')
+  tocarNoPrato(t, 'i-2')
+  assert.deepEqual([erroDoEnvio().length, botoes(t.arvore, 'Sim, limpar').length], [0, 0], 'o lote mudou: os dois saem')
+})
+
+await confere('Produção do dia: o total do topo desconta o que está no lote, como as fichas de "Falta produzir" (#3316)', async () => {
+  const t = await abrirComSugestao()
+  const ficha = () => texto(andar(t.renderizar(), (n) => n.type === 'Chip')[0])
+  assert.equal(topo(t), '1 prato pede produção · faltam 6 porções')
+  tocarNoPrato(t, 'i-1')
+  assert.deepEqual([topo(t), ficha()], ['1 prato pede produção · faltam 5 porções', '5× Ravióli (faltam 5 de 6)'])
+  tocarNoPrato(t, 'i-2')
+  assert.equal(topo(t), '1 prato pede produção · faltam 5 porções', 'prato que não falta não desconta')
+  for (let i = 0; i < 4; i += 1) tocarNoPrato(t, 'i-1')
+  assert.deepEqual([topo(t), ficha()], ['1 prato pede produção · falta 1 porção', '1× Ravióli (falta 1 de 6)'])
+  assert.equal(andar(t.arvore, (n) => n.type === 'Chip')[0].props.title, 'Falta 1 de 6')
+  porTudo(t)
+  assert.deepEqual([topo(t), ficha()], ['1 prato pede produção · tudo no lote', '6× Ravióli (já no lote)'])
+  assert.equal(daClasse(t.arvore, 'fraseDoTopo')[0].props['data-cheia'], '1 prato pede produção · faltam 6 porções', 'a frase sem o desconto guarda a altura: a grade não anda')
+  botoes(t.arvore, 'Limpar')[0].props.onClick()
+  botoes(t.renderizar(), 'Sim, limpar')[0].props.onClick()
+  assert.equal(topo(t), '1 prato pede produção · faltam 6 porções', 'tirou do lote, volta a faltar')
+})
+
+await confere('Produção do dia: o aviso do "Pôr tudo no lote" sai quando o lote é confirmado (#3316)', async () => {
+  const t = await abrirComSugestao([PRODUZIR, lote(1)])
+  assert.match(texto(porTudo(t)), /1 prato no lote\./)
+  await confirmar(t)
+  await t.assentar()
+  assert.equal(cartoes(t.arvore).length, 0)
+  assert.doesNotMatch(texto(t.arvore), /1 prato no lote\./, 'o lote já saiu da tela')
+})
+
+await confere('Produção do dia: cada grupo é uma lista só de pratos, com o título fora dela, e os títulos ficam no nível da tela (#3316)', async () => {
+  const t = await abrirComSugestao()
+  const listas = daClasse(t.arvore, 'grade')
+  assert.deepEqual(listas.map((l) => [l.type, texto(andar(t.arvore, (n) => n.props?.id && n.props.id === l.props['aria-labelledby'])[0])]), [['ul', 'Pedem produção 1'], ['ul', 'Em dia 1']])
+  assert.deepEqual(listas.map((l) => l.props.children.map((f) => f.props['data-prato'])), [['i-1|'], ['i-2|']], 'o título não conta como item')
+  tocarNoPrato(t, 'i-1')
+  revisar(t)
+  assert.deepEqual(andar(t.arvore, (n) => /^h\d$/.test(n.type)).map((n) => n.type), ['h2', 'h2', 'h2', 'h2'], 'sob o h1 da tela, sem título dentro do resumo do prato')
+  assert.match(texto(andar(cartoes(t.arvore)[0], (n) => n.type === 'summary')[0]), /Ajustar validade e peso$/, 'o resumo diz o que "Ajustar" abre')
+  const semSugestao = montar(AbaProducaoDoDiaApi)
+  zerar()
+  montarFetch()
+  await semSugestao.assentar()
+  assert.deepEqual(daClasse(semSugestao.arvore, 'grade').map((l) => [l.props['aria-labelledby'], l.props.children.length]), [[undefined, 2]], 'sem nada que peça, uma lista só, sem título')
+})
+
+await confere('Produção do dia: busca sem resultado e lote esvaziado na conferência usam o Vazio (#3316)', async () => {
+  const t = await abrirComSugestao()
+  campos(t.arvore, 'CampoTexto', 'Buscar prato')[0].props.onChange(digitar('zzz'))
+  const vazio = () => andar(t.renderizar(), (n) => n.type === 'Vazio')[0]
+  assert.deepEqual([vazio()?.props.titulo, vazio()?.props.variante], ['Nenhum prato com esse nome.', 'linha'])
+  vazio().props.acao.props.onClick()
+  assert.equal(vazio(), undefined, '"Ver todos os pratos" volta à grade')
+  tocarNoPrato(t, 'i-1')
+  revisar(t)
+  botoes(t.arvore, 'Tirar do lote')[0].props.onClick()
+  assert.equal(vazio()?.props.titulo, 'O lote ficou vazio')
 })
 
 const insumo = (extra) => ({ unidade: 'G', saldo: 500, minimo: null, custo: null, abaixoDoMinimo: false, receitas: 0, porcoes: 0, embalagem: false, ...extra })

@@ -154,6 +154,7 @@ const andar = (no, fn, achados = []) => {
   if (Array.isArray(no)) { for (const filho of no) andar(filho, fn, achados); return achados }
   if (fn(no)) achados.push(no)
   andar(no.props?.rodape, fn, achados)
+  andar(no.props?.acao, fn, achados)
   return andar(no.props?.children, fn, achados)
 }
 const texto = (no) => (no == null ? '' : typeof no !== 'object' ? String(no) : Array.isArray(no) ? no.map(texto).join('') : texto(no.props?.children))
@@ -298,6 +299,7 @@ await confere('cartão: fração e valor acima do teto ficam no campo com a mens
 
 await confere('cartão: segurar o cartão abre o campo vazio e o toque que acompanha não soma', async () => {
   const t = await abrirTela()
+  assert.match(texto(t.renderizar()), /Para digitar a quantidade, toque no número ou segure o prato\./, 'o passo a passo conta os dois jeitos (#3316)')
   const botao = comRotulo(t.renderizar(), 'Somar 1 porção de Talharim 500 g')[0]
   botao.props.onPointerDown({ pointerType: 'touch' })
   await esperar(650)

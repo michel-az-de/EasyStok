@@ -14,8 +14,68 @@ const nomes = ['Talharim', 'Lasanha de carne', 'Nhoque de batata', 'Ravioli de r
 const itens = nomes.map((nome, i) => ({ id: `i-${i+1}`, nome, pesoExibicao: '500 g', precoCentavos: 3000, categoria: i < 7 ? 'Massas' : 'Pratos', linha: 'paraServir', disponivel: true, estoqueAtual: i ? 4 : 0 }))
 const registros = []
 const browser = await chromium.launch({ headless: true })
+// #3316: as sobras de acabamento que só o navegador mostra. Deixa o lote vazio, como achou.
+async function acabamento(page, width, prato) {
+  const frase = page.locator('p', { hasText: '1 prato pede produção' })
+  await frase.waitFor()  // a sugestão chega em outra resposta e empurra a grade
+  const niveis = await page.evaluate(() => [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((t) => t.checkVisibility()).map((t) => Number(t.tagName[1])))
+  assert.equal(niveis[0], 1, 'a tela começa no h1')
+  assert.deepEqual(niveis.filter((n, i) => i > 0 && n > niveis[i - 1] + 1), [], `nenhum título pula nível: ${niveis}`)
+
+  // Do lote vazio até cobrir o que falta: a frase do topo encurta e o prato fica onde estava, sob o dedo.
+  const doTopoAoPrato = async () => Math.round((await prato.boundingBox()).y - (await frase.boundingBox()).y)
+  const antes = await doTopoAoPrato()
+  for (let i = 1; i <= 4; i += 1) { await prato.click(); assert.equal(await doTopoAoPrato(), antes, `o prato andou no toque ${i}`) }
+  assert.equal(await frase.innerText(), '1 prato pede produção · tudo no lote', 'o topo desconta o lote, como as fichas')
+  const foraDoMeio = await frase.evaluate((p) => {
+    const texto = document.createRange()
+    texto.selectNodeContents(p.querySelector('span > span'))
+    const meio = (caixa) => caixa.top + caixa.height / 2
+    return Math.abs(meio(p.querySelector('svg').getBoundingClientRect()) - meio(texto.getBoundingClientRect()))
+  })
+  assert.ok(foraDoMeio < 3, `o ícone está ${foraDoMeio}px fora do meio da frase`)
+
+  // A mesma frase duas vezes: o leitor de tela só repete se entrar um nó novo na região viva.
+  const porTudo = page.getByRole('button', { name: 'Pôr tudo no lote', exact: true })
+  const dito = page.locator('section[aria-label="Falta produzir"] [aria-live="polite"]')
+  await porTudo.click()
+  assert.equal(await dito.innerText(), 'O lote já cobre o que falta.')
+  await dito.evaluate((el) => { window.__nosNovos = 0; new MutationObserver((ms) => { window.__nosNovos += ms.reduce((n, m) => n + m.addedNodes.length, 0) }).observe(el, { childList: true, subtree: true }) })
+  await porTudo.click()
+  assert.equal(await dito.innerText(), 'O lote já cobre o que falta.')
+  assert.equal(await page.evaluate(() => window.__nosNovos), 1, 'a frase repetida entra de novo e é anunciada')
+
+  // Do último filtro, um Tab chega ao atalho: sem ele são três paradas por prato até o lote.
+  const atalhos = page.getByRole('button', { name: 'Pular para o lote', exact: true })
+  assert.equal(await atalhos.count(), 2, 'um antes de cada grupo')
+  const atalho = atalhos.first()
+  const cobre = () => atalho.evaluate((el) => { const c = el.getBoundingClientRect(); return document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2) === el })
+  assert.equal(await cobre(), false, 'sem foco o atalho não aparece nem recebe toque')
+  await page.getByRole('combobox', { name: 'Categoria', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  assert.equal(await atalho.evaluate((el) => el === document.activeElement), true, 'o atalho vem antes dos pratos')
+  assert.equal(await cobre(), true, 'com foco ele aparece por inteiro')
+  await page.screenshot({ path: join(dir, `console-${width}-00-atalho.png`) })
+  await page.keyboard.press('Enter')
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-labelledby')), 'titulo-do-lote', 'o foco vai para o lote')
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Limpar', 'e segue pelos botões dele')
+
+  // Celular: no fim da rolagem, a barra do lote fica abaixo da última linha de pratos, sem cobrir.
+  if (width < 860) {
+    const folga = await page.evaluate(() => {
+      const lote = document.querySelector('[aria-labelledby="titulo-do-lote"]')
+      lote.scrollIntoView({ block: 'end' })
+      for (let el = lote.parentElement; el; el = el.parentElement) el.scrollTop = el.scrollHeight
+      return lote.getBoundingClientRect().top - [...document.querySelectorAll('[data-prato]')].at(-1).getBoundingClientRect().bottom
+    })
+    assert.ok(folga >= 0, `a barra do lote cobre ${-folga}px da última linha`)
+  }
+  await page.getByRole('button', { name: 'Limpar', exact: true }).click()
+  await page.getByRole('button', { name: 'Sim, limpar', exact: true }).click()
+}
 async function consoleTeste(width) {
-  const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' })
+  const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' })
   await context.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'controle-local', expiraEm: Date.now()+3600000, empresa: { id: '11111111-1111-4111-8111-111111111111', nome: 'Cozinha de teste' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })))
   let envios = [], erros = [], modo = 'ok', responder
   await context.route(url => url.pathname.startsWith('/api/'), async route => {
@@ -43,6 +103,7 @@ async function consoleTeste(width) {
   const prato = page.getByRole('button', { name: 'Somar 1 porção de Talharim 500 g', exact: true })
   await prato.waitFor()
   await page.screenshot({ path: join(dir, `console-${width}-01-inicial.png`) })
+  await acabamento(page, width, prato)
   await prato.click(); await prato.click()
   await page.screenshot({ path: join(dir, `console-${width}-02-selecao.png`) })
   const medidas = await page.evaluate(() => { const form = document.querySelector('#lote-da-producao'); return { loteTop: form?.getBoundingClientRect().top ?? null, altura: innerHeight, larguraPagina: document.documentElement.scrollWidth, largura: innerWidth } })
@@ -122,4 +183,4 @@ async function consoleTeste(width) {
 }
 try { for (const width of [1280,390]) await consoleTeste(width) }
 finally { writeFileSync(join(dir,'resultado.json'),JSON.stringify(registros,null,2)); await browser.close() }
-console.log(JSON.stringify({ viewports:registros.map(r => r.width), cenarios:registros.length, prints:registros.length * 9, erros:registros.flatMap(r => r.erros), evidencias:dir }))
+console.log(JSON.stringify({ viewports:registros.map(r => r.width), cenarios:registros.length, prints:registros.length * 10, erros:registros.flatMap(r => r.erros), evidencias:dir }))
