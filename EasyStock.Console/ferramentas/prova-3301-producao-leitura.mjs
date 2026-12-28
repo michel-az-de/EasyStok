@@ -16,7 +16,7 @@ registerHooks({
   },
 })
 
-const { cartoesDaGrade, faltaProduzir, porTudoNoLote, mensagemDoPorTudo, porcoesNoLote, resumoDoLote, TETO_PORCOES_POR_LOTE } = await import('../src/dominio/gradeDeProducao.js')
+const { cartoesDaGrade, descontarDoLote, faltaProduzir, porTudoNoLote, mensagemDoPorTudo, porcoesNoLote, resumoDoLote, TETO_PORCOES_POR_LOTE } = await import('../src/dominio/gradeDeProducao.js')
 const { leituraDaGrade, agruparPelaLeitura, resumoDaLeitura } = await import('../src/dominio/leituraDaProducao.js')
 
 let passou = 0
@@ -177,6 +177,46 @@ confere('respeita o teto de 9.999 porções do lote e conta o que ficou com meno
   const cheio = porTudoNoLote(r.linhas, [{ sku: 'i-4', nome: 'Ravioli', quantidade: 3, cartao: doPrato('Ravioli') }], apoio)
   assert.deepEqual([cheio.postos.length, cheio.cortados.map((i) => i.nome)], [0, ['Ravioli']])
   assert.equal(resumoDoLote(cheio.linhas).porcoes, TETO_PORCOES_POR_LOTE, 'lote cheio não passa do teto')
+})
+
+confere('#3316: prato de um tamanho só com linha do Planejamento ainda sem ele: entra só o que falta para fechar a conta', () => {
+  const pratos = [prato('i-20', 'Canja', { porcao: '', porcoes: [{ id: 'v-1', rotulo: '1 L', peso: '1 L', padrao: true }] })]
+  const planejada = [{ ...novaLinha(), sku: 'i-20', porcoes: '4' }]
+  const pedida = faltaProduzir([sug('i-20', 0, 0, 6, 0, 6)], cartoesDaGrade(pratos))
+  assert.equal(descontarDoLote(pedida, planejada)[0].restante, 2, 'a ficha diz 2')
+  const r = porTudoNoLote(planejada, pedida, { pratos, novaLinha })
+  assert.deepEqual(r.linhas.map((l) => [l.variacaoId, l.porcoes]), [['', '4'], ['v-1', '2']], 'e entram 2: 6 no lote, não 10')
+})
+
+confere('#3316: o que está no lote desconta do total do topo, como nas fichas; de prato com tamanhos conta qualquer um', () => {
+  const resumo = (linhas) => resumoDaLeitura(ler(), { sugestaoCarregada: true, falta: descontarDoLote(falta, linhas) })
+  const topo = (linhas) => resumo(linhas).texto
+  const comNoLote = (linhas) => descontarDoLote(falta, linhas).map((i) => [i.nome, i.noLote, i.restante])
+  assert.equal(topo([]), '5 pratos pedem produção · faltam 20 porções', 'lote vazio: o total de sempre')
+  const doTalharim = (porcoes) => [{ ...novaLinha(), sku: 'i-1', porcoes: String(porcoes) }]
+  assert.deepEqual(comNoLote(doTalharim(4))[0], ['Talharim', 4, 2])
+  assert.equal(topo(doTalharim(4)), '5 pratos pedem produção · faltam 16 porções')
+  assert.deepEqual(comNoLote(doTalharim(50))[0], ['Talharim', 50, 0], 'a mais num prato não abate a falta dos outros')
+  assert.equal(topo(doTalharim(50)), '5 pratos pedem produção · faltam 14 porções')
+  const lasanha = [{ ...novaLinha(), sku: 'i-2', variacaoId: 'v-6', porcoes: '1' }, { ...novaLinha(), sku: 'i-2', variacaoId: 'v-f', porcoes: '2' }]
+  assert.deepEqual(comNoLote(lasanha).find(([nome]) => nome === 'Lasanha'), ['Lasanha', 3, 0], 'a falta é do prato: 1 de 600 g e 2 da Família somam 3')
+  const semLasanha = porTudoNoLote([], falta, apoio).linhas
+  assert.equal(topo(semLasanha), '5 pratos pedem produção · faltam 3 porções', 'falta a Lasanha, que ela escolhe na grade')
+  const tudo = resumo([...semLasanha, ...lasanha])
+  assert.deepEqual([tudo.texto, tudo.tom], ['5 pratos pedem produção · tudo no lote', 'perigo'], 'segue pedindo: o estoque só muda ao confirmar')
+  assert.equal(tudo.cheia, '5 pratos pedem produção · faltam 20 porções', 'a frase sem o desconto, que guarda o lugar na tela')
+  assert.deepEqual(falta.map((i) => 'restante' in i), falta.map(() => false), 'não mexe na lista que recebeu')
+})
+
+confere('#3316: "tudo no lote" só quando a faixa traz todos os pratos que pedem; uma porção "falta"', () => {
+  const doTalharim = (porcoes) => descontarDoLote([falta[0]], [{ ...novaLinha(), sku: 'i-1', porcoes: String(porcoes) }])
+  const topo = (porcoes, estoque) => resumoDaLeitura(leituraDaGrade(cartoes, { estoque, sugestao: { ate: '2026-11-27', pratos: [sug('i-1', 6, 4, 4, 0, 6)] } }), { sugestaoCarregada: true, falta: doTalharim(porcoes) }).texto
+  const soTalharim = [estoquePrato('i-1', 4)]
+  assert.equal(topo(5, soTalharim), '1 prato pede produção · falta 1 porção')
+  assert.equal(topo(6, soTalharim), '1 prato pede produção · tudo no lote')
+  assert.equal(topo(6, [...soTalharim, estoquePrato('i-3', 0, { descoberto: 3 })]), '2 pratos pedem produção', 'o Nhoque vendeu sem ter e não está na faixa: o lote não o cobre')
+  const umaSo = leituraDaGrade(cartoes, { estoque: [estoquePrato('i-1', 4)], sugestao: { ate: '2026-11-27', pratos: [sug('i-1', 0, 4, 0, 0, 1)] } })
+  assert.equal(umaSo.get('i-1|').motivo, 'Falta 1 porção')
 })
 
 confere('a mensagem do botão fala a língua da loja', () => {

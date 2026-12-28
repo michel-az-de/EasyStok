@@ -224,13 +224,23 @@
   font-size: var(--t-forte); font-weight: 700; line-height: var(--lh-compacto);
 }
 .leitura > svg { flex: none; }
+/* #3316: o total desce a cada toque no prato. A frase sem o desconto fica por baixo, invisível, guardando o lugar: a
+   grade não anda sob o dedo quando a de cima cai de duas linhas para uma. */
+.fraseDoTopo { display: grid; align-items: center; }
+.fraseDoTopo > span, .fraseDoTopo::after { grid-area: 1 / 1; }
+.fraseDoTopo::after { content: attr(data-cheia); visibility: hidden; }
 .cabecaDaFalta { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e-2) var(--e-4); flex-wrap: wrap; min-width: 0; }
 .avisoDoPorTudo { margin: 0; }
 .contaDaFalta { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); line-height: var(--lh-corpo); }
 /* O link da conta ocupa a própria linha, com a altura de toque: dentro do parágrafo ele tinha 18 px. */
 .verConta { display: inline-flex; align-items: center; width: fit-content; min-height: var(--toque); }
-.tituloDoGrupo { grid-column: 1 / -1; margin-top: var(--e-2); }
-.tituloDoGrupo:first-child { margin-top: 0; }
+/* #3316: cada grupo é uma lista só de pratos, com o título fora dela. */
+.grupos, .grupo { display: grid; grid-template-columns: minmax(0, 1fr); }
+.grupos { gap: var(--e-4); }
+.grupo { position: relative; gap: var(--e-2); }
+/* Atalho do teclado: sem foco não aparece nem recebe toque, e não ocupa lugar na grade. */
+.pularParaOLote { position: absolute; z-index: 1; top: 0; left: 0; }
+.pularParaOLote:not(:focus) { clip-path: inset(50%); }
 .totalDoGrupo {
   display: inline-block; min-width: 1.6em; padding: 0 var(--e-2); border-radius: var(--r-pilula); text-align: center;
   background: var(--preenchimento); color: var(--tinta-2); font-size: var(--t-apoio); font-weight: 700; font-variant-numeric: tabular-nums;

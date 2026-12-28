@@ -336,7 +336,7 @@ await confere('Produção do dia: a grade põe no topo o que pede produção, co
   montarFetch(rotasDaProducao())
   const t = montar(AbaProducaoDoDiaApi)
   await t.assentar()
-  const titulos = () => andar(t.renderizar(), (n) => n.type === 'li' && String(n.props.className).includes('tituloDoGrupo')).map(limpo)
+  const titulos = () => andar(t.renderizar(), (n) => n.type === 'h2' && String(n.props.id).startsWith('grupo-')).map(limpo)
   assert.deepEqual(titulos(), ['Pedem produção 1', 'Em dia 3'], 'o Talharim pede (faltam 6); o resto fica em dia')
   assert.match(texto(cartoesDaTela(t.arvore)[0]), /Talharim.*4 no estoque.*4 em pedidos até 12\/10 · abaixo do mínimo \(6\)/)
   assert.match(limpo(andar(t.arvore, (n) => n.type === 'p' && String(n.props.className).includes('leitura'))[0]), /2 pratos pedem produção · faltam 9 porções/)  // 6 do Talharim + 3 da Lasanha, a soma dos chips de "Falta produzir"
@@ -347,11 +347,36 @@ await confere('Produção do dia: a grade põe no topo o que pede produção, co
   assert.equal(campos(t.renderizar(), 'Porções')[0].props.value, '6', 'com 1 no lote, o que falta (6) vira 6')
   assert.equal(itensDoLote(t.renderizar()).length, 1, 'só o Talharim entra: a Lasanha tem tamanhos e ela escolhe')
   assert.equal(botao().props.disabled, false, 'segue ativo: desabilitado com o foco nele, o foco cairia no corpo da página')
-  const avisos = () => andar(t.renderizar(), (n) => n.type === 'p' && n.props['aria-live'] === 'polite' && /Lasanha tem tamanhos: escolha na grade/.test(texto(n)))
+  const avisos = () => andar(t.renderizar(), (n) => n.props?.['aria-live'] === 'polite' && /Lasanha tem tamanhos: escolha na grade/.test(texto(n)))
   assert.equal(avisos().length, 1, 'a Lasanha tem tamanhos: ela escolhe')
   botao().props.onClick()
   assert.equal(campos(t.renderizar(), 'Porções')[0].props.value, '6', 'tocar de novo não soma nem repete')
   assert.equal(itensDoLote(t.renderizar()).length, 1)
+  // #3316: a falta é do prato. Escolhidos os tamanhos, ele desconta na ficha e no topo, e o botão não pede mais o tamanho.
+  tocar(t, 'Lasanha Família'); tocar(t, 'Lasanha 600 g'); tocar(t, 'Lasanha 600 g')
+  assert.deepEqual(doTipo(t.arvore, 'Chip').map(limpo).filter((c) => c.includes('×')), ['6× Talharim (já no lote)', '3× Lasanha (já no lote)'])
+  assert.match(limpo(andar(t.arvore, (n) => n.type === 'p' && String(n.props.className).includes('leitura'))[0]), /2 pratos pedem produção · tudo no lote$/)
+  botao().props.onClick()
+  assert.equal(avisos().length, 0, 'os tamanhos já estão escolhidos')
+})
+
+await confere('Produção do dia: a ficha põe no lote o que ela diz que falta, mesmo com linha do Planejamento ainda sem o tamanho (#3316)', async () => {
+  zerarProducao()
+  const { levarParaProducao } = await import('../src/aplicacao/planejamento.js')
+  levarParaProducao([{ sku: 'i-2', porcoes: '1' }])
+  montarFetch(rotasDaProducao())
+  const { catalogo } = g
+  g.catalogo = { cardapio: CARDAPIO.map((p) => (p.sku === 'i-2' ? { ...p, porcoes: p.porcoes.slice(0, 1) } : p)) }
+  try {
+    const t = montar(AbaProducaoDoDiaApi)
+    await t.assentar()
+    const ficha = () => doTipo(t.renderizar(), 'Chip').find((c) => /× Lasanha/.test(limpo(c)))
+    assert.equal(limpo(ficha()), '2× Lasanha (faltam 2 de 3)')
+    ficha().props.onClick()
+    revisar(t)
+    assert.deepEqual(campos(t.renderizar(), 'Porções').map((c) => c.props.value), ['1', '2'], '3 no lote, não 4')
+    assert.equal(limpo(ficha()), '3× Lasanha (já no lote)')
+  } finally { g.catalogo = catalogo }
 })
 
 await confere('Produção do dia: validade em um toque; confirmar manda o corpo de sempre, mostra o lote e relê o saldo', async () => {
@@ -391,7 +416,7 @@ await confere('Produção do dia: prato com porções vai com a porção tocada 
   tocar(t, 'Lasanha 600 g')
   tocar(t, 'Lasanha Família')
   revisar(t)
-  assert.deepEqual(itensDoLote(t.arvore).map((item) => texto(doTipo(item, 'h4')[0])), ['Lasanha 600 g', 'Lasanha Família'])
+  assert.deepEqual(itensDoLote(t.arvore).map((item) => texto(andar(item, (n) => n.props?.className === 'nomeDoItem')[0])), ['Lasanha 600 g', 'Lasanha Família'])
   await doTipo(t.arvore, 'form')[0].props.onSubmit(evento)
   assert.deepEqual(chamadas.filter((c) => c.metodo === 'POST').map((c) => c.corpo), [{ pratos: [
     { cardapioItemId: 'i-2', variacaoId: 'v-6', porcoes: 1, pesoPorPorcaoG: 600, pesoRealG: null, validadeDias: 5 },
