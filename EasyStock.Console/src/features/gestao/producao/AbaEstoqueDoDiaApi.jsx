@@ -106,7 +106,7 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
         <div key="pergunta" className={`${css.acoes} ${css.linhaCompleta}`} role="group" aria-label={`Confirmar a contagem de ${alvo.nome}`}>
           <span className={css.descricao}>Você contou {porcoes(Number(contagem))} e o saldo guardado é de {porcoes(Number(contagemInicial(contado)) || 0)}. Confirma a contagem?</span>
           <Botao ref={focar} variante="texto" disabled={salvando} onClick={() => { setPerguntando(false); campoDaContagem.current?.focus() }}>Corrigir o número</Botao>
-          <Botao variante="primario" icone="check" disabled={salvando} onClick={gravar}>{salvando ? 'Salvando…' : 'Confirmar contagem'}</Botao>
+          <Botao variante="primario" icone="check" disabled={salvando || Boolean(parado)} motivo={parado ?? undefined} onClick={gravar}>{salvando ? 'Salvando…' : 'Confirmar contagem'}</Botao>
         </div>
       ) : (
         <div key="rodape" className={css.rodapeForm}>

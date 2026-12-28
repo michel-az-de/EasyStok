@@ -90,8 +90,10 @@ item('hall: Enter na busca abre o primeiro resultado', async ({ abrir, foto }) =
   assert.equal(new URL(pagina.url()).hash, '#/', 'sem resultado, Enter não sai do Início')
   await busca.fill('extrato')
   const primeiro = await pagina.getByRole('region', { name: 'Resultados da busca' }).getByRole('link').first().getAttribute('href')
-  // Acento em composição: o Enter fecha a composição e não pode abrir a tela.
-  await busca.evaluate((campo) => campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })))
+  // Acento em composição: o Enter fecha a composição e não pode abrir a tela. O Safari avisa só pelo código 229.
+  for (const sinal of [{ isComposing: true }, { keyCode: 229 }]) {
+    await busca.evaluate((campo, extra) => campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...extra })), sinal)
+  }
   assert.equal(new URL(pagina.url()).hash, '#/', 'Enter durante a composição do acento não abre nada')
   await foto(pagina)
   await busca.press('Enter')
@@ -121,21 +123,29 @@ item('cardápio: Banco de imagens some do menu de quem não pode abrir', async (
 })
 
 item('cardápio: excluir categoria pede confirmação', async ({ abrir, foto }) => {
-  let recusar = true
-  const secoes = [{ secaoId: 's1', nome: 'Massas', ordem: 1, visivel: true, itens: 2 }, { secaoId: 's2', nome: 'Doces', ordem: 2, visivel: true, itens: 0 }]
+  let falhar = true
+  const secoes = [
+    { secaoId: 's1', nome: 'Massas', ordem: 1, visivel: true, itens: 2 }, { secaoId: 's2', nome: 'Doces', ordem: 2, visivel: true, itens: 0 },
+    { secaoId: 's3', nome: 'Sopas', ordem: 3, visivel: true, itens: 0 },
+  ]
   const { pagina, pedidos } = await abrir('#/m/cardapio/categorias', { rotas: {
     [`GET ${C}/secoes`]: () => ({ json: { data: secoes, meta: {} } }),
     [`GET ${C}/secoes/migrar-categorias/previa`]: { pratos: 0, categorias: [] },
     [`DELETE ${C}/secoes/s2`]: () => {
-      if (recusar) return { status: 409, json: { error: { code: 'CATEGORIA_COM_PRATOS', message: 'A categoria recebeu um prato agora há pouco.' } } }
+      if (falhar) return { status: 422, json: { error: { code: 'RECUSADO', message: 'O EasyStok não conseguiu excluir agora.' } } }
       secoes.splice(1, 1)
       return { json: { data: null } }
     },
+    // Outro aparelho pôs um prato em Sopas com a pergunta aberta: o EasyStok recusa e a lista relida traz o prato.
+    [`DELETE ${C}/secoes/s3`]: () => {
+      secoes.find((s) => s.secaoId === 's3').itens = 1
+      return { status: 422, json: { error: { code: 'RECUSADO', message: 'A categoria "Sopas" tem 1 prato(s). Mude os pratos de categoria antes de excluir.' } } }
+    },
   } })
   const apagou = () => pedidos.filter((p) => p.metodo === 'DELETE').length
-  const pedirParaExcluir = async () => {
-    await pagina.getByRole('button', { name: 'Mais opções de Doces' }).click()
-    await pagina.getByRole('menuitem', { name: 'Excluir Doces' }).click()
+  const pedirParaExcluir = async (nome = 'Doces') => {
+    await pagina.getByRole('button', { name: `Mais opções de ${nome}` }).click()
+    await pagina.getByRole('menuitem', { name: `Excluir ${nome}` }).click()
   }
   await pedirParaExcluir()
   const janela = pagina.getByRole('dialog', { name: 'Excluir Doces?' })
@@ -149,11 +159,19 @@ item('cardápio: excluir categoria pede confirmação', async ({ abrir, foto }) 
   await pedirParaExcluir()
   await janela.getByRole('button', { name: 'Excluir', exact: true }).click()
   await janela.getByRole('alert').waitFor()
-  assert.match(await texto(janela.getByRole('alert')), /recebeu um prato/, 'a recusa aparece na própria janela, que segue aberta')
-  recusar = false
+  assert.match(await texto(janela.getByRole('alert')), /não conseguiu excluir/, 'a falha aparece na própria janela, que segue aberta')
+  falhar = false
   await janela.getByRole('button', { name: 'Excluir', exact: true }).click()
   await janela.waitFor({ state: 'detached' })
   assert.equal(await pagina.getByRole('heading', { name: 'Doces' }).count(), 0, 'depois de confirmar, a categoria sai da lista')
+  await pedirParaExcluir('Sopas')
+  const comPrato = pagina.getByRole('dialog', { name: 'Excluir Sopas?' })
+  assert.match(await texto(comPrato), /Nenhum prato está nela/)
+  await comPrato.getByRole('button', { name: 'Excluir', exact: true }).click()
+  await comPrato.getByRole('alert').waitFor()
+  await pagina.getByText('1 prato', { exact: true }).waitFor()
+  assert.doesNotMatch(await texto(comPrato), /Nenhum prato está nela/, 'com o prato que entrou, a janela não diz mais que a categoria está vazia')
+  assert.equal(await comPrato.getByRole('button', { name: 'Excluir', exact: true }).isDisabled(), true, 'e não oferece excluir de novo')
 })
 
 const DETALHE = { nome: 'Lasanha de exemplo', linha: 'PrepararEmCasa', porcao: '800 g', preco: 64, fotoUrl: null, fotos: [], produtoId: 'produto-1', descricao: '', ingredientes: '', alergenos: '', secaoId: null, porcoes: [] }
@@ -205,6 +223,15 @@ item('cardápio: desistir da porção nova volta ao tamanho único', async ({ ab
   await pagina.getByLabel('Peso para mostrar').first().fill('850 g')
   await desistir()
   assert.equal(await nomes.count(), 1, 'a linha com peso não some, para não perder o que ela escreveu')
+})
+// O estoque é ligado pelo nome da porção: "300 g" no lugar de "Individual" nasceria sem saldo.
+item('cardápio: quem remove as porções gravadas recomeça de uma linha em branco', async ({ abrir }) => {
+  const { pagina } = await abrirPrato(abrir, { ...DETALHE, porcao: '300 g', preco: 32, porcoes: [
+    { id: 'v-1', rotulo: 'Individual', peso: '300 g', preco: 32, disponivel: true, padrao: true },
+  ] })
+  await pagina.getByRole('button', { name: 'Remover porção Individual' }).click()
+  await pagina.getByRole('button', { name: 'Adicionar porção' }).click()
+  assert.deepEqual(await pagina.getByLabel('Nome da porção').evaluateAll((campos) => campos.map((c) => c.value)), [''], 'o peso da porção removida não vira nome de porção')
 })
 item('cardápio: prato sem porção nem preço abre só a linha nova', async ({ abrir }) => {
   const { pagina } = await abrirPrato(abrir, { ...DETALHE, porcao: '', preco: 0 })
@@ -343,7 +370,14 @@ item('estoque do dia: contagem absurda pede confirmação', async ({ abrir, foto
   await campo.waitFor({ state: 'detached' })
   assert.deepEqual(gravadas(), [4], 'a contagem plausível grava direto, sem pergunta')
   await abrirAjuste('30')
-  await pergunta.getByRole('button', { name: 'Confirmar contagem' }).click()
+  const confirmar = pergunta.getByRole('button', { name: 'Confirmar contagem' })
+  for (const [motivo, falta] of [['', /Informe o motivo do ajuste/], ['a'.repeat(501), /Encurte o motivo do ajuste/]]) {
+    await pagina.getByLabel('Motivo do ajuste').fill(motivo)
+    assert.equal(await confirmar.isDisabled(), true, `com ${motivo.length} letras no motivo, a pergunta não deixa confirmar`)
+    assert.match(await texto(pergunta), falta)
+  }
+  await pagina.getByLabel('Motivo do ajuste').fill('Contei de novo')
+  await confirmar.click()
   await campo.waitFor({ state: 'detached' })
   assert.deepEqual(gravadas(), [4, 30], 'confirmar grava o que ela contou')
   // Vencida guardada também se conta: 12 guardadas e 12 contadas não é absurdo, embora o saldo seja zero.
@@ -399,7 +433,10 @@ item('cozinha: Amanhã continua escolhido depois de recarregar', async ({ abrir,
   await dia('Hoje').waitFor()
   assert.equal(await dia('Hoje').getAttribute('aria-checked'), 'true', 'quem sai e volta encontra a fila de hoje')
   // O link de um pedido abre na fila de hoje, mesmo com Amanhã lembrado: é nela que o aviso procura o pedido.
+  // A leitura de amanhã termina antes da troca: atrasada, ela contaria como pedido da página nova.
+  const amanhaLido = pagina.waitForResponse((r) => r.url().includes('/api/kds/pedidos?data=2026-12-30'))
   await dia('Amanhã').click()
+  await amanhaLido
   await pagina.evaluate(() => { location.hash = '#/cozinha/pedido/pedido-exemplo' })
   pedidos.length = 0
   await pagina.reload({ waitUntil: 'domcontentloaded' })
