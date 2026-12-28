@@ -80,10 +80,11 @@ confere('2  módulo com tela de operação mostra as telas na barra e esconde o 
   assert.match(moldura, /const telasNaBarra = telas\.length > 1 && telas\.some\(\(t\) => t\.tipo === TELA_OPERACAO\)/)
   assert.match(moldura, /<nav className=\{css\.telasNaBarra\} aria-label=\{`Telas de \$\{modulo\.nome\}`\} ref=\{abasRef\}>/)
   assert.equal((moldura.match(/semMenu=\{semMenu\}/g) ?? []).length, 2, 'lateral e menu do tablet')
-  assert.match(fonte('features/hall/MenuDosModulos.jsx'), /\{!semMenu && <nav className=\{css\.menu\}/)
+  assert.match(fonte('features/hall/MenuDosModulos.jsx'), /const telas = !semMenu && \(\s*<nav key=\"telas\" className=\{css\.menu\}|const telas = !semMenu && <nav key=\"telas\" className=\{css\.menu\}/)
 })
-confere('2  Entregas: o título fica para o leitor de tela e a aba não repete o nome do módulo', () => {
-  assert.match(fonte('features/entregas/TelaEntregasApi.jsx'), /<h1 className="sr">\{agenda \? 'Agenda de encomendas' : 'Entregas'\}<\/h1>/)
+confere('2  Entregas: o título é só o da barra, com a tela aberta, e a aba não repete o nome do módulo', () => {
+  assert.doesNotMatch(fonte('features/entregas/TelaEntregasApi.jsx'), /<h1/)
+  assert.match(fonte('features/hall/MolduraDoModulo.jsx'), /<h1 className=\{css\.titulo\}>\{nomeNaBarra\}\{telasNaBarra && tela && <span className="sr">: \{tela\.rotulo\}<\/span>\}<\/h1>/)
   assert.match(fonte('features/entregas/ConteudoEntregasApi.jsx'), /const ABAS = \[\['hoje', 'Painel do dia'\],/) // #2258 (auditoria E1): "Do dia" virou "Painel do dia" (nome único em Entregas)
 })
 

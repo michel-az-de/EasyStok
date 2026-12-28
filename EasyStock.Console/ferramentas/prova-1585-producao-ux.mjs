@@ -503,7 +503,8 @@ await confere('Insumos: o aviso sai no formulário que o causou; sem formulário
   await t.assentar()
   assert.equal(alertas(t.arvore).length, 0)
   // "É embalagem" não tem formulário: o aviso sai no topo, fora das listas.
-  botoes(t.arvore, 'É embalagem')[0].props.onClick()
+  // Marcar embalagem passou para o menu da linha.
+  andar(t.arvore, (n) => n.type === 'MenuDeAcoes')[0].props.itens.find((i) => i.rotulo === 'Marcar como embalagem').aoEscolher()
   await t.assentar()
   assert.equal(alertas(t.arvore).length, 1)
   assert.equal(texto(alertas(t.arvore)[0]), 'Insumo em uso. Fechar')

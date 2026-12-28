@@ -75,11 +75,59 @@ caso('#3393 contas: falta da lista soma só o que ainda falta (sem cancelada nem
   assert.equal(financeiro.faltaDaLista(contas), 40)
 })
 
+caso('#3393 contas: conta parcelada mostra a parcela do prazo e o total no apoio; a soma é a da Visão geral', () => {
+  const parcela = (numero, dia, saldo) => ({ numero, saldo, valor: saldo, status: 'Aberta', dataVencimento: `${dia}T15:00:00Z` })
+  const conta = { status: 'Aberta', pendente: 380, parcelas: [parcela(1, '2026-11-26', 95), parcela(2, '2026-12-26', 95), parcela(3, '2027-01-26', 190)] }
+  const linha = (chip) => { const { rotulo, valor, faltaNoTotal } = financeiro.linhaDaConta(conta, chip, 'pagar', '2026-12-26'); return [rotulo, valor, faltaNoTotal] }
+  assert.deepEqual(linha('abertas'), ['Parcela 1 de 3', 95, 380])
+  assert.deepEqual(linha('hoje'), ['Parcela 2 de 3', 95, 380])
+  assert.equal(financeiro.somaDoPrazo([conta], 'vencidas', '2026-12-26'), 95)
+  assert.equal(financeiro.linhaDaConta({ ...conta, parcelas: [parcela(1, '2026-12-26', 380)] }, 'abertas', 'pagar', '2026-12-26').faltaNoTotal, null)
+  // A linha paga a parcela do chip; o painel lateral paga a mais antiga em aberto.
+  assert.equal(financeiro.linhaDaConta(conta, 'hoje', 'pagar', '2026-12-26').parcela.numero, 2)
+  assert.equal(financeiro.proximaParcela(conta).numero, 1)
+  const duasVencidas = { ...conta, parcelas: [parcela(1, '2026-10-26', 95), parcela(2, '2026-11-26', 95), parcela(3, '2027-01-26', 190)] }
+  const vencidas = financeiro.linhaDaConta(duasVencidas, 'vencidas', 'pagar', '2026-12-26')
+  assert.deepEqual([vencidas.rotulo, vencidas.valor, vencidas.parcela.numero], ['2 de 3 parcelas', 190, 1])
+  // A lista segue a data que a linha mostra: com o chip, a da parcela do prazo; sem ele, a mais antiga em aberto.
+  const atrasadaEDia30 = { ...conta, id: 'a', parcelas: [parcela(1, '2026-11-26', 95), parcela(2, '2026-12-30', 95)] }
+  const dia28 = { ...conta, id: 'b', parcelas: [parcela(1, '2026-12-28', 95), parcela(2, '2027-01-28', 95)] }
+  const ordem = (chip) => financeiro.ordenarPorVencimento([atrasadaEDia30, dia28], chip, '2026-12-26').map((c) => c.id).join()
+  assert.equal(ordem('semana'), 'b,a', 'na semana, 28/12 vem antes de 30/12')
+  assert.equal(ordem('abertas'), 'a,b', 'em abertas, a atrasada vem antes')
+  assert.match(painel, /ordenarPorVencimento\(lista, chip\)/, 'a tela ordena com o chip escolhido')
+  assert.match(painel, /<small>Resultado do dia<\/small>/, 'no Extrato, o valor do dia diz na tela o que é')
+})
+
+caso('#3393 revisão do polimento: vencido diz o alcance, explicação segue o recorte, um botão cheio e leitura de tela', () => {
+  assert.match(painel, /rotulo=\{`Já vencido \$\{onde\}`\}/, 'F1: a soma é só das contas da página')
+  assert.match(painel, /situacao === 'Vencida' \? !atrasada\(conta, parcela\)/, 'F2: a pílula Vencida fica quando a linha é de outra parcela')
+  assert.match(painel, /semRecorte \? 'Pago e Recebido somam contas, pedidos/, 'F3: com filtro a explicação não promete pedidos e Caixa')
+  assert.doesNotMatch(painel, /role="group"/, 'F4: div dentro de dl não leva role')
+  assert.doesNotMatch(painel, /variante="primario"[^>]*>Cadastrar a primeira conta/, 'F7: o vazio não repete o primário do topo')
+  assert.doesNotMatch(painel, /ref=\{chip ===/, 'os chips quebram linha, não há o que rolar')
+  assert.doesNotMatch(caixaCss, /:empty[^}]*(display: none|visibility: hidden)/, 'F5: a região aria-live fica na árvore')
+  assert.match(regra(caixaCss, '.abertura > .corpoDiferenca:empty'), /position: absolute/, 'F5: sem ocupar espaço')
+  const css = ler('features/gestao/financeiro/financeiro.module.css')
+  assert.match(css, /dd > small\.pedidosAReceber \{/, 'F6: a cor vence a de .numero small')
+  assert.doesNotMatch(regra(css, '.selecionar small > span'), /nowrap/, 'F6: nome comprido quebra')
+  assert.match(ler('features/gestao/caixa/AbaCaixaApi.jsx'), /variante=\{aConfirmar \? 'secundario' : 'primario'\} data-principal icone="mais"/, 'F7: confirmando a abertura, um botão cheio só')
+})
+
+caso('#3393 extrato: o nome vem primeiro e a parcela só quando há mais de uma; o resto aparece como veio', () => {
+  assert.deepEqual(financeiro.descricaoDoMovimento('Pag. parcela 2/4 — Seguro'), { nome: 'Seguro', parcela: 'parcela 2 de 4' })
+  assert.deepEqual(financeiro.descricaoDoMovimento('Recb. parcela 1/1 — Fulano'), { nome: 'Fulano', parcela: null })
+  for (const texto of ['Pagamento do pedido nº 005', 'Ajuste: Pag. parcela 1/2 — x', 'Pag. parcela 1/2 - x']) assert.deepEqual(financeiro.descricaoDoMovimento(texto), { nome: texto, parcela: null })
+})
+
 caso('#3393 visão geral: herói do saldo só com os dois lados e diz o que fica de fora', () => {
   assert.match(painel, /verPagar && verReceber && <SaldoPrevisto/)
   assert.match(painel, /Sem o dinheiro em caixa e sem os pedidos sem conta/)
-  assert.match(painel, /\{vencidoPagar > 0 && <small>\{moeda\(vencidoPagar\)\} vencidas<\/small>\}/, 'o herói mostra a parte vencida (r6)')
-  assert.match(painel, /<Indicador nome="Resultado dos movimentos" valor=\{total\('receber'\) - total\('pagar'\)\} sinal \/>/, 'resultado do extrato com sinal (r6)')
+  // Polimento: a parte vencida passou para o bloco de cada lado, em vermelho.
+  assert.match(painel, /<li className=\{vencido > 0 \? css\.valorSaida : undefined\}><span>Vencidas<\/span><b>\{moeda\(vencido\)\}<\/b><\/li>/, 'o topo mostra a parte vencida (r6)')
+  assert.match(painel, /vencido=\{resumo\.totalVencidoPagar \?\? 0\}/)
+  assert.match(painel, /vencido=\{resumo\.totalVencidoReceber \?\? 0\}/)
+  assert.match(painel, /<Indicador nome="Resultado" valor=\{total\('receber'\) - total\('pagar'\)\} sinal \/>/, 'resultado do extrato com sinal (r6)')
   assert.match(painel, /<span>A receber menos a pagar · vencidas e próximos 30 dias<\/span>/, 'o número não é saldo: o nome diz o que ele é (r4)')
   assert.match(painel, /className=\{css\.barrasSaldo\}/)
 })
@@ -102,7 +150,8 @@ caso('#3393 extrato: sinal explícito e entrada em verde, não só cor', () => {
 caso('#3393 contas: Pagar da linha não é primário e a lista mostra a falta somada', () => {
   assert.doesNotMatch(painel, /podeRegistrarNaConta\(conta, podeGerenciar\) && <Botao variante="primario"/)
   assert.match(painel, /const faltaNaLista = faltaDaLista\(consulta\.dados\?\.itens \?\? \[\]\)/)
-  assert.match(painel, /\{faltaNaLista > 0 && <p className=\{css\.somaLista\}>/)
+  // Polimento: a soma saiu do rodapé para o topo da lista.
+  assert.match(painel, /faltaNaLista > 0 && <Numero rotulo=\{`Falta \$\{lado\} \$\{onde\}`\} valor=\{moeda\(faltaNaLista\)\}/)
   assert.match(painel, /className=\{`\$\{css\.vence\} /)
 })
 

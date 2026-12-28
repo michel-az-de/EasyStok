@@ -417,11 +417,11 @@ await confere('A8/A10: Estoque do dia mostra a origem e reimprime o lote do cons
   const linhas = andar(t.arvore, (n) => n.type === 'tr' && /LOT-/.test(texto(n)))
   assert.match(texto(linhas.find((l) => /LOT-251026-200000/.test(texto(l)))), /Lançado no aparelho por Rosa · fab\. 25\/10/)
   assert.match(texto(linhas.find((l) => /LOT-261026-001/.test(texto(l)))), /Lançado por você · fab\. 26\/10/)
-  // #2235 (banca T1-3): o botão diz "Etiquetas" na tela, não só no ícone.
-  const reimprimir = andar(t.arvore, (n) => n.props?.icone === 'printer' && String(n.props['aria-label']).startsWith('Etiquetas do lote '))
+  // O botão do lote virou ícone de impressora: o nome está no rótulo e "Etiquetas" na dica.
+  const reimprimir = andar(t.arvore, (n) => n.props?.icone === 'printer' && String(n.props.rotulo).startsWith('Etiquetas do lote '))
   assert.equal(reimprimir.length, 1, 'só o lote do console')
-  assert.equal(reimprimir[0].props['aria-label'], 'Etiquetas do lote LOT-261026-001 de Lasanha Bolonhesa Clássica 1 kg')
-  assert.equal(texto(reimprimir[0]), 'Etiquetas')
+  assert.equal(reimprimir[0].props.rotulo, 'Etiquetas do lote LOT-261026-001 de Lasanha Bolonhesa Clássica 1 kg')
+  assert.equal(reimprimir[0].props.dica, 'Etiquetas')
   await reimprimir[0].props.onClick()
   await new Promise((r) => setTimeout(r, 80))
   // #2247 (v3): reimprimir abre a mesma prévia da Produção do dia; quem imprime é o botão dela.
@@ -454,16 +454,19 @@ await confere('A5/E7/E11: Perdas mostra o total em destaque, "sem custo" na linh
   ])
   const t = montar(await tela('AbaPerdasApi'))
   await t.assentar()
-  const total = andar(t.arvore, (n) => n.type === 'dl' && n.props['aria-label'] === 'Total do período')[0]
-  assert.match(texto(total), /R\$\s19,50/)
-  assert.match(texto(total), /perda sem custo cadastrado, fora do total1$/)
+  // O total do período usa os Numeros do sistema: rótulo e valor são propriedades.
+  const total = andar(t.arvore, (n) => n.type === 'Numeros' && n.props['aria-label'] === 'Total do período')[0]
+  const numeros = doTipo(total, 'Numero').map((n) => [n.props.rotulo, n.props.valor])
+  assert.match(String(numeros[0]?.[1]), /R\$\s19,50/)
+  assert.deepEqual(numeros.at(-1), ['perda sem custo cadastrado, fora do total', 1])
   const [semCusto, comCusto] = andar(t.arvore, (n) => n.type === 'li' && /Lasanha|Massa/.test(texto(n)))
   assert.match(texto(semCusto), /sem custo/)
   assert.doesNotMatch(texto(semCusto), /R\$\s0,00/)
   assert.doesNotMatch(texto(semCusto), /Perda · Perda no preparo/, 'A16: o motivo uma vez')
   assert.match(texto(comCusto), /R\$\s10,80/)
-  const topo = daClasse(t.arvore, 'topo')[0]
-  assert.ok(doTipo(topo, 'Botao').some((b) => texto(b) === 'Lançar perda'), 'o botão fica no topo, ao lado do texto')
+  // O topo é o TopoDaTela: as ações sobem para a barra do título.
+  const topo = doTipo(t.arvore, 'TopoDaTela')[0]
+  assert.ok(doTipo(topo, 'Botao').some((b) => texto(b) === 'Lançar perda'), 'o botão fica no topo da tela')
 })
 
 const insumoDaLista = { produtoId: 's-1', nome: 'Molho sugo', unidade: 'G', saldo: 500, minimo: null, custo: null, abaixoDoMinimo: false, receitas: 0, porcoes: 0, embalagem: false }
@@ -471,7 +474,7 @@ await confere('E11: Insumos tem "Cadastrar insumo" no topo, não uma barra solta
   montarFetch([[(m, u) => m === 'GET' && u.includes('/producao/insumos'), { data: [insumoDaLista] }]])
   const t = montar(await tela('AbaInsumosApi'))
   await t.assentar()
-  const topo = daClasse(t.arvore, 'topo')[0]
+  const topo = doTipo(t.arvore, 'TopoDaTela')[0]
   assert.ok(doTipo(topo, 'Botao').some((b) => texto(b) === 'Cadastrar insumo'))
   assert.equal(doTipo(t.arvore, 'Botao').filter((b) => texto(b) === 'Cadastrar insumo').length, 1)
 })
@@ -485,7 +488,9 @@ await confere('#2235: Insumos vazio mostra exemplo e o botão no próprio bloco,
   assert.ok(vazio, 'estado vazio')
   assert.equal(texto(vazio.props.acao), 'Cadastrar insumo')
   assert.match(texto(vazio), /molho de tomate/)
-  assert.equal(doTipo(daClasse(t.arvore, 'topo')[0], 'Botao').length, 0, 'sem botão repetido no topo')
+  const [topoVazio] = doTipo(t.arvore, 'TopoDaTela')
+  assert.ok(topoVazio, 'o topo segue na tela')
+  assert.equal(doTipo(topoVazio, 'Botao').length, 0, 'sem botão repetido no topo')
   assert.ok(!texto(t.arvore).includes('Comprar'), 'sem seção Comprar')
 })
 

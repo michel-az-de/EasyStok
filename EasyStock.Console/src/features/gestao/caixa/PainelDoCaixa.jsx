@@ -3,47 +3,50 @@
 // domínio (`painelDoCaixa.js`) sobre o mesmo dia da API e batem com a linha "Hoje" da tabela dos 7 dias.
 // Clicar numa hora do ritmo ou numa forma de pagamento filtra a lista de lançamentos logo abaixo.
 import { Icone } from '../../../componentes/Icone'
-import { diaMes, horaCurta, moeda, plural } from '../../../dominio/formato'
+import { Numero, Numeros } from '../../../componentes/Numeros'
+import { diaMes } from '../../../dominio/aberturaDaLoja'
+import { horaCurta, moeda, plural } from '../../../dominio/formato'
 import { SEM_FORMA, rotuloDaHora } from '../../../dominio/painelDoCaixa'
 import css from './painelDoCaixa.module.css'
 
-// A data do dia vem pura (AAAA-MM-DD): `diaMes` a lê como meia-noite UTC e mostraria o dia anterior no fuso da loja.
-const diaDaData = (data) => `${data.slice(8, 10)}/${data.slice(5, 7)}`
 const pct = (parte) => `${Math.round(parte * 100)}%`
 const COR_DA_FORMA = { pix: 'pix', dinheiro: 'dinheiro', credito: 'credito', debito: 'debito', [SEM_FORMA]: 'semForma' }
 
-// Quatro números lado a lado, separados por linha neutra de 1px (o desenho da faixa de Pedidos, #3294).
+// Quatro números lado a lado, sem caixa.
 export function FaixaDoCaixa({ linha, comparacao, pagamentos, saida, depoisDoFechamento = 0 }) {
-  const resultadoTom = linha.saldo < 0 ? css.perigo : linha.saldo > 0 ? css.bom : ''
   return (
-    <section className={css.faixa} aria-label="Indicadores do dia">
-      <div className={css.grupo}>
-        <h3>Entrou</h3>
-        <strong className={css.numero}>{moeda(linha.entrou)}</strong>
-        <small className={comparacao.tom === 'ok' ? css.bom : comparacao.tom === 'perigo' ? css.perigo : undefined}>
-          {comparacao.variacao != null && Math.abs(comparacao.variacao) >= 0.05 && (
-            <Icone nome={comparacao.variacao > 0 ? 'arrow-up' : 'arrow-down'} tamanho={16} className={css.seta} />
-          )}
-          {comparacao.texto}
-        </small>
-        {depoisDoFechamento !== 0 && <small>{moeda(Math.abs(depoisDoFechamento))} {depoisDoFechamento > 0 ? 'entrou' : 'saiu'} depois de fechar</small>}
-      </div>
-      <div className={css.grupo}>
-        <h3>Saiu</h3>
-        <strong className={`${css.numero} ${linha.saiu > 0 ? css.perigo : css.zero}`}>{linha.saiu > 0 ? `− ${moeda(linha.saiu)}` : moeda(0)}</strong>
-        <small>{saida ? `Maior: ${saida.categoria}, ${moeda(saida.valor)}` : 'Nenhuma despesa lançada'}</small>
-        <small>Sem suprimento e sangria, que só trocam o dinheiro de lugar</small>
-      </div>
-      <div className={css.grupo}>
-        <h3>Resultado do dia</h3>
-        <strong className={`${css.numero} ${resultadoTom}`}>{moeda(linha.saldo)}</strong>
-        <small>{linha.entrou > 0 ? `${pct(Math.max(0, linha.saldo) / linha.entrou)} do que entrou ficou` : 'Entrou menos saiu'}</small>
-      </div>
-      <div className={css.grupo}>
-        <h3>Pagamentos</h3>
-        <strong className={css.numero}>{pagamentos.quantos}</strong>
-        <small>{pagamentos.quantos ? `Valor médio ${moeda(pagamentos.ticketMedio)}` : 'Nenhum pagamento ainda'}</small>
-      </div>
+    <section aria-label="Indicadores do dia">
+      <Numeros>
+        <Numero
+          rotulo="Entrou"
+          valor={moeda(linha.entrou)}
+          apoio={<span className={comparacao.tom === 'ok' ? css.bom : comparacao.tom === 'perigo' ? css.perigo : undefined}>
+            {comparacao.variacao != null && Math.abs(comparacao.variacao) >= 0.05 && (
+              <Icone nome={comparacao.variacao > 0 ? 'arrow-up' : 'arrow-down'} tamanho={16} className={css.seta} />
+            )}
+            {comparacao.texto}
+          </span>}
+        >
+          {depoisDoFechamento !== 0 && <small>{moeda(Math.abs(depoisDoFechamento))} {depoisDoFechamento > 0 ? 'entrou' : 'saiu'} depois de fechar</small>}
+        </Numero>
+        <Numero
+          rotulo="Saiu"
+          valor={linha.saiu > 0 ? `− ${moeda(linha.saiu)}` : moeda(0)}
+          tom={linha.saiu > 0 ? 'perigo' : undefined}
+          apoio={saida ? `Maior: ${saida.categoria}, ${moeda(saida.valor)}` : 'Nenhuma despesa lançada'}
+        />
+        <Numero
+          rotulo="Resultado do dia"
+          valor={moeda(linha.saldo)}
+          tom={linha.saldo < 0 ? 'perigo' : linha.saldo > 0 ? 'sucesso' : undefined}
+          apoio={linha.entrou > 0 ? `${pct(Math.max(0, linha.saldo) / linha.entrou)} do que entrou ficou` : 'Entrou menos saiu'}
+        />
+        <Numero
+          rotulo="Pagamentos"
+          valor={pagamentos.quantos}
+          apoio={pagamentos.quantos ? `Valor médio ${moeda(pagamentos.ticketMedio)}` : 'Nenhum pagamento ainda'}
+        />
+      </Numeros>
     </section>
   )
 }
@@ -161,7 +164,7 @@ export function GraficoDaSemana({ linhas, media }) {
               <i className={css.entrou} style={{ '--valor': l.entrou / escala }} />
               <i className={css.saiu} style={{ '--valor': l.saiu / escala }} />
             </span>
-            <span className={css.rotuloDia}>{l.desde ? `desde ${diaMes(l.desde)}` : i === dias.length - 1 ? 'Hoje' : diaDaData(l.data)}</span>
+            <span className={css.rotuloDia}>{l.desde ? `desde ${diaMes(l.desde)}` : i === dias.length - 1 ? 'Hoje' : diaMes(l.data)}</span>
           </div>
         ))}
       </div>

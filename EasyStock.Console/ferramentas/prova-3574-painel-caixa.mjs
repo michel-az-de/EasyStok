@@ -124,7 +124,8 @@ caso('comparação: sem dia anterior com movimento não inventa média', () => {
 })
 
 caso('comparação: caixa esquecido aberto diz desde quando, sem média', () => {
-  const comp = painel.comparacaoDoDia({ ...hoje, esquecidoAberto: true, abertoDesde: '2026-11-29T10:00:00Z' }, anteriores, agora)
+  // A data vem pura do servidor: lida como meia-noite UTC, ela virava o dia anterior (28/11) no fuso da loja.
+  const comp = painel.comparacaoDoDia({ ...hoje, esquecidoAberto: true, abertoDesde: '2026-11-29' }, anteriores, agora)
   assert.equal(comp.media, null)
   assert.match(comp.texto, /desde 29\/11/)
 })
@@ -139,6 +140,8 @@ caso('pagamentos: conta as entradas de pedido e venda e o ticket médio', () => 
 caso('saídas: maior categoria sem sangria e sem estornado', () => {
   const s = painel.maiorSaida(hoje)
   assert.ok(s && s.categoria !== 'Sangria' && s.categoria !== 'Entregador')
+  // Sem categoria, o adaptador da API repete o tipo: a tela não mostra "saida".
+  assert.equal(painel.maiorSaida({ movimentos: [{ tipo: 'saida', valor: 50, categoria: 'saida' }] }).categoria, 'Sem categoria')
 })
 
 caso('filtro da lista: tipo, hora e forma combinados', () => {

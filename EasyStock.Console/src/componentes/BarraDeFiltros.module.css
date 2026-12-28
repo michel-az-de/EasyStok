@@ -1,0 +1,7 @@
+.barra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); min-width: 0; }
+.barra > * { min-width: 0; max-width: 100%; }
+.barra > :has([data-lupa]) { flex: 1 1 240px; max-width: 420px; }
+@media (max-width: 759px) {
+  .barra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .barra > :has([data-lupa]) { grid-column: 1 / -1; max-width: none; }
+}

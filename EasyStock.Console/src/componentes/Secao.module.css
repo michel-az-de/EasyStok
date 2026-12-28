@@ -1,0 +1,16 @@
+.secao { display: grid; align-content: start; gap: var(--e-2); min-width: 0; }
+.secao > * { min-width: 0; }
+.topo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); min-height: var(--toque); }
+.nomes { flex: 1 1 8.5rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-2); min-width: 0; }
+.nomes > :first-child { margin: 0; font-size: var(--t-corpo); font-weight: 700; line-height: var(--lh-compacto); }
+.nomes > span { color: var(--tinta-2); font-size: var(--t-micro); font-variant-numeric: tabular-nums; }
+.nomes > p { flex: 1 0 100%; margin: 0; color: var(--tinta-2); font-size: var(--t-micro); line-height: var(--lh-corpo); }
+.acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1); }
+/* No celular a frase de apoio usa a largura toda, embaixo do título e das ações. */
+@media (max-width: 640px) {
+  .topo:has(> .nomes > p) > .nomes { display: contents; }
+  .topo:has(> .nomes > p) { gap: var(--e-1) var(--e-2); }
+  .topo:has(> .nomes > p) > .acoes { margin-inline-start: auto; }
+  .topo > .nomes > p { order: 1; }
+  .topo:has(> .nomes > p):has(> .acoes) > .nomes > span { order: 1; flex: 1 0 100%; }
+}

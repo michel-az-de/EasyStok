@@ -7,7 +7,7 @@ export function FeedbackArrasto({ feedback, erro = false }) {
     ? 'Mudança ainda não confirmada. Confira o estado do pedido.'
     : feedback?.texto ?? 'Arraste pela alça para o próximo passo ou use o botão do pedido.'
   return (
-    <output className={css.feedbackArrasto} aria-live="polite" aria-atomic="true">
+    <output className={feedback ? css.feedbackArrasto : 'sr'} aria-live="polite" aria-atomic="true">
       <Icone nome={feedback?.confirmado ? 'check' : 'grip-vertical'} tamanho={16} />
       <span>{texto}</span>
     </output>

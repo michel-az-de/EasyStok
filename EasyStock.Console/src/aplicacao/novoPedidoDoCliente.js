@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { novaAbertura } from './aberturaDoPedido'
 import { useAcoes, useAtendimento, useCatalogoOpcional } from './contextos'
 import { lerSessao } from '../infra/api/sessao'
+import { temRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 import { useAcessoModulos } from './acessoModulos'
 import { motivoDoNovoPedido, novoPedidoDisponivel, rotuloDoNovoPedido } from './janelaDoPedido'
 
@@ -67,7 +68,8 @@ export function useNovoPedidoDoCliente({ aoAbrir, daMontagem = false } = {}) {
     aberturaRef.current.cancelar(); aberturaRef.current = null; emVoo.current = false; marcarAbrindo(null)
   }
   const rotulo = (clienteId) => rotuloDoNovoPedido(lerSessao(), clienteId)
+  const comecado = (clienteId) => temRascunhoDoPedido(lerSessao(), clienteId)
   // #3537: abre a janela de tela cheia sem cliente; a escolha no combo segue por `iniciar`.
   const abrirSemCliente = () => { if (!disponivel || motivo) return; falhar(null); abrirJanelaSemCliente?.() }
-  return { disponivel, motivo, abrindo, erro, refDoErro, iniciar, cancelar, rotulo, abrirSemCliente, limparErro: () => falhar(null) }
+  return { disponivel, motivo, abrindo, erro, refDoErro, iniciar, cancelar, rotulo, comecado, abrirSemCliente, limparErro: () => falhar(null) }
 }

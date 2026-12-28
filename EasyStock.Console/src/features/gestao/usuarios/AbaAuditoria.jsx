@@ -2,6 +2,7 @@
 // quem mudou de perfil e quem foi desativado, com o nome de quem fez. Só a dona lê.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { listarAuditoria, listarUsuarios } from '../../../aplicacao/usuarios'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { Botao } from '../../../componentes/Botao'
 import { CampoSelecao } from '../../../componentes/Campo'
 import { Vazio } from '../../../componentes/Vazio'
@@ -85,20 +86,23 @@ export function AbaAuditoria() {
   const opcoes = useMemo(() => [{ valor: '', rotulo: 'Todas as pessoas' }, ...opcoesDePessoas(pessoas)], [pessoas])
   // A contagem de linhas pode não bater com o total (linha repetida é descartada); a página diz se ainda há o que buscar.
   const haMais = estado.pagina * TAMANHO < estado.total
+  const semRegistro = !estado.erro && !estado.carregando && estado.linhas.length === 0
 
   return (
     <div className={css.aba}>
-      <div className={css.filtro}>
-        <CampoSelecao rotulo="Pessoa" opcoes={opcoes} value={usuarioId} onChange={trocarPessoa} />
-      </div>
+      {(!semRegistro || usuarioId) && (
+        <BarraDeFiltros>
+          <CampoSelecao rotulo="Pessoa" opcoes={opcoes} value={usuarioId} onChange={trocarPessoa} />
+        </BarraDeFiltros>
+      )}
       {estado.erro && (
         <p className={css.erro} role="alert">
           O histórico não carregou: {estado.erro}{' '}
           <Botao variante="texto" onClick={() => buscar(estado.pagina + 1)}>Tentar de novo</Botao>
         </p>
       )}
-      {!estado.erro && !estado.carregando && estado.linhas.length === 0 && (
-        <Vazio titulo="Nada registrado ainda" acao={<a className={css.link} href={hashDoModulo('configuracoes', 'usuarios')}>Ir para Usuários</a>}>Entradas, convites e mudanças de acesso aparecem aqui. Convide alguém para começar.</Vazio>
+      {semRegistro && (
+        <Vazio icone="historico" titulo="Nada registrado ainda" acao={<a className={css.link} href={hashDoModulo('configuracoes', 'usuarios')}>Ir para Usuários</a>}>Entradas, convites e mudanças de acesso aparecem aqui.</Vazio>
       )}
       {grupos.map((grupo) => (
         <section key={grupo.dia} className={css.dia} aria-label={grupo.dia}>

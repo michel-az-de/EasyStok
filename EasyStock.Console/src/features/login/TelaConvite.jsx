@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { aceitarConvite } from '../../aplicacao/usuarios'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { CampoTexto } from '../../componentes/Campo'
 import { Icone } from '../../componentes/Icone'
 import { Marca } from '../../componentes/Marca'
@@ -85,7 +86,7 @@ export function TelaConvite({ token, google, aoConcluir, aoEntrarPeloGoogle }) {
     return (
       <main className={css.tela}>
         <section className={css.cartao} aria-labelledby={`${id}-titulo`}>
-          <Marca />
+          <div className={css.marca}><Marca compacta /></div>
           <div>
             <h1 id={`${id}-titulo`} ref={titulo} tabIndex={-1} className={css.titulo}>{saida.titulo}</h1>
             <p className={css.apoio}>{saida.texto}</p>
@@ -104,7 +105,7 @@ export function TelaConvite({ token, google, aoConcluir, aoEntrarPeloGoogle }) {
   return (
     <main className={css.tela}>
       <section className={css.cartao} aria-labelledby={`${id}-titulo`}>
-        <Marca />
+        <div className={css.marca}><Marca compacta /></div>
         <div>
           <h1 id={`${id}-titulo`} ref={titulo} tabIndex={-1} className={css.titulo}>Boas-vindas à Casa da Baba</h1>
           <p className={css.apoio}>
@@ -124,15 +125,15 @@ export function TelaConvite({ token, google, aoConcluir, aoEntrarPeloGoogle }) {
           </div>
         )}
         <form className={css.formulario} onSubmit={enviar} aria-busy={enviando}>
-          <CampoTexto
-            rotulo="Senha" tipo={visivel ? 'text' : 'password'} autoComplete="new-password" required
-            value={senha} onChange={(evento) => setSenha(evento.target.value)} readOnly={enviando}
-            aria-describedby={`${id}-regras`}
-          />
-          <label className={css.mostrar}>
-            <input type="checkbox" checked={visivel} onChange={(evento) => setVisivel(evento.target.checked)} />
-            Mostrar a senha
-          </label>
+          <div className={css.senha}>
+            <CampoTexto
+              rotulo="Senha" tipo={visivel ? 'text' : 'password'} autoComplete="new-password" required
+              value={senha} onChange={(evento) => setSenha(evento.target.value)} readOnly={enviando}
+              aria-describedby={`${id}-regras`}
+            />
+            <BotaoIcone rotulo={visivel ? 'Ocultar a senha' : 'Mostrar a senha'} icone={visivel ? 'olho-fechado' : 'olho'}
+              className={css.olho} onClick={() => setVisivel((atual) => !atual)} />
+          </div>
           <ul id={`${id}-regras`} className={css.regras} aria-label="A senha precisa ter">
             {regras.map((regra) => (
               <li key={regra.id} data-ok={regra.ok || undefined}>

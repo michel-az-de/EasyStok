@@ -77,7 +77,8 @@ const ultima = (consultas) => consultas.at(-1)
 {
   const { contexto, page, consultas } = await preparar()
   const painel = page.getByRole('region', { name: 'Pedidos', exact: true })
-  await painel.getByRole('heading', { name: 'Pedidos', exact: true }).waitFor()
+  // O título da tela subiu para a barra do topo (h1), fora da região da lista.
+  await painel.waitFor(); await page.getByRole('heading', { name: 'Pedidos', exact: true, level: 1 }).waitFor()
   await page.getByRole('navigation', { name: 'Telas de Cadastros', exact: true }).getByRole('link', { name: 'Pedidos' }).waitFor()
   await linhas(page).nth(19).waitFor()
   assert.equal(await linhas(page).count(), 20)

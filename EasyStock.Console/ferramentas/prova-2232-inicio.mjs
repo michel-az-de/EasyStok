@@ -59,7 +59,7 @@ const corpo = (seletor, texto = css) => {
   const escapado = seletor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return [...texto.matchAll(new RegExp(`(?:^|\\n|\\})\\s*${escapado}\\s*\\{([^}]*)\\}`, 'g'))].map((m) => m[1]).join(' ')
 }
-const celular = css.slice(css.indexOf('@media (max-width: 900px)'))
+const celular = css.slice(css.indexOf('@media (max-width: 1000px)'))
 
 const renderizar = (contexto = {}) => renderToStaticMarkup(h(ContextoAcessoModulos.Provider,
   { value: { permite: () => true, acoes: {}, aoSair: () => {}, ...contexto } },

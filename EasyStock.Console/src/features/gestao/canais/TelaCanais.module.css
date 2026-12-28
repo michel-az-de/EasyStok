@@ -3,32 +3,29 @@
 .tela { display: flex; flex-direction: column; gap: var(--e-5); }
 
 .canal {
-  display: flex; flex-direction: column; gap: var(--e-4);
+  display: flex; flex-direction: column; gap: var(--e-3);
   padding: 0; border: 0; border-radius: var(--r-1);
   background: var(--papel);
 }
 
-.cabeca { display: flex; align-items: flex-start; gap: var(--e-3); }
-.selo {
-  display: grid; place-items: center; flex: none;
-  width: 52px; height: 52px; border-radius: var(--r-1);
-  background: var(--elevado); color: var(--c-whatsapp);
-}
-.titulo { margin: 0; font-family: var(--f-corpo); font-size: var(--t-titulo); font-weight: 700; color: var(--tinta); }
+.cabeca { display: flex; align-items: center; gap: var(--e-3); }
+.selo { flex: none; color: var(--c-whatsapp); }
+.titulo { margin: 0; font-family: var(--f-corpo); font-size: var(--t-forte); font-weight: 700; color: var(--tinta); }
 .subtitulo { margin: 0 0 var(--e-2); font-size: var(--t-forte); font-weight: 700; color: var(--tinta); }
 .apoio { margin: var(--e-1) 0 0; font-size: var(--t-apoio); color: var(--tinta-2); max-width: 60ch; }
 
-/* #2762: o estado do canal vira cartão de largura de leitura; as pendências levam todas o mesmo ponto (a pílula já tem o dela). */
-.estado { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e-2); box-sizing: border-box; width: min(100%, 60ch); padding: var(--e-3) var(--e-4); border-radius: var(--r-2); background: var(--preenchimento); }
+/* O estado do canal é texto solto, sem cartão; as pendências levam todas o mesmo ponto (a pílula já tem o dela). */
+.estado { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e-2); max-width: 60ch; }
 .linhas { display: grid; gap: var(--e-1); margin: 0; padding: 0; list-style: none; font-size: var(--t-corpo); color: var(--tinta); }
 .linhas li { display: flex; align-items: baseline; gap: var(--e-2); }
 .linhas li::before { content: ''; flex: none; width: var(--ponto); height: var(--ponto); border-radius: var(--r-pilula); background: var(--tinta-3); }
 .erro { margin: 0; font-size: var(--t-corpo); font-weight: 700; color: var(--erro); }
 
-.listaLigadas { margin: 0; padding: 0; list-style: none; border-top: var(--b-1) solid var(--linha); }
+.listaLigadas { margin: 0; padding: 0; list-style: none; border-top: var(--b-1) solid var(--linha); columns: 340px; column-gap: var(--e-6); }
+.listaLigadas li { break-inside: avoid; }
 .ligada {
   display: flex; align-items: center; gap: var(--e-3);
-  min-height: calc(var(--toque) + var(--e-3)); padding: var(--e-3) var(--e-2);
+  min-height: 52px; padding: var(--e-1) var(--e-2); line-height: var(--lh-compacto);
   border-bottom: var(--b-1) solid var(--linha);
   color: var(--tinta); text-decoration: none;
   transition: background var(--dur-micro) var(--ease-padrao);
@@ -36,4 +33,5 @@
 .ligada:hover { background: var(--preenchimento); }
 /* #2762: foco da linha usa o anel global (marca, 3px); o halo translúcido tinha contraste fraco. */
 .textoLigada { display: flex; flex: 1; flex-direction: column; min-width: 0; font-size: var(--t-corpo); }
+.textoLigada strong { font-weight: 600; }
 .textoLigada span { color: var(--tinta-2); font-size: var(--t-apoio); }

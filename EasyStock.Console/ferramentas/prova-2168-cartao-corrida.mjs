@@ -169,7 +169,7 @@ async function montar(props) {
   const tela = {
     montada: true,
     texto: () => recipiente.textContent,
-    botoes: (rotulo) => todos(recipiente, (n) => n.localName === 'button' && n.textContent.includes(rotulo)),
+    botoes: (rotulo) => todos(recipiente, (n) => n.localName === 'button' && (n.textContent.includes(rotulo) || (n.getAttribute('aria-label') ?? '').includes(rotulo))),
     botao(rotulo) {
       const achados = tela.botoes(rotulo)
       assert.ok(achados.length > 0, `botão "${rotulo}" na tela`)

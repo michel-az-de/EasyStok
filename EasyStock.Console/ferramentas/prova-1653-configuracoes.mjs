@@ -141,7 +141,8 @@ async function provar(nome, fn) { preparar(); await fn(); passou++; console.log(
 
 await provar('editar e desfazer o preparo não altera a loja antes de salvar', async () => {
   const tela = montar('OperacaoDoAtendimento'); await tela.atualizar()
-  assert.equal(botao(tela, 'Salvar configuração').props.disabled, true)
+  // N6: sem edição o Salvar da configuração não aparece (antes aparecia desligado).
+  assert.equal(botao(tela, 'Salvar configuração'), undefined)
   mudar(tela, 'Preparo padrão (min)', '90')
   assert.equal(pendente(tela), true); assert.equal(escritas.length, 0)
   botao(tela, 'Desfazer edição da configuração').props.onClick(); await tela.atualizar()
@@ -203,7 +204,7 @@ await provar('sucesso usa a resposta confirmada e desativa gravação repetida',
   salvar = async (dados) => ({ ...dados, fraseFechoCanhoto: dados.fraseFechoCanhoto.trim() })
   await enviar(tela); await tela.atualizar()
   assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(g.rascunhos.size, 0)
-  assert.match(texto(tela.arvore), /Salvo no EasyStok/); assert.equal(botao(tela, 'Salvar configuração').props.disabled, true)
+  assert.match(texto(tela.arvore), /Salvo no EasyStok/); assert.equal(botao(tela, 'Salvar configuração'), undefined)
 })
 await provar('configuração: voltar durante PUT permite editar, bloqueia outro envio e atualiza o baseline', async () => {
   const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'direto')
@@ -236,7 +237,7 @@ await provar('GET iniciado ao desfazer não sobrescreve um PUT confirmado depois
   mudar(tela, 'Frase de fecho do canhoto', 'direto'); await enviar(tela); await tela.atualizar()
   espera.resolver(antigo); await tela.atualizar()
   assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(g.rascunhos.size, 0)
-  assert.equal(botao(tela, 'Salvar configuração').props.disabled, true)
+  assert.equal(botao(tela, 'Salvar configuração'), undefined)
 })
 await provar('mensagens do expediente conservam a edição na falha e limpam após confirmação', async () => {
   const tela = montar('MensagemDeLojaFechada'); mudar(tela, 'Loja fechada manualmente', 'Voltamos às 10h')
@@ -292,6 +293,21 @@ await provar('horários chegam por composição na seção da loja', () => {
   const slot = { type: 'button', props: { children: 'Ajustar horários' } }
   const tela = montar('LojaAgora', { horariosAtendimento: slot })
   assert.ok(andar(tela.arvore).includes(slot)); assert.doesNotMatch(texto(tela.arvore), /Balcão, botão/)
+})
+await provar('horários que não carregam dizem isso e tentam de novo, sem "Carregando" sem fim', async () => {
+  g.estado.expediente = { carregado: false, mensagemLojaFechada: '' }
+  let tentativas = 0
+  recarregarExpediente = async () => { tentativas++ }
+  const aba = new Tela(AbaAtendimento, { horariosAtendimento: 'Ajustar horários' })
+  const parte = (nome) => { const no = andar(aba.arvore).find((el) => el.type?.name === nome); return new Tela(no.type, no.props) }
+  assert.match(texto(parte('LojaAgora').arvore), /Carregando os horários/)
+  await aba.atualizar()
+  assert.equal(tentativas, 1)
+  assert.match(texto(parte('LojaAgora').arvore), /Os horários não carregaram/)
+  for (const nome of ['LojaAgora', 'MensagemDeLojaFechada']) assert.doesNotMatch(texto(parte(nome).arvore), /Carregando/, nome)
+  recarregarExpediente = async () => { tentativas++; g.estado.expediente = { carregado: true, mensagemLojaFechada: '' }; return { funcionamento: semana() } }
+  botao(parte('LojaAgora'), 'Tentar de novo').props.onClick(); await aba.atualizar()
+  assert.equal(tentativas, 2); assert.doesNotMatch(texto(parte('LojaAgora').arvore), /não carregaram|Carregando/)
 })
 await provar('horários: editar e fechar conserva draft sem disparar autosave', async () => {
   recarregarExpediente = async () => ({ funcionamento: semana() })
@@ -366,7 +382,7 @@ await provar('configuração: dupla entrada antes de renderizar mantém a confir
   const primeiro = enviar(tela), segundo = enviar(tela)
   assert.equal(escritas.length, 1)
   espera.resolver(); await Promise.all([primeiro, segundo]); await tela.atualizar()
-  assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(botao(tela, 'Salvar configuração').props.disabled, true)
+  assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(botao(tela, 'Salvar configuração'), undefined)
 })
 await provar('mensagens e horários compartilham a gravação; configuração continua independente', async () => {
   let funcionamento = semana()

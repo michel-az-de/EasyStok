@@ -4,6 +4,9 @@ import { useStatusWhatsAppApi } from '../../../aplicacao/useStatusWhatsAppApi'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Botao } from '../../../componentes/Botao'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { Icone } from '../../../componentes/Icone'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { Pilula } from '../../../componentes/Pilula'
 import { ORIGEM, rotuloDoCampo, situacaoDoCartao, textoDoUltimoTeste } from '../../../dominio/chavesIntegracao'
 import { CartaoIfood } from './CartaoIfood'
@@ -14,6 +17,9 @@ import css from './AbaIntegracoes.module.css'
 // escreve: some do campo ao salvar e nunca volta da API (só a máscara dos últimos 4). O que é da
 // FMA (WhatsApp inteiro, segredo do webhook do Mercado Pago) aparece só como leitura.
 const AMBIENTES = [{ valor: 'producao', rotulo: 'Produção' }, { valor: 'sandbox', rotulo: 'Sandbox (teste)' }]
+
+const ICONE_DO_PROVEDOR = { mercadopago: 'credit-card', whatsapp: 'whatsapp', googlemaps: 'map-pin', lalamove: 'caminhao' }
+const iconeDoProvedor = (provedor) => ICONE_DO_PROVEDOR[String(provedor).toLowerCase().replace(/[^a-z]/g, '')] ?? 'link'
 
 function vazio(campos) {
   return Object.fromEntries((campos ?? []).map((c) => [c, '']))
@@ -45,30 +51,28 @@ function CartaoIntegracao({ item, ocupado, acoes, statusWhatsApp }) {
 
   return (
     <li className={css.cartao}>
+      <Icone nome={iconeDoProvedor(item.provider)} tamanho={20} className={css.iconeDaLinha} />
       <div className={css.cabecalho}>
         <strong className={css.nomeProvedor}>{item.nome}</strong>
-        <Pilula tom={situacao.pilula.tom} fina>{situacao.pilula.texto}</Pilula>
+        <Pilula tom={situacao.pilula.tom} fina ponto>{situacao.pilula.texto}</Pilula>
+        {item.geridoPelaFma && (
+          <Explicacao rotulo={`O que a FMA gere em ${item.nome}`} alinhamento="esquerda">Gerido pela FMA: {item.geridoPelaFma}</Explicacao>
+        )}
       </div>
-      {situacao.avisos.map((a) => <Pilula key={a.texto} tom={a.tom} fina>{a.texto}</Pilula>)}
-      {item.alerta === 'parada' && <Pilula tom="perigo" fina>Parada: o último teste falhou</Pilula>}
-      {item.alerta === 'vencendo' && <Pilula tom="aviso" fina>A chave vence em menos de 7 dias</Pilula>}
-
       <div className={css.credencial}>
+        {item.provider === 'whatsapp' && !item.ativo && <p className={css.motivo}>A conexão pela Meta ainda não está habilitada nesta loja.</p>}
+        {situacao.avisos.map((a) => <Pilula key={a.texto} tom={a.tom} fina>{a.texto}</Pilula>)}
+        {item.alerta === 'parada' && <Pilula tom="perigo" fina>Parada: o último teste falhou</Pilula>}
+        {item.alerta === 'vencendo' && <Pilula tom="aviso" fina>A chave vence em menos de 7 dias</Pilula>}
         <p className={css.motivo}>
           {item.temCredencial
             ? `${ORIGEM[item.origem] ?? 'Chave'}${item.mascara ? ` terminada em ${item.mascara}` : ''}${item.ambiente === 'sandbox' ? ' (sandbox)' : ''}`
             : 'Sem chave'}
           {item.numero ? ` · número ${item.numero}` : ''}
+          {` · ${textoDoUltimoTeste(item)}`}
         </p>
-        <p className={css.motivo}>{textoDoUltimoTeste(item)}</p>
         {resultado && (
           <p className={css.motivo} role="status">{resultado.ok ? 'Teste ok' : 'Teste falhou'}: {resultado.texto}</p>
-        )}
-
-        {item.lojaGrava && !editando && (
-          <Botao variante="texto" onClick={() => setEditando(true)}>
-            {item.origem === 'loja' ? 'Trocar a chave da loja' : 'Cadastrar a chave da loja'}
-          </Botao>
         )}
         {editando && (
           <div className={css.formularioCredencial}>
@@ -94,8 +98,13 @@ function CartaoIntegracao({ item, ocupado, acoes, statusWhatsApp }) {
       </div>
 
       <div className={css.rodapeCartao}>
+        {item.lojaGrava && !editando && (
+          <Botao variante="secundario" onClick={() => setEditando(true)}>
+            {item.origem === 'loja' ? 'Trocar a chave da loja' : 'Cadastrar a chave da loja'}
+          </Botao>
+        )}
         {item.temCredencial && (
-          <Botao onClick={() => rodar(() => acoes.testar(item.provider))} disabled={ocupado === item.provider}>
+          <Botao variante="secundario" onClick={() => rodar(() => acoes.testar(item.provider))} disabled={ocupado === item.provider}>
             {ocupado === item.provider ? 'Testando…' : 'Testar'}
           </Botao>
         )}
@@ -104,7 +113,6 @@ function CartaoIntegracao({ item, ocupado, acoes, statusWhatsApp }) {
             Desativar a chave da loja
           </Botao>
         )}
-        {item.geridoPelaFma && <p className={css.motivo}>Gerido pela FMA: {item.geridoPelaFma}</p>}
       </div>
     </li>
   )
@@ -120,20 +128,20 @@ export function AbaIntegracoesApi() {
 
   return (
     <div className={css.aba}>
-      <p className={css.intro}>
-        Configure e teste as conexões da loja. Os testes não geram cobranças nem pedidos.
-      </p>
-      <ul className={css.lista}>
+      <TopoDaTela>
+        <Explicacao rotulo="Sobre as integrações">Configure e teste as conexões da loja. Os testes não geram cobranças nem pedidos.</Explicacao>
+      </TopoDaTela>
+      <ul className={`${css.lista} ${css.porLinha}`}>
         {lista.map((item) => <CartaoIntegracao key={item.provider} item={item} ocupado={ocupado} acoes={acoes} statusWhatsApp={statusWhatsApp} />)}
         <CartaoIfood />
         <CartaoPixDireto />
         <li className={css.cartao}>
+          <Icone nome="moto" tamanho={20} className={css.iconeDaLinha} />
           <div className={css.cabecalho}>
             <strong className={css.nomeProvedor}>Entregador próprio</strong>
-            <Pilula tom="ok" fina>Ligado</Pilula>
+            <Pilula tom="ok" fina ponto>Ligado</Pilula>
           </div>
-          <Pilula tom="ok" fina>Padrão do despacho</Pilula>
-          <p className={css.motivo}>As entregas são feitas pela equipe da loja.</p>
+          <p className={css.motivo}>Padrão do despacho. As entregas são feitas pela equipe da loja.</p>
         </li>
       </ul>
     </div>

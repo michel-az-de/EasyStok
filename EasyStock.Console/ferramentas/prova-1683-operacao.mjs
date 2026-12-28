@@ -140,7 +140,8 @@ confere('5  o grupo fora da gaveta soma transferência, outro e vale, e o rótul
     linhasExtras: [{ meio: 'pix', valor: 20 }, { meio: 'outro', valor: 7 }],
   }
   assert.equal(caixa.gavetaDoDia(dia).pixECartao, 42, 'a conta não muda')
-  assert.equal(caixa.ROTULO_FORA_DA_GAVETA, 'Fora da gaveta (Pix, cartão e outros)')
+  // "Fora da gaveta" não se entendia: o rótulo diz em palavras simples, sem virar "só Pix e cartão".
+  assert.equal(caixa.ROTULO_FORA_DA_GAVETA, 'Pix, cartão e outros (não passa pela gaveta)')
   assert.equal(caixa.ROTULO_FORA_DO_DINHEIRO, 'Pix, cartão e outros')
 })
 

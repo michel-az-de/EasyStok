@@ -3,7 +3,9 @@ import { useAtendimento } from '../aplicacao/contextos'
 import { avisosDoDispositivo, resumoDoAviso } from '../dominio/avisoDoDispositivo'
 import { destravarAudio } from '../infra/som'
 import { Botao } from '../componentes/Botao'
+import { BotaoIcone } from '../componentes/BotaoIcone'
 import { Icone } from '../componentes/Icone'
+import { RotuloCurto } from '../componentes/RotuloCurto'
 import css from './faixaDeFalha.module.css'
 
 export function AvisosDoDispositivo({ children, visitaSoNaMemoria = false }) {
@@ -36,12 +38,12 @@ export function AvisosDoDispositivo({ children, visitaSoNaMemoria = false }) {
           <span role="status" className={css.aparelhoTexto}>
             <button type="button" ref={botaoDoPasso} className={css.aparelhoPasso} aria-expanded={passoAberto} aria-controls={passoAberto ? idDoPasso : undefined}
               onClick={() => abrirPasso(aberto => !aberto)} onKeyDown={event => { if (event.key === 'Escape' && passoAberto) { event.stopPropagation(); fecharPasso() } }}>
-              <span className={css.aparelhoRotulo}>{resumo.texto}</span>
+              <span className={css.aparelhoRotulo}><RotuloCurto curto={resumo.curto}>{resumo.texto}</RotuloCurto></span>
               <Icone nome={passoAberto ? 'chevron-up' : 'chevron-down'} tamanho={16} />
             </button>
           </span>
           {resumo.acao && <Botao variante="secundario" className={css.aparelhoBotao} onClick={destravarAudio}>{resumo.rotuloDaAcao}</Botao>}
-          <Botao variante="texto" className={css.aparelhoBotao} aria-label="Dispensar avisos do aparelho" onClick={dispensarAviso}>Dispensar</Botao>
+          <BotaoIcone rotulo="Dispensar avisos do aparelho" icone="x" onClick={dispensarAviso} />
         </div>
         {passoAberto && <p id={idDoPasso} className={css.aparelhoPassoTexto}>{resumo.detalhe}</p>}
       </>}

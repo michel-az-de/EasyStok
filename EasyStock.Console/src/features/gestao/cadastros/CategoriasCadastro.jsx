@@ -2,10 +2,13 @@ import { useRef, useState } from 'react'
 import { atualizarCategoriaCadastro, criarCategoriaCadastro, excluirCategoriaCadastro, useCategoriasCadastro } from '../../../aplicacao/cadastros'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { CampoTexto } from '../../../componentes/Campo'
 import { Combobox } from '../../../componentes/Combobox'
+import { Linha, Linhas } from '../../../componentes/Linhas'
 import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
 import { Modal } from '../../../componentes/Modal'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { Vazio } from '../../../componentes/Vazio'
 import { arvoreDeCategorias, bloqueioDeExclusao, corpoDaCategoria, corpoDaNovaCategoria, destinosParaMover, erroDoNomeDaCategoria, mensagemDaCategoria, sucessoDaCategoria } from '../../../dominio/categoriasProduto'
 import css from './cadastros.module.css'
@@ -59,39 +62,35 @@ export function CategoriasCadastro({ contexto }) {
   // Renomear, mover e excluir ficam no menu ⋮ de cada linha; o botão visível é só criar subcategoria.
   const acoesDa = (categoria, pai) => {
     const bloqueio = bloqueioDeExclusao(categoria)
-    return <div className={css.acoes}>
-      {!pai && <Botao icone="mais" aria-label={`Nova subcategoria em ${categoria.nome}`} onClick={() => abrir('criar', null, categoria)}>Subcategoria</Botao>}
+    return <>
+      {!pai && <BotaoIcone icone="mais" rotulo={`Nova subcategoria em ${categoria.nome}`} dica="Nova subcategoria" onClick={() => abrir('criar', null, categoria)} />}
       <MenuDeAcoes rotulo={`Mais opções de ${categoria.nome}`} itens={[
         { chave: 'renomear', rotulo: 'Renomear', aoEscolher: () => abrir('renomear', categoria) },
         destinosParaMover(arvore, categoria).length > 0 && { chave: 'mover', rotulo: 'Mover para outra categoria', aoEscolher: () => abrir('mover', categoria) },
         { chave: 'excluir', rotulo: 'Excluir', tom: 'perigo', desabilitado: Boolean(bloqueio), motivo: bloqueio ?? undefined, aoEscolher: () => abrir('excluir', categoria) },
       ]} />
-    </div>
+    </>
   }
 
+  // Lista vazia: o botão de criar fica no aviso, não nos dois lugares.
+  const vazia = !consulta.carregando && !consulta.erro && arvore.length === 0
+
   return <section className={css.painel} aria-label="Categorias de produto">
-    <header className={css.cabecalho}>
-      <div><h2>Categorias de produto</h2><p>Organize os produtos em categorias e subcategorias.</p></div>
-      <div className={css.acoes}>
-        {podeEditar && <Botao variante="primario" icone="mais" onClick={() => abrir('criar')}>Nova categoria</Botao>}
-        <Botao icone="refresh-cw" onClick={consulta.recarregar} disabled={consulta.carregando}>Atualizar</Botao>
-      </div>
-    </header>
+    <TopoDaTela titulo="Categorias de produto" apoio="Organize os produtos em categorias e subcategorias.">
+      <BotaoIcone rotulo="Atualizar" icone="refresh-cw" onClick={consulta.recarregar} disabled={consulta.carregando} />
+      {podeEditar && !vazia && <Botao variante="primario" icone="mais" onClick={() => abrir('criar')}>Nova categoria</Botao>}
+    </TopoDaTela>
     {sucesso && <p className={css.sucesso} role="status">{sucesso}</p>}
     {consulta.erro && <div className={css.erro} role="alert"><p>{consulta.erro}</p><Botao onClick={consulta.recarregar}>Tentar de novo</Botao></div>}
     {consulta.carregando && arvore.length === 0 ? <Vazio titulo="Carregando categorias">Aguarde um instante.</Vazio>
-      : !consulta.erro && arvore.length === 0 ? <Vazio titulo="Nenhuma categoria cadastrada" acao={podeEditar ? <Botao variante="primario" icone="mais" onClick={() => abrir('criar')}>Nova categoria</Botao> : undefined}>{podeEditar ? 'Crie a primeira para organizar os produtos.' : 'Peça à gerência para cadastrar categorias.'}</Vazio>
-      : <ul className={`${css.cartoes} ${css.cartoesDeCategoria}`}>{arvore.map(raiz => <li key={raiz.id}>
-        <div>
-          <h3>{raiz.nome}</h3>
-          <span className={css.situacao}>{raiz.subCategorias.length === 0 ? 'Sem subcategorias' : raiz.subCategorias.length === 1 ? '1 subcategoria' : `${raiz.subCategorias.length} subcategorias`}</span>
-        </div>
+      : vazia ? <Vazio titulo="Nenhuma categoria cadastrada" acao={podeEditar ? <Botao variante="primario" icone="mais" onClick={() => abrir('criar')}>Nova categoria</Botao> : undefined}>{podeEditar ? 'Crie a primeira para organizar os produtos.' : 'Peça à gerência para cadastrar categorias.'}</Vazio>
+      : <Linhas colunas>{arvore.map(raiz => <Linha key={raiz.id} titulo={raiz.nome} acoes={podeEditar && acoesDa(raiz, null)}
+        apoio={raiz.subCategorias.length === 0 ? null : raiz.subCategorias.length === 1 ? '1 subcategoria' : `${raiz.subCategorias.length} subcategorias`}>
         {raiz.subCategorias.length > 0 && <ul className={css.subcategorias} aria-label={`Subcategorias de ${raiz.nome}`}>{raiz.subCategorias.map(sub => <li key={sub.id}>
           <span>{sub.nome}</span>
           {podeEditar && acoesDa(sub, raiz)}
         </li>)}</ul>}
-        {podeEditar && acoesDa(raiz, null)}
-      </li>)}</ul>}
+      </Linha>)}</Linhas>}
     {intencao && <Modal titulo={TITULO[intencao.acao](intencao)} aoFechar={ocupado ? undefined : fechar} segurarFechamento={ocupado} confirmarDescarte={alterado && !ocupado}
       rodape={<><Botao disabled={ocupado} onClick={e => e.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))}>Cancelar</Botao><Botao variante={intencao.acao === 'excluir' ? 'perigo' : 'primario'} disabled={ocupado} onClick={confirmar}>{ocupado ? 'Salvando…' : typeof CONFIRMAR[intencao.acao] === 'function' ? CONFIRMAR[intencao.acao](intencao) : CONFIRMAR[intencao.acao]}</Botao></>}>
       {(intencao.acao === 'criar' || intencao.acao === 'renomear') && <form onSubmit={confirmar}>

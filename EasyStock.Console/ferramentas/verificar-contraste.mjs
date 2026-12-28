@@ -33,7 +33,8 @@ for (const texto of ['tinta', 'tinta-2', 'tinta-3', 'marca', 'sucesso', 'alerta'
   for (const fundo of superficies) conferir(texto, fundo)
 }
 // #3009: o placeholder dos campos usa --tinta-3 (base.css) sobre o fundo do campo em repouso e com foco.
-for (const fundo of ['preenchimento', 'preenchimento-forte']) conferir('tinta-3', fundo)
+// A linha de filtros (BarraDeFiltros) não tem contorno: rótulo, lupa e seta em --tinta-2 é que dizem que é campo.
+for (const fundo of ['preenchimento', 'preenchimento-forte']) { conferir('tinta-3', fundo); conferir('tinta-2', fundo) }
 for (const estado of ['sucesso', 'alerta', 'erro', 'info', 'entregue']) conferir(estado, `${estado}-pastel`)
 for (const pastel of ['sucesso-pastel', 'alerta-pastel', 'erro-pastel', 'info-pastel']) {
   for (const texto of ['tinta', 'tinta-2', 'tinta-3', 'marca-forte']) conferir(texto, pastel)

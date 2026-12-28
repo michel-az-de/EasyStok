@@ -5,12 +5,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
 import { Botao } from '../../../componentes/Botao'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { CampoArea, CampoTexto } from '../../../componentes/Campo'
 import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
 import { Pilula } from '../../../componentes/Pilula'
+import { DIAS_DA_SEMANA, chaveDoDiaNaLoja } from '../../../dominio/funcionamento'
 import { useAcoes, useAtendimento } from '../../../aplicacao/contextos'
 import css from './abaAtendimento.module.css'
 import { ROTULOS } from '../../../dominio/rotulos'
+import { horaComH, minutosDoDia } from '../../../dominio/entrega'
 
 const TAMANHO_MENSAGEM = 500
 // #2792: limites que espelham o servidor; passar deles avisa no campo e trava o Salvar (sem `maxLength`).
@@ -22,6 +25,9 @@ const CAMPOS_CONFIGURACAO = [
 ]
 const valorComparavel = (valor) => String(valor ?? '')
 const camposMudaram = (atual, salvo, campos) => campos.some((campo) => valorComparavel(atual?.[campo]) !== valorComparavel(salvo?.[campo]))
+
+// Mesma escrita das Entregas ("9h00"); o que não for hora passa como veio.
+const horaNaTela = (hhmm) => (minutosDoDia(hhmm) == null ? hhmm : horaComH(minutosDoDia(hhmm)))
 
 function Pendencia({ visivel }) {
   return <output className={visivel ? css.pendencia : 'sr'}>{visivel ? 'Alterações não salvas. Rascunho só nesta sessão; salve ou desfaça antes de sair.' : ''}</output>
@@ -49,6 +55,17 @@ function Retorno({ situacao, gravando }) {
   return null
 }
 
+// O campo com a explicação longa atrás do "?"; o texto continua sendo a descrição do campo.
+function ComAjuda({ id, rotulo, texto, children }) {
+  return (
+    <div className={css.comAjuda}>
+      {children}
+      <Explicacao rotulo={rotulo}><p>{texto}</p></Explicacao>
+      <p id={id} className="sr">{texto}</p>
+    </div>
+  )
+}
+
 function useSalvar(chave) {
   const [situacao, setSituacao] = useState(OCIOSO)
   const [gravando, iniciar, estaGravando] = useGravacaoDoAjuste(chave)
@@ -70,35 +87,64 @@ function useSalvar(chave) {
   return [situacao, salvar, () => setSituacao(OCIOSO), gravando, estaGravando]
 }
 
-function LojaAgora({ horariosAtendimento }) {
-  const { agora, aberta, lojaAberta } = useAtendimento()
+function LojaAgora({ horariosAtendimento, semResposta, aoTentar }) {
+  const { agora, aberta, lojaAberta, funcionamento, expediente } = useAtendimento()
   const { alternarLoja, voltarAoHorario } = useAcoes()
   const { acoes } = useAcessoModulos()
+  const hoje = chaveDoDiaNaLoja(agora)
   return (
-    <section className={css.secao} aria-labelledby="gestao-atend-loja">
-      <div className={css.topo}>
+    <>
+      <section className={`${css.secao} ${css.loja}`} aria-labelledby="gestao-atend-loja">
         <h3 id="gestao-atend-loja">Loja agora</h3>
-        <Pilula tom={aberta ? 'ok' : 'perigo'}>{aberta ? 'Aberta' : 'Fechada'}</Pilula>
-      </div>
-      <p className={css.descricao}>
-        {lojaAberta == null
-          ? 'Segue os horários da semana.'
-          : `${lojaAberta ? 'Aberta' : 'Fechada'} manualmente, sem seguir os horários da semana.`}
-      </p>
-      {horariosAtendimento && <div className={css.acoes}>{horariosAtendimento}</div>}
-      <div className={css.acoes}>
-        {acoes.controlarLoja === true && <Botao className={css.toque} onClick={() => alternarLoja(agora)}>
-          {aberta ? 'Fechar loja agora' : 'Abrir loja agora'}
-        </Botao>}
-        {acoes.editarAtendimento === true && <Botao className={css.toque} disabled={lojaAberta == null} motivo="A loja já segue os horários da semana." onClick={voltarAoHorario}>
-          Voltar a seguir o horário
-        </Botao>}
-      </div>
-    </section>
+        <div className={css.estado}>
+          <Pilula tom={aberta ? 'ok' : 'perigo'}>{aberta ? 'Aberta' : 'Fechada'}</Pilula>
+          <p className={css.descricao}>
+            {lojaAberta == null
+              ? 'Segue os horários da semana.'
+              : `${lojaAberta ? 'Aberta' : 'Fechada'} manualmente, sem seguir os horários da semana.`}
+          </p>
+        </div>
+        <div className={css.acoes}>
+          {acoes.controlarLoja === true && <Botao className={css.toque} onClick={() => alternarLoja(agora)}>
+            {aberta ? 'Fechar loja agora' : 'Abrir loja agora'}
+          </Botao>}
+          {acoes.editarAtendimento === true && lojaAberta != null && <Botao className={css.toque} onClick={voltarAoHorario}>
+            Voltar a seguir o horário
+          </Botao>}
+        </div>
+      </section>
+      {horariosAtendimento && <section className={`${css.secao} ${css.semana}`} aria-labelledby="gestao-atend-semana">
+        <h3 id="gestao-atend-semana">Horários da semana</h3>
+        {!expediente.carregado
+          ? semResposta
+            ? <div className={css.acoes} role="alert">
+              <p className={css.erro}>Os horários não carregaram.</p>
+              <Botao className={css.toque} onClick={aoTentar}>Tentar de novo</Botao>
+            </div>
+            : <output className={css.descricao}>Carregando os horários…</output>
+          : <table className={css.dias}>
+            <thead><tr><th scope="col">Dia</th><th scope="col">Abre</th><th scope="col">Fecha</th></tr></thead>
+            <tbody>
+              {DIAS_DA_SEMANA.map(({ chave, rotulo }) => {
+                const dia = funcionamento?.[chave]
+                return (
+                  <tr key={chave} aria-current={chave === hoje ? 'date' : undefined}>
+                    <th scope="row">{rotulo}{chave === hoje && <small>hoje</small>}</th>
+                    {!dia || dia.fechado
+                      ? <td colSpan={2} className={css.fechado}>Fechado</td>
+                      : <><td>{horaNaTela(dia.abre)}</td><td>{horaNaTela(dia.fecha)}</td></>}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>}
+        <div className={css.acoes}>{horariosAtendimento}</div>
+      </section>}
+    </>
   )
 }
 
-function MensagemDeLojaFechada() {
+function MensagemDeLojaFechada({ semResposta }) {
   const { expediente } = useAtendimento()
   const { salvarMensagemLojaFechada, recarregarExpediente } = useAcoes()
   const [rascunho, setRascunho] = useRascunhoDoAjuste('mensagens-expediente')
@@ -129,10 +175,10 @@ function MensagemDeLojaFechada() {
   }
 
   return (
-    <form className={css.secao} aria-labelledby="gestao-atend-expediente" onSubmit={aoSalvar}>
+    <form className={`${css.secao} ${css.mensagem}`} aria-labelledby="gestao-atend-expediente" onSubmit={aoSalvar}>
       <h3 id="gestao-atend-expediente">Quando a loja não atende</h3>
       <Pendencia visivel={pendente && situacao.estado !== 'salvando'} />
-      {!expediente.carregado && <output className={css.descricao}>Carregando o expediente…</output>}
+      {!expediente.carregado && <output className={css.descricao}>{semResposta ? 'A mensagem não carregou.' : 'Carregando o expediente…'}</output>}
       <CampoArea
         rotulo="Loja fechada manualmente"
         dica="Aparece para o cliente que tenta fechar o pedido no site enquanto a loja estiver fechada à mão."
@@ -142,18 +188,20 @@ function MensagemDeLojaFechada() {
         onChange={mudar('mensagemLojaFechada')}
       />
       <div className={css.acoes}>
-        <Botao
-          variante="primario"
-          tipo="submit"
-          className={css.toque}
-          disabled={!expediente.carregado || !pendente || passaDoLimite || gravando || situacao.estado === 'salvando'}
-          motivo={passaDoLimite ? 'Encurte a mensagem que passa do limite.' : undefined}
-        >
-          Salvar mensagem
-        </Botao>
-        <Botao variante="texto" disabled={!pendente || situacao.estado === 'salvando'} onClick={() => { setRascunho(null); limpar() }}>
-          Desfazer edição da mensagem
-        </Botao>
+        {(pendente || situacao.estado === 'salvando') && <>
+          <Botao
+            variante="primario"
+            tipo="submit"
+            className={css.toque}
+            disabled={!expediente.carregado || !pendente || passaDoLimite || gravando || situacao.estado === 'salvando'}
+            motivo={passaDoLimite ? 'Encurte a mensagem que passa do limite.' : undefined}
+          >
+            Salvar mensagem
+          </Botao>
+          <Botao variante="texto" disabled={!pendente || situacao.estado === 'salvando'} onClick={() => { setRascunho(null); limpar() }}>
+            Desfazer edição da mensagem
+          </Botao>
+        </>}
         <Retorno situacao={situacao} gravando={gravando} />
       </div>
     </form>
@@ -252,13 +300,15 @@ function OperacaoDoAtendimento() {
         <Pendencia visivel={pendente && situacao.estado !== 'salvando'} />
         <div className={css.grupo}>
           <h4 className={css.grupoTitulo}>Imagem do pedido e entrega</h4>
-          <CampoTexto
-            rotulo="Frase de fecho do canhoto"
-            dica="Fecha a imagem do pedido que a cliente recebe quando paga, por exemplo Boa massa! Em branco, a imagem sai sem fecho."
-            value={form.fraseFechoCanhoto ?? ''}
-            limite={TAMANHO_FECHO_CANHOTO}
-            onChange={mudar('fraseFechoCanhoto')}
-          />
+          <ComAjuda id="gestao-atend-fecho" rotulo="Sobre a frase de fecho" texto="Fecha a imagem do pedido que a cliente recebe quando paga, por exemplo Boa massa! Em branco, a imagem sai sem fecho.">
+            <CampoTexto
+              rotulo="Frase de fecho do canhoto"
+              aria-describedby="gestao-atend-fecho"
+              value={form.fraseFechoCanhoto ?? ''}
+              limite={TAMANHO_FECHO_CANHOTO}
+              onChange={mudar('fraseFechoCanhoto')}
+            />
+          </ComAjuda>
           <CampoArea
             rotulo="Mensagem para endereço fora da área"
             dica="Aparece quando o endereço de um cadastro está fora da área de entrega."
@@ -269,58 +319,70 @@ function OperacaoDoAtendimento() {
         </div>
         <div className={css.grupo}>
           <h4 className={css.grupoTitulo}>Equipe</h4>
-          <CampoTexto
-            rotulo="Modelo de retomada (WhatsApp)"
-            dica={`Nome da ${ROTULOS.MENSAGEM_PADRAO} aprovada pela Meta, com o primeiro nome do cliente. Reabre a conversa quando o WhatsApp bloqueia uma resposta depois de 24 h. A mensagem pendente segue quando o cliente responder. Vazio desliga.`}
-            value={form.modeloRetomadaNome ?? ''}
-            limite={TAMANHO_MODELO_RETOMADA}
-            pattern="[a-z0-9_]+"
-            title="Só letras minúsculas, números e _, sem espaço. Deixe vazio para desligar."
-            onChange={mudar('modeloRetomadaNome')}
-          />
-          <CampoTexto
-            rotulo="Prazo de primeira resposta (min)"
-            dica="De 1 a 240 minutos. Ao vencer, a conversa ganha destaque. A contagem pausa fora do horário da loja."
-            tipo="number"
-            min={1}
-            max={240}
-            required
-            inputMode="numeric"
-            value={form.slaRespostaMinutos ?? 5}
-            onChange={mudar('slaRespostaMinutos')}
-          />
+          <ComAjuda id="gestao-atend-retomada" rotulo="Sobre a mensagem de retomada" texto={`Nome da ${ROTULOS.MENSAGEM_PADRAO} aprovada pela Meta, com o primeiro nome do cliente. Reabre a conversa quando o WhatsApp bloqueia uma resposta depois de 24 h. A mensagem pendente segue quando o cliente responder. Vazio desliga.`}>
+            <CampoTexto
+              rotulo="Modelo de retomada (WhatsApp)"
+              aria-describedby="gestao-atend-retomada"
+              value={form.modeloRetomadaNome ?? ''}
+              limite={TAMANHO_MODELO_RETOMADA}
+              pattern="[a-z0-9_]+"
+              title="Só letras minúsculas, números e _, sem espaço. Deixe vazio para desligar."
+              onChange={mudar('modeloRetomadaNome')}
+            />
+          </ComAjuda>
+          <ComAjuda id="gestao-atend-sla" rotulo="Sobre o prazo de resposta" texto="De 1 a 240 minutos. Ao vencer, a conversa ganha destaque. A contagem pausa fora do horário da loja.">
+            <div className={css.curto}>
+              <CampoTexto
+                rotulo="Prazo de primeira resposta (min)"
+                aria-describedby="gestao-atend-sla"
+                tipo="number"
+                min={1}
+                max={240}
+                required
+                inputMode="numeric"
+                value={form.slaRespostaMinutos ?? 5}
+                onChange={mudar('slaRespostaMinutos')}
+              />
+            </div>
+          </ComAjuda>
         </div>
         <div className={css.grupo}>
           <h4 className={css.grupoTitulo}>Horários e preparo</h4>
           <p className={css.descricao}>Tempo que a cozinha precisa para cada pedido.</p>
           <div className={css.numeros}>
-            <CampoTexto
-              rotulo="Tempo extra de preparo (min)"
-              tipo="number"
-              min={0}
-              required
-              inputMode="numeric"
-              value={form.respiroMinutos}
-              onChange={mudar('respiroMinutos')}
-            />
-            <CampoTexto
-              rotulo="Preparo padrão (min)"
-              tipo="number"
-              min={1}
-              required
-              inputMode="numeric"
-              value={form.tempoPreparoPadraoMinutos}
-              onChange={mudar('tempoPreparoPadraoMinutos')}
-            />
+            <div className={css.curto}>
+              <CampoTexto
+                rotulo="Tempo extra de preparo (min)"
+                tipo="number"
+                min={0}
+                required
+                inputMode="numeric"
+                value={form.respiroMinutos}
+                onChange={mudar('respiroMinutos')}
+              />
+            </div>
+            <div className={css.curto}>
+              <CampoTexto
+                rotulo="Preparo padrão (min)"
+                tipo="number"
+                min={1}
+                required
+                inputMode="numeric"
+                value={form.tempoPreparoPadraoMinutos}
+                onChange={mudar('tempoPreparoPadraoMinutos')}
+              />
+            </div>
           </div>
         </div>
         <div className={css.acoes}>
-          <Botao variante="primario" tipo="submit" className={css.toque} disabled={!pendente || passaDoLimite || gravando || situacao.estado === 'salvando'} motivo={passaDoLimite ? 'Encurte os campos que passam do limite.' : undefined}>
-            Salvar configuração
-          </Botao>
-          <Botao variante="texto" disabled={!pendente || situacao.estado === 'salvando'} onClick={() => { setRascunho(null); limpar() }}>
-            Desfazer edição da configuração
-          </Botao>
+          {(pendente || situacao.estado === 'salvando') && <>
+            <Botao variante="primario" tipo="submit" className={css.toque} disabled={!pendente || passaDoLimite || gravando || situacao.estado === 'salvando'} motivo={passaDoLimite ? 'Encurte os campos que passam do limite.' : undefined}>
+              Salvar configuração
+            </Botao>
+            <Botao variante="texto" disabled={!pendente || situacao.estado === 'salvando'} onClick={() => { setRascunho(null); limpar() }}>
+              Desfazer edição da configuração
+            </Botao>
+          </>}
           <Retorno situacao={situacao} gravando={gravando} />
         </div>
       </fieldset>
@@ -331,13 +393,19 @@ function OperacaoDoAtendimento() {
 export function AbaAtendimento({ horariosAtendimento = null }) {
   const { recarregarExpediente } = useAcoes()
   const { acoes } = useAcessoModulos()
+  const [semResposta, setSemResposta] = useState(false)
+  // A leitura que falha não rejeita: volta sem o expediente, e a tela ficava em "Carregando…" para sempre.
+  const conferir = useCallback(async () => {
+    setSemResposta(false)
+    setSemResposta(!(await recarregarExpediente())?.funcionamento)
+  }, [recarregarExpediente])
   // O expediente pode ter mudado em outro aparelho: abrir a aba traz o de agora.
-  useEffect(() => { recarregarExpediente() }, [recarregarExpediente])
+  useEffect(() => { conferir() }, [conferir])
   return (
     <div className={css.aba}>
-      <LojaAgora horariosAtendimento={horariosAtendimento} />
+      <LojaAgora horariosAtendimento={horariosAtendimento} semResposta={semResposta} aoTentar={conferir} />
       {acoes.editarAtendimento === true ? <>
-        <MensagemDeLojaFechada />
+        <MensagemDeLojaFechada semResposta={semResposta} />
         <OperacaoDoAtendimento />
       </> : <p className={css.descricao}>Peça à administração da loja para alterar horários e mensagem.</p>}
     </div>

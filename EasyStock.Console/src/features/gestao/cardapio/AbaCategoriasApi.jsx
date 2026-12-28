@@ -6,12 +6,18 @@ import { Vazio } from '../../../componentes/Vazio'
 import { CampoTexto } from '../../../componentes/Campo'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Pilula } from '../../../componentes/Pilula'
+import { Linha, Linhas } from '../../../componentes/Linhas'
+import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { useMidia } from '../../../hooks/useMidia'
 import { useSecoesCardapioApi } from '../../../aplicacao/useSecoesCardapioApi'
 import { resumoCategoriasAntigas } from '../../../aplicacao/gestaoSecoes'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
 // #2792: o limite de 100 (espelha o servidor) avisa no campo e trava o envio, em vez de cortar o texto colado.
 import css from './abaCardapio.module.css'
+import chave from './gestaoCardapio.module.css'
 
 // M1 › Categorias (M1.3, #1483). As categorias que o cliente vê no site e que agrupam a comanda,
 // na ordem que ela define. Renomear, esconder (sem apagar os pratos), subir/descer e excluir só a
@@ -22,6 +28,7 @@ export function LinhaCategoria({ secao, primeira, ultima, gestao }) {
   const [editando, setEditando] = useState(false)
   const [nome, setNome] = useState(secao.nome)
   const [ocupado, setOcupado] = useState(false)
+  const celular = useMidia('(max-width: 759px)')
 
   const fazer = (acao) => {
     if (ocupado) return Promise.resolve(false)
@@ -29,13 +36,41 @@ export function LinhaCategoria({ secao, primeira, ultima, gestao }) {
     return Promise.resolve(acao()).finally(() => setOcupado(false))
   }
 
+  // No celular a ordem fica no menu da linha: cinco ícones espremiam o nome da categoria.
+  const ordem = [
+    { chave: 'subir', rotulo: `Subir ${secao.nome}`, icone: 'chevron-up', desabilitado: primeira || ocupado, aoEscolher: () => fazer(() => gestao.mover(secao.id, 'subir')) },
+    { chave: 'descer', rotulo: `Descer ${secao.nome}`, icone: 'chevron-down', desabilitado: ultima || ocupado, aoEscolher: () => fazer(() => gestao.mover(secao.id, 'descer')) },
+  ]
+
   const salvar = (evento) => {
     evento.preventDefault()
     fazer(() => gestao.renomear(secao.id, nome)).then((ok) => { if (ok !== false) setEditando(false) })
   }
 
   return (
-    <li className={`${css.linha} ${css.linhaCategoria}`} aria-busy={ocupado}>
+    <Linha
+      nivel="h3"
+      titulo={secao.nome}
+      apoio={<>{secao.itens === 1 ? '1 prato' : `${secao.itens} pratos`}{!secao.visivel && <> <Pilula tom="neutro" fina>Oculta no site</Pilula></>}</>}
+      aria-busy={ocupado}
+      acoes={<>
+        {!celular && ordem.map((o) => <BotaoIcone key={o.chave} icone={o.icone} rotulo={o.rotulo} disabled={o.desabilitado} onClick={o.aoEscolher} />)}
+        <BotaoIcone icone="lapis" rotulo={`Renomear ${secao.nome}`} disabled={ocupado} aria-haspopup="dialog"
+          onClick={() => { setNome(secao.nome); gestao.fecharAviso(); setEditando(true) }} />
+        {/* O mesmo interruptor "No site" dos Itens: o ícone de olho riscado se lia como "já está oculta". */}
+        <label className={chave.hoje}>
+          <input type="checkbox" checked={secao.visivel} disabled={ocupado} aria-label={`No site: ${secao.nome}`}
+            onChange={() => fazer(() => gestao.alternarVisivel(secao.id))} />
+          <span>No site</span>
+        </label>
+        <MenuDeAcoes rotulo={`Mais opções de ${secao.nome}`} itens={[...(celular ? ordem : []), {
+          chave: 'excluir', rotulo: `Excluir ${secao.nome}`, icone: 'lixeira', tom: 'perigo',
+          desabilitado: ocupado || secao.itens > 0,
+          motivo: secao.itens > 0 ? 'Mude os pratos de categoria antes de excluir' : undefined,
+          aoEscolher: () => fazer(() => gestao.excluir(secao.id)),
+        }]} />
+      </>}
+    >
       {editando && <Modal titulo={`Renomear ${secao.nome}`} aoFechar={ocupado ? undefined : () => setEditando(false)}>
         <form className={css.resumo} onSubmit={salvar}>
           <CampoTexto
@@ -50,39 +85,7 @@ export function LinhaCategoria({ secao, primeira, ultima, gestao }) {
           <div className={css.acoes}><Botao disabled={ocupado} onClick={() => setEditando(false)}>Cancelar</Botao><Botao tipo="submit" variante="primario" disabled={ocupado || !nome.trim() || algumPassaDoLimite([nome, 100])}>Salvar nome</Botao></div>
         </form>
       </Modal>}
-        <div className={css.resumo}>
-          <span className={css.nome}>{secao.nome}</span>
-          <span className={css.detalhe}>{secao.itens === 1 ? '1 prato' : `${secao.itens} pratos`}</span>
-        </div>
-      <div className={css.estados}>
-        {!secao.visivel && <Pilula tom="neutro" fina>Oculta no site</Pilula>}
-      </div>
-      <div className={css.acoes}>
-          <>
-            <Botao variante="texto" icone="lapis" disabled={ocupado} aria-label={`Renomear ${secao.nome}`} aria-haspopup="dialog" onClick={() => { setNome(secao.nome); gestao.fecharAviso(); setEditando(true) }}>Renomear</Botao>
-            <Botao variante="texto" icone={secao.visivel ? 'ocultoNoSite' : 'globo'} disabled={ocupado} aria-label={`${secao.visivel ? 'Ocultar' : 'Mostrar'} ${secao.nome} no site`}
-              onClick={() => fazer(() => gestao.alternarVisivel(secao.id))}>
-              {secao.visivel ? 'Ocultar no site' : 'Mostrar no site'}
-            </Botao>
-            <Botao
-              variante="texto"
-              icone="lixeira"
-              disabled={ocupado || secao.itens > 0}
-              aria-label={`Excluir ${secao.nome}`}
-              motivo={secao.itens > 0 ? 'Mude os pratos de categoria antes de excluir' : undefined}
-              onClick={() => fazer(() => gestao.excluir(secao.id))}
-            >
-              Excluir
-            </Botao>
-            <span className={css.ordem}>
-              <BotaoIcone icone="chevron-up" rotulo={`Subir ${secao.nome}`}
-                disabled={primeira || ocupado} onClick={() => fazer(() => gestao.mover(secao.id, 'subir'))} />
-              <BotaoIcone icone="chevron-down" rotulo={`Descer ${secao.nome}`}
-                disabled={ultima || ocupado} onClick={() => fazer(() => gestao.mover(secao.id, 'descer'))} />
-            </span>
-          </>
-      </div>
-    </li>
+    </Linha>
   )
 }
 
@@ -126,9 +129,9 @@ export function AbaCategoriasApi() {
       </p>}
       <p className={css.descricao}>Seu perfil permite apenas consultar as categorias.</p>
       {gestao.secoes.length === 0 ? <p>Nenhuma categoria cadastrada.</p> : (
-        <ol className={css.lista}>{gestao.secoes.map((secao) => (
-          <li className={css.linha} key={secao.id}><span className={css.nome}>{secao.nome}</span><span>{secao.itens} {secao.itens === 1 ? 'prato' : 'pratos'}</span></li>
-        ))}</ol>
+        <Linhas colunas aria-label="Categorias">{gestao.secoes.map((secao) => (
+          <Linha key={secao.id} nivel="h3" titulo={secao.nome} apoio={`${secao.itens} ${secao.itens === 1 ? 'prato' : 'pratos'}`} />
+        ))}</Linhas>
       )}
     </div>
   )
@@ -138,16 +141,18 @@ export function AbaCategoriasApi() {
         As categorias não foram atualizadas. A lista abaixo pode estar desatualizada. {gestao.erro}
         {' '}<Botao variante="texto" icone="refresh-cw" onClick={gestao.recarregar}>Recarregar categorias</Botao>
       </p>}
-      {/* #2424: descrição curta e "Nova categoria" secundário no topo; a regra de ocultar e excluir mora no "Sobre". */}
-      <div className={css.topo}>
-        <p className={css.descricao}>Organize os pratos no site e no pedido.</p>
-        <div className={css.acoesDireita}>
-          {!antigas && !gestao.previa && (
-            <Botao variante="texto" disabled={convertendo} onClick={converter}>{convertendo ? 'Convertendo…' : 'Converter as categorias antigas'}</Botao>
-          )}
-          <Botao icone="mais" aria-haspopup="dialog" onClick={() => { gestao.fecharAviso(); setCadastroAberto(true) }}>Nova categoria</Botao>
-        </div>
-      </div>
+      <TopoDaTela>
+        <Explicacao rotulo="Sobre ocultar e excluir categorias">
+          <p>A ordem desta lista é a do site e do pedido. Ocultar tira a categoria inteira do site sem apagar os pratos. Só dá para excluir categoria vazia.</p>
+        </Explicacao>
+        {!antigas && !gestao.previa && (
+          <MenuDeAcoes rotulo="Mais opções das categorias" ocupado={convertendo} disabled={convertendo} itens={[{
+            chave: 'converter', rotulo: convertendo ? 'Convertendo…' : 'Converter as categorias antigas', icone: 'refresh-cw',
+            desabilitado: convertendo, aoEscolher: converter,
+          }]} />
+        )}
+        <Botao variante={antigas ? undefined : 'primario'} icone="mais" aria-haspopup="dialog" onClick={() => { gestao.fecharAviso(); setCadastroAberto(true) }}>Nova categoria</Botao>
+      </TopoDaTela>
 
       {antigas && (
         <section className={css.antigas} aria-labelledby="categorias-antigas" aria-describedby="resumo-antigas">
@@ -193,7 +198,7 @@ export function AbaCategoriasApi() {
             : 'Nenhuma categoria ainda. Crie uma ou converta as categorias antigas dos pratos.'}
         </p>
       )) : (
-        <ol className={css.lista}>
+        <Linhas colunas className={css.categorias} aria-label="Categorias">
           {gestao.secoes.map((secao, indice) => (
             <LinhaCategoria
               key={secao.id}
@@ -203,12 +208,8 @@ export function AbaCategoriasApi() {
               gestao={gestao}
             />
           ))}
-        </ol>
+        </Linhas>
       )}
-      <details className={css.saibaMais}>
-        <summary>Sobre ocultar e excluir categorias</summary>
-        <p>A ordem desta lista é a do site e do pedido. Ocultar tira a categoria inteira do site sem apagar os pratos. Só dá para excluir categoria vazia.</p>
-      </details>
     </div>
   )
 }

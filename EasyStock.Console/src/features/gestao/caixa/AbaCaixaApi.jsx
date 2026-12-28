@@ -35,6 +35,12 @@ import {
   pagamentosDoDia, ritmoPorHora, rotuloDaForma, semanaTemMovimento,
 } from '../../../dominio/painelDoCaixa'
 import { ComoEntrou, FaixaDoCaixa, FiltroDosLancamentos, GraficoDaSemana, RitmoDoDia } from './PainelDoCaixa'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { descricaoDoMovimento } from '../../../dominio/financeiro'
+import { Linha, Linhas } from '../../../componentes/Linhas'
+import { Secao } from '../../../componentes/Secao'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { PromptEstorno } from './PromptEstorno'
 import { ModalFecharCaixa } from './ModalFecharCaixa'
 import { valorDoResumo } from './ValorDoResumo'
@@ -127,7 +133,6 @@ function AbrirCaixa({ dia, ultimo, executar, enviando, abrindo }) {
       <Botao
         variante="primario"
         icone="dollar-sign"
-        largo
         disabled={enviando || moedaAltaDemais(centavos) || (retificacao.exigeMotivo && motivo.trim().length < 3)}
         onClick={abrir}
       >
@@ -239,6 +244,19 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
 }
 
 const LANCAMENTOS_DE_INICIO = 15
+// Mesma forma do Extrato: o nome na frente; categoria e parcela (só quando há mais de uma) no apoio.
+const CATEGORIA_DO_TIPO = { entrada: 'Entrada', saida: 'Saída' }
+function nomeDoMovimento(m) {
+  const categoria = CATEGORIA_DO_TIPO[m.categoria] ?? m.categoria
+  const lancado = m.tipo === TIPOS_MOVIMENTO.ENTRADA || m.tipo === TIPOS_MOVIMENTO.SAIDA
+  const { nome, parcela } = lancado ? descricaoDoMovimento(m.descricao) : { nome: null, parcela: null }
+  const semNome = !nome || categoria === CATEGORIA_DO_TIPO[m.categoria]
+  return {
+    titulo: nome || categoria,
+    apoio: [!semNome && categoria, parcela, !lancado && m.descricao].filter(Boolean),
+  }
+}
+
 // #3574: a lista filtra por tipo (abas com contagem) e pelo que se escolheu no gráfico (hora, forma).
 function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar }) {
   const { agora } = useAtendimento()
@@ -273,13 +291,14 @@ function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar
                 <span className={css.dicaItem}>{quandoNoCaixa(m.em, dia.data)}{m.meio && ` · ${nomeDoMetodoCaixa(m.meio)}`}{m.clienteNome && ` · ${m.clienteNome}`}{m.tipo !== 'estorno' && m.descricao && ` · ${m.descricao}`}{m.autorNome && ` · ${m.autorNome}`}</span>
               </span>
               <span className={m.valor < 0 ? `${css.linhaValor} ${css.valorSaida}` : css.linhaValor}>{m.valor < 0 ? '−' : '+'} {moeda(Math.abs(m.valor))}</span>
+              <span className={css.colunaMenu} />
             </li>
           )
           : estornando === m.id && podeEstornar(m)
           ? (
             <li key={m.id}>
               <PromptEstorno
-                rotulo={m.categoria}
+                rotulo={nomeDoMovimento(m).titulo}
                 enviando={enviando}
                 aoCancelar={() => setEstornando(null)}
                 aoConfirmar={async (motivo) => {
@@ -291,21 +310,24 @@ function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar
           : (
             <li key={m.id} className={`${css.linha} ${m.estornadoEm ? css.linhaEstornada : ''}`}>
               <span className={css.linhaInfo}>
-                <strong>{m.categoria}</strong>
+                <strong>{nomeDoMovimento(m).titulo}</strong>
                 <span className={css.dicaItem}>
                   {quandoNoCaixa(m.em, dia.data)}
                   {m.meio && ` · ${nomeDoMetodoCaixa(m.meio)}`}
-                  {m.descricao && ` · ${m.descricao}`}
+                  {nomeDoMovimento(m).apoio.map((parte) => ` · ${parte}`)}
                   {m.autorNome && ` · ${m.autorNome}`}
                 </span>
                 {m.estornadoEm && <span className={css.dicaItem}>Estornado{m.estornadoPorNome ? ` por ${m.estornadoPorNome}` : ''} · {m.motivoEstorno}</span>}
               </span>
               <span className={css.linhaValor}>
                 <span className={m.tipo === TIPOS_MOVIMENTO.SAIDA ? css.valorSaida : undefined}>{m.tipo === TIPOS_MOVIMENTO.SAIDA ? '−' : '+'} {moeda(m.valor)}</span>
+              </span>
+              <span className={css.colunaMenu}>
                 {podeEstornar(m) && (
-                  <Botao variante="texto" className={css.acaoEstorno} icone="undo-2" disabled={enviando} aria-label={`Estornar ${m.categoria}`} onClick={() => setEstornando(m.id)}>
-                    Estornar
-                  </Botao>
+                  <MenuDeAcoes
+                    rotulo={`Mais opções de ${nomeDoMovimento(m).titulo}`}
+                    itens={[{ chave: 'estornar', rotulo: 'Estornar', icone: 'undo-2', tom: 'perigo', desabilitado: enviando, aoEscolher: () => setEstornando(m.id) }]}
+                  />
                 )}
               </span>
             </li>
@@ -340,23 +362,26 @@ function UltimosFechamentos({ fechamentos }) {
   if (fechamentos.length === 0) return <p className={css.corpoBloco}>Nenhum fechamento anterior registrado.</p>
   return (
     <>
-      <h3 className={css.tituloSecao}>Últimos fechamentos</h3>
-      <ul className={css.lista}>
-        {fechamentos.map((f) => (
-          <li key={f.id} className={css.linha}>
-            <span className={css.linhaInfo}>
-              <strong>{diaMes(f.data)}</strong>
-              {/* #2512 (Q06, Q04): fechamento antigo pode não ter quem fechou; e quem fecha o caixa esquecido fecha outro dia. */}
-              <span className={css.dicaItem}>{f.fechadoPorNome ?? 'Sem registro de quem fechou'} · {quandoNoCaixa(f.fechadoEm, f.data)}</span>
-              {/* #2512 (N4): a observação junta nota e aviso com quebra de linha. */}
-              {f.observacoes && <ObservacaoDoFechamento texto={f.observacoes} className={`${css.dicaItem} ${css.observacao}`} />}
-            </span>
-            {/* #1920: o valor da linha é o dinheiro que ficou na gaveta, o mesmo que a abertura sugere;
-                `saldoFinal` soma Pix e cartão e desmentia o "Contado na gaveta" da observação. */}
-            <span className={css.linhaValor} title={`${ROTULO_TOTAL_DO_CAIXA}: ${moeda(f.saldoFinal)}`}>{moeda(gavetaDoFechamento(f))}</span>
-          </li>
-        ))}
-      </ul>
+      <Secao titulo="Últimos fechamentos" nivel="h3">
+        <Linhas>
+          {fechamentos.map((f) => (
+            <Linha
+              key={f.id}
+              nivel="h4"
+              titulo={diaMes(f.data)}
+              apoio={<>
+                {/* #2512 (Q06, Q04): fechamento antigo pode não ter quem fechou; e quem fecha o caixa esquecido fecha outro dia. */}
+                <span className={css.dicaItem}>{f.fechadoPorNome ?? 'Sem registro de quem fechou'} · {quandoNoCaixa(f.fechadoEm, f.data)}</span>
+                {/* #2512 (N4): a observação junta nota e aviso com quebra de linha. */}
+                {f.observacoes && <ObservacaoDoFechamento texto={f.observacoes} className={`${css.dicaItem} ${css.observacao}`} />}
+              </>}
+              /* #1920: o valor da linha é o dinheiro que ficou na gaveta, o mesmo que a abertura sugere;
+                 `saldoFinal` soma Pix e cartão e desmentia o "Contado na gaveta" da observação. */
+              acoes={<span className={css.linhaValor} title={`${ROTULO_TOTAL_DO_CAIXA}: ${moeda(f.saldoFinal)}`}>{moeda(gavetaDoFechamento(f))}</span>}
+            />
+          ))}
+        </Linhas>
+      </Secao>
     </>
   )
 }
@@ -528,7 +553,18 @@ export function AbaCaixaApi() {
   const [conferindo, setConferindo] = useState(false)
   const [avisoDoFechamento, setAvisoDoFechamento] = useState(null)
 
-  if (caixa.estado === 'carregando') return <EsqueletoDeLista linhas={5} altura="var(--toque)">Carregando o caixa…</EsqueletoDeLista>
+  if (caixa.estado === 'carregando') return (
+    <div className={`${css.painel} ${css.caixaApi}`}>
+      {/* Os botões do topo ficam no lugar, parados, enquanto o dia não chega. */}
+      <TopoDaTela>
+        <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled />
+        {podeGerenciar && <Botao variante="texto" icone="lock" disabled>Fechar o caixa</Botao>}
+        <Botao variante="primario" icone="mais" disabled>Lançamento</Botao>
+      </TopoDaTela>
+      <div className={css.formaDosNumeros} aria-hidden="true"><i /><i /><i /><i /></div>
+      <EsqueletoDeLista linhas={5} altura="var(--toque)">Carregando o caixa…</EsqueletoDeLista>
+    </div>
+  )
   if (caixa.estado === 'erro' && !caixa.dia) {
     return (
       <Vazio icone="alerta" role="alert" titulo="O caixa não carregou"
@@ -556,8 +592,7 @@ export function AbaCaixaApi() {
   const semAbertura = !dia.aberto && !dia.fechado
   const comMovimento = temMovimentoNoDia(dia)
   const diasAnteriores = anteriores.estado === 'ok' ? anteriores.dias : []
-  const painel = (
-    <>
+  const faixa = (
       <FaixaDoCaixa
         linha={linhaDoFluxo(dia)}
         comparacao={anteriores.estado === 'ok' ? comparacaoDoDia(dia, diasAnteriores, agora) : { texto: 'Comparando com os dias anteriores…', tom: 'neutro', variacao: null }}
@@ -565,14 +600,17 @@ export function AbaCaixaApi() {
         saida={maiorSaida(dia)}
         depoisDoFechamento={dia.fechado ? dia.posFechamento : 0}
       />
+  )
+  const analise = (
       <div className={cssPainel.analise}>
         <RitmoDoDia ritmo={ritmoPorHora(dia, diasAnteriores, agora)} horaEscolhida={filtro.hora ?? null} aoEscolherHora={(hora) => setFiltro((f) => ({ ...f, hora }))} />
         <ComoEntrou formas={formasDeEntrada(dia)} meioEscolhido={filtro.meio ?? null} aoEscolherMeio={(meio) => setFiltro((f) => ({ ...f, meio }))} />
       </div>
-    </>
   )
   const titulo = dia.esquecidoAberto ? `Aberto desde ${diaMes(dia.abertoDesde)}` : 'Hoje'
   const podeLancar = dia.aberto && !dia.fechado && !dia.esquecidoAberto
+  // Com a abertura por confirmar, o botão cheio é o do cartão de confirmação.
+  const aConfirmar = podeGerenciar && dia.aberturaAConfirmar && !dia.fechado && !dia.esquecidoAberto
   const fecharLancamento = () => { limparErro(); setLancamentoAberto(false) }
   const abrirFechamento = async () => {
     limparErro()
@@ -602,6 +640,20 @@ export function AbaCaixaApi() {
   // desmontava e refazia as seis leituras, piscando "Carregando".
   return (
     <div className={`${css.painel} ${css.caixaApi}`}>
+      <TopoDaTela>
+        <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={acao.enviando} onClick={caixa.recarregar} />
+        {/* #2512 (Q07): no caixa esquecido aberto o botão de fechar é o do alerta, um só na vista. */}
+        {podeGerenciar && dia.aberto && !dia.fechado && !dia.esquecidoAberto && (
+          <Botao variante="texto" icone="lock" disabled={acao.enviando || conferindo} onClick={abrirFechamento} ocupado={conferindo}>
+            Fechar o caixa
+          </Botao>
+        )}
+        {podeLancar && (
+          <Botao variante={aConfirmar ? 'secundario' : 'primario'} data-principal icone="mais" disabled={acao.enviando} onClick={() => { limparErro(); setLancamentoAberto(true) }}>
+            Lançamento
+          </Botao>
+        )}
+      </TopoDaTela>
       {erroDaConsulta}
       {semAbertura ? (
         <>
@@ -614,7 +666,8 @@ export function AbaCaixaApi() {
           {comMovimento
             ? <p className={css.corpoBloco}>Já tem dinheiro no dia, mesmo sem abrir o caixa. Ao abrir, informe só o troco: o que entrou hoje já está na conta.</p>
             : <Vazio variante="linha" titulo="Nada entrou nem saiu hoje ainda." />}
-          {comMovimento && painel}
+          {comMovimento && faixa}
+          {comMovimento && analise}
           {comMovimento && <ResumoDoDia dia={dia} gaveta={gaveta} semAbertura />}
           {devolucoesPendentes}
         </>
@@ -626,19 +679,6 @@ export function AbaCaixaApi() {
               <Pilula tom={tomDoCaixa({ fechado: dia.fechado, esquecido: dia.esquecidoAberto })} icone={dia.fechado ? 'lock' : undefined}>
                 {dia.fechado ? 'Fechado' : 'Aberto'}
               </Pilula>
-            </div>
-            <div className={css.acoesTopo}>
-              {/* #2512 (Q07): no caixa esquecido aberto o botão de fechar é o do alerta, um só na vista. */}
-              {podeGerenciar && dia.aberto && !dia.fechado && !dia.esquecidoAberto && (
-                <Botao variante="texto" icone="lock" disabled={acao.enviando || conferindo} onClick={abrirFechamento}>
-                  Fechar o caixa
-                </Botao>
-              )}
-              {podeLancar && (
-                <Botao variante="primario" icone="mais" disabled={acao.enviando} onClick={() => { limparErro(); setLancamentoAberto(true) }}>
-                  Lançamento
-                </Botao>
-              )}
             </div>
           </header>
 
@@ -666,6 +706,7 @@ export function AbaCaixaApi() {
               {dia.dinheiroPosFechamento > 0 && ` ${moeda(dia.dinheiroPosFechamento)} em dinheiro entrou na gaveta depois de fechar e vai para a abertura de amanhã.`}
             </p>
           )}
+          {faixa}
           {dia.aberturaAConfirmar && !dia.fechado && !dia.esquecidoAberto && (
             <ConfirmarAbertura
               dia={dia} gaveta={gaveta} ultimo={fechamentos[0] ?? null} podeGerenciar={podeGerenciar}
@@ -674,7 +715,7 @@ export function AbaCaixaApi() {
             />
           )}
 
-          {painel}
+          {analise}
           <ResumoDoDia dia={dia} gaveta={gaveta} />
           {devolucoesPendentes}
           {!fecharAberto && avisoDoFechamento && <p className={css.avisoFechado} role="alert">{avisoDoFechamento}</p>}

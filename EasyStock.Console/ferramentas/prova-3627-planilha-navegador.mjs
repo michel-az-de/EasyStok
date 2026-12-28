@@ -21,8 +21,8 @@ const PRATOS = [
 const browser = await chromium.launch({ headless: true })
 const erros = [], falhas = []
 
-async function abrir() {
-  const contexto = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', acceptDownloads: true })
+async function abrir(largura = 1280) {
+  const contexto = await browser.newContext({ viewport: { width: largura, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', acceptDownloads: true })
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
   await contexto.route('**/api/**', async (route) => {
@@ -102,10 +102,78 @@ try {
     assert.ok(descrito && !descrito.includes(' '), 'um aria-describedby só (#4026)')
     assert.equal(await page.locator(`[id="${descrito}"]`).innerText(), 'Nenhum prato na lista para exportar.', 'o motivo está à vista')
   })
+
+  const abrirMenu = (page) => page.getByRole('button', { name: 'Mais opções da tela' }).click()
+  await caso('no menu do celular o motivo fica escrito na linha', async () => {
+    const { page, botao } = await abrir(390)
+    await page.getByRole('searchbox', { name: 'Buscar prato, categoria ou porção' }).fill('nada com esse nome')
+    await page.getByText('Nenhum prato encontrado').waitFor()
+    await abrirMenu(page)
+    await botao.waitFor()
+    await page.getByRole('dialog').getByText('Nenhum prato na lista para exportar.').waitFor({ timeout: 3000 })
+  })
+
+  await caso('no menu do celular o erro fica no fluxo, abaixo do botão', async () => {
+    const { page, botao } = await abrir(390)
+    await page.route('**/planilha/baixarPlanilha.js*', (r) => r.abort())
+    await abrirMenu(page)
+    await botao.click()
+    const erro = page.getByRole('dialog').getByRole('alert')
+    await erro.waitFor()
+    assert.equal(await erro.evaluate((e) => getComputedStyle(e).position), 'static')
+  })
+
+  await caso('menu já fechado não rouba o foco quando o arquivo fica pronto', async () => {
+    const { page, botao } = await abrir(390)
+    let soltar; const espera = new Promise((r) => { soltar = r })
+    await page.route('**/planilha/baixarPlanilha.js*', async (r) => { await espera; await r.continue() })
+    await abrirMenu(page)
+    await botao.click()
+    await page.keyboard.press('Escape')
+    assert.equal(await page.getByRole('button', { name: 'Mais opções da tela' }).getAttribute('aria-busy'), 'true', 'fechado, o ⋮ avisa que o arquivo está sendo gerado')
+    const busca = page.getByRole('searchbox', { name: 'Buscar prato, categoria ou porção' })
+    await busca.click()
+    const baixou = page.waitForEvent('download')
+    soltar(); await baixou
+    // O ⋮ deixa de estar ocupado quando a geração acaba: só então vale dizer que o foco não saiu da busca.
+    await page.locator('button[aria-label="Mais opções da tela"]:not([aria-busy])').waitFor()
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    assert.equal(await busca.evaluate((e) => e === document.activeElement), true, 'o foco continua na busca')
+  })
+
+  await caso('falha com o menu já fechado aparece sob o ⋮ e some quando ele abre', async () => {
+    const { page, botao } = await abrir(390)
+    let soltar; const espera = new Promise((r) => { soltar = r })
+    await page.route('**/planilha/baixarPlanilha.js*', async (r) => { await espera; await r.abort() })
+    await abrirMenu(page)
+    await botao.click()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    soltar()
+    const aviso = page.locator('header').getByRole('alert')
+    await aviso.waitFor({ timeout: 3000 })
+    assert.equal(await page.getByRole('dialog').count(), 0, 'o menu não reabre')
+    assert.ok(await aviso.evaluate((e) => { const r = e.getBoundingClientRect(), b = e.closest('header').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= b.top + 40 && r.top <= b.bottom + 8 }), 'o aviso cabe na janela, logo abaixo da barra')
+    assert.doesNotMatch(await aviso.innerText(), /fetch|module|http/i, 'a falha técnica não vai para a tela')
+    await abrirMenu(page)
+    assert.equal(await aviso.count(), 0, 'abrir o menu limpa o aviso')
+  })
+
+  await caso('na barra, a falha pode ser fechada e o foco volta ao botão', async () => {
+    const { page, botao } = await abrir()
+    await page.route('**/planilha/baixarPlanilha.js*', (r) => r.abort())
+    await botao.click()
+    const aviso = page.locator('header').getByRole('alert')
+    await aviso.waitFor()
+    assert.match(await aviso.innerText(), /^Não foi possível gerar a planilha\./)
+    await aviso.getByRole('button', { name: 'Fechar aviso' }).click()
+    assert.equal(await aviso.count(), 0)
+    assert.equal(await botao.evaluate((e) => e === document.activeElement), true, 'o foco volta ao Excel')
+  })
 } finally {
   await browser.close()
 }
 
 assert.deepEqual(erros, [], `erros na página: ${erros.join(' | ')}`)
 if (falhas.length) { console.error(falhas.join('\n')); process.exit(1) }
-console.log(`Prova #3627 no navegador: 3 casos ok. Evidências em ${pasta}`)
+console.log(`Prova #3627 no navegador: 8 casos ok. Evidências em ${pasta}`)

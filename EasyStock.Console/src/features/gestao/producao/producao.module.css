@@ -87,19 +87,13 @@
   border-radius: var(--r-2);
   background: var(--preenchimento);
 }
-/* #2762 (VJ13): o que falta comprar, uma Pilula por insumo, quebrando entre itens e não no meio de um. */
-.listaComprar { display: flex; flex-wrap: wrap; gap: var(--e-2); margin: 0; padding: 0; list-style: none; }
-.listaComprar > li { max-width: 100%; }
+/* #2762 (VJ13): o que falta comprar, uma célula por insumo: o nome e, embaixo, quanto tem e o mínimo. */
+.listaComprar { flex: 1 1 280px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: var(--e-2) var(--e-4); margin: 0; padding: 0; list-style: none; }
+.listaComprar > li { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.listaComprar small { color: var(--tinta-2); font-size: var(--t-apoio); }
 
-/* #2762 (VJ8): em tela estreita o botão do alerta ocupa a largura da linha. */
-@media (max-width: 640px) {
-  .alertaAjustar, .alertaAjustar > button { width: 100%; }
-}
 .cabecalhoLote { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; }
 .porcoesLote { margin: var(--e-1) 0 0; padding-left: var(--e-4); font-size: var(--t-apoio); color: var(--tinta-2); }
-
-/* #2081 (E7): o total perdido em destaque, com a contagem do que ficou sem custo ao lado. */
-.resumoDasPerdas { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 220px)); padding-top: 0; }
 
 /* #2081 (A6): o código de pareamento em dígitos grandes, para ditar ou digitar no celular. */
 .pareamento { display: grid; gap: var(--e-3); justify-items: center; text-align: center; min-height: 96px; align-content: center; }
@@ -113,11 +107,64 @@
 /* #2235 (banca P2-2): o estado do aparelho fica ao lado do botão que o conecta. */
 .aparelho { display: inline-flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; justify-content: flex-end; }
 .estadoDoAparelho { color: var(--tinta-2); font-size: var(--t-apoio); overflow-wrap: anywhere; }
+/* No telefone o botão cabe na linha do título: o estado fica só para o leitor de tela e o nome do botão some da vista. */
+@media (max-width: 640px) {
+  .estadoDoAparelho { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .aparelho.aparelho > button { width: var(--toque); flex: none; padding: 0; gap: 0; font-size: 0; }
+}
 
-/* #2596: as duas datas do período ficam lado a lado em largura de data, não esticadas. */
-/* A classe dobrada vence o .campos de abaCardapio.module.css (mesma especificidade) em qualquer ordem do pacote. */
-.periodoDasPerdas.periodoDasPerdas { grid-template-columns: repeat(2, minmax(0, 220px)); }
 /* #3490: perdas em linhas de 49 px (nome e detalhe, ação ao lado) e a explicação numa linha só. */
 .listaDasPerdas > li { padding-block: var(--e-1); }
 .listaDasPerdas > li > div:first-child { gap: 0; }
-.topoDasPerdas > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e-4); }
+
+/* Insumos, Calculadora e Perdas: lista sem caixa, divisor de 1 px, números à direita. */
+.blocoDeLista { display: grid; gap: var(--e-3); min-width: 0; }
+.contagem { margin-left: var(--e-1); color: var(--tinta-2); font-size: var(--t-apoio); font-weight: 500; }
+.comprar { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-3); }
+.comprar > h3, .comprar > p { margin: 0; }
+.insumos, .resultado { margin: 0; padding: 0; list-style: none; container-type: inline-size; }
+.insumo {
+  display: grid; grid-template-columns: minmax(0, 1fr) 7rem 15rem auto; align-items: center; gap: 0 var(--e-3);
+  min-height: 52px; padding-block: var(--e-1); border-top: var(--b-1) solid var(--linha);
+}
+.insumoNomes { display: grid; min-width: 0; line-height: var(--lh-compacto); }
+.insumoDetalhe { display: block; }
+.insumoDetalhe::first-letter { text-transform: uppercase; }
+.saldo { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.minimo { text-align: right; color: var(--tinta-2); font-size: var(--t-apoio); font-variant-numeric: tabular-nums; }
+.insumoAcoes { grid-column: 4; display: flex; justify-content: flex-end; }
+@container (max-width: 640px) {
+  .insumo { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--e-2); }
+  .insumoNomes { grid-column: 1; grid-row: 1; }
+  .saldo { grid-column: 2; grid-row: 1; align-self: start; }
+  .minimo { grid-column: 1 / 3; grid-row: 2; text-align: left; }
+  .insumoAcoes { grid-column: 3; grid-row: 1 / span 2; }
+}
+
+/* A classe dobrada vence o .campos de abaCardapio.module.css em qualquer ordem do pacote. */
+@media (min-width: 900px) {
+  .calculadora.calculadora { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: start; }
+}
+.resultado > li {
+  display: grid; grid-template-columns: minmax(0, 1fr) 11rem 9rem; align-items: center; gap: 0 var(--e-3);
+  padding-block: var(--e-1); border-top: var(--b-1) solid var(--linha); line-height: var(--lh-compacto);
+}
+.resultado > li > span { text-align: right; font-variant-numeric: tabular-nums; }
+@container (max-width: 560px) {
+  .resultado > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .resultado > li > div { grid-column: 1 / -1; }
+  .resultado > li > span:first-of-type { text-align: left; }
+}
+
+.periodo { max-width: 30rem; }
+.motivos { display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-4); margin: 0; padding: 0; list-style: none; color: var(--tinta-2); font-size: var(--t-apoio); }
+
+/* No telefone o valor fica à direita do nome e o Desfazer logo abaixo dele; a confirmação ocupa a linha toda. */
+@media (max-width: 640px) {
+  .listaDasPerdas.listaDasPerdas > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 var(--e-2); }
+  .listaDasPerdas.listaDasPerdas > li > div:first-child { grid-column: 1; grid-row: 1 / span 2; }
+  .listaDasPerdas.listaDasPerdas > li > div:nth-child(2) { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .listaDasPerdas.listaDasPerdas > li > div:nth-child(2):has(button) { grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; }
+  .listaDasPerdas.listaDasPerdas > li > div:nth-child(3) { grid-column: 2; grid-row: 2; justify-content: flex-end; }
+  .listaDasPerdas.listaDasPerdas > li > div:nth-child(3):has(> span) { grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; }
+}

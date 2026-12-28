@@ -163,7 +163,8 @@ const LOCAIS = [
   {
     id: 'categorias', cena: 'categorias', desenho: { 390: 20, 1280: 20 },
     preparar: async (p) => { await p.getByText('Sobremesas', { exact: true }).waitFor() },
-    nomes: async () => ['Subir Molhos da casa para acompanhar', 'Descer Molhos da casa para acompanhar'],
+    // Polimento: no telefone Subir e Descer moram no ⋮ da linha; ali se mede o próprio ⋮.
+    nomes: async (p) => (p.viewportSize().width < 760 ? ['Mais opções de Molhos da casa para acompanhar'] : ['Subir Molhos da casa para acompanhar', 'Descer Molhos da casa para acompanhar']),
   },
   {
     id: 'producao', cena: 'producao', desenho: { 390: 20, 1280: 20 },
@@ -278,8 +279,14 @@ for (const width of [390, 1280]) {
 
   await confere(`categorias ${width}: subir e descer chamam a gestão`, async () => {
     const { ctx, p } = await abrir('categorias', width)
-    await botaoDe(p, 'Subir Molhos da casa para acompanhar').click()
-    await botaoDe(p, 'Descer Molhos da casa para acompanhar').click()
+    if (width < 760) {
+      await botaoDe(p, 'Mais opções de Molhos da casa para acompanhar').click()
+      await p.getByRole('menuitem', { name: 'Subir Molhos da casa para acompanhar' }).click()
+    } else await botaoDe(p, 'Subir Molhos da casa para acompanhar').click()
+    if (width < 760) {
+      await botaoDe(p, 'Mais opções de Molhos da casa para acompanhar').click()
+      await p.getByRole('menuitem', { name: 'Descer Molhos da casa para acompanhar' }).click()
+    } else await botaoDe(p, 'Descer Molhos da casa para acompanhar').click()
     assert.deepEqual(await p.evaluate(() => window.chamadas), ['subir:s2', 'descer:s2'])
     await ctx.close()
   })

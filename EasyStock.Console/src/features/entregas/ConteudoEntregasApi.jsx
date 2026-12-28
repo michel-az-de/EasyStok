@@ -4,6 +4,8 @@ import { Icone } from '../../componentes/Icone'
 import { CampoArea, CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { EsqueletoDeLista } from '../../componentes/Esqueleto'
 import { Pilula } from '../../componentes/Pilula'
+import { TopoDaTela } from '../../componentes/TopoDaTela'
+import { hashDoModulo } from '../../dominio/modulos'
 import { useEntregasApi } from '../../aplicacao/useEntregasApi'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { podeAjustarEntrega } from '../../dominio/acessoModulos'
@@ -32,8 +34,9 @@ import css from './entregasApi.module.css'
 // e a do cadastro tem o nome do menu de Gestão, "Janelas de entrega".
 const ABAS = [['hoje', 'Painel do dia'], ['entregadores', 'Entregadores'], ['cadastro', 'Janelas de entrega']]
 
-// #2418: `topo(selo)` é a moldura de quem chama (o cabeçalho da gaveta) com o selo "Ao vivo" dentro;
-// sem ele, o selo fica ao lado das abas, como na janela própria.
+// #2418: `topo(selo)` é a moldura de quem chama (o cabeçalho da gaveta) com o selo "Ao vivo" dentro, e as
+// abas internas continuam. Na janela própria não há abas: o selo fica na linha do dia, "Entregadores" é um
+// botão na barra e "Janelas de entrega" é a aba do módulo.
 export function ConteudoEntregasApi({ topo } = {}) {
   const [aba, setAba] = useState('hoje')
   const id = useId()
@@ -65,11 +68,22 @@ export function ConteudoEntregasApi({ topo } = {}) {
     </output>
   )
 
+  // Sem gaveta, o atalho do cadastro leva à aba do módulo.
+  const abrirCadastro = () => (topo ? trocarAba('cadastro') : (window.location.hash = hashDoModulo('entregas', 'janelas')))
+  const nosEntregadores = aba === 'entregadores'
+
   return (
     <>
     {topo?.(selo)}
+    {!topo && (
+      <TopoDaTela>
+        <Botao variante="secundario" icone={nosEntregadores ? 'arrow-left' : 'usuarios'} onClick={() => setAba(nosEntregadores ? 'hoje' : 'entregadores')}>
+          {nosEntregadores ? 'Voltar ao painel' : 'Entregadores'}
+        </Botao>
+      </TopoDaTela>
+    )}
     <div className={css.conteudo}>
-      <div className={css.navegacao}>
+      {topo && <div className={css.navegacao}>
         <div className={css.abas} role="tablist" aria-label="Seções de entregas">
           {abas.map(([chave, rotulo], indice) => (
             <Botao key={chave} ref={(elemento) => { abasRef.current[chave] = elemento }}
@@ -80,8 +94,7 @@ export function ConteudoEntregasApi({ topo } = {}) {
             </Botao>
           ))}
         </div>
-        {!topo && selo}
-      </div>
+      </div>}
       {erro && (
         <p className={css.faixa} role="alert">
           <Icone nome="circle-x" tamanho={16} /> <span className={css.cresce}>{erro}</span>
@@ -95,19 +108,21 @@ export function ConteudoEntregasApi({ topo } = {}) {
           <Botao variante="texto" onClick={limparAviso}>Fechar aviso</Botao>
         </output>
       )}
-      <div id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${aba}`} tabIndex={0} className={css.painel}>
+      <div {...(topo
+        ? { id: `${id}-painel`, role: 'tabpanel', 'aria-labelledby': `${id}-${aba}`, tabIndex: 0 }
+        : { role: 'region', 'aria-label': nosEntregadores ? 'Entregadores' : 'Painel do dia' })} className={css.painel}>
         {aba === 'hoje' && situacao === 'carregando' && <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 2)">Carregando as entregas…</EsqueletoDeLista>}
         {aba === 'hoje' && situacao === 'falhou' && <p className={css.vazio}>Não foi possível carregar as entregas.</p>}
-        {aba === 'hoje' && situacao === 'pronta' && <Hoje {...{ pedidos, viagens, entregadores, chamados, ocupado, acoes, dia, mudarDia, doDia }} aoAbrirCadastro={comVitrine ? () => trocarAba('cadastro') : null} />}
+        {aba === 'hoje' && situacao === 'pronta' && <Hoje {...{ pedidos, viagens, entregadores, chamados, ocupado, acoes, dia, mudarDia, doDia }} aoAbrirCadastro={comVitrine ? abrirCadastro : null} selo={topo ? null : selo} />}
         {aba === 'entregadores' && <Entregadores entregadores={entregadores} ocupado={ocupado} acoes={acoes} />}
-        {aba === 'cadastro' && comVitrine && <CadastroEntregaApi />}
+        {aba === 'cadastro' && comVitrine && <CadastroEntregaApi naGaveta />}
       </div>
     </div>
     </>
   )
 }
 
-function Hoje({ pedidos, viagens, entregadores, chamados, ocupado, acoes, dia, mudarDia, doDia, aoAbrirCadastro }) {
+function Hoje({ pedidos, viagens, entregadores, chamados, ocupado, acoes, dia, mudarDia, doDia, aoAbrirCadastro, selo }) {
   const viagensRef = useRef(null)
   const p = paineisDeEntregas(pedidos, viagens)
   const roteiro = useMemo(() => (doDia ? roteiroDoDia({ ...doDia, viagens, entregadores }) : null), [doDia, viagens, entregadores])
@@ -160,7 +175,7 @@ function Hoje({ pedidos, viagens, entregadores, chamados, ocupado, acoes, dia, m
       )}
 
       <EntregasDoDia dia={dia} mudarDia={mudarDia} roteiro={roteiro} montando={p.montando} ocupado={ocupado} acoes={acoes}
-        aoAbrirCadastro={aoAbrirCadastro} aoVerViagens={() => viagensRef.current?.focus()} />
+        aoAbrirCadastro={aoAbrirCadastro} selo={selo} aoVerViagens={() => viagensRef.current?.focus()} />
 
       {prontosFora.length > 0 && (
         <section className={css.secao} aria-label="Prontos de outro dia">
@@ -174,13 +189,13 @@ function Hoje({ pedidos, viagens, entregadores, chamados, ocupado, acoes, dia, m
                   {x.janela && <span className={css.apoio}>{x.janela.label}</span>}
                 </div>
                 <Endereco texto={x.endereco} />
-                <div className={css.linha}>
+                {p.montando.length > 0 && <div className={css.linha}>
                   {p.montando.map((v, i) => (
                     <Botao key={v.id} variante="texto" disabled={ocupado} onClick={() => acoes.incluirParada(v.id, x.id)}>
                       Pôr na viagem {i + 1}
                     </Botao>
                   ))}
-                </div>
+                </div>}
               </li>
             ))}
           </ul>
@@ -434,7 +449,7 @@ function Entregadores({ entregadores, ocupado, acoes }) {
         </form>
         {confirmacao && <output className={`${css.apoio} ${css.bloco}`}>{confirmacao}</output>}
       </section>
-      <section className={`${css.secao} ${css.ativos}`} aria-label="Entregadores ativos">
+      <section className={css.secao} aria-label="Entregadores ativos">
         <h3>Entregadores ativos <span className={css.contagem}>{entregadores.length}</span></h3>
         {entregadores.length === 0 && (
           <div className={css.vazioCentral}>

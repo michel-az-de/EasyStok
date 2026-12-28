@@ -157,7 +157,8 @@ async function abrir(tela, consulta = '') {
   ultima = pagina
   pagina.on('pageerror', (e) => erros.push('pageerror: ' + e.message))
   await pagina.goto(`${ORIGEM}/?${consulta}`)
-  await (consulta.includes('cena=gestao') ? pagina.getByRole('heading', { name: 'Respostas prontas' }) : pagina.getByLabel('Mensagem para o cliente', { exact: true })).waitFor(T)
+  // O título saiu da seção (a aba já diz o nome); a tela pronta é a região com o mesmo nome.
+  await (consulta.includes('cena=gestao') ? pagina.getByRole('region', { name: 'Respostas prontas' }) : pagina.getByLabel('Mensagem para o cliente', { exact: true })).waitFor(T)
   return pagina
 }
 const foto = (p, nome) => p.screenshot({ path: resolve(evidencias, `${nome}.png`) })
@@ -324,7 +325,8 @@ try {
       await cenario(`f-gestao-selo-e-busca-${tela}`, async () => {
         const p = await abrir(tela, 'cena=gestao')
         const main = p.locator('main')
-        for (const c of ['Pagamento', 'Logística']) assert.ok(await main.locator('span').filter({ hasText: new RegExp(`^${c}$`) }).count() >= 1, `selo ${c}`)
+        // A categoria deixou de ser selo: vai escrita no apoio da linha, depois do atalho.
+        for (const c of ['Pagamento', 'Logística']) assert.ok(await main.getByRole('listitem').getByText(new RegExp(`(^|· )${c}$`)).count() >= 1, `categoria ${c}`)
         await foto(p, `depois-f-gestao-${tela}`)
         await p.getByLabel('Buscar resposta pronta').fill('logistica')
         await p.getByText('Taxa de frete').first().waitFor(T)

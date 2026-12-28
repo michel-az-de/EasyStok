@@ -61,10 +61,15 @@ caso('P2: lote vencido diz que está fora do saldo', () => {
   assert.equal(estoque.quandoVence({ validade: '2026-11-20', diasParaVencer: 15 }), 'Vence em 20/11')
 })
 
-caso('P3: os três números do Estoque têm o mesmo fundo de cartão; o tom do estado continua por cima', () => {
-  assert.match(regra(abaCss, '.resumoOperacao > div'), /background:\s*var\(--preenchimento\)/)
-  assert.match(regra(abaCss, '.resumoOperacao > .resumoPerigo'), /background:\s*var\(--erro-pastel\)/)
-  assert.match(regra(abaCss, '.resumoOperacao > .resumoAtencao'), /background:\s*var\(--alerta-pastel\)/)
+caso('P3: número que pede ação (lote vencido, falta de porção) ganha a cor de alerta ou de erro', () => {
+  const numerosCss = ler('componentes/Numeros.module.css')
+  assert.match(regra(numerosCss, '.numero .atencao'), /color:\s*var\(--alerta\)/)
+  assert.match(regra(numerosCss, '.numero .perigo'), /color:\s*var\(--erro\)/)
+  assert.match(ler('componentes/Numeros.jsx'), /<strong className=\{tom && css\[tom\]\}>\{valor\}<\/strong>/)
+  assert.match(ler('features/gestao/producao/AbaPerdasApi.jsx'), /<Numero [^\n]*'lotes vencidos sem baixa'[^\n]* tom="atencao" \/>/)
+  assert.match(estoqueJsx, /<Numero [^\n]*valor=\{resumo\.porcoes\} tom=\{semPorcao \? 'perigo' : undefined\}/)
+  assert.match(estoqueJsx, /<Numero [^\n]*valor=\{resumo\.vencidos\} tom=\{resumo\.vencidos > 0 \? 'atencao' : undefined\}/)
+  assert.match(estoqueJsx, /<Numero [^\n]*valor=\{resumo\.vendasSemSaldo\} tom=\{resumo\.vendasSemSaldo > 0 \? 'atencao' : undefined\}/)
 })
 
 caso('P4: "Ajustar" fica na linha do prato (os estados encolhem em vez de empurrar o botão)', () => {

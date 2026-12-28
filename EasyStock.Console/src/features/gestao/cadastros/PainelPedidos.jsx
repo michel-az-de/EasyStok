@@ -6,16 +6,20 @@ import { useAcoes, useAtendimento } from '../../../aplicacao/contextos'
 import { useNovoPedidoDoCliente } from '../../../aplicacao/novoPedidoDoCliente'
 import { cancelarPedido, obterPedido, todosOsPedidos, useListaPedidos, useResumoPedidos } from '../../../aplicacao/pedidosCadastro'
 import { useAcaoDisponivel } from '../../../aplicacao/useAcaoDisponivel'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { CampoTexto } from '../../../componentes/Campo'
 import { Combobox } from '../../../componentes/Combobox'
 import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
 import { Modal } from '../../../componentes/Modal'
 import { Pilula } from '../../../componentes/Pilula'
 import { BotaoExcel } from '../../../componentes/planilha/BotaoExcel'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { Vazio } from '../../../componentes/Vazio'
+import { useMidia } from '../../../hooks/useMidia'
 import { telefoneNaTela } from '../../../dominio/cadastros'
-import { horaCurta, moeda } from '../../../dominio/formato'
+import { complementoNaTela, horaCurta, moeda } from '../../../dominio/formato'
 import { hashDoModulo } from '../../../dominio/modulos'
 import { planilhaDePedidos } from '../../../dominio/planilhaDePedidos'
 import {
@@ -79,6 +83,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const { conversas } = useAtendimento()
   const { selecionar } = useAcoes()
   const novoPedido = useNovoPedidoDoCliente()
+  const celular = useMidia('(max-width: 700px)')
   const comFiltro = FILTROS.some((campo) => memoria[campo] !== INICIAL[campo])
   const paginas = Math.max(1, Math.ceil(consulta.total / PAGINA_PEDIDOS))
   useEffect(() => () => leitura.current?.abort(), [])
@@ -123,27 +128,24 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const lista = consulta.itens
   const primeiraCarga = consulta.carregando && !consulta.carregado
   return <section className={base.painel} aria-label="Pedidos">
-    <header className={base.cabecalho}>
-      <div><h2>Pedidos</h2><p>Todos os pedidos da loja, de qualquer canal e de qualquer dia.</p></div>
+    <TopoDaTela titulo="Pedidos" apoio="Todos os pedidos da loja, de qualquer canal e de qualquer dia.">
+      <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar} />
+      {/* #3627: a planilha leva o filtro inteiro (todas as páginas), não só a página da tela. */}
+      <BotaoExcel rotulo="Exportar os pedidos do filtro para Excel" disabled={primeiraCarga || lista.length === 0} motivo={!primeiraCarga && lista.length === 0 ? 'Nenhum pedido na lista para exportar.' : undefined}
+        planilha={async () => { const coleta = await todosOsPedidos({ busca, situacao, periodo, ordem, entrega }, contexto); return planilhaDePedidos(coleta.itens, coleta) }} />
       {novoPedido.disponivel && <Botao variante="primario" icone="mais" disabled={Boolean(novoPedido.motivo)} motivo={novoPedido.motivo ?? undefined} onClick={() => novoPedido.abrirSemCliente()}>Novo pedido</Botao>}
-    </header>
+    </TopoDaTela>
     {aviso && <output className={base.avisoDuplicado}><p>{aviso}</p><Botao onClick={() => avisar(null)}>Entendi</Botao></output>}
     {(erro || consulta.erro) && <div className={base.erro} role="alert"><p>{erro || consulta.erro}</p>
       <Botao onClick={() => { falhar(null); if (consulta.erro) consulta.recarregar() }}>{consulta.erro ? 'Tentar de novo' : 'Entendi'}</Botao></div>}
-    <div className={base.superficie}>
-      <div className={css.filtros}>
-        <CampoTexto rotulo="Buscar pedido" tipo="search" placeholder="Nº, nome ou telefone" value={busca} onChange={(e) => filtrar({ busca: e.target.value })} />
+    <div className={`${base.superficie} ${css.superficie}`}>
+      <BarraDeFiltros>
+        <CampoTexto rotulo="Buscar pedido" tipo="search" data-lupa placeholder="Nº, nome ou telefone" value={busca} onChange={(e) => filtrar({ busca: e.target.value })} />
         <Combobox rotulo="Feito em" valor={periodo} opcoes={PERIODOS_PEDIDO} aoMudar={(valor) => filtrar({ periodo: valor })} />
         <Combobox rotulo="Entrega" valor={entrega} opcoes={ENTREGAS_PEDIDO} aoMudar={(valor) => filtrar({ entrega: valor })} />
         <Combobox rotulo="Situação" valor={situacao} opcoes={SITUACOES} aoMudar={(valor) => filtrar({ situacao: valor })} />
         <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO} aoMudar={(valor) => filtrar({ ordem: valor })} />
-        <div className={css.botoesDaBarra}>
-          <Botao icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar}>Atualizar</Botao>
-          {/* #3627: a planilha leva o filtro inteiro (todas as páginas), não só a página da tela. */}
-          <BotaoExcel rotulo="Exportar os pedidos do filtro para Excel" disabled={primeiraCarga || lista.length === 0} motivo={!primeiraCarga && lista.length === 0 ? 'Nenhum pedido na lista para exportar.' : undefined}
-            planilha={async () => { const coleta = await todosOsPedidos({ busca, situacao, periodo, ordem, entrega }, contexto); return planilhaDePedidos(coleta.itens, coleta) }} />
-        </div>
-      </div>
+      </BarraDeFiltros>
       <FaixaDePedidos {...resumo} recorte={rotuloDoRecorte({ periodo, entrega, busca })} periodo={periodo} situacao={situacao}
         aoFiltrar={(valor) => filtrar({ situacao: valor })} aoTentar={consulta.recarregar} />
       {primeiraCarga ? <Vazio titulo="Carregando pedidos">Aguarde um instante.</Vazio>
@@ -160,26 +162,30 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
               const canal = rotuloDoCanal(item.origem)
               const nome = item.clienteNome || 'Cliente sem nome'
               const rotulo = rotuloDaSituacao(item.status)
-              const situacaoNaLinha = situacaoPedeAcao(item.status) ? <Pilula tom="aviso">{rotulo}</Pilula> : <span>{rotulo}</span>
+              const encerrado = item.status === 'entregue' || item.status === 'cancelado'
+              const situacaoNaLinha = situacaoPedeAcao(item.status) ? <Pilula tom="aviso">{rotulo}</Pilula> : <span className={encerrado ? css.encerrado : undefined}>{rotulo}</span>
               const atrasado = item.atrasado ? <Pilula tom="perigo">Atrasado</Pilula> : null
               const itens = itensDaLinha(item)
               const compra = compraDoClienteNaLinha(item)
-              const tempo = tempoNaSituacao(item)
+              // A espera em vermelho segue o atraso que a API já marca (`atrasado`); o tempo sai uma vez só, na célula visível.
+              const haQuanto = tempoNaSituacao(item)
+              const tempo = haQuanto && <small className={item.atrasado ? css.esperaAtrasada : undefined}>{haQuanto}</small>
+              const numero = numeroDoPedido(item).match(/^Nº (\S+)/)?.[1]
               const seloDaCompra = compra && <span className={compra.nova ? css.primeiraCompra : base.selo}>{compra.texto}</span>
               const motivoSemCancelar = semCancelar(item)
               return <tr key={item.id} className={`${base.clicavel} ${item.id === consulta.novoId ? css.linhaNova : ''}`.trim()} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('button, a')) verPedido(item) }}>
                 {/* O menu abre num portal: o clique nele sobe pela árvore do React até aqui, mas não está dentro da linha. */}
                 <td><strong>{numeroDoPedido(item)}</strong><small>{[item.criadoEm && horaCurta(item.criadoEm), canal].filter(Boolean).join(' · ')}</small>
-                  <span className={css.soCelular}><small className={css.cliente}>{nome}{seloDaCompra}</small><small className={css.situacao}>{situacaoNaLinha}{atrasado}</small><small>Entrega: {quandoEntregar(item)}</small></span></td>
-                <td><span className={css.cliente}><span>{nome}</span></span>{(seloDaCompra || telefone || item.clienteApt) && <small className={css.contato}>{seloDaCompra}{(telefone || item.clienteApt) && <span>{[telefone, item.clienteApt && `Apto ${item.clienteApt}`].filter(Boolean).join(' · ')}</span>}</small>}</td>
+                  <span className={css.soCelular}><small className={css.cliente}>{nome}{seloDaCompra}</small><small className={css.situacao}>{situacaoNaLinha}{celular && tempo}{atrasado}</small><small>Entrega: {quandoEntregar(item)}</small></span></td>
+                <td><span className={css.cliente}><span>{nome}</span>{seloDaCompra}</span>{(telefone || item.clienteApt) && <small>{[telefone, complementoNaTela(item.clienteApt)].filter(Boolean).join(' · ')}</small>}</td>
                 <td>{itens ? <span className={css.itensDaLinha} title={itens.texto}><span>{itens.texto}</span>{itens.resto && <span className={`${base.selo} ${css.restoDosItens}`}>{itens.resto}</span>}</span> : <small>Sem itens</small>}</td>
-                <td><span className={css.situacao}>{situacaoNaLinha}{atrasado}{tempo && <small>{tempo}</small>}</span></td>
+                <td><span className={css.situacao}>{situacaoNaLinha}{atrasado}{!celular && tempo}</span></td>
                 <td className={css.entrega}>{quandoEntregar(item)}</td>
                 <td className={css.valor}><span>{moeda(item.total)}</span>{(pagamento?.falta > 0 || pagamento?.sobra > 0) && <small className={css.falta}>{pagamento.texto}</small>}</td>
-                <td><div className={css.acoes}><Botao disabled={Boolean(abrindo)} onClick={() => verPedido(item)} aria-label={`Abrir ${tituloDoPedido(item)}, ${nome}`}>{abrindo === item.id ? 'Abrindo…' : 'Abrir'}</Botao>
-                  {/* #3294: cancelar mora no menu do pedido, como na Ficha; o motivo de não poder aparece ao abrir, não em toda linha. */}
-                  <MenuDeAcoes rotulo={`Mais opções do ${tituloDoPedido(item)}, ${nome}`} itens={[{ chave: 'cancelar', rotulo: 'Cancelar pedido', icone: 'circle-x', tom: 'perigo', abreJanela: true,
-                    desabilitado: Boolean(motivoSemCancelar), motivo: motivoSemCancelar ?? undefined, aoEscolher: () => cancelar({ item, motivo: '' }) }]} /></div></td>
+                <td><div className={css.acoes}>{/* #3294: cancelar mora no menu do pedido, como na Ficha; o motivo de não poder aparece ao abrir, não em toda linha. */}
+                  <MenuDeAcoes rotulo={`Mais opções do ${tituloDoPedido(item)}, ${nome}`} itens={[{ chave: 'cancelar', rotulo: numero ? `Cancelar pedido ${numero}` : 'Cancelar pedido', icone: 'circle-x', tom: 'perigo', abreJanela: true,
+                    desabilitado: Boolean(motivoSemCancelar), motivo: motivoSemCancelar ?? undefined, aoEscolher: () => cancelar({ item, motivo: '' }) }]} />
+                  <BotaoIcone rotulo={`Abrir ${tituloDoPedido(item)}, ${nome}`} dica="Abrir o pedido" icone="chevron-right" disabled={Boolean(abrindo)} aria-busy={abrindo === item.id || undefined} onClick={() => verPedido(item)} /></div></td>
               </tr>
             })}</tbody>
           </table>

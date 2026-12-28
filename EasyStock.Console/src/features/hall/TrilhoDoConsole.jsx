@@ -1,6 +1,7 @@
 // Trilho lateral do desktop (#3004): o mesmo no Início, no Atendimento e nos módulos. A lista e a ordem vêm
 // de `dominio/trilhoDoConsole.js`; aqui só o desenho. #3419: só lugares, e todo item é link que navega (o atual
 // também, marcado como a página atual). A conta (Tema, Ajuda e Sair) fecha o trilho, fora da rolagem, para ficar sempre à vista.
+import { Icone } from '../../componentes/Icone'
 import { Marca } from '../../componentes/Marca'
 import { MenuDaConta } from '../../componentes/MenuDaConta'
 import { BotaoIcone } from '../../componentes/BotaoIcone'
@@ -16,24 +17,26 @@ import css from './trilhoDoConsole.module.css'
 function ItemDeLink({ item, aoNavegar }) {
   return (
     <a href={item.href} onClick={aoNavegar} className={`${css.item} ${item.atual ? css.atual : ''}`} aria-current={item.atual ? 'page' : undefined}
-      tabIndex={item.atual ? -1 : undefined} title={item.nome} aria-label={item.rotulo === item.nome ? undefined : item.nome}>
+      tabIndex={item.atual ? -1 : undefined} title={item.nome} aria-label={item.rotulo === item.nome ? undefined : item.nome}
+      data-atalho={item.telaId ? '' : undefined}>
       <IconeDoModulo modulo={item.modulo} telaId={item.telaId} tamanho={24} /><span>{item.rotulo}</span>
     </a>
   )
 }
 
 export function TrilhoDoConsole({
-  onde, fonteApi = false, rotuloNav = 'Navegação', aoNavegar, aoAbrirAjuda, atendente = null, emModal = false,
+  onde, fonteApi = false, rotuloNav = 'Navegação', aoNavegar, aoAbrirAjuda, atendente = null, emModal = false, telasAcima = false,
 }) {
   const { permite, acoes, aoSair, sessaoPersistente, conta } = useAcessoModulos()
-  const itens = itensDoTrilho({ permite, acoes, fonteApi, onde })
+  // `telasAcima`: o menu do celular já acende a tela aberta na lista de cima; o atalho igual, embaixo, não acende de novo.
+  const itens = itensDoTrilho({ permite, acoes, fonteApi, onde }).map((item) => (telasAcima && item.telaId ? { ...item, atual: false } : item))
   return (
     <nav className={`${css.trilho} ${emModal ? css.emModal : ''}`} aria-label={rotuloNav}>
       <div className={css.itens}>
         {itens.map((item) => {
           if (item.id === 'inicio') {
             return <a key={item.id} className={css.inicio} href={item.href} onClick={aoNavegar} aria-current={item.atual ? 'page' : undefined} aria-label={`Ir para o ${NOME_INICIO}`} title={NOME_INICIO}>
-              <Marca compacta /><span>{NOME_INICIO}</span>
+              {emModal ? <Icone nome="house" tamanho={24} /> : <Marca compacta />}<span>{NOME_INICIO}</span>
             </a>
           }
           return <ItemDeLink key={item.id} item={item} aoNavegar={aoNavegar} />

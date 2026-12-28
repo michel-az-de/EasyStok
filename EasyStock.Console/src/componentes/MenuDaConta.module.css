@@ -23,6 +23,7 @@
 .quem { display: grid; gap: 2px; margin: 0; }
 .quem strong { font-size: var(--t-apoio); color: var(--tinta); overflow-wrap: anywhere; }
 .quem small { font-size: var(--t-micro); color: var(--tinta-2); overflow-wrap: anywhere; }
+.apoio { margin: 0; font-size: var(--t-micro); color: var(--tinta-2); }
 .sair, .ajuda { justify-self: stretch; }
 /* #4003: a camada que sai (useSaida) volta para o avatar, mais curta, e nao aceita ponteiro. */
 .saindo { pointer-events: none; animation: global(sumir) var(--dur-curta) var(--ease-entrada) both; }

@@ -269,6 +269,8 @@ try {
     try {
       await page.evaluate(() => { delete window.EasyStokSession })
       await page.goto(origem + '/#/m/cardapio/imagens')
+      // Espera a outra tela abrir: com o runner lento, a ida e a volta saem juntas e a conversa segue aberta sobre a fila.
+      await page.getByRole('button', { name: /Lasanha na travessa/ }).waitFor()
       await abrirConversa()
       await page.locator('a[download]', { hasText: 'comprovante.pdf' }).waitFor()
       assert.equal(await aviso.count(), 0, 'no navegador o anexo não leva o aviso do app')

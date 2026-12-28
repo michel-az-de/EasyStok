@@ -25,11 +25,16 @@ const contexto = await browser.newContext({ viewport: { width: 1280, height: 100
 await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', empresa: { id: 'empresa' }, usuario: { id: 'operador' }, expiraEm: Date.now() + 600000 })))
 const layout = { size: { w_mm: 60, h_mm: 40 }, elements: [{ id: 'a', type: 'text', content: '{produto} por {preco}' }, { id: 'b', type: 'text', content: 'Validade {validade}, {preco}' }, { id: 'c', type: 'barcode', content: '{codigo}' }] }
 const escritas = [], erros = []
+let comModelo = false
 await contexto.route('**/api/**', async route => {
   const req = route.request(), path = new URL(req.url()).pathname
   if (!path.startsWith('/api/')) return route.continue()
   if (req.method() !== 'GET') { escritas.push(`${req.method()} ${path}`); return route.fulfill({ status: 500, json: { error: { message: 'Não deveria gravar.' } } }) }
-  if (path === '/api/notificacoes/templates') return route.fulfill({ json: { data: [], meta: { totalCount: 0 } } })
+  if (path === '/api/notificacoes/templates') {
+    const data = comModelo && !new URL(req.url()).searchParams.get('canal') ? [{ id: 'M1', nome: 'Aviso', canal: 'Email', versao: 1, corpoTemplate: 'Oi', aprovado: true }] : []
+    await new Promise(r => setTimeout(r, 300))
+    return route.fulfill({ json: { data, meta: { totalCount: data.length } } })
+  }
   if (path === '/api/etiquetas/templates') return route.fulfill({ json: { data: [{ id: 'E1', origem: 'Empresa', nome: 'Gôndola', descricao: 'Preço na gôndola', isDefault: false, layoutJson: JSON.stringify(layout) }] } })
   return route.fulfill({ status: 500, json: { error: { message: `Inesperado: ${path}` } } })
 })
@@ -77,6 +82,19 @@ try {
   await pagina.getByRole('button', { name: 'Criar a partir deste', exact: true }).click()
   const etiqueta = pagina.getByRole('dialog', { name: 'Criar modelo de etiqueta', exact: true }); await etiqueta.waitFor()
   await etiqueta.getByText('Campos deste modelo: {codigo}, {preco}, {produto}, {validade}.', { exact: true }).waitFor()
+  // Voltar o canal para "Todos" não desmonta o filtro enquanto a lista anterior ainda está vazia.
+  await pagina.keyboard.press('Escape')
+  comModelo = true
+  await pagina.reload()
+  await pagina.getByRole('tab', { name: 'E-mail e SMS', exact: true }).click()
+  await pagina.getByText('Aviso', { exact: true }).waitFor()
+  const canal = pagina.getByRole('combobox', { name: 'Canal' })
+  await canal.click(); await pagina.getByRole('option', { name: 'SMS', exact: true }).click()
+  await pagina.getByText('Nenhum modelo neste canal', { exact: true }).waitFor()
+  const filtro = await canal.elementHandle()
+  await canal.click(); await pagina.getByRole('option', { name: 'Todos os canais', exact: true }).click()
+  await pagina.getByText('Aviso', { exact: true }).waitFor()
+  assert.equal(await filtro.evaluate(e => e.isConnected), true, 'O filtro de canal segue montado')
   assert.deepEqual(erros, [])
   console.log('#2734 B2 modelos: tablist, nome da tela, noValidate com erro no campo, limite à vista, campos da etiqueta.')
 } catch (erro) { await pagina.screenshot({ path: resolve(pasta, 'falha.png'), fullPage: true }); console.error(erros.join('\n')); throw erro }

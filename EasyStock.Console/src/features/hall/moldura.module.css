@@ -13,29 +13,33 @@
 .itemAtivo, .itemAtivo:hover { background: var(--marca-claro); color: var(--tinta); font-weight: 700; box-shadow: inset 0 0 0 var(--b-1) var(--marca); }
 /* #3393: o item atual é fundo tingido + contorno uniforme de 1px + negrito (regra do dono, #2734). A barra de 3 px
    de #2762 (VJ16) existia porque no escuro o fundo sozinho sumia no painel; o contorno na cor da marca resolve isso. */
-.item > svg, .modulo > svg, .titulo > svg { flex: none; }
+.item > svg { flex: none; }
 /* Ícone de marca de 32 px ocupa o mesmo espaço de 24 px dos vizinhos: a linha e o texto alinham.
-   #2762 (VJ4): o MarcaIcone escreve `width="32px"` e a regra só pegava `"32"`. No menu a compensação é dos quatro
-   lados (o eixo dos ícones e a coluna do texto alinham); no título e na barra é só na altura, porque ali não há
-   coluna de ícones e a de lado punha o ícone para fora da margem do conteúdo. */
+   #2762 (VJ4): o MarcaIcone escreve `width="32px"` e a regra só pegava `"32"`. */
 :is(.item, .nomeMenu) > svg:is([width="32"], [width="32px"]) { margin: calc(-1 * var(--e-1)); }
-:is(.modulo, .titulo) > svg:is([width="32"], [width="32px"]) { margin-block: calc(-1 * var(--e-1)); }
-.barra { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); padding: var(--e-1) var(--e-3); flex: none; }
-.contexto, .acoes { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); min-width: 0; }
-.acoes { margin-left: auto; }
+/* A barra é o topo da tela, como no Atendimento: título e apoio à esquerda, ações da tela e ícones à direita, numa linha. */
+.barra { display: flex; align-items: center; gap: var(--e-3); min-height: 52px; padding: var(--e-1) var(--e-4) var(--e-1) var(--e-5); flex: none; }
+.contexto { display: flex; align-items: center; gap: var(--e-2); flex: 1 1 auto; min-width: 0; }
+.acoes, .acoesDaTela { display: flex; align-items: center; gap: var(--e-1); flex: none; }
+.acoesDaTela { gap: var(--e-2); margin-inline-end: var(--e-2); }
+.acoesDaTela:empty { display: none; }
+/* O cinza do botão secundário quase some no fundo da barra: aqui ele usa o papel, e no escuro o degrau de cima. */
+.acoesDaTela > button, .acoesDaTela > span > button { --preenchimento: light-dark(var(--papel), var(--preenchimento-forte)); }
+/* A Ajuda geral já está no trilho e no menu da conta; na barra o "?" é só o da tela. */
+.acoes > :global([data-ajuda-console]) { display: none; }
+.nomes { display: flex; align-items: baseline; gap: var(--e-3); min-width: 0; }
+.titulo { margin: 0; font-size: var(--t-titulo); font-weight: 700; line-height: var(--lh-compacto); color: var(--tinta); white-space: nowrap; }
+.apoio { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-apoio); color: var(--tinta-2); }
 .avisos { display: flex; }
+.avisos > button > :global([data-aviso-erro]) { position: absolute; top: 6px; right: 6px; margin: 0; }
 .voltar { display: inline-flex; align-items: center; gap: var(--e-1); min-height: var(--toque); padding: 0 var(--e-2); border-radius: var(--r-1); color: var(--tinta-2); font-size: var(--t-micro); font-weight: 600; text-decoration: none; }
 .voltarBotao { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
 .voltar:hover { background: var(--preenchimento); }
-.modulo { display: inline-flex; align-items: center; gap: var(--e-2); font-size: var(--t-forte); font-weight: 700; }
 .operacao { flex: 1; min-height: 0; min-width: 0; }
 /* #3487: `position: relative` prende na própria rolagem o que é absoluto sem ancestral (o `.sr` do leitor de tela);
    sem isso o documento ganhava uma segunda rolagem, do tamanho da lista. */
 .ajuste { position: relative; flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 0 var(--e-2) var(--e-2); }
-.folha { min-height: 100%; padding: var(--e-2) var(--e-3) var(--e-3); border: 0; border-radius: var(--r-2); box-shadow: none; background: var(--papel); }
-.titulo { display: flex; align-items: center; gap: var(--e-2); margin: 0 0 var(--e-2); font-size: var(--t-titulo); font-weight: 700; line-height: var(--lh-compacto); }
-.tituloGrande { font-size: var(--t-display); line-height: 1.15; }
-@media (max-width: 700px) { .tituloGrande { font-size: var(--t-valor); } }
+.folha { min-height: 100%; padding: var(--e-3) var(--e-4) var(--e-4); border: 0; border-radius: var(--r-2); box-shadow: none; background: var(--papel); }
 .conteudo { min-width: 0; }
 /* #2762 (B11): a troca de tela e de módulo entra com um esmaecer curto, sem deslocamento (a chave da tela remonta o bloco). */
 .conteudo, .operacao { animation: global(esmaecer) var(--dur-media) var(--ease-saida) backwards; }
@@ -52,10 +56,14 @@
 .telaNaBarra:focus-visible { outline: var(--anel-foco); outline-offset: -2px; }
 .telaAtiva, .telaAtiva:hover { background: var(--preenchimento-forte); color: var(--tinta); }
 .abrirMenu { display: none; }
-.nomeNoMenu { display: none; }
 .contaNaBarra { display: flex; align-items: center; }
-.menuModal { display: flex; min-height: 0; }
-.menuModal .menu { flex: 1; width: auto; margin: 0; box-shadow: none; border: 0; }
+.menuModal { display: grid; gap: var(--e-3); }
+/* No modal as telas ficam em colunas, com os subtítulos na linha inteira. */
+.menuModal .menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); width: auto; margin: 0; padding: 0 0 var(--e-3); border-bottom: var(--b-1) solid var(--linha); border-radius: 0; overflow: visible; }
+.menuModal .grupoMenu { grid-column: 1 / -1; margin-bottom: 0; }
+/* A tela aberta já está marcada no bloco de cima; o módulo dela, no de baixo, não acende outra vez. */
+.menuModal .menu + nav [aria-current='page']:not(:hover) { background: transparent; }
+.menuModal .item { min-height: 48px; font-size: var(--t-corpo); }
 /* #1870: com o trilho à vista, o Sair é o do avatar no pé dele; a barra não repete. */
 /* O trilho já leva aos módulos e ao Atendimento (Balcão): a barra não repete os dois links. */
 /* #3417: o corte do trilho é o mesmo em toda rota, 1180 px (DESKTOP do useTamanhoTela). */
@@ -66,43 +74,77 @@
   .lateral > nav { display: none; }
   /* #2258 (G3) no corte novo: o Menu existe exatamente onde o trilho some. */
   .abrirMenu { display: inline-flex; }
+  .barra { gap: var(--e-2); padding-inline: var(--e-3); }
+  .contexto { gap: var(--e-1); }
+  .nomes { margin-left: var(--e-1); }
+}
+/* Sem a frase de apoio, o título longo quebra em duas linhas antes de encostar nas ações. */
+@media (max-width: 1023px) {
+  .apoio { display: none; }
+  .titulo { white-space: normal; }
+}
+/* O Menu já leva ao Início e ao Atendimento: com pouca largura os dois atalhos saem e o título cabe inteiro. */
+@media (max-width: 899px) { .contexto > a { display: none; } }
+/* Acima do telefone as ações da tela encolhem e quebram em fileiras; o título não fica menor que a maior palavra e
+   busca, sino e conta seguem na primeira linha. O motivo do botão parado vai para a própria linha. */
+@media (min-width: 641px) {
+  .contexto { flex: 1 1 0; min-width: min-content; }
+  .nomes { flex: 1; min-width: min-content; }
+  /* Com abas, o título ocupa só o próprio tamanho: elas vêm logo depois dele, no mesmo lugar em todas as telas. */
+  .contexto:has(.telasNaBarra) .nomes { flex: 0 1 auto; }
+  .apoio { flex: 1 1 0; width: 0; }
+  .acoesDaTela { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+  .acoesDaTela > span:has(> span + button:disabled) { order: 1; flex: 1 0 100%; justify-content: flex-end; flex-wrap: nowrap; }
+}
+/* Com abas, o título e as ações ficam na primeira linha e as abas descem inteiras. */
+@media (min-width: 641px) and (max-width: 1179px) {
+  .barra:has(.telasNaBarra) { flex-wrap: wrap; }
+  .contexto:has(.telasNaBarra) { display: contents; }
+  /* Com quebra de linha, a base zero impede que as ações empurrem os ícones para a segunda fileira. */
+  .barra:has(.telasNaBarra) .acoesDaTela { flex: 1 1 0; min-width: min-content; }
+  /* Tela sem ações: nada empurra os ícones, que iam encostar no título. */
+  .barra:has(.telasNaBarra) .acoes { margin-left: auto; }
+  .telasNaBarra { order: 3; flex: 1 0 100%; margin: 0; }
 }
 @media (max-width: 759px) {
   .lateral { display: none; }
-  .barra { gap: var(--e-1); padding: var(--e-1) var(--e-2); }
-  .modulo, .contexto > a { display: none; }
-  /* #2258 (auditoria G3, F6): o botão Menu só existe onde o menu lateral some (celular). Com ele à vista o
-     Menu abria um modal que repetia o que já estava na tela. */
-  .abrirMenu { display: inline-flex; min-width: 0; max-width: 100%; text-align: left; }
-  .abrirMenu > span { min-width: 0; overflow-wrap: anywhere; }
-  .nomeNoMenu { display: block; font-size: var(--t-micro); font-weight: 400; }
-  .acoes { gap: var(--e-1); }
-  .acoes > :global([data-ajuda-console]) { font-size: 0; gap: 0; width: var(--toque); padding: 0; }
-  .folha { padding: var(--e-1) var(--e-3) var(--e-3); }
-
+  .barra { padding-inline: var(--e-2); }
+  .folha { padding: var(--e-3); }
   /* #2762 (VI15): no celular, só no escuro, a folha tem borda: ali o papel e o fundo quase se igualam e o cartão
      perdia o limite. No claro o contraste do papel basta e a borda viraria uma linha a mais. */
   .folha { border: var(--b-1) solid light-dark(transparent, var(--linha)); }
 }
 @media (max-width: 640px) {
-  /* #2762 (VF1, VH2, VH3, VI1, VJ1): uma linha só para Menu, Buscar, Ajuda, Avisos e conta; as abas do módulo
-     ganham a linha de baixo, inteira, e rolam. O contexto some como caixa para as abas poderem descer sem grade;
-     sem grade, a ordem do Tab é a da tela. */
-  .barra { flex-wrap: wrap; gap: var(--e-1) var(--e-2); }
+  /* #2762 (VF1, VH2, VH3, VI1, VJ1): a primeira linha é Menu, título, ações e ícones; a segunda, quando existe, é das
+     abas do módulo. O contexto some como caixa para as abas poderem descer sem grade; no Tab, elas
+     vêm antes das ações, como na barra do computador. */
+  .barra { flex-wrap: wrap; gap: var(--e-1); }
   .contexto { display: contents; }
-  .abrirMenu { order: 0; margin-right: auto; }
-  .acoes { order: 1; flex-wrap: nowrap; margin-left: auto; }
-  .acoes > :global([aria-label="Buscar na Casa"]), .avisos > button { font-size: 0; gap: 0; min-width: var(--toque); padding-inline: var(--e-2); }
-  /* Os pontos do sino ficam nos cantos do ícone, como no trilho (#2256): o do aparelho à esquerda, o de "sem
-     atualizar" à direita. Soltos ao lado do sino eles alargavam o botão e liam como reticências. */
-  .avisos > button { position: relative; }
-  .avisos > button > :global([data-aviso-erro]) { position: absolute; top: 6px; right: 6px; margin: 0; }
+  .abrirMenu { order: 0; }
+  /* A palavra do título não se parte: sem lugar para ela, busca e avisos é que descem. */
+  .nomes { order: 0; flex: 1 1 0; min-width: min-content; }
+  .titulo { font-size: var(--t-forte); white-space: normal; }
+  .acoes { order: 1; flex-wrap: nowrap; gap: 0; margin-left: auto; }
+  /* As ações ficam na linha do título, para as abas e a lista não mudarem de altura entre telas; só o botão parado, que
+     traz o motivo escrito, desce para a própria linha. */
+  .acoesDaTela { display: contents; }
+  .acoesDaTela > * { order: 1; }
+  .acoesDaTela > span:has(> button:disabled) { order: 2; flex: 1 0 100%; justify-content: flex-end; padding: 0 var(--e-1) var(--e-1); }
+  /* A conta já está no pé do Menu. */
+  .barra .contaNaBarra { display: none; }
   .telasNaBarra {
-    order: 2; flex: 0 0 auto; width: calc(100% + 2 * var(--e-2)); margin: 0 calc(-1 * var(--e-2)); padding-inline: var(--e-3);
+    order: 3; flex: 0 0 auto; width: calc(100% + 2 * var(--e-2)); margin: 0 calc(-1 * var(--e-2)); padding-inline: var(--e-3);
     scroll-snap-type: x proximity; scroll-padding-inline: var(--e-3);
     /* Esmaece as duas bordas: avisa que há mais abas; o respiro lateral mantém a primeira e a última nítidas em repouso. */
     -webkit-mask-image: linear-gradient(to right, transparent, var(--tinta) var(--e-3), var(--tinta) calc(100% - var(--e-3)), transparent);
     mask-image: linear-gradient(to right, transparent, var(--tinta) var(--e-3), var(--tinta) calc(100% - var(--e-3)), transparent);
   }
   .telaNaBarra { flex: 0 0 auto; scroll-snap-align: center; }
+}
+/* Telefone de 360 px: a barra aperta para "Fornecedores" caber inteiro ao lado de quatro botões. */
+@media (max-width: 380px) {
+  .barra { padding-inline: var(--e-1); column-gap: 0; }
+  .nomes { margin-left: 0; }
+  .titulo { font-size: var(--t-corpo); }
+  .telasNaBarra { width: calc(100% + 2 * var(--e-1)); margin-inline: calc(-1 * var(--e-1)); }
 }

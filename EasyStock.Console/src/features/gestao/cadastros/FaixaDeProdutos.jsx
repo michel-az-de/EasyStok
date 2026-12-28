@@ -1,27 +1,17 @@
 // #3299: a faixa de Produtos. Quatro perguntas da dona lado a lado: quanto os produtos venderam, o que concentra a
 // receita, o que pede atenção e o que falta no cadastro. Os números vêm da API (a faixa é a soma das linhas) e a base
-// pequena é dita na tela. Falhar aqui não derruba a lista; no celular a faixa começa recolhida numa linha.
-import { useEffect, useState } from 'react'
+// pequena é dita na tela. Falhar aqui não derruba a lista; sem folga de tela a faixa começa recolhida numa linha.
+import { useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { Icone } from '../../../componentes/Icone'
 import { moedaCheia, plural } from '../../../dominio/formato'
+import { useMidia } from '../../../hooks/useMidia'
 import { numero, variacaoDaReceita } from '../../../dominio/desempenhoDoProduto'
 import css from './faixaDeProdutos.module.css'
 
 const ROTULO = 'Números dos produtos'
-const LARGA = '(min-width: 701px)'
-
-function useLarga() {
-  const [larga, definir] = useState(() => globalThis.matchMedia?.(LARGA).matches ?? true)
-  useEffect(() => {
-    const midia = globalThis.matchMedia?.(LARGA)
-    if (!midia) return undefined
-    const mudar = () => definir(midia.matches)
-    midia.addEventListener('change', mudar)
-    return () => midia.removeEventListener('change', mudar)
-  }, [])
-  return larga
-}
+const FOLGADA = '(min-width: 1101px) and (min-height: 761px)'
 
 // #3303: contador com produto vira filtro da lista; apertado de novo, solta.
 const Linha = ({ n, tom, children, sinal, atencao, aoFiltrar }) => <li className={n > 0 ? css[tom] : css.zero}>
@@ -32,9 +22,9 @@ const Linha = ({ n, tom, children, sinal, atencao, aoFiltrar }) => <li className
 
 export function FaixaDeProdutos({ desempenho, carregando, erro, aoTentar, atencao = '', aoFiltrar }) {
   const filtro = { atencao, aoFiltrar }
-  const larga = useLarga()
-  const [escolha, escolher] = useState({ larga, aberta: larga })
-  const aberta = escolha.larga === larga ? escolha.aberta : larga
+  const folgada = useMidia(FOLGADA, true)
+  const [escolha, escolher] = useState({ folgada, aberta: folgada })
+  const aberta = escolha.folgada === folgada ? escolha.aberta : folgada
   const r = desempenho?.resumo
   if (!r) {
     return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
@@ -46,12 +36,13 @@ export function FaixaDeProdutos({ desempenho, carregando, erro, aoTentar, atenca
   const curva = r.curva ?? {}
   const maisVendidos = Array.isArray(r.maisVendidos) ? r.maisVendidos : []
   const pedemAtencao = (r.parados ?? 0) + (r.nuncaVenderam ?? 0) + (r.abaixoDaTabela ?? 0)
+  const recorte = <>Últimos 90 dias · <strong>{plural(r.compras ?? 0, 'pedido', 'pedidos')}</strong> com {plural(r.produtosVendidos ?? 0, 'produto', 'produtos')} de {r.ativos ?? 0} ativos</>
   return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
-    <p className={css.recorte}>Últimos 90 dias · <strong>{plural(r.compras ?? 0, 'pedido', 'pedidos')}</strong> com {plural(r.produtosVendidos ?? 0, 'produto', 'produtos')} de {r.ativos ?? 0} ativos</p>
-    <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ larga, aberta: e.currentTarget.open }) }}>
+    {aberta && <div className={css.recorte}><span>{recorte}</span>
+      <Explicacao rotulo="Como contamos" alinhamento="esquerda"><p>Conta o pedido que virou venda: fora cancelado, rascunho e pagamento pendente, pelo dia de Brasília.</p><p>Vendas e previsão olham 90 dias; curva e preço olham o ano, e com menos de 100 pedidos a curva é prévia.</p><p>Parado: vendeu em 3 pedidos ou mais e está há mais de 60 dias sem vender, o dobro do seu intervalo comum. Insumo e embalagem ficam fora.</p></Explicacao></div>}
+    <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ folgada, aberta: e.currentTarget.open }) }}>
       <summary className={css.resumoMovel}>
-        <span>{moedaCheia(r.receita)} em 90 dias</span>
-        {pedemAtencao > 0 && <span className={css.perigo}>{plural(pedemAtencao, 'pede atenção', 'pedem atenção')}</span>}
+        <span>{moedaCheia(r.receita)} vendidos em 90 dias{pedemAtencao > 0 && ` · ${plural(pedemAtencao, 'pede atenção', 'pedem atenção')}`}{r.semCusto > 0 && ` · ${r.semCusto} sem custo`}</span>
         <span className={css.abrir}>{aberta ? 'Fechar' : 'Ver tudo'}<Icone nome={aberta ? 'chevron-up' : 'chevron-down'} tamanho={16} /></span>
       </summary>
       <div className={css.grupos}>
@@ -87,6 +78,5 @@ export function FaixaDeProdutos({ desempenho, carregando, erro, aoTentar, atenca
         </div>
       </div>
     </details>
-    <details className={css.legenda}><summary>Como contamos</summary><p>Conta o pedido que virou venda: fora cancelado, rascunho e pagamento pendente, pelo dia de Brasília. Vendas e previsão olham 90 dias; curva e preço olham o ano, e com menos de 100 pedidos a curva é prévia. Parado: vendeu em 3 pedidos ou mais e está há mais de 60 dias sem vender, o dobro do seu intervalo comum. Insumo e embalagem ficam fora.</p></details>
   </section>
 }

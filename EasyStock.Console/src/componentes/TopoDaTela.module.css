@@ -1,0 +1,7 @@
+.topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2) var(--e-4); }
+.nomes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-3); min-width: 0; }
+.nomes h2 { margin: 0; font-size: var(--t-titulo); font-weight: 700; line-height: var(--lh-compacto); }
+.nomes p { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
+.acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); margin-inline-start: auto; }
+/* No celular a ação principal é só o ícone; o nome continua no botão, com fonte zero, para o leitor de tela. */
+.soIcone { width: var(--toque); flex: none; padding: 0; gap: 0; font-size: 0; }

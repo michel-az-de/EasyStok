@@ -21,8 +21,6 @@
 }
 
 .marca { display: flex; justify-content: center; }
-/* O logo lidera; o nome do produto vira legenda abaixo dele em vez de uma segunda marca ao lado. */
-.marca > span { flex-direction: column; gap: var(--e-2); }
 .titulo {
   margin: 0; text-align: center;
   font-family: var(--f-corpo); font-weight: 700;
@@ -52,9 +50,13 @@
 .erro, .aviso { animation: global(esmaecer) var(--dur-curta) var(--ease-saida) both; }
 /* #2762 (VJ10): a troca de modo é um link: cor de ação e sublinhado. */
 .cartao .alternar { color: var(--marca-forte); text-decoration: underline; text-underline-offset: 3px; }
+/* O olho mora dentro do campo, no pé da caixa (o rótulo fica acima); o texto digitado não passa por baixo dele. */
+.senha { position: relative; }
+.senha input { padding-right: calc(var(--toque) + var(--e-1)); }
+.senha .olho { position: absolute; right: 0; bottom: 0; color: var(--tinta-2); }
+/* O Edge põe um olho próprio no campo de senha: fica só o nosso. */
+.senha input::-ms-reveal { display: none; }
 /* Primeiro acesso (#1753): o que a senha ainda precisa ter, marcado enquanto a pessoa digita. */
-.mostrar { display: inline-flex; align-items: center; gap: var(--e-2); min-height: var(--toque); font-size: var(--t-apoio); color: var(--tinta); }
-.mostrar input { width: 20px; height: 20px; accent-color: var(--marca); }
 .regras { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-1); font-size: var(--t-apoio); color: var(--tinta-2); }
 .regras li { display: flex; align-items: center; gap: var(--e-2); transition: color var(--dur-curta) var(--ease-padrao); }
 .regras li[data-ok] { color: var(--tinta); }

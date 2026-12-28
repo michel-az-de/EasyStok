@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { carregarEquipeAvisada, gravarPessoaAvisada } from '../../../aplicacao/avisosDaOperacao'
 import { Botao } from '../../../componentes/Botao'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { Secao } from '../../../componentes/Secao'
 import css from './abaAvisos.module.css'
 
 const AVISOS_DA_EQUIPE = [
@@ -11,7 +13,7 @@ const AVISOS_DA_EQUIPE = [
   { campo: 'pagamento', rotulo: 'Problema no pagamento' },
 ]
 
-function LinhaDaPessoa({ pessoa, aoMudar }) {
+function LinhaDaPessoa({ pessoa, avisarTelefone, aoMudar }) {
   const [situacao, setSituacao] = useState({ estado: 'ocioso' })
 
   async function marcar(campo, ligado) {
@@ -27,29 +29,30 @@ function LinhaDaPessoa({ pessoa, aoMudar }) {
   }
 
   return (
-    <li className={css.linha}>
-      <fieldset className={css.pessoa}>
-      <legend className={css.rotulo}>{pessoa.nome}</legend>
-      {!pessoa.telefoneConfirmado && (
-        <p className={css.dica}>Telefone não confirmado: nada chega até a pessoa confirmar o telefone no cadastro.</p>
-      )}
-      <div className={css.acoes}>
-        {AVISOS_DA_EQUIPE.map((aviso) => (
-          <label key={aviso.campo} className={css.interruptor}>
+    <tr>
+      <th scope="row">
+        <span className={css.rotulo}>{pessoa.nome}</span>
+        {avisarTelefone && !pessoa.telefoneConfirmado && (
+          <p className={css.dica}>Telefone não confirmado: nada chega até a pessoa confirmar o telefone no cadastro.</p>
+        )}
+        {situacao.estado === 'salvo' && <output className={css.retorno}>Salvo.</output>}
+        {situacao.estado === 'erro' && <output className={css.erro} role="alert">Não foi possível salvar. {situacao.mensagem}</output>}
+      </th>
+      {AVISOS_DA_EQUIPE.map((aviso) => (
+        <td key={aviso.campo}>
+          <label className={css.marcar}>
             <input
               type="checkbox"
+              aria-label={`${aviso.rotulo}, ${pessoa.nome}`}
               checked={pessoa[aviso.campo] === true}
               disabled={situacao.estado === 'salvando'}
               onChange={(evento) => marcar(aviso.campo, evento.target.checked)}
             />
-            <span>{aviso.rotulo}</span>
+            <span aria-hidden="true">{aviso.rotulo}</span>
           </label>
-        ))}
-      </div>
-      {situacao.estado === 'salvo' && <output className={css.retorno}>Salvo.</output>}
-      {situacao.estado === 'erro' && <output className={css.erro} role="alert">Não foi possível salvar. {situacao.mensagem}</output>}
-      </fieldset>
-    </li>
+        </td>
+      ))}
+    </tr>
   )
 }
 
@@ -75,12 +78,13 @@ export function EquipeNoWhatsApp() {
     pessoas: atual.pessoas.map((p) => (p.usuarioId === salva.usuarioId ? { ...p, ...salva } : p)),
   }))
 
+  const ninguemRecebe = carga.estado === 'ok' && carga.pessoas.length > 0 && carga.pessoas.every((p) => !p.telefoneConfirmado)
   return (
-    <fieldset className={css.grupo}>
-      <legend className={css.tituloGrupo}>Quem recebe no WhatsApp</legend>
-      <p className={css.descricao}>
-        Os avisos do grupo &lsquo;WhatsApp da equipe&rsquo; saem pelo número da loja só para quem estiver marcado aqui.
-      </p>
+    <Secao titulo="Quem recebe no WhatsApp" nivel="h3" role="group" className={css.grupo} acoes={
+      <Explicacao rotulo="Como funciona o aviso no WhatsApp">
+        <p>Os avisos do grupo &lsquo;WhatsApp da equipe&rsquo; saem pelo número da loja só para quem estiver marcado aqui.</p>
+      </Explicacao>
+    }>
       {carga.estado === 'carregando' && <p className={css.descricao}>Carregando a equipe…</p>}
       {carga.estado === 'erro' && (
         <div className={css.secao} role="alert">
@@ -91,11 +95,20 @@ export function EquipeNoWhatsApp() {
         </div>
       )}
       {carga.estado === 'ok' && carga.pessoas.length === 0 && <p className={css.descricao}>Nenhuma pessoa ativa na equipe.</p>}
+      {ninguemRecebe && <p className={css.erro}>Ninguém recebe ainda: falta confirmar o telefone.</p>}
       {carga.estado === 'ok' && carga.pessoas.length > 0 && (
-        <ul className={css.lista}>
-          {carga.pessoas.map((pessoa) => <LinhaDaPessoa key={pessoa.usuarioId} pessoa={pessoa} aoMudar={trocar} />)}
-        </ul>
+        <table className={css.equipe}>
+          <thead>
+            <tr>
+              <th scope="col">Pessoa</th>
+              {AVISOS_DA_EQUIPE.map((aviso) => <th key={aviso.campo} scope="col">{aviso.rotulo}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {carga.pessoas.map((pessoa) => <LinhaDaPessoa key={pessoa.usuarioId} pessoa={pessoa} avisarTelefone={!ninguemRecebe} aoMudar={trocar} />)}
+          </tbody>
+        </table>
       )}
-    </fieldset>
+    </Secao>
   )
 }

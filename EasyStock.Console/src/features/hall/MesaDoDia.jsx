@@ -5,7 +5,7 @@ import { MarcaIcone } from '../../componentes/MarcaIcone'
 import { itensDoRadar } from '../../dominio/radarDoHall'
 import css from './mesaDoDia.module.css'
 
-// #3435: Mesa do dia, abaixo da grade do Início: o Radar da casa, o que ficou de dias anteriores, com o link da lista de Pedidos (#3457).
+// #3435: Mesa do dia, antes da grade do Início: o Radar da casa, o que ficou de dias anteriores, com o link da lista de Pedidos (#3457).
 export function MesaDoDia({ fontes, verPedidos = false, aoTentarDeNovo }) {
   if (!verPedidos) return null
   const radar = itensDoRadar({ parados: fontes?.parados })
@@ -50,7 +50,7 @@ function RadarDaCasa({ radar, aoTentarDeNovo }) {
       <h2 ref={titulo} tabIndex={-1} className={css.titulo}>O que merece atenção</h2>
       {radar.estado === 'carregando' && (
         <output className={css.linhaEsqueleto} aria-busy="true">
-          <Esqueleto forma="circulo" largura="calc(var(--e-6) + var(--e-2))" altura="calc(var(--e-6) + var(--e-2))" />
+          <Esqueleto forma="circulo" largura="var(--e-6)" altura="var(--e-6)" />
           <span className={css.texto}><Esqueleto forma="linha" largura="26ch" /><Esqueleto forma="linha" largura="18ch" /></span>
           <span className="sr">Conferindo o que ficou de dias anteriores…</span>
         </output>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { Children, cloneElement, createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { Botao } from './Botao'
 import { BotaoIcone } from './BotaoIcone'
 import { Icone } from './Icone'
@@ -27,12 +27,18 @@ export function MenuDeAcoes({
   const [aberto, setAberto] = useState(false)
   const { montado, saindo } = useSaida(aberto)
   const prefixo = useId()
+  const menuDoTopo = useContext(NoMenuDoTopo)
   const lista = (itens ?? []).filter(Boolean)
   const vazio = !lista.length && !grupos?.length
   // Menu aberto que ficou sem itens fecha de verdade: sem isto, reabria sozinho quando os itens voltassem.
   useEffect(() => { if (vazio) setAberto(false) }, [vazio])
   if (vazio) return null
   const fechar = () => setAberto(false)
+  // Dentro do menu do topo (celular) os itens viram linhas dele, sem um segundo ⋮.
+  if (menuDoTopo) return lista.map((item) => (
+    <Botao key={item.chave} variante="texto" icone={item.icone} disabled={item.desabilitado} motivo={item.motivo}
+      onClick={() => { menuDoTopo.fechar(); item.aoEscolher() }}>{item.rotulo}</Botao>
+  ))
   const gatilho = {
     'aria-haspopup': 'menu', 'aria-expanded': aberto, 'aria-busy': ocupado || undefined, onClick: () => setAberto((v) => !v), ...resto,
   }
@@ -84,3 +90,31 @@ export function MenuDeAcoes({
 }
 
 const LARGURA = 280
+
+// Quem está dentro do menu do topo recebe `fechar` e `avisar`: ali a explicação abre no lugar e o menu da tela vira
+// linhas, porque uma camada aberta sobre a outra fecharia a de baixo. `avisar` escreve sob o ⋮ a falha de uma ação
+// cuja linha já sumiu com o menu.
+export const NoMenuDoTopo = createContext(null)
+
+// O ⋮ do topo da tela no celular: guarda os próprios botões da tela, um por linha, com o nome escrito ao lado do ícone.
+export function MenuDoTopo({ children }) {
+  const [aberto, abrir] = useState(false)
+  const [falha, avisar] = useState(null)
+  const [gerando, marcarGerando] = useState(false)
+  const gatilho = useRef(null)
+  // O foco volta ao gatilho antes da ação: a janela que ela abrir guarda dali para onde voltar.
+  const fechar = () => { gatilho.current?.focus(); abrir(false) }
+  const comoLinha = (acao) => acao.props.onClick
+    ? cloneElement(acao, { onClick: (evento) => { fechar(); acao.props.onClick(evento) } }) : acao
+  // O menu fecha no toque: a ação que segue trabalhando marca o ⋮. A que só existe com o menu aberto (Excel) avisa por `marcarGerando`.
+  const ocupado = gerando || Children.toArray(children).some((acao) => acao.props?.ocupado)
+  return (
+    <span className={css.menu}>
+      <BotaoIcone ref={gatilho} rotulo="Mais opções da tela" icone="ellipsis-vertical" aria-haspopup="dialog" aria-expanded={aberto} aria-busy={ocupado || undefined} onClick={() => { if (!aberto) avisar(null); abrir(!aberto) }} />
+      {falha && <span className={css.falha} role="alert">{falha}<BotaoIcone rotulo="Fechar aviso" icone="x" onClick={() => { gatilho.current?.focus(); avisar(null) }} /></span>}
+      {aberto && <Popover rotulo="Mais opções da tela" papel="dialog" portal posicao="abaixo" largura={LARGURA} aoFechar={() => abrir(false)}>
+        <NoMenuDoTopo.Provider value={{ fechar, avisar, gerando, marcarGerando }}><div className={css.linhas}>{Children.map(children, comoLinha)}</div></NoMenuDoTopo.Provider>
+      </Popover>}
+    </span>
+  )
+}

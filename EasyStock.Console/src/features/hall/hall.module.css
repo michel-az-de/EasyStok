@@ -21,25 +21,23 @@
 
 /* #2258 (H10): o topo (marca, ajuda, sino, conta) fica à vista ao rolar a tela inicial. */
 .topo {
-  position: sticky; top: 0; z-index: 10;
+  position: sticky; top: 0; z-index: 10; flex: none;
   display: flex; align-items: center; justify-content: space-between;
-  gap: var(--e-4); flex-wrap: wrap;
-  padding: var(--e-3) var(--e-5);
+  gap: var(--e-3); min-height: 52px; box-sizing: border-box;
+  /* O título e os ícones ficam na mesma margem do conteúdo, que é centralizado. */
+  padding: var(--e-1) max(var(--e-5), calc((100% - 1384px) / 2 + var(--e-5)));
   background: var(--fundo); border-bottom: 0;
 }
-.acoes { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); }
-/* #4069: mesmo topo dos módulos: comandos à direita. */
-.acoes { margin-left: auto; }
+/* #4069: mesmo topo dos módulos: comandos à direita. Uma linha só: a barra tem altura fixa, e quem quebra é o título. */
+.acoes { display: flex; align-items: center; flex: none; gap: var(--e-2); margin-left: auto; }
 .inicioDoTopo { display: flex; align-items: center; gap: var(--e-3); }
-.topo img { width: 84px; height: 56px; }
+.topo img { width: 60px; height: 40px; }
 /* #2232 (H3): o sino fica numa faixa da altura de toque, alinhado ao avatar e ao Ajuda. */
 .avisos { display: flex; align-items: center; min-height: var(--toque); }
-.abertura { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); align-items: end; gap: var(--e-4); margin-bottom: var(--e-4); padding-bottom: var(--e-3); border-bottom: 0; }
-.busca { display: flex; align-items: end; flex-wrap: wrap; gap: var(--e-2); }
-.busca > div { width: 100%; }
-/* #2232 (H4): lupa decorativa sobre o campo, à altura da caixa de texto (o rótulo fica acima dela). */
-.campoBusca { position: relative; }
-.campoBusca .entradaBusca { padding-left: calc(var(--e-3) + 20px + var(--e-2)); }
+/* #2232 (H4): lupa decorativa sobre o campo. Campo cheio, sem contorno, como os filtros das outras telas. */
+.campoBusca { position: relative; max-width: 420px; margin-bottom: var(--e-3); }
+.campoBusca .entradaBusca { padding-left: calc(var(--e-3) + 20px + var(--e-2)); background-color: var(--papel); border-color: transparent; }
+.campoBusca .entradaBusca:hover { border-color: var(--linha-media); }
 .lupa { position: absolute; left: var(--e-3); bottom: calc((var(--toque) - 20px) / 2); color: var(--tinta-2); pointer-events: none; }
 .resultado { display: block; color: var(--tinta-2); font-size: var(--t-apoio); }
 .resultado:not(:empty) { margin-bottom: var(--e-4); }
@@ -56,12 +54,13 @@
 
 .conteudo { width: min(1384px, 100%); margin: 0 auto; padding: var(--e-4) var(--e-5); }
 
-.cabeca { min-width: 0; }
+.cabeca { display: flex; align-items: baseline; gap: var(--e-3); flex: 1 1 auto; min-width: 0; }
 .titulo {
-  margin: 0; font-family: var(--f-corpo); font-weight: 700;
-  font-size: var(--t-display); line-height: 1.15; color: var(--tinta);
+  margin: 0; font-family: var(--f-corpo); font-weight: 700; white-space: nowrap;
+  font-size: var(--t-titulo); line-height: var(--lh-compacto); color: var(--tinta);
 }
-.apoio { margin: var(--e-3) 0 0; max-width: 52ch; font-size: var(--t-apoio); color: var(--tinta-2); }
+/* Em janela estreita o título quebra em duas linhas ao lado dos botões. */
+@media (max-width: 1023px) { .titulo { white-space: normal; } }
 
 .grade {
   display: grid; gap: var(--e-3);
@@ -74,7 +73,7 @@
   position: relative;
   display: grid; grid-template-columns: 24px minmax(0, 1fr); align-content: start; gap: var(--e-1) var(--e-3);
   min-width: 0; padding: var(--e-3) var(--e-4);
-  border: var(--b-1) solid var(--linha); border-radius: var(--r-2);
+  border: var(--b-1) solid transparent; border-radius: var(--r-2);
   background: var(--papel);
   transition: background var(--dur-curta) var(--ease-padrao), border-color var(--dur-curta) var(--ease-padrao);
 }
@@ -87,12 +86,13 @@
 /* #2762 (VE5): ícone e nome ocupam a mesma linha em todos os cartões (com ou sem descrição e selo): os títulos alinham na fileira. */
 .cartao > .nome { display: flex; align-items: center; min-height: var(--toque); }
 .abrir { align-self: center; }
-.nome { grid-column: 2; font-family: var(--f-corpo); font-size: var(--t-titulo); line-height: var(--lh-compacto); font-weight: 700; color: var(--tinta); }
+.nome { grid-column: 2; font-family: var(--f-corpo); font-size: var(--t-forte); line-height: var(--lh-compacto); font-weight: 700; color: var(--tinta); }
 .resumo { grid-column: 2; font-size: var(--t-apoio); color: var(--tinta-2); }
 .pendencia { grid-column: 2; align-self: start; font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-2); overflow-wrap: anywhere; }
 /* #2232 (H9): o que pede atenção usa a cor de estado, nunca a da marca. */
 .pendencia[data-atencao] { color: var(--alerta); font-weight: 700; }
-.resumoDoDia { margin: var(--e-2) 0 0; font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.resumoDoDia { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-apoio); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+@media (max-width: 1023px) { .resumoDoDia { display: none; } }
 
 /* O link do nome cobre o cartão inteiro; foco aparece no cartão (regra acima). */
 .abrir { grid-column: 2; display: flex; align-items: center; gap: var(--e-2); min-height: var(--toque); text-decoration: none; color: inherit; outline: none; }
@@ -100,7 +100,7 @@
 
 
 /* Indisponibilidade usa texto e cadeado sem reduzir o contraste. */
-.emBreve { background: transparent; border-style: dashed; }
+.emBreve { background: transparent; border: var(--b-1) dashed var(--linha); }
 .emBreve .nome { color: var(--tinta-2); }
 .selo {
   grid-column: 2; display: inline-flex; align-items: center; gap: var(--e-1);
@@ -160,20 +160,15 @@
   .linksRotina { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
   .linkRotina > svg:last-child { margin-left: auto; }
   .topo, .conteudo { padding-inline: var(--e-3); }
-  /* #1582, #2232 (H2/H3): Buscar, Ajuda, sino e conta numa linha só, cada um no seu lugar (sem vão à direita se
-     faltar o sino ou a conta). #2762 (B17): sem grade nem `display: contents`, a ordem do Tab é a da tela; os três
-     botões de texto viram só ícone (o nome acessível continua no aria-label) e a linha cabe a 390 px. */
-  .topo { flex-wrap: nowrap; gap: var(--e-2); }
-  .acoes { flex-wrap: nowrap; gap: var(--e-1); margin-left: auto; }
-  .acoes > :global([data-ajuda-console]), .acoes > :global([aria-label="Buscar na Casa"]), .avisos > button { font-size: 0; gap: 0; min-width: var(--toque); padding-inline: var(--e-2); }
-  .conteudo { padding-top: var(--e-4); }
-  .abertura { gap: var(--e-4); padding-bottom: var(--e-4); margin-bottom: var(--e-4); }
-  .titulo { font-size: var(--t-valor); }
+  /* #1582, #2232 (H2/H3): Menu, data, Buscar, sino e conta numa linha só, cada um no seu lugar (sem vão à direita se
+     faltar o sino ou a conta). #2762 (B17): sem grade nem `display: contents`, a ordem do Tab é a da tela. A Ajuda do
+     celular é a do menu do avatar e a marca fica no Menu: a data cabe inteira, em até duas linhas. */
+  .topo { flex-wrap: nowrap; gap: var(--e-1); padding-inline: var(--e-2); }
+  .acoes { flex-wrap: nowrap; gap: 0; margin-left: auto; }
+  .acoes > :global([data-ajuda-console]), .topo img { display: none; }
+  .conteudo { padding-top: var(--e-2); }
+  .titulo { font-size: var(--t-forte); white-space: normal; }
   .cartao { padding: var(--e-3); }
-}
-
-@media (max-width: 900px) {
-  .abertura { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -233,8 +228,8 @@
   .indicadores[data-total='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .abertura { gap: var(--e-2); margin-bottom: var(--e-3); padding-bottom: var(--e-3); }
-  .pulso { margin-block: var(--e-4); }
+  .campoBusca { max-width: none; }
+  .pulso { margin-block: var(--e-3); }
   .indicadores { gap: var(--e-2); }
   .indicador { padding: var(--e-3); }
   .modelos { grid-template-columns: 1fr; }
@@ -242,11 +237,11 @@
   .grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-2); }
   /* Organizando, cada cartão leva Mover e as setas: volta a uma coluna. */
   .grade:has(.organizando) { grid-template-columns: 1fr; }
-  .nome { font-size: var(--t-forte); overflow-wrap: anywhere; }
+  .nome { overflow-wrap: anywhere; }
 }
 
 /* #3459: o número da linha viva, maior, e os rostos da fila do Atendimento. Nada aqui recebe clique: o cartão é o link. */
-.numero { font-size: var(--t-titulo); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--tinta); }
+.numero { font-size: var(--t-forte); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--tinta); }
 .pendencia[data-atencao] .numero { color: var(--alerta); }
 /* #4069: quem aguarda atendimento é novidade: texto na cor da tinta e o número em destaque. */
 [data-modulo="atendimento"] .pendencia[data-atencao] { color: var(--tinta); }
@@ -266,9 +261,7 @@
 /* #3491: no computador o Início cabe em pouco mais de uma tela. Moldura e cartões mais justos; o indicador com ação
    (caixa) ocupa duas colunas e põe o aviso e o botão ao lado do número, que segue em cima do rótulo. */
 @media (min-width: 1001px) {
-  .topo { padding-block: var(--e-1); }
   .conteudo { padding-block: var(--e-2); }
-  .abertura { margin-bottom: var(--e-3); padding-bottom: 0; }
   .pulso { margin-block: 0 var(--e-3); }
   .indicador { padding: var(--e-2) var(--e-3); }
   .indicadores[data-total='4']:has(.acaoIndicador) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -277,7 +270,7 @@
   .indicador:has(.acaoIndicador) > .valor { grid-area: 1 / 1; }
   .indicador:has(.acaoIndicador) > .cabecaIndicador { grid-area: 2 / 1; align-self: start; }
   .indicador:has(.acaoIndicador) > .frescor { grid-area: 1 / 2; }
-  .indicador:has(.acaoIndicador) > .acaoIndicador { grid-area: 2 / 2; margin-top: 0; }
+  .indicador:has(.acaoIndicador) > .acaoIndicador { grid-area: 2 / 2; justify-self: start; margin-top: 0; }
   .grade { gap: var(--e-2); }
   .cartao { padding: var(--e-2) var(--e-3); row-gap: 0; }
   .pendencia { line-height: var(--lh-compacto); }

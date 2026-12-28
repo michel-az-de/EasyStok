@@ -72,6 +72,34 @@ export function valorDaLinha(conta, lado = 'pagar') {
   return { rotulo: 'Falta', valor: conta.pendente }
 }
 
+// Nos chips de prazo a linha e a soma falam só das parcelas daquele prazo, como a Visão geral.
+export const FAIXA_DO_CHIP = { vencidas: 'vencida', hoje: 'hoje', semana: 'semana' }
+const parcelasDoPrazo = (conta, chip, hoje) => FAIXA_DO_CHIP[chip]
+  ? (conta.parcelas ?? []).filter((parcela) => faixaDaParcela(parcela, hoje) === FAIXA_DO_CHIP[chip]).sort((a, b) => Date.parse(a.dataVencimento) - Date.parse(b.dataVencimento)) : []
+export function linhaDaConta(conta, chip, lado = 'pagar', hoje = diaFinanceiro()) {
+  const doPrazo = parcelasDoPrazo(conta, chip, hoje)
+  const parcela = doPrazo[0] ?? proximaParcela(conta)
+  const total = (conta.parcelas ?? []).length
+  if (total < 2 || !parcela || ['Cancelada', 'Rascunho', 'Paga'].includes(conta.status)) return { ...valorDaLinha(conta, lado), parcela, faltaNoTotal: null }
+  const somadas = doPrazo.length ? doPrazo : [parcela]
+  return {
+    rotulo: somadas.length === 1 ? `Parcela ${parcela.numero} de ${total}` : `${somadas.length} de ${total} parcelas`,
+    valor: somadas.reduce((soma, item) => soma + centavosDe(item.saldo), 0) / 100,
+    parcela,
+    faltaNoTotal: conta.pendente,
+  }
+}
+export const somaDoPrazo = (contas, chip, hoje = diaFinanceiro()) => somaSaldos(parcelasDoDia(contas, hoje)[FAIXA_DO_CHIP[chip]] ?? [])
+
+// O servidor grava o movimento como "Pag. parcela 1/1 (travessão) Fulano": na tela o nome vem primeiro e a parcela só quando há mais de uma.
+const MOVIMENTO_DE_PARCELA = /^(?:Pag\.|Recb\.|Pix recebido \u2014) parcela (\d+)\/(\d+) \u2014 (.+)$/
+export function descricaoDoMovimento(texto) {
+  const casou = MOVIMENTO_DE_PARCELA.exec(texto ?? '')
+  if (!casou) return { nome: texto, parcela: null }
+  const [, numero, total, nome] = casou
+  return { nome, parcela: Number(total) > 1 ? `parcela ${numero} de ${total}` : null }
+}
+
 // #3393: o número principal da Visão geral: o que entra menos o que sai até 30 dias, contando o que já venceu
 // (crítica r5: as vencidas são o dinheiro mais urgente). Pedidos sem conta ficam à parte na tela.
 export const aReceberAte30d = (resumo) => (centavosDe(resumo?.totalAVencer30dReceber ?? 0) + centavosDe(resumo?.totalVencidoReceber ?? 0)) / 100
@@ -114,9 +142,9 @@ export function filtrosDaApi({ busca = '', status = '', vencimentoDe = '', venci
   return { busca: busca.trim(), status, vencimentoDe: vencimentoDe ? instanteFinanceiro(vencimentoDe) : '', vencimentoAte: vencimentoAte ? instanteFinanceiro(vencimentoAte, true) : '' }
 }
 
-// Próxima parcela em aberto primeiro; sem parcela em aberto vai para o fim, a emissão mais recente antes.
-export function ordenarPorVencimento(contas) {
-  const chave = (conta) => { const parcela = proximaParcela(conta); return parcela ? Date.parse(parcela.dataVencimento) : Infinity }
+// A data é a da parcela que a linha mostra (linhaDaConta); sem parcela em aberto vai para o fim, a emissão mais recente antes.
+export function ordenarPorVencimento(contas, chip, hoje = diaFinanceiro()) {
+  const chave = (conta) => { const parcela = parcelasDoPrazo(conta, chip, hoje)[0] ?? proximaParcela(conta); return parcela ? Date.parse(parcela.dataVencimento) : Infinity }
   return [...contas].sort((a, b) => {
     const ka = chave(a), kb = chave(b)
     if (ka !== kb) return ka < kb ? -1 : 1

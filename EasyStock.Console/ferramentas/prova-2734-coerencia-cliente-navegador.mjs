@@ -100,7 +100,8 @@ try {
   assert.equal(new URL(pagina.url()).hash, '#/m/cadastros/clientes', 'o atalho sai do endereço depois de abrir o cadastro')
   await pagina.locator('table > caption').waitFor({ state: 'attached' })
   assert.equal(await pagina.locator('table > caption').textContent(), 'Leads e clientes', 'a tabela tem nome')
-  assert.equal(await pagina.locator('section[aria-labelledby]').first().evaluate(s => document.getElementById(s.getAttribute('aria-labelledby'))?.textContent), 'Leads e clientes', 'a região da lista usa o título que está na tela como nome')
+  // A tela não tem mais h2 próprio: a região da lista leva por aria-label o título h1 que está na barra.
+  assert.equal(await pagina.locator('table').locator('xpath=ancestor::section[1]').getAttribute('aria-label'), 'Leads e clientes', 'a região da lista usa o título que está na tela como nome')
   // Todo th do cabeçalho diz que é de coluna e há um por coluna que a linha desenha (a linha com relação tem 9, a sem relação, 4).
   const cabecalhos = await pagina.locator('thead th').count()
   assert.ok(cabecalhos >= 4, 'a lista tem cabeçalhos')

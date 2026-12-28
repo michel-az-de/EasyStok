@@ -5,6 +5,10 @@ import { Botao } from '../../../componentes/Botao'
 import { Vazio } from '../../../componentes/Vazio'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Pilula } from '../../../componentes/Pilula'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { useInsumosApi } from '../../../aplicacao/useInsumosApi'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { compraDoCusto, ondeOInsumoEUsado, rotuloDaEmbalagem, rotuloDaUnidade, UNIDADES_INSUMO, unidadesDeCompra } from '../../../aplicacao/insumos'
@@ -70,20 +74,20 @@ function LinhaInsumo({ insumo, gestao, podeEditar, aviso, avisarEm }) {
   }
 
   return (
-    <li className={css.linha} aria-busy={ocupado}>
-      <div className={css.resumo}>
+    <li className={producao.insumo} aria-busy={ocupado}>
+      <div className={producao.insumoNomes}>
         <span className={css.nome}>{insumo.nome}</span>
-        <span className={css.detalhe}>
+        <span className={`${css.detalhe} ${producao.insumoDetalhe}`}>
           {ondeOInsumoEUsado(insumo)}
           {insumo.custo != null ? ` · ${custoNaLista(insumo.custo, insumo.unidade)}` : ''}
+          {insumo.embalagem ? ` · ${rotuloDaEmbalagem(insumo)}` : ''}
         </span>
       </div>
-      <span className={css.preco}>{formatar(insumo.saldo)} {un}</span>
-      <div className={css.estados}>
+      <span className={producao.saldo}>{formatar(insumo.saldo)} {un}</span>
+      <span className={producao.minimo}>
         {insumo.comprar && <Pilula tom="aviso" fina>Abaixo do mínimo ({insumo.minimo} {un})</Pilula>}
-        {!insumo.comprar && insumo.minimo != null && <Pilula tom="neutro" fina>Mínimo {insumo.minimo} {un}</Pilula>}
-        {insumo.embalagem && <Pilula tom="marca" fina>{rotuloDaEmbalagem(insumo)}</Pilula>}
-      </div>
+        {!insumo.comprar && insumo.minimo != null && `Mínimo ${insumo.minimo} ${un}`}
+      </span>
       {podeEditar && editando && (
         <Modal titulo={`Ajustar ${insumo.nome}`} aoFechar={ocupado ? undefined : () => { avisarEm(null); setEditando(false) }}>
         <form className={`${css.campos} ${css.formulario} ${css.ajusteInsumo}`} onSubmit={salvar}>
@@ -102,13 +106,15 @@ function LinhaInsumo({ insumo, gestao, podeEditar, aviso, avisarEm }) {
         </Modal>
       )}
       {podeEditar && (
-        <div className={`${css.acoes} ${css.acoesFixas}`}>
-          <Botao variante="texto" icone="lapis" disabled={ocupado} aria-label={`Ajustar ${insumo.nome}`} aria-haspopup="dialog" onClick={() => {
+        <div className={producao.insumoAcoes}>
+          <Botao variante="secundario" icone="lapis" aria-label={`Ajustar ${insumo.nome}`} disabled={ocupado} aria-haspopup="dialog" onClick={() => {
             setMinimo(insumo.minimo ?? ''); setCompra(compraNoCampo(insumo.custo, insumo.unidade)); setEditando(true)
-          }}>Ajustar</Botao>
-          <Botao variante="texto" disabled={ocupado} onClick={() => { avisarEm(null); fazer(() => gestao.marcarEmbalagem(insumo.id, !insumo.embalagem)) }}>
-            {insumo.embalagem ? 'Não é embalagem' : 'É embalagem'}
-          </Botao>
+          }}><span className="sr-no-celular">Ajustar</span></Botao>
+          <MenuDeAcoes rotulo={`Mais opções de ${insumo.nome}`} itens={[{
+            chave: 'embalagem', icone: 'package', desabilitado: ocupado,
+            rotulo: insumo.embalagem ? 'Não é embalagem' : 'Marcar como embalagem',
+            aoEscolher: () => { avisarEm(null); fazer(() => gestao.marcarEmbalagem(insumo.id, !insumo.embalagem)) },
+          }]} />
         </div>
       )}
     </li>
@@ -178,32 +184,32 @@ export function AbaInsumosApi() {
         </p>
       )}
 
-      {/* #2081 (E11): a ação principal é um botão do tamanho do texto no topo, não uma barra da largura da tela. */}
-      {/* #2235 (banca B1-B3): sem insumo, a tela é um estado vazio com exemplo e o botão junto da frase;
-          "Comprar" só aparece quando há insumo para comparar com o mínimo. */}
-      <div className={css.topo}>
-        {!semInsumo && <p className={css.descricao}>Saldo, estoque mínimo e uso nas receitas.</p>}
+      {/* #2235 (banca B1-B3): sem insumo, a tela é um estado vazio e o botão fica junto da frase. */}
+      <TopoDaTela titulo="Insumos">
+        <BotaoIcone rotulo="Atualizar" icone="refresh-cw" onClick={gestao.recarregar} />
+        <Explicacao rotulo="O que é insumo">
+          Insumo é o que entra na receita: molho de tomate em gramas, massa fresca em quilos, embalagem em unidades. Com eles, a receita calcula o custo por porção.
+        </Explicacao>
         {podeEditar && semInsumo === false && abrirCadastro}
-      </div>
+      </TopoDaTela>
 
       {!semInsumo && (
-      <section className={css.secao} aria-labelledby="insumos-comprar">
+      <section className={producao.comprar} aria-labelledby="insumos-comprar">
         <h3 id="insumos-comprar" className={css.tituloSecao}>Comprar</h3>
         {comprar.length === 0
           ? <p className={css.descricao}>Nenhum insumo abaixo do mínimo.</p>
-          : <ul className={producao.listaComprar} aria-label="Insumos para comprar">{comprar.map((i) => <li key={i.id}><Pilula tom="aviso">{`${i.nome} (tem ${formatar(i.saldo)} ${rotuloDaUnidade(i.unidade)}, mínimo ${i.minimo})`}</Pilula></li>)}</ul>}
+          : <ul className={producao.listaComprar} aria-label="Insumos para comprar">{comprar.map((i) => <li key={i.id}><strong>{i.nome}</strong><small>tem {formatar(i.saldo)} {rotuloDaUnidade(i.unidade)} · mínimo {formatar(i.minimo)} {rotuloDaUnidade(i.unidade)}</small></li>)}</ul>}
       </section>
       )}
 
-      <section className={css.secao} aria-labelledby={semInsumo ? undefined : 'insumos-lista'} aria-label={semInsumo ? 'Insumos cadastrados' : undefined}>
-        {!semInsumo && <h3 id="insumos-lista" className={css.tituloSecao}>Insumos cadastrados</h3>}
+      <section className={producao.blocoDeLista} aria-labelledby={semInsumo ? undefined : 'insumos-lista'} aria-label={semInsumo ? 'Insumos cadastrados' : undefined}>
+        {!semInsumo && <h3 id="insumos-lista" className={css.tituloSecao}>Insumos cadastrados <small className={producao.contagem}>{gestao.insumos.length}</small></h3>}
         {semInsumo ? (
-          <Vazio icone="nota" titulo="Nenhum insumo cadastrado" acao={podeEditar ? abrirCadastro : null}>
-            Insumo é o que entra na receita: molho de tomate em gramas, massa fresca em quilos, embalagem em unidades.
-            {podeEditar ? ' Com eles, a receita calcula o custo por porção.' : ' Quem gerencia a produção cadastra os insumos.'}
+          <Vazio icone="package" titulo="Nenhum insumo cadastrado" acao={podeEditar ? abrirCadastro : null}>
+            {podeEditar ? 'Ex.: molho de tomate, massa fresca ou embalagem.' : 'Ex.: molho de tomate. Quem gerencia a produção cadastra.'}
           </Vazio>
         ) : (
-          <ul className={css.lista}>
+          <ul className={producao.insumos}>
             {gestao.insumos.map((i) => <LinhaInsumo key={i.id} insumo={i} gestao={gestao} podeEditar={podeEditar}
               aviso={origemDoAviso === i.id ? gestao.aviso : null} avisarEm={avisarEm} />)}
           </ul>

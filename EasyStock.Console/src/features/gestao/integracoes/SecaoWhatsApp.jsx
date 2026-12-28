@@ -23,8 +23,8 @@ function Resultado({ resultado }) {
         {resultado.verifiedName ? ` · ${resultado.verifiedName}` : ''}
       </p>
       {resultado.foraDoAppBusiness
-        ? <Pilula tom="aviso">Conectado, mas a Meta não confirma o número no app WhatsApp Business</Pilula>
-        : <Pilula tom="ok">Conectado e no app WhatsApp Business</Pilula>}
+        ? <Pilula tom="aviso" ponto>Conectado, mas a Meta não confirma o número no app WhatsApp Business</Pilula>
+        : <Pilula tom="ok" ponto>Conectado e no app WhatsApp Business</Pilula>}
       <ul className={css.syncs}>
         <li>{textoDaSincronizacao('Contatos do app', resultado.sincronizacaoEstadoApp)}</li>
         <li>Histórico anterior: não importado nesta versão</li>

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { Botao } from '../../../componentes/Botao'
 import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { CampoTexto } from '../../../componentes/Campo'
-import { Icone } from '../../../componentes/Icone'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { Pilula } from '../../../componentes/Pilula'
 import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
@@ -44,6 +45,9 @@ export function AbaPlanejamentoApi({ aoAbrirAba } = {}) {
   const [compras, setCompras] = useState(comprasGuardadas)
   const atualizando = carga.estado === 'atualizando'
   const bloqueado = ocupado || carga.estado !== 'ok'
+  // As ações ficam presas no pé: o resultado do cálculo nasce abaixo delas e a tela rola até ele.
+  const resultado = useRef(null)
+  useEffect(() => { if (plano) resultado.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }) }, [plano])
 
   const consultar = (data) => {
     if (ocupado || atualizando) return
@@ -133,38 +137,33 @@ export function AbaPlanejamentoApi({ aoAbrirAba } = {}) {
     </div>
   )
 
+  const total = linhas.reduce((soma, l) => soma + porcoesDe(l), 0)
+
   // A lista já gerada vale enquanto as porções e a data forem as mesmas.
   const listaGerada = compras?.assinatura === assinaturaDoPlano(linhas, ate) ? compras : null
 
   return (
     <div className={css.aba}>
-      {/* #2439: a frase curta diz o que fazer; a explicação da sugestão fica recolhida ao lado da data. */}
-      <p className={css.descricao}>Ajuste as porções antes de calcular os insumos.</p>
-      {/* #2235 (banca A1): a data usa o mesmo campo das outras telas. */}
-      <div className={tabela.topoDoPlano}>
-        <div className={css.dataPlanejamento}>
-          <CampoTexto tipo="date" rotulo="Pedidos até" disabled={ocupado || atualizando} value={ate} onChange={(e) => consultar(e.target.value)} />
-        </div>
-        {/* #2235 (banca A2): a sugestão diz de onde vem, para o zero não parecer erro. */}
-        <details className={css.saibaMais}>
-          <summary>Como a sugestão é calculada</summary>
+      {/* #2235 (banca A1 e A2): a data usa o mesmo campo das outras telas; a origem da sugestão fica no "?". */}
+      <BarraDeFiltros>
+        <CampoTexto tipo="date" rotulo="Pedidos até" disabled={ocupado || atualizando} value={ate} onChange={(e) => consultar(e.target.value)} />
+        <Explicacao rotulo="Como a sugestão é calculada" alinhamento="esquerda">
           A sugestão soma os pedidos agendados até a data, o estoque mínimo e o que foi vendido sem saldo, e tira o que já está no estoque.
           Zero quer dizer que nada pede produção: o estoque cobre os pedidos e o mínimo, ou o prato não tem pedido nem mínimo cadastrado.
-        </details>
-      </div>
+        </Explicacao>
+      </BarraDeFiltros>
       {atualizando && <output className={css.descricao}>Atualizando a sugestão para a data escolhida…</output>}
       {carga.estado === 'erro' && <p className={css.aviso} role="alert">
         Não foi possível atualizar a sugestão. As porções abaixo são da consulta anterior. {carga.erro}
         {' '}<Botao icone="refresh-cw" onClick={tentarNovamente}>Tentar de novo</Botao>
       </p>}
-      {aviso && <p className={css.aviso} role="alert">{aviso} <Botao variante="texto" onClick={() => setAviso(null)}>Fechar</Botao></p>}
 
       {linhas.length === 0 ? (
         <p className={css.descricao}>Registre a primeira produção em <a className={css.link} href={hashDoModulo('producao', 'producao')}>Produção do dia</a> para planejar os pratos.</p>
       ) : (
         // #2439: a quantidade fica na linha do prato, ao lado do saldo, com − e + para o ajuste de uma porção.
-        <div className={tabela.moldura}>
-          <table className={tabela.tabela} aria-label="Porções por prato">
+        <div className={`${tabela.moldura} ${tabela.solta}`}>
+          <table className={`${tabela.tabela} ${tabela.densa} ${tabela.porcoes}`} aria-label="Porções por prato">
             <thead><tr><th scope="col">Prato</th><th scope="col" className={tabela.numero}>Saldo atual</th><th scope="col" className={tabela.colunaAcoes}>Porções a produzir</th></tr></thead>
             <tbody>
               {linhas.map((l) => (
@@ -176,6 +175,7 @@ export function AbaPlanejamentoApi({ aoAbrirAba } = {}) {
                   <td data-rotulo="Saldo atual" className={`${tabela.numero} ${tabela.valor}`}>{qtd(l.saldo)}</td>
                   <td data-rotulo="Porções a produzir" className={tabela.colunaAcoes}>
                     <div className={tabela.contador}>
+                      <span className={tabela.rotuloDoContador} aria-hidden="true">Produzir</span>
                       <BotaoIcone tom="secundario" icone="menos" rotulo={`Tirar 1 porção de ${l.nome}`} disabled={bloqueado || porcoesDe(l) <= 0} onClick={somar(l.sku, -1)} />
                       <CampoTexto disabled={bloqueado} rotulo="Porções" rotuloOculto inputMode="numeric" aria-label={`Porções de ${l.nome}`} value={l.porcoes} onChange={mudar(l.sku)} />
                       <BotaoIcone tom="secundario" icone="mais" rotulo={`Somar 1 porção de ${l.nome}`} disabled={bloqueado} onClick={somar(l.sku, 1)} />
@@ -188,20 +188,20 @@ export function AbaPlanejamentoApi({ aoAbrirAba } = {}) {
         </div>
       )}
 
-      {/* #2235 (banca A3) + #2439: as duas ações do mesmo fluxo juntas à direita, a principal por último; o que calcular faz fica dito embaixo. */}
+      {/* #2235 (banca A3) + #2439: total à esquerda, ações à direita, a principal por último; o erro aparece junto delas. */}
       <div className={tabela.rodapeDoPlano}>
-        <p className={tabela.notaDoPlano}><Icone nome="dica" />Uma sugestão zero também pode indicar ausência de pedidos ou de estoque mínimo definido.</p>
-        <div className={tabela.acoesDoPlano}>
-          <div className={css.acoesDireita}>
+        {aviso && <p className={css.aviso} role="alert">{aviso} <Botao variante="texto" onClick={() => setAviso(null)}>Fechar</Botao></p>}
+        <div className={tabela.faixaDoPlano}>
+          <p className={tabela.totalDoPlano}>{qtd(total)} {total === 1 ? 'porção' : 'porções'} <small>Calcular insumos não altera o estoque.</small></p>
+          <div className={tabela.acoesDoPlano}>
             <Botao variante="secundario" icone="nota" onClick={calcular} disabled={bloqueado || linhas.length === 0}>Calcular insumos</Botao>
             <Botao variante="primario" icone="cooking-pot" onClick={lancar} disabled={bloqueado || linhas.length === 0}>Revisar na produção</Botao>
           </div>
-          <span className={tabela.apoio}>Calcular insumos não altera o estoque.</span>
         </div>
       </div>
 
       {plano && (
-        <section className={css.aba} aria-label="Insumos do planejamento">
+        <section ref={resultado} className={`${css.aba} ${tabela.resultadoDoPlano}`} aria-label="Insumos do planejamento">
           {plano.insumos.length === 0 ? (
             <p className={css.descricao}>Os pratos planejados não têm receita. Monte as <a className={css.link} href={hashDoModulo('producao', 'receitas')}>Receitas</a> para calcular os insumos.</p>
           ) : (

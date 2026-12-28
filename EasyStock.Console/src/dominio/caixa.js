@@ -376,7 +376,7 @@ const sinalDoMovimento = (tipo) => (tipo === TIPOS_MOVIMENTO.ENTRADA ? 1 : tipo 
 // dinheiro vivo estava fora da gaveta e a conferência do fechamento dava sobra.
 // #1683: `pixECartao` soma tudo o que não é dinheiro (transferência, outro e vale também); o
 // rótulo passou a dizer isso. A conta não mudou.
-export const ROTULO_FORA_DA_GAVETA = 'Fora da gaveta (Pix, cartão e outros)'
+export const ROTULO_FORA_DA_GAVETA = 'Pix, cartão e outros (não passa pela gaveta)'
 export const ROTULO_PAGO_NO_IFOOD = 'Pago no iFood (fora do caixa)'
 // #3862: linha à parte, fora das contas do caixa: o bruto que o cliente pagou no iFood (o repasse vem depois, líquido de taxas).
 export const linhasPagoNoIfood = (dia) => (dia?.pagoNoIfood > 0 ? [{ rotulo: ROTULO_PAGO_NO_IFOOD, valor: dia.pagoNoIfood }] : [])

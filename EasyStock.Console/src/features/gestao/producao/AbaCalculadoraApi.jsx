@@ -7,9 +7,13 @@ import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Modal } from '../../../componentes/Modal'
 import { Vazio } from '../../../componentes/Vazio'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { hashDoModulo } from '../../../dominio/modulos'
 import { moeda } from '../../../dominio/formato'
 import css from '../cardapio/abaCardapio.module.css'
+import producao from './producao.module.css'
 
 // #2235 (banca C3): unidade por extenso; "Un" é sigla do sistema.
 const UNIDADES = [
@@ -44,7 +48,7 @@ export function AbaCalculadoraApi() {
     finally { enviando.current = false; setOcupado(false) }
   }
   if (catalogo.estado === 'carregando') return <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 2)">Carregando as receitas…</EsqueletoDeLista>
-  if (catalogo.estado === 'erro') return <div className={css.aba}>
+  if (catalogo.estado === 'erro' && catalogo.receitas.length === 0) return <div className={css.aba}>
     {catalogo.semLoja
       ? <Vazio icone="cardapio" role="alert" titulo="A calculadora espera a loja online">A loja online desta empresa ainda não está ligada. Peça ao suporte do EasyStok para ligar.</Vazio>
       : <Vazio icone="alerta" role="alert" titulo="Não foi possível carregar as receitas"
@@ -53,16 +57,27 @@ export function AbaCalculadoraApi() {
   const montadas = catalogo.receitas.filter((r) => r.linhas > 0)
   // #2235 (banca C2): sem receita montada não há o que escolher; a tela diz o que falta e leva lá.
   if (montadas.length === 0) return <div className={css.aba}>
-    <Vazio icone="nota" titulo="Nenhuma receita montada"
+    <Vazio icone="panela" titulo="Nenhuma receita montada"
       acao={<Botao variante="primario" icone="mais" onClick={() => { window.location.hash = hashDoModulo('producao', 'receitas') }}>Montar receita</Botao>}>
-      A calculadora usa a receita do prato: quanto rende e quanto leva de cada insumo. Monte a primeira receita e volte para calcular.
+      A conta usa a receita do prato. Monte a primeira para calcular.
     </Vazio>
   </div>
   const faltaReceita = tentou && !produtoId
   const faltaQuantidade = tentou && !(numeroDaReceita(quantidade) > 0)
   return <div className={css.aba}>
-    <p className={css.descricao}>Calcule insumos e custo estimado sem alterar o estoque.</p>
-    <form className={`${css.campos} ${css.formulario}`} onSubmit={calcular} aria-label="Calculadora da produção" noValidate>
+    <TopoDaTela titulo="Calculadora">
+      <BotaoIcone rotulo="Atualizar" icone="refresh-cw" onClick={catalogo.recarregar} />
+      <Explicacao rotulo="O que o cálculo mostra">
+        <p><strong>Cada insumo da receita:</strong> quanto precisa para a quantidade pedida e quanto tem no estoque.</p>
+        <p><strong>O que falta comprar:</strong> insumo com saldo menor do que a receita pede.</p>
+        <p><strong>Custo estimado:</strong> pelo custo cadastrado de cada insumo. Nada muda no estoque.</p>
+      </Explicacao>
+    </TopoDaTela>
+    {catalogo.estado === 'erro' && <p className={css.aviso} role="alert">
+      As receitas não foram atualizadas. {catalogo.erro}
+      {' '}<Botao variante="texto" icone="refresh-cw" onClick={catalogo.recarregar}>Tentar de novo</Botao>
+    </p>}
+    <form className={`${css.campos} ${css.formulario} ${producao.calculadora}`} onSubmit={calcular} aria-label="Calculadora da produção" noValidate>
       <CampoSelecao rotulo="Receita" aria-required="true" disabled={ocupado} value={produtoId} onChange={(e) => setProdutoId(e.target.value)}
         aria-invalid={faltaReceita || undefined} dica={faltaReceita ? 'Escolha a receita para calcular.' : undefined}
         opcoes={[{ valor: '', rotulo: 'Escolha uma receita' }, ...montadas.map((r) => ({ valor: r.produtoId, rotulo: r.nome }))]} />
@@ -73,21 +88,12 @@ export function AbaCalculadoraApi() {
     </form>
     {erro && <p className={css.aviso} role="alert">{erro}</p>}
     {/* #2235 (banca C5): antes de calcular, a tela mostra o que o cálculo vai trazer. */}
-    {!resultado && (
-      <section className={css.secao} aria-label="O que o cálculo mostra">
-        <h3 className={css.tituloSecao}>O cálculo mostra</h3>
-        <ul className={css.descricao}>
-          <li><strong>Cada insumo da receita:</strong> quanto precisa para a quantidade pedida e quanto tem no estoque.</li>
-          <li><strong>O que falta comprar:</strong> insumo com saldo menor do que a receita pede.</li>
-          <li><strong>Custo estimado:</strong> pelo custo cadastrado de cada insumo. Nada muda no estoque.</li>
-        </ul>
-      </section>
-    )}
+    {!resultado && <Vazio icone="panela" titulo="Escolha a receita e a quantidade para ver insumos e custo." />}
     {resultado && <Modal titulo={`Cálculo de ${resultado.produtoFinalNome}`} aoFechar={() => setResultado(null)} largura="min(1000px, calc(100vw - 24px))" rodape={<Botao onClick={() => setResultado(null)}>Fechar cálculo</Botao>}>
       <p>{qtd(resultado.quantidadeDesejada)} {rotuloDaUnidade(resultado.unidadeDesejada)} · multiplicador {qtd(resultado.fatorMultiplicador)}</p>
       <p><strong>{resultado.custoEstimadoTotal == null ? 'Custo incompleto: confira os custos dos insumos.' : `Custo estimado: ${moeda(resultado.custoEstimadoTotal)}`}</strong></p>
       <p>{resultado.tudoDisponivel ? 'Insumos disponíveis para esta simulação.' : 'Há faltas ou unidades que precisam ser conferidas.'}</p>
-      <ul className={css.lista}>{resultado.insumos.map((insumo) => <li key={insumo.insumoId} className={css.linha}>
+      <ul className={producao.resultado}>{resultado.insumos.map((insumo) => <li key={insumo.insumoId}>
         <div className={css.resumo}><strong className={css.nome}>{insumo.insumoNome}</strong><span className={css.detalhe}>Precisa {qtd(insumo.quantidadeNecessaria)} {rotuloDaUnidade(insumo.unidadeReceita)} · saldo {qtd(insumo.saldoAtual)} {rotuloDaUnidade(insumo.unidadeSaldo)}</span>
           {insumo.aviso && <span role="status">{insumo.aviso}</span>}</div>
         <span>{insumo.conversaoFalhou ? 'Conferir unidade' : insumo.falta > 0 ? `Falta ${qtd(insumo.falta)} ${rotuloDaUnidade(insumo.unidadeReceita)}` : 'Saldo suficiente'}</span>

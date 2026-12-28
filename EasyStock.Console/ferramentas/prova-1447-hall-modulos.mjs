@@ -205,7 +205,8 @@ confere('atendimento desligado para a loja (404) e sem permissão (403) não fin
 
 confere('webhook nunca verificado e nenhuma mensagem recebida aparecem por escrito', () => {
   const r = resumoDoWhatsApp({ phoneNumberId: '123', provider: 'meta' }, AGORA)
-  assert.ok(r.linhas.some((l) => /webhook ainda não verificado/i.test(l)))
+  // #polimento: o termo técnico saiu do texto; a mesma situação segue escrita.
+  assert.ok(r.linhas.some((l) => /recebimento ainda não confirmado pela Meta/i.test(l)))
   assert.ok(r.linhas.some((l) => /nenhuma mensagem recebida/i.test(l)))
 })
 

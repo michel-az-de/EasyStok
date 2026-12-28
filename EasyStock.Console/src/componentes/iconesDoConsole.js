@@ -12,7 +12,6 @@
 const MARCA_DO_CONSOLE = {
   atendimento: 'mensagem',
   entregas: 'entrega',
-  producao: 'producao',
   financeiro: 'financeiro',
   'atendimento/balcao': 'mensagem',
   'atendimento/horarios': 'horarios',
@@ -22,7 +21,6 @@ const MARCA_DO_CONSOLE = {
   'cardapio/itens': 'produto',
   'cardapio/categorias': 'grade',
   'producao/estoque': 'estoque',
-  'producao/producao': 'producao',
   'producao/insumos': 'ingredientes',
   'producao/receitas': 'receita',
   'producao/calculadora': 'calculadora',
@@ -32,16 +30,17 @@ const MARCA_DO_CONSOLE = {
 }
 
 const ICONE_DO_CONSOLE = {
-  cadastros: 'usuarios',
+  cadastros: 'pasta',
   'cadastros/clientes': 'usuarios',
   'cadastros/pedidos': 'shopping-cart',
   'cadastros/produtos': 'package',
   'cadastros/categorias': 'etiqueta',
-  'cadastros/fornecedores': 'house',
-  'cadastros/bancos': 'dollar-sign',
+  'cadastros/fornecedores': 'empresa',
+  'cadastros/bancos': 'banco',
   'cadastros/pagamentos': 'credit-card',
   'cadastros/modelos': 'modelo',
   cozinha: 'cooking-pot',
+  producao: 'chapeu',
   cardapio: 'folha-cardapio',
   configuracoes: 'settings',
   campanhas: 'presente',
@@ -50,6 +49,7 @@ const ICONE_DO_CONSOLE = {
   'cozinha/fila': 'cooking-pot',
   'entregas/agenda': 'agenda',
   'cardapio/imagens': 'imagem',
+  'producao/producao': 'prato',
   'producao/planejamento': 'planejamento',
   'financeiro/visao-geral': 'grafico-linha',
   'financeiro/pagar': 'recibo',
@@ -62,9 +62,9 @@ const ICONE_DO_CONSOLE = {
   'configuracoes/canais': 'canal',
   'configuracoes/integracoes': 'plug',
   'configuracoes/impressao': 'printer',
-  'configuracoes/usuarios': 'usuarios',
+  'configuracoes/usuarios': 'acesso',
   'configuracoes/auditoria': 'historico',
-  'configuracoes/aparelhos': 'phone',
+  'configuracoes/aparelhos': 'celular',
 }
 
 export const CHAVES_DE_MARCA = Object.keys(MARCA_DO_CONSOLE)

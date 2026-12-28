@@ -17,7 +17,8 @@ const financeiro = readFileSync(resolve(raiz, 'src/features/gestao/financeiro/Mo
 for (const rotulo of ['Valor total', 'Valor', 'Valor da parcela']) {
   if (!new RegExp(`<DinheiroFinanceiro rotulo="${rotulo}" obrigatorio `).test(financeiro)) falhas.push(`ModaisFinanceiras.jsx: "${rotulo}" é obrigatório e fica sem "*"`)
 }
-if (!/\.cartoes\[aria-busy='true'\]\s*\{[^}]*opacity/.test(readFileSync(resolve(raiz, 'src/features/gestao/cadastros/cadastros.module.css'), 'utf8'))) falhas.push('cadastros.module.css: .cartoes[aria-busy] sem a regra mais apagada')
+// Os cartões viraram Linhas: a regra da recarga mora no componente.
+if (!/\.linhas\[aria-busy='true'\]\s*\{[^}]*opacity/.test(readFileSync(resolve(raiz, 'src/componentes/Linhas.module.css'), 'utf8'))) falhas.push('Linhas.module.css: .linhas[aria-busy] sem a regra mais apagada')
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const pasta = resolve(raiz, '.build/3016/cadastros-consistencia')

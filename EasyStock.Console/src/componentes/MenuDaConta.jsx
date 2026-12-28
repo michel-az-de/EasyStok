@@ -17,9 +17,14 @@ import css from './MenuDaConta.module.css'
 // pela janela, durante e depois da animação. Sem popover (navegador antigo) vale o `fixed` de antes.
 const COM_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype
 
+// A mesma largura máxima da `.camada` no CSS.
+const LARGURA_DA_CAMADA = 320
+
 function posicaoDaCamada(gatilho, lado) {
   const r = gatilho.getBoundingClientRect()
   if (lado === 'abaixo') return { top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) }
+  // Sem lugar ao lado (Menu do celular em pé): abre em cima do avatar, até 12 px da borda da tela.
+  if (window.innerWidth - r.right < 10 + LARGURA_DA_CAMADA + 12) return { left: r.left, bottom: window.innerHeight - r.top + 8, maxWidth: window.innerWidth - r.left - 12 }
   return { left: r.right + 10, bottom: Math.max(8, window.innerHeight - r.bottom) }
 }
 
@@ -88,7 +93,8 @@ export function MenuDaConta({ nome: nomeDaSessao, detalhe, aoSair, aoAbrirAjuda,
           <InterruptorTema />
           {children}
           {aoAbrirAjuda && <Botao variante="texto" icone="ajuda" aria-haspopup="dialog" className={css.ajuda} onClick={() => { fechar(); aoAbrirAjuda() }}>Ajuda</Botao>}
-          {aoSair && <Tooltip texto={tituloSair}><Botao icone="log-out" className={css.sair} onClick={aoSair}>{rotuloSair}</Botao></Tooltip>}
+          {aoSair && tituloSair && <p className={css.apoio}>{tituloSair}</p>}
+          {aoSair && <Botao icone="log-out" className={css.sair} onClick={aoSair}>{rotuloSair}</Botao>}
         </div>
       )}
     </div>

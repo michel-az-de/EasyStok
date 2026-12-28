@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { Numero, Numeros } from '../../../componentes/Numeros'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { Vazio } from '../../../componentes/Vazio'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Icone } from '../../../componentes/Icone'
@@ -12,7 +15,6 @@ import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
 import css from '../cardapio/abaCardapio.module.css'
 import { PreviaDasEtiquetas } from './etiqueta/PreviaDasEtiquetas'
 import tabela from './tabelaProducao.module.css'
-import producao from './producao.module.css'
 
 // M2 › Estoque do dia (M2.1, #1490). O que a Thati usa todo dia, lido do EasyStok: os alertas de
 // venda sem saldo (avisa, não trava; RN-48), o saldo em porções por prato e os lotes com o
@@ -22,17 +24,6 @@ const porcoes = (n) => (n === 1 ? '1 porção' : `${Number(n).toLocaleString('pt
 // #2439: o tom da situação vira só a cor do texto, no número do topo e na tabela.
 const TOM = { perigo: tabela.tomPerigo, atencao: tabela.tomAtencao, ok: tabela.tomOk, neutro: tabela.tomNeutro }
 const saldoDaPorcao = (s) => `${s.rotulo}: ${s.saldo}${s.descoberto > 0 ? ` (${s.descoberto} sem saldo)` : ''}`
-
-// #2235 (banca T1-1): o número que pede ação ganha a cor do estado, com o texto dizendo o porquê.
-function NumeroDoResumo({ rotulo, valor, tom, dica }) {
-  return (
-    <div className={tom ? TOM[tom] : undefined}>
-      <dt>{rotulo}</dt>
-      <dd>{valor}</dd>
-      {dica && <dd className={tabela.dica}>{dica}</dd>}
-    </div>
-  )
-}
 
 function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) {
   const opcoes = porcoesParaAjuste(alvo)
@@ -188,11 +179,15 @@ export function AbaEstoqueDoDiaApi() {
 
   return (
     <div className={css.aba}>
-      <dl className={tabela.numeros}>
-        <NumeroDoResumo rotulo="Porções disponíveis" valor={resumo.porcoes} tom={semPorcao ? 'perigo' : null} dica={semPorcao ? 'produza ou ajuste' : null} />
-        <NumeroDoResumo rotulo={resumo.vencidos === 1 ? 'Lote vencido' : 'Lotes vencidos'} valor={resumo.vencidos} tom={resumo.vencidos > 0 ? 'atencao' : null} dica={resumo.vencidos > 0 ? 'registre a perda' : null} />
-        <NumeroDoResumo rotulo="Vendas sem saldo" valor={resumo.vendasSemSaldo} tom={resumo.vendasSemSaldo > 0 ? 'atencao' : null} dica={resumo.vendasSemSaldo > 0 ? 'ajuste a contagem' : null} />
-      </dl>
+      <TopoDaTela>
+        <BotaoIcone rotulo="Atualizar estoque" icone="refresh-cw" onClick={estoque.recarregar} />
+      </TopoDaTela>
+      {/* #2235 (banca T1-1): o número que pede ação ganha a cor do estado, com o texto dizendo o porquê. */}
+      <Numeros className={tabela.tresNumeros}>
+        <Numero rotulo="Porções disponíveis" valor={resumo.porcoes} tom={semPorcao ? 'perigo' : undefined} apoio={semPorcao ? 'produza ou ajuste' : null} />
+        <Numero rotulo={resumo.vencidos === 1 ? 'Lote vencido' : 'Lotes vencidos'} valor={resumo.vencidos} tom={resumo.vencidos > 0 ? 'atencao' : undefined} apoio={resumo.vencidos > 0 ? 'registre a perda' : null} />
+        <Numero rotulo="Vendas sem saldo" valor={resumo.vendasSemSaldo} tom={resumo.vendasSemSaldo > 0 ? 'atencao' : undefined} apoio={resumo.vendasSemSaldo > 0 ? 'ajuste a contagem' : null} />
+      </Numeros>
       {estoque.estado === 'erro' && <p className={css.aviso} role="alert">
         O estoque não foi atualizado. Os saldos abaixo podem estar desatualizados. {estoque.erro}
         {' '}<Botao variante="texto" icone="refresh-cw" onClick={estoque.recarregar}>Recarregar estoque</Botao>
@@ -224,8 +219,8 @@ export function AbaEstoqueDoDiaApi() {
                     aoFecharAviso={estoque.fecharAviso}
                   />
                 ) : (
-                  <div className={`${css.acoes} ${producao.alertaAjustar}`}>
-                    <Botao variante="primario" icone="lapis" aria-label={`Ajustar contagem de ${a.nome}`} disabled={!a.sku} onClick={() => trocarAjuste(a.produtoId)}>Ajustar</Botao>
+                  <div className={css.acoes}>
+                    <Botao variante="secundario" icone="lapis" aria-label={`Ajustar contagem de ${a.nome}`} disabled={!a.sku} onClick={() => trocarAjuste(a.produtoId)}><span className="sr-no-celular">Ajustar</span></Botao>
                   </div>
                 )}
               </li>
@@ -239,8 +234,8 @@ export function AbaEstoqueDoDiaApi() {
         {estoque.pratos.length === 0 ? (
           <p className={css.descricao}>Nenhum prato com estoque cadastrado. Registre o primeiro lote em <a className={css.link} href={hashDoModulo('producao', 'producao')}>Produção do dia</a>.</p>
         ) : (
-          <div className={tabela.moldura}>
-            <table className={tabela.tabela} aria-labelledby="estoque-saldo">
+          <div className={`${tabela.moldura} ${tabela.solta}`}>
+            <table className={`${tabela.tabela} ${tabela.densa} ${tabela.saldos}`} aria-labelledby="estoque-saldo">
               <thead><tr><th scope="col">Prato</th><th scope="col" className={tabela.numero}>Saldo</th><th scope="col">Situação</th><th scope="col" className={tabela.colunaAcoes}>Ações</th></tr></thead>
                 {estoque.pratos.map((p) => {
                   const situacao = situacaoDoPrato(p)
@@ -257,11 +252,12 @@ export function AbaEstoqueDoDiaApi() {
                         <td data-rotulo="Saldo" className={`${tabela.numero} ${tabela.valor}`}>{porcoes(p.saldo)}</td>
                         {/* #2235 (banca T1-2) + #2439: ícone, texto e cor por estado, numa frase só. */}
                         <td data-rotulo="Situação">
-                          <span className={`${tabela.situacao} ${TOM[situacao.tom]}`}><Icone nome={situacao.icone} />{situacao.texto}</span>
+                          {/* A situação normal é texto discreto; ícone e cor ficam para o que foge dela. */}
+                          <span className={`${tabela.situacao} ${TOM[situacao.tom === 'ok' ? 'neutro' : situacao.tom]}`}>{situacao.tom !== 'ok' && <Icone nome={situacao.icone} />}{situacao.texto}</span>
                         </td>
                         <td className={tabela.colunaAcoes}>
                           {ajustando !== p.sku && <div className={tabela.acoes}>
-                            <Botao variante="secundario" icone="lapis" aria-label={`Ajustar contagem de ${p.nome}`} onClick={() => trocarAjuste(p.sku)}>Ajustar</Botao>
+                            <Botao variante="secundario" icone="lapis" aria-label={`Ajustar contagem de ${p.nome}`} onClick={() => trocarAjuste(p.sku)}><span className="sr-no-celular">Ajustar</span></Botao>
                           </div>}
                         </td>
                       </tr>
@@ -289,8 +285,8 @@ export function AbaEstoqueDoDiaApi() {
         {lotes.length === 0 ? (
           <p className={css.descricao}>Nenhum lote com saldo.</p>
         ) : (
-          <div className={tabela.moldura}>
-            <table className={tabela.tabela} aria-labelledby="estoque-lotes">
+          <div className={`${tabela.moldura} ${tabela.solta}`}>
+            <table className={`${tabela.tabela} ${tabela.densa} ${tabela.lotes}`} aria-labelledby="estoque-lotes">
               <thead><tr><th scope="col">Prato e lote</th><th scope="col" className={tabela.numero}>Quantidade</th><th scope="col">Validade</th><th scope="col" className={tabela.colunaAcoes}>Ações</th></tr></thead>
                 {lotes.map((l, i) => {
                   const validade = validadeDoLote(l)
@@ -315,12 +311,12 @@ export function AbaEstoqueDoDiaApi() {
                           {(podeReimprimir(l) || podeRegistrarPerda(l)) && !confirmandoPerda(l) && (
                             <div className={tabela.acoes}>
                               {podeRegistrarPerda(l) && (
-                                <Botao id={`perda-${l.itemEstoqueId}`} variante="secundario" icone="lixeira" disabled={lancandoPerda}
-                                  aria-label={`Lançar perda do lote ${l.codigo ?? ''} de ${l.prato}`} onClick={() => abrirPerda(l.itemEstoqueId)}>Lançar perda do lote</Botao>
+                                <BotaoIcone id={`perda-${l.itemEstoqueId}`} icone="lixeira" disabled={lancandoPerda}
+                                  rotulo={`Lançar perda do lote ${l.codigo ?? ''} de ${l.prato}`} dica="Lançar perda do lote" onClick={() => abrirPerda(l.itemEstoqueId)} />
                               )}
                               {podeReimprimir(l) && (
-                                <Botao variante="secundario" icone="printer" disabled={impressao !== null && !impressao.folha && !impressao.erro}
-                                  aria-label={`Etiquetas do lote ${l.codigo} de ${l.prato}`} onClick={() => reimprimir(l)}>Etiquetas</Botao>
+                                <BotaoIcone icone="printer" disabled={impressao !== null && !impressao.folha && !impressao.erro}
+                                  rotulo={`Etiquetas do lote ${l.codigo} de ${l.prato}`} dica="Etiquetas" onClick={() => reimprimir(l)} />
                               )}
                             </div>
                           )}

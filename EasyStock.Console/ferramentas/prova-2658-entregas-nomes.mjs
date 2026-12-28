@@ -82,6 +82,10 @@ await confere('E2: Pôr na viagem nomeia a cliente', () => {
   assert.equal(nome(cartao(pedido()), 'Pôr na viagem'), 'Pôr na viagem 1 a entrega de Ana Souza')
 })
 
+await confere('pedido sem endereço avisa que falta no pedido, sem culpar o cadastro da cliente', () => {
+  for (const endereco of [null, '', '  ']) assert.match(cartao(pedido({ endereco })), /Sem endereço no pedido/)
+})
+
 await confere('E2: Concluir e Cancelar chamado nomeiam o chamado', () => {
   const html = renderToStaticMarkup(h(Chamados, {
     chamados: [{ id: 'c1', texto: 'Buscar o pedido 12 na loja', abertoEm: '2026-11-15T10:00:00Z' }], ocupado: false, acoes,

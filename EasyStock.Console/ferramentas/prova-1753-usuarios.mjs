@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict'
 import {
-  botaoDe, botoesDe, campoDe, clicar, comTela, digitar, documento, elementos, enviar, escolher, esperar, guardado, marcar, resposta,
+  botaoDe, botoesDe, campoDe, clicar, comTela, descendentes, propsDe, digitar, documento, elementos, enviar, escolher, esperar, guardado, marcar, resposta,
   temCampo, textoDe, caixaDe,
 } from './tela-no-node.mjs'
 
@@ -301,19 +301,64 @@ conferir('reenvio no limite da hora explica o limite; as outras falhas dizem o q
 const { createElement: h } = await import('react')
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { AbaUsuarios, Pessoa, Convite } = await import('../src/features/gestao/usuarios/AbaUsuarios.jsx')
+const { flushSync } = await import('react-dom')
 const { ContextoEstado } = await import('../src/aplicacao/contextos.js')
 const AGORA = Date.parse('2026-10-26T12:00:00Z')
-const textoDoHtml = (html) => html.replace(/<[^>]+>/g, '').trim()
-const botoesDoHtml = (html) => [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((m) => textoDoHtml(m[1]))
-const linha = (usuario) => renderToStaticMarkup(h(Pessoa, {
-  usuario, perfis: PERFIS, meuId: 'eu', agora: AGORA, ocupado: false, suporte: false, aoAgir() {}, aoAbrirConfirmacao() {},
-}))
 // Oráculo próprio da prova: os rótulos que a dona lê em cada controle.
 const ROTULO = {
   reenviarConvite: 'Reenviar convite', marcarDona: 'Marcar como dona', desmarcarDona: 'Tirar a marca de dona', desativar: 'Desativar', reativar: 'Reativar',
 }
-// O botão do código de acesso não vem de `acoes` (#2201): a regra é do cliente e fica depois dos botões da API.
-const comCodigo = (botoes, usuario, suporte = false) => (podeGerarCodigo(usuario, 'eu', suporte) ? [...botoes, 'Gerar código de acesso'] : botoes)
+// #polimento: a linha mostra o lápis (troca de perfil), o "Gerar código" de quem nunca entrou e o menu "⋮" com o resto.
+// Oráculo próprio: só aparece no menu o que muda o estado atual da pessoa.
+const CABE = {
+  desativar: (u) => u.ativo, reativar: (u) => !u.ativo, marcarDona: (u) => !u.dona, desmarcarDona: (u) => u.dona === true,
+}
+// O botão do código de acesso não vem de `acoes` (#2201): a regra é do cliente; no menu, fica depois dos itens da API.
+const esperadoNaLinha = (usuario, suporte = false) => {
+  const codigo = podeGerarCodigo(usuario, 'eu', suporte)
+  const naLinha = codigo && !usuario.ultimoAcessoEm
+  const menu = CONTROLES_DA_LINHA.filter((c) => usuario.acoes[c] && c !== 'trocarPerfil' && (CABE[c]?.(usuario) ?? true)).map((c) => ROTULO[c])
+  if (codigo && !naLinha) menu.push('Gerar código de acesso')
+  const botoes = [
+    ...(naLinha ? [`Gerar código de acesso de ${usuario.nome}`] : []),
+    ...(usuario.acoes.trocarPerfil ? [`Trocar o perfil de ${usuario.nome}`] : []),
+    ...(menu.length ? [`Mais opções de ${usuario.nome}`] : []),
+  ]
+  return { botoes, menu }
+}
+// O Popover do menu mede a âncora; o DOM mínimo não desenha, então todo elemento responde um retângulo vazio.
+Object.getPrototypeOf(documento.body).getBoundingClientRect ??= () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 })
+// Folha fixa no rodapé (como no celular): o Popover não recalcula posição.
+globalThis.getComputedStyle ??= () => ({ position: 'fixed', getPropertyValue: () => '0' })
+const botaoCom = (tela, comeco) => elementos(tela, (no) => no.localName === 'button' && (no.getAttribute('aria-label') ?? '').startsWith(comeco))[0]
+const tocar = (botao) => { flushSync(() => propsDe(botao).onClick({ preventDefault() {}, stopPropagation() {} })) }
+const itensAbertos = () => descendentes(documento.body).filter((no) => no.nodeType === 1 && no.getAttribute('role')?.startsWith('menuitem'))
+// Abre o "⋮", devolve os rótulos e fecha.
+const lerMenu = async (tela) => {
+  const gatilho = botaoCom(tela, 'Mais opções de ')
+  if (!gatilho) return []
+  tocar(gatilho)
+  await esperar()
+  const itens = itensAbertos().map((no) => no.textContent.trim())
+  tocar(gatilho)
+  await esperar()
+  return itens
+}
+const noMenu = async (tela, rotulo) => {
+  tocar(botaoCom(tela, 'Mais opções de '))
+  await esperar()
+  const item = itensAbertos().find((no) => no.textContent.trim() === rotulo)
+  assert.ok(item, `sem "${rotulo}" no menu`)
+  tocar(item)
+}
+// Tudo o que a linha oferece agora: os botões dela e o que está dentro do menu.
+const oferecido = async (tela) => ({
+  botoes: elementos(tela, (no) => no.localName === 'button' && no.textContent !== 'Convidar pessoa').map((no) => no.getAttribute('aria-label') ?? no.textContent),
+  menu: await lerMenu(tela),
+})
+const naLinha = (usuario, fn) => comTela(h(Pessoa, {
+  usuario, perfis: PERFIS, meuId: 'eu', agora: AGORA, ocupado: false, suporte: false, aoAgir() {}, aoAbrirConfirmacao() {},
+}), async (tela) => { await esperar(); await fn(tela) })
 // A aba inteira, com a sessão de quem está na tela e a lista que a API devolve.
 const aba = (sessao) => h(ContextoEstado.Provider, { value: { sessao, agora: AGORA } }, h(AbaUsuarios))
 const naAba = async (sessao, { usuarios, perfis = PERFIS }, fn) => {
@@ -324,23 +369,38 @@ const naAba = async (sessao, { usuarios, perfis = PERFIS }, fn) => {
 }
 const alertasDe = (tela) => elementos(tela, (no) => no.getAttribute('role') === 'alert').map((no) => no.textContent)
 
-conferir('linha montada: em cada combinação de `acoes`, os botões e o seletor de perfil batem com a API', () => {
+await conferirAssincrono('linha montada: em cada combinação de `acoes`, o lápis, o código, o menu e o seletor de perfil batem com a API', async () => {
   for (let i = 0; i < 2 ** ACOES_DA_LINHA.length; i += 1) {
     const acoes = Object.fromEntries(ACOES_DA_LINHA.map((a, j) => [a, Boolean(i & (1 << j))]))
-    // Estado local variado de propósito: ele não pode ligar nem desligar botão nenhum.
-    const usuario = pessoa({ acoes, usuarioId: i % 2 ? 'eu' : 'ana', ativo: i % 3 !== 0, convite: { estado: i % 5 ? 'aceito' : 'pendente' } })
-    const html = linha(usuario)
-    const esperados = comCodigo(CONTROLES_DA_LINHA.filter((c) => acoes[c] && c !== 'trocarPerfil').map((c) => ROTULO[c]), usuario)
-    assert.deepEqual(botoesDoHtml(html), esperados, `combinação ${i}`)
-    assert.equal(html.includes('<select'), acoes.trocarPerfil, `combinação ${i}: seletor de perfil`)
+    // Estado local variado: ele só tira o que não muda nada (desativar quem já está fora); nunca liga o que a API negou.
+    for (let estado = 0; estado < 8; estado += 1) {
+      const usuario = pessoa({
+        acoes, usuarioId: i % 2 ? 'eu' : 'ana', ativo: Boolean(estado & 1), dona: Boolean(estado & 2),
+        ultimoAcessoEm: estado & 4 ? '2026-10-20T12:00:00Z' : null, convite: { estado: i % 5 ? 'aceito' : 'pendente' },
+      })
+      const rotulo = `combinação ${i}, estado ${estado}`
+      await naLinha(usuario, async (tela) => {
+        assert.deepEqual(await oferecido(tela), esperadoNaLinha(usuario), rotulo)
+        assert.equal(elementos(tela, (no) => no.localName === 'select').length, 0, `${rotulo}: o seletor só abre pelo lápis`)
+        const lapis = botaoCom(tela, 'Trocar o perfil de ')
+        if (lapis) tocar(lapis)
+        await esperar()
+        assert.equal(elementos(tela, (no) => no.localName === 'select').length, acoes.trocarPerfil ? 1 : 0, `${rotulo}: seletor de perfil`)
+      })
+    }
   }
 })
 
-conferir('linha montada: o selo "Dona" vem da marca da API, não do nome do perfil', () => {
-  const selo = /<span class="pilula marca">Dona<\/span>/
-  assert.match(linha(pessoa({ dona: true, perfil: 'Administração', perfilId: 'p-adm' })), selo)
-  assert.doesNotMatch(linha(pessoa({ dona: false, perfil: 'Administração', perfilId: 'p-adm' })), selo)
-  assert.doesNotMatch(linha(pessoa({ dona: false, perfil: 'Dona', perfilId: 'p-antigo' })), selo)
+await conferirAssincrono('linha montada: o selo "Dona" vem da marca da API, não do nome do perfil', async () => {
+  for (const [dados, quantos] of [
+    [{ dona: true, perfil: 'Administração', perfilId: 'p-adm' }, 1],
+    [{ dona: false, perfil: 'Administração', perfilId: 'p-adm' }, 0],
+    [{ dona: false, perfil: 'Dona', perfilId: 'p-antigo' }, 0],
+  ]) {
+    await naLinha(pessoa(dados), async (tela) => {
+      assert.equal(elementos(tela, (no) => no.localName === 'span' && no.textContent === 'Dona' && no.getAttribute('class')?.includes('pilula')).length, quantos, JSON.stringify(dados))
+    })
+  }
 })
 
 conferir('convite montado: só perfis atribuíveis, sem "como dona" antes de escolher o perfil, e o texto do Google', () => {
@@ -398,8 +458,8 @@ await conferirAssincrono('convite na aba: marcou "como dona" e trocou para Gerê
 await conferirAssincrono('suporte marca a primeira dona: confirma sem motivo (a política não pede) e o PUT vai sem ele', async () => {
   const ana = pessoa({ perfil: 'Administração', perfilId: 'p-adm', acoes: { ...nenhuma, marcarDona: true } })
   await naAba(SUPORTE, { usuarios: [ana] }, async (tela) => {
-    assert.equal(botaoDe(tela, 'Marcar como dona').getAttribute('aria-label'), 'Marcar Ana Souza como dona', 'o leitor de tela diz de quem é o botão (#3185)')
-    clicar(tela, 'Marcar como dona')
+    assert.ok(botaoCom(tela, 'Mais opções de Ana Souza'), 'o leitor de tela diz de quem é o menu (#3185)')
+    await noMenu(tela, 'Marcar como dona')
     await esperar()
     assert.equal(temCampo(tela, 'Motivo do suporte'), false, 'marcar não pede motivo, nem ao suporte')
     assert.equal(documento.activeElement?.textContent, 'Cancelar')
@@ -413,7 +473,7 @@ await conferirAssincrono('suporte marca a primeira dona: confirma sem motivo (a 
 await conferirAssincrono('suporte tira a marca de dona: o motivo é pedido, o erro fica ligado ao campo e o PUT leva o motivo', async () => {
   const ana = pessoa({ perfil: 'Administração', perfilId: 'p-adm', dona: true, acoes: { ...nenhuma, desmarcarDona: true } })
   await naAba(SUPORTE, { usuarios: [ana] }, async (tela) => {
-    clicar(tela, 'Tirar a marca de dona')
+    await noMenu(tela, 'Tirar a marca de dona')
     await esperar()
     const motivo = campoDe(tela, 'Motivo do suporte')
     assert.equal(documento.activeElement, motivo, 'o foco vai para o motivo')
@@ -440,9 +500,9 @@ await conferirAssincrono('suporte tira a marca de dona: o motivo é pedido, o er
 await conferirAssincrono('a dona tira a marca de outra: confirmação em grupo rotulado, foco em Cancelar, PUT com `dona: false` e sem motivo', async () => {
   const ana = pessoa({ perfil: 'Administração', perfilId: 'p-adm', nivel: 'Admin', dona: true, acoes: { ...nenhuma, desmarcarDona: true } })
   await naAba(SESSAO, { usuarios: [ana] }, async (tela) => {
-    assert.deepEqual(botoesDe(tela).filter((b) => b !== 'Convidar pessoa'), ['Tirar a marca de dona'])
-    assert.equal(botaoDe(tela, 'Tirar a marca de dona').getAttribute('aria-label'), 'Tirar a marca de dona de Ana Souza', 'o leitor de tela diz de quem é o botão (#3185)')
-    clicar(tela, 'Tirar a marca de dona')
+    // Nunca entrou e é administradora: a dona não gera código para ela.
+    assert.deepEqual(await oferecido(tela), { botoes: ['Mais opções de Ana Souza'], menu: ['Tirar a marca de dona'] }, 'o leitor de tela diz de quem é o menu (#3185)')
+    await noMenu(tela, 'Tirar a marca de dona')
     await esperar()
     assert.equal(temCampo(tela, 'Motivo do suporte'), false, 'fora do suporte não há motivo')
     const [grupo] = elementos(tela, (no) => no.localName === 'fieldset')
@@ -477,7 +537,7 @@ const selosDona = (tela) => elementos(tela, (no) => no.localName === 'span' && n
 await conferirAssincrono('recusa da API na marca: a frase do código aparece, nada fica marcado e a confirmação só fecha em Cancelar', async () => {
   const ana = pessoa({ perfil: 'Atendimento', nivel: 'Operador', acoes: { ...nenhuma, marcarDona: true } })
   await comMarcaRecusada('DONA_NAO_ADMIN', () => naAba(SESSAO, { usuarios: [ana] }, async (tela) => {
-    clicar(tela, 'Marcar como dona')
+    await noMenu(tela, 'Marcar como dona')
     clicar(tela, 'Marcar Ana como dona')
     await esperar()
     assert.deepEqual(alertasDe(tela), ['Não deu para marcar como dona: Só quem tem o perfil Administração pode ser dona. Troque o perfil antes.'])
@@ -490,14 +550,14 @@ await conferirAssincrono('recusa da API na marca: a frase do código aparece, na
     assert.ok(grupo.contains(documento.activeElement), 'e o foco fica dentro dela')
     clicar(tela, 'Cancelar')
     await esperar()
-    assert.deepEqual(botoesDe(tela).filter((b) => b !== 'Convidar pessoa'), comCodigo(['Marcar como dona'], ana), 'cancelar devolve a linha ao que era')
+    assert.deepEqual(await oferecido(tela), esperadoNaLinha(ana), 'cancelar devolve a linha ao que era')
   }))
 })
 
 await conferirAssincrono('recusa da API ao tirar a marca pelo suporte: a confirmação fica aberta com o motivo escrito', async () => {
   const ana = pessoa({ perfil: 'Administração', perfilId: 'p-adm', nivel: 'Admin', dona: true, acoes: { ...nenhuma, desmarcarDona: true } })
   await comMarcaRecusada('ULTIMA_DONA', () => naAba(SUPORTE, { usuarios: [ana] }, async (tela) => {
-    clicar(tela, 'Tirar a marca de dona')
+    await noMenu(tela, 'Tirar a marca de dona')
     await esperar()
     digitar(tela, 'Motivo do suporte', 'pedido da dona por telefone')
     clicar(tela, 'Tirar a marca de dona de Ana')
@@ -509,7 +569,7 @@ await conferirAssincrono('recusa da API ao tirar a marca pelo suporte: a confirm
     await esperar()
     assert.equal(temCampo(tela, 'Motivo do suporte'), false)
     // O suporte também pode gerar código para Administração; a confirmação aberta esconde o botão, o cancelar o devolve.
-    assert.deepEqual(botoesDe(tela).filter((b) => b !== 'Convidar pessoa'), comCodigo(['Tirar a marca de dona'], ana, true))
+    assert.deepEqual(await oferecido(tela), esperadoNaLinha(ana, true))
   }))
 })
 

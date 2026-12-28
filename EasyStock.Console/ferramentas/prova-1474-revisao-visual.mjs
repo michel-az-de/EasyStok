@@ -347,6 +347,11 @@ await confere('C8 barra lateral leva às rotas de módulo', () => {
 await confere('C19 faixa de CEP com máscara', () => {
   assert.equal(formato.faixaDeCep('05500000', '05599999'), '05500-000 a 05599-999')
 })
+await confere('complemento: só o número solto ganha "apto"', () => {
+  assert.equal(formato.complementoNaTela('71'), 'apto 71')
+  assert.equal(formato.complementoNaTela('12B'), 'apto 12B')
+  for (const texto of ['2º andar', '2° andar', '3ª casa', 'ap 39', 'bloco B']) assert.equal(formato.complementoNaTela(texto), texto)
+})
 
 // ── Segunda rodada (K1 a K9) ────────────────────────────────────────────────
 const abertura = await import('../src/dominio/aberturaDaLoja.js')

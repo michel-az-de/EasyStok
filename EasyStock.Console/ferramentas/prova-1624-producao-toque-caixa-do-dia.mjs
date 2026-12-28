@@ -826,7 +826,8 @@ await confere('Caixa do dia: quem não é gerente não vê fechar nem estornar; 
   g.caixa = caixaCom(dia({ aberto: true, saldoInicial: 100, totalEntradasExtras: 20, saldoEsperado: 120, movimentos }))
   const operador = montar(AbaCaixaApi)
   await operador.assentar()
-  const botoes = (t) => doTipo(t.arvore, 'Botao').map(texto)
+  // O "Estornar" passou para o menu ⋮ da linha: conta o botão e o item de menu.
+  const botoes = (t) => [...doTipo(t.arvore, 'Botao').map(texto), ...doTipo(t.arvore, 'MenuDeAcoes').flatMap((m) => m.props.itens.map((i) => i.rotulo))]
   assert.ok(botoes(operador).includes('Lançamento'))
   assert.ok(!botoes(operador).some((b) => /Fechar o caixa|Estornar/.test(b)), 'fechar e estornar são da dona ou gerente')
   assert.match(limpo(operador.arvore), /Somente a gerência pode fechar o caixa e estornar lançamentos\./)
@@ -921,7 +922,8 @@ await confere('Caixa do dia: erro ao estornar fica junto dos lançamentos, não 
   }))
   const t = montar(AbaCaixaApi)
   await t.assentar()
-  doTipo(t.arvore, 'Botao').find((b) => texto(b) === 'Estornar').props.onClick()
+  // "Estornar" agora é item do menu ⋮ da linha.
+  doTipo(t.arvore, 'MenuDeAcoes')[0].props.itens.find((i) => i.rotulo === 'Estornar').aoEscolher()
   await doTipo(t.renderizar(), 'PromptEstorno')[0].props.aoConfirmar('lancei errado')
   t.renderizar()
   const movimentacao = andar(t.arvore, (n) => n.props?.['aria-label'] === 'Movimentação do caixa')[0]
@@ -1017,7 +1019,8 @@ await confere('#2078 B15: lançamentos do mais recente para o mais antigo', asyn
   await t.assentar()
   const movimentacao = andar(t.arvore, (n) => n.props?.['aria-label'] === 'Movimentação do caixa')[0]
   const titulos = doTipo(doTipo(movimentacao, 'ul')[0], 'li').map((li) => texto(doTipo(li, 'strong')[0]))
-  assert.deepEqual(titulos, ['Pagamento de pedido', 'Despesa', 'Pagamento de pedido', 'Suprimento'])
+  // Como no Extrato, o título é o nome do lançamento ("Gás"); a categoria desceu para o apoio.
+  assert.deepEqual(titulos, ['Pagamento de pedido', 'Gás', 'Pagamento de pedido', 'Suprimento'])
 })
 
 await confere('#2078 E6: o número herói é a gaveta, à frente, com o total da API com um nome só', async () => {

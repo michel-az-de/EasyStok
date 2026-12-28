@@ -14,7 +14,7 @@ import { pedirAjuda } from '../../aplicacao/pedirAjuda'
 import { TrilhoDoConsole } from './TrilhoDoConsole'
 import { MenuDoTrilho } from './MenuDoTrilho'
 import { Vazio } from '../../componentes/Vazio'
-import { atalhosDiretos, buscarDestinosDoConsole, filtrarModulos, modulosDoHall, tituloDoHall } from '../../dominio/modulos'
+import { NOME_INICIO, atalhosDiretos, buscarDestinosDoConsole, filtrarModulos, modulosDoHall, tituloDoHall } from '../../dominio/modulos'
 import {
   alternarFavoritoDoHall, favoritosDoHall, moverModuloDoHall, moverPainelDoHall,
   ordenarModulosDoHall, ordenarPaineisDoHall, FOCOS_DO_HALL,
@@ -79,7 +79,8 @@ function CartaoModulo({ modulo, favorito, organizar, arrastavel, movimentos, ind
           <span className={css.nome}>{modulo.nome}</span>
         </a>
         {/* #2232 (H7): o cartão inteiro é o link, então não leva seta. (H8): todo cartão tem linha de estado. */}
-        {pendencia && <span className={css.pendencia} data-atencao={pendencia.atencao || undefined}><LinhaComNumero linha={linhaDoCartao(modulo.id, pendencia)} /></span>}
+        {pendencia ? <span className={css.pendencia} data-atencao={pendencia.atencao || undefined}><LinhaComNumero linha={linhaDoCartao(modulo.id, pendencia)} /></span>
+          : <span className={css.pendencia}>{modulo.resumo}</span>}
         {rostos && !organizar && <RostosDaFila rostos={rostos} />}
         {/* #1810: as telas de cada área ficam na busca e no menu do módulo; o cartão só leva à área. */}
       </> : <>
@@ -120,7 +121,7 @@ export function HallDeModulos(props) {
   return <HallPersonalizado key={chavePreferencia ?? 'visita'} {...props} chavePreferencia={chavePreferencia} />
 }
 
-function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, painel = null, chavePreferencia }) {
+function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, painel = null, painelFinal = null, chavePreferencia }) {
   const { permite, aoSair, notificacoes, busca: buscaDaCasa, conta, acoes } = useAcessoModulos()
   const [busca, setBusca] = useState('')
   const [organizar, setOrganizar] = useState(false)
@@ -215,6 +216,12 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
       <header className={css.topo}>
         {/* #2232 (H1): uma marca só no canto, a da loja. #3417: sem o trilho, o Menu abre o trilho num modal. */}
         <div className={css.inicioDoTopo}><MenuDoTrilho onde="hall" fonteApi={fonteApi} aoAbrirAjuda={pedirAjuda} /><Marca compacta /></div>
+        {/* O topo dos módulos: título e apoio à esquerda, ícones à direita. #2232 (M3): o resumo do dia saiu do menu do
+            Atendimento e mora aqui. */}
+        <div className={css.cabeca}>
+          <h1 className={css.titulo}>{tituloDoHall(agora)}</h1>
+          {fonteApi && <ResumoDoDia fontes={fontes} ids={idsDoPulso} />}
+        </div>
         <div className={css.acoes}>
           {buscaDaCasa}
           {ajuda}
@@ -223,29 +230,20 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
               #2232 (H2): o tema mora no mesmo menu, como no Balcão, e sai do topo do Início. */}
           <div className={css.contaNoTopo}>
             <MenuDaConta lado="abaixo" nome={conta?.nome ?? sessao?.usuario?.nome} detalhe={conta?.casa} aoSair={aoSair} aoAbrirAjuda={pedirAjuda}
-              rotuloSair={rotuloDoSair(sessao?.persistente)} />
+              rotuloSair={rotuloDoSair(sessao?.persistente)}
+              tituloSair={sessao?.persistente ? 'Este aparelho permanece conectado ao fechar o navegador. Saia ao trocar de pessoa.' : undefined} />
           </div>
         </div>
       </header>
-      <main className={css.conteudo}>
-        <div className={css.abertura}>
-          <div className={css.cabeca}>
-            <h1 className={css.titulo} tabIndex={-1} data-inicio-tela id="conteudo-principal">{tituloDoHall(agora)}</h1>
-            {/* #2232 (M3): o resumo do dia saiu do menu do Atendimento e mora aqui. */}
-            {fonteApi && <ResumoDoDia fontes={fontes} ids={idsDoPulso} />}
-            {sessao?.persistente && <p className={css.apoio}>Este aparelho permanece conectado. Ao trocar de pessoa, use Sair no menu da conta.</p>}
-            {modulos.length === 0 && !busca && <output>Seu perfil não tem módulos liberados. Peça à administração da loja para revisar seu acesso.</output>}
-          </div>
-          <div className={css.busca}>
-            {/* #2232 (H4): a lupa é decorativa; o rótulo do campo continua sendo o nome. */}
-            <div className={css.campoBusca}>
-              <CampoTexto ref={buscaRef} rotulo="Buscar módulo ou tela" tipo="search" className={css.entradaBusca}
-                placeholder="Ex.: insumos, caixa ou entregas" value={busca}
-                onChange={(evento) => setBusca(evento.target.value)} />
-              <MarcaIcone nome="buscar" tamanho={20} className={css.lupa} />
-            </div>
-            {/* #2258 (A10): sem resultado o aviso traz o único botão de limpar. #3012: com resultado, o X do campo limpa. */}
-          </div>
+      <main className={css.conteudo} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={NOME_INICIO}>
+        {modulos.length === 0 && !busca && <output>Seu perfil não tem módulos liberados. Peça à administração da loja para revisar seu acesso.</output>}
+        {/* #2232 (H4): a lupa é decorativa; o rótulo do campo continua sendo o nome. #2258 (A10): sem resultado o aviso traz o
+            único botão de limpar. #3012: com resultado, o X do campo limpa. */}
+        <div className={css.campoBusca}>
+          <CampoTexto ref={buscaRef} rotulo="Buscar módulo ou tela" rotuloOculto tipo="search" className={css.entradaBusca}
+            placeholder="Buscar módulo ou tela" value={busca}
+            onChange={(evento) => setBusca(evento.target.value)} />
+          <MarcaIcone nome="buscar" tamanho={20} className={css.lupa} />
         </div>
         {/* #3013: no celular os módulos ficam logo abaixo da busca, com a linha de estado do cartão. */}
         {!buscando && !organizar && <FaixaDeAtalhos modulos={modulos} estadoDe={(id) => { const linha = estadoDoCartao(id, fontes); return linha && linhaDoCartao(id, linha) }} />}
@@ -253,6 +251,7 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
           podeFecharCaixa={acoes?.gerenciarCaixa === true} aoMover={moverPainel} />}
         {/* #1608: o que fazer agora vem antes da lista de módulos. Quem compõe é o App. */}
         {!buscando && painel}
+        {!buscando && !organizar && fonteApi && <MesaDoDia fontes={fontes} verPedidos={verPedidos} aoTentarDeNovo={atualizarPulso} />}
         {!buscando && favoritos.length > 0 && <nav className={css.rotina} aria-label="Favoritos da sua rotina">
           <div className={css.cabecaRotina}><span className={css.rotinaTitulo}>Favoritos</span></div>
           <ul className={css.linksRotina}>{favoritos.map((modulo) => <li key={modulo.id}>
@@ -322,10 +321,10 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
             </div>}
           </DragOverlay>
         </DndContext>}
-        {!buscando && !organizar && fonteApi && <MesaDoDia fontes={fontes} verPedidos={verPedidos} aoTentarDeNovo={atualizarPulso} />}
+        {!buscando && !organizar && painelFinal}
         {!buscando && !organizar && todos.length > 0 && <div className={css.rodapeHall}>
           {anterior && <Botao variante="texto" onClick={() => desfazer(ajustarRef)}>Desfazer</Botao>}
-          <Botao ref={ajustarRef} variante="texto" onClick={() => setPersonalizando(true)}><MarcaIcone nome="configuracoes" tamanho={20} />Ajustar tela inicial</Botao>
+          <Botao ref={ajustarRef} variante="texto" icone="ajustar" onClick={() => setPersonalizando(true)}>Ajustar tela inicial</Botao>
           {/* #3457: Respostas prontas saiu daqui. Desde o trilho único (#3004) ela é item do trilho, com a mesma
               regra de acesso, no desktop e no menu do celular; a vaga foi para o link do Radar (teto de 20 controles). */}
           {/* #2232 (H10): Configurações é link de rodapé. */}

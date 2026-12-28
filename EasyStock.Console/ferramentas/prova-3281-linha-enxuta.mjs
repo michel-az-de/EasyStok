@@ -25,10 +25,11 @@ const browser = await chromium.launch({ headless: true })
 const erros = []
 const falhas = []
 
-async function preparar(largura) {
+async function preparar(largura, { aoListar, rascunho } = {}) {
   const movel = largura < 700
   const contexto = await browser.newContext({ viewport: { width: largura, height: movel ? 844 : 1080 }, isMobile: movel, hasTouch: movel, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { id: 'dona', nome: 'Dona de teste' } })))
+  if (rascunho) await contexto.addInitScript((id) => sessionStorage.setItem('easystok.rascunhos.pedido:empresa:dona', JSON.stringify({ [id]: { itens: [{ sku: 'prato-1', quantidade: 1 }] } })), rascunho)
   const acoes = Object.fromEntries(['verPedidos', 'atenderConversas', 'editarAtendimento', 'verCadastrosClientes', 'verCadastrosProdutos', 'verCadastrosFornecedores', 'verCadastrosFinanceiros'].map((n) => [n, true]))
   await contexto.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -38,6 +39,7 @@ async function preparar(largura) {
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
+    if (path === '/api/clientes' && aoListar) return ok(...aoListar(new URL(route.request().url()).searchParams))
     if (path === '/api/clientes') return ok(clientes, { meta: { total: clientes.length, totalCount: clientes.length, page: 1, limit: 20, gastoTotalDaCarteira: 50000 } })
     return ok([], { meta: { totalCount: 0, total: 0, page: 1, limit: 20 } })
   })
@@ -94,9 +96,15 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
       assert.match(tres, /cliente vip/, 'tag na coluna Sinais')
     }
     // Legenda em texto, não só em title.
-    const legenda = await page.getByText(/Fiel: 5 compras ou mais/).first().innerText()
-    assert.match(legenda, /Recorrente: 2 a 4/, 'legenda do estágio')
-    assert.match(legenda, /da carteira/, 'legenda do percentual da carteira')
+    // O "?" subiu para o topo da tela; no celular ele mora em "Mais opções da tela".
+    const mais = page.getByRole('button', { name: 'Mais opções da tela' })
+    if (await mais.count()) await mais.click()
+    const ajuda = page.getByRole('button', { name: 'Como ler o estágio e o gasto' })
+    await ajuda.scrollIntoViewIfNeeded() // o painel do "?" fecha se a página rolar no próprio clique
+    await ajuda.click()
+    assert.match(await page.getByText(/Fiel: 5 compras ou mais/).first().innerText(), /Recorrente: 2 a 4/, 'legenda do estágio')
+    assert.match(await page.getByText(/A barra do gasto/).first().innerText(), /da carteira/, 'legenda do percentual da carteira')
+    await page.keyboard.press('Escape')
     const alvo = await linha(page, 2).getByRole('button', { name: `Novo pedido de ${nomeDe(2)}` }).boundingBox()
     assert.ok(alvo.height >= (largo ? 36 : 48) - 0.5, `alvo da ação ${alvo.height}px`)
     const m = await rolagem(page)
@@ -125,6 +133,50 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
     await contexto.close()
   })
 }))
+await item('1024: reclamação aberta aparece junto do nome quando Sinais some', async () => {
+  const { contexto, page } = await preparar(1024)
+  await linha(page, 2).waitFor()
+  assert.equal(await linha(page, 2).locator('td:first-child').getByText('Reclamação', { exact: true }).isVisible(), true, 'pílula no nome')
+  for (const texto of ['3 notas', 'whatsapp']) assert.equal(await linha(page, 2).locator('td:first-child').getByText(texto, { exact: true }).isVisible(), true, `${texto} no nome`)
+  assert.deepEqual(await transbordo(page), [], 'texto de cada célula cabe nela')
+  await contexto.close()
+})
+// O pedido começado se vê na linha em toda largura: no botão por extenso ou no selo ao lado do nome.
+await Promise.all([1440, 1024, 390].map((largura) => item(`${largura}: pedido começado aparece na linha`, async () => {
+  const { contexto, page } = await preparar(largura, { rascunho: idDe(3) })
+  await linha(page, 3).waitFor()
+  const continuar = linha(page, 3).getByRole('button', { name: `Continuar pedido de ${nomeDe(3)}`, exact: true })
+  assert.equal(await continuar.count(), 1, 'o nome do botão diz que é para continuar')
+  const visiveis = async (n) => [await linha(page, n).getByText('Pedido começado', { exact: true }).filter({ visible: true }).count(), await linha(page, n).getByText('Continuar pedido', { exact: true }).filter({ visible: true }).count()]
+  assert.deepEqual(await visiveis(3), largura >= 1280 ? [0, 1] : [1, 0], 'um aviso só, escrito')
+  assert.deepEqual(await visiveis(2), [0, 0], 'sem rascunho não há aviso')
+  assert.ok((await rolagem(page)).pagina <= 0, 'sem rolagem da página')
+  await contexto.close()
+})))
+await item('1024: cliente inativo com pedido começado não ganha o selo, porque a linha não tem como continuar', async () => {
+  const comInativo = clientes.map((c) => c.id === idDe(3) ? { ...c, ativo: false } : c)
+  const { contexto, page } = await preparar(1024, { rascunho: idDe(3), aoListar: () => [comInativo, { meta: { total: 4, totalCount: 4, page: 1, limit: 20, gastoTotalDaCarteira: 50000 } }] })
+  await linha(page, 3).waitFor()
+  assert.equal(await linha(page, 2).getByRole('button', { name: `Novo pedido de ${nomeDe(2)}`, exact: true }).count(), 1, 'a ativa oferece o pedido')
+  assert.equal(await linha(page, 3).getByRole('button', { name: /pedido de /i }).count(), 0, 'a inativa não oferece')
+  assert.equal(await linha(page, 3).getByText('Pedido começado', { exact: true }).count(), 0, 'nem avisa')
+  await contexto.close()
+})
+await item('Recompra: a página 2 que esvaziou volta para a 1', async () => {
+  let total = 21
+  const meta = (pagina) => ({ meta: { total, totalCount: total, page: pagina, limit: 20, gastoTotalDaCarteira: 50000 } })
+  const { contexto, page } = await preparar(1440, { aoListar: (p) => { const pagina = Number(p.get('page')); if (pagina > 1) total = 20; return [pagina > 1 ? [] : clientes, meta(pagina)] } })
+  await linha(page, 3).waitFor()
+  await page.getByRole('tab', { name: 'Recompra', exact: true }).click()
+  await page.getByText('Página 1', { exact: true }).waitFor()
+  await linha(page, 3).waitFor()
+  const segunda = page.waitForResponse((r) => r.url().includes('/api/clientes') && new URL(r.url()).searchParams.get('page') === '2')
+  await page.getByRole('button', { name: 'Próxima', exact: true }).click()
+  await segunda
+  await page.getByText('Página 2', { exact: true }).waitFor({ state: 'detached' })
+  await linha(page, 3).waitFor()
+  await contexto.close()
+})
 await browser.close()
 if (erros.length) falhas.push(`erros de página: ${erros.slice(0, 3).join(' | ')}`)
 if (falhas.length) { console.log(`\n${falhas.length} falha(s)`); process.exit(1) }

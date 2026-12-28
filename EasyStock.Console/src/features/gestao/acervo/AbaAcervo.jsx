@@ -3,6 +3,13 @@ import { useAcervo, useMiniaturaAcervo } from '../../../aplicacao/useAcervo'
 import { AVISO_APP_NAO_BAIXA, estaNoApp } from '../../../componentes/aplicativo'
 import { salvarImagem } from '../../../componentes/salvarImagem'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { Icone } from '../../../componentes/Icone'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
+import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
+import { Secao } from '../../../componentes/Secao'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Modal } from '../../../componentes/Modal'
@@ -71,7 +78,9 @@ export function AbaAcervo() {
   const a = useAcervo()
   const [busca, setBusca] = useState('')
   const [filtros, setFiltros] = useState({})
-  const semFiltro = !busca && !Object.values(filtros).some(Boolean)
+  // Com que filtro a lista atual foi respondida: o campo muda antes de a resposta chegar.
+  const [resposta, setResposta] = useState({ imagens: a.imagens, filtros: a.filtros })
+  if (resposta.imagens !== a.imagens) setResposta({ imagens: a.imagens, filtros: a.filtros })
   useEffect(() => {
     const tempo = setTimeout(() => a.setFiltros({ ...filtros, busca }), 300)
     return () => clearTimeout(tempo)
@@ -141,36 +150,46 @@ export function AbaAcervo() {
       originalId: pai?.id ?? null, canvaUrl: pai?.canvaUrl ?? null, solicitacaoId: f.get('solicitacaoId') || null }
     await executar(() => a.api.adicionarImagem(f.get('file'), dados), 'Imagem guardada. Confira esta versão antes de aprovar.')
   }
-  return <section className={css.raiz}>
-    <p className={css.descricaoAba}>Fotos dos produtos e suas porções.</p>
+  const bancoVazio = !a.carregando && !a.erro && !a.imagens.length && !Object.values(resposta.filtros).some(Boolean) && !a.pagina
+  return <section className={css.raiz} aria-label="Banco de imagens">
+    <TopoDaTela>
+      <BotaoIcone rotulo="Atualizar acervo" icone="refresh-cw" disabled={a.ocupado || a.carregando} onClick={() => a.carregar().catch((e) => a.setErro(e.message))} />
+      <Explicacao rotulo="Como funciona o banco de imagens">
+        <p>Fotos dos produtos e suas porções. O original é preservado: cada edição entra como nova versão e precisa de aprovação antes de ir para um prato.</p>
+      </Explicacao>
+      <Botao icone="conversa" disabled={a.ocupado} onClick={() => { setSolicitacaoId(crypto.randomUUID()); setDialogo('solicitar') }}>Solicitar imagem</Botao>
+      {!bancoVazio && <Botao variante="primario" icone="mais" disabled={a.ocupado} onClick={() => setDialogo('upload')}>Adicionar imagem</Botao>}
+    </TopoDaTela>
     {a.erro && <p role="alert" className={css.erro}>{a.erro}</p>}
     {aviso && <p role="status">{aviso}</p>}
     {a.aviso && <p role="status">{a.aviso}</p>}
     <FotosCardapio acervo={a} aoEscolherPrato={escolherImagemParaPrato} />
-    <SugestoesDoAcervo acervo={a} />
-    {/* #2424: as ações do acervo moram com o acervo; o topo da tela fica só com as fotos dos produtos. */}
-    <div className={css.cabecalho}><h3>Originais e versões do acervo</h3>
-      <div className={css.acoes}><Botao disabled={a.ocupado || a.carregando} onClick={() => a.carregar().catch((e) => a.setErro(e.message))}>Atualizar acervo</Botao><Botao disabled={a.ocupado} onClick={() => { setSolicitacaoId(crypto.randomUUID()); setDialogo('solicitar') }}>Solicitar imagem</Botao><Botao variante="primario" disabled={a.ocupado} onClick={() => setDialogo('upload')}>Adicionar imagem</Botao></div></div>
-    <label className={css.campo}>Buscar em todo o acervo<input value={busca} disabled={a.ocupado} onChange={(e) => setBusca(e.target.value)} placeholder="Título da imagem" /></label>
-    <div className={css.filtros}>{[
-      ['origem', 'Origem da imagem', [['Fotografia', 'Foto real'], ['IA', 'Imagem gerada'], ['Canva', 'Exportação Canva']]],
-      ['natureza', 'Natureza da imagem', [['Produto', 'Imagem de produto'], ['Comunicacao', 'Peça de comunicação'], ['NaoClassificada', 'Classificação pendente']]],
-      ['formato', 'Formato da imagem', formatos.map((f) => [f, f])],
-      ['itemId', 'Produto vinculado', a.itens.map((i) => [i.cardapioItemId, i.nome])],
-      ['canal', 'Uso confirmado', Object.entries(canaisAcervo)],
-    ].map(([campo, titulo, opcoes]) => <label className={css.campo} key={campo}>{titulo}<select value={filtros[campo] || ''} disabled={a.ocupado} onChange={(e) => setFiltros({ ...filtros, [campo]: e.target.value })}><option value="">Todos</option>{opcoes.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></label>)}</div>
-    {a.carregando ? <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 5)">Carregando acervo…</EsqueletoDeLista> : <div className={`${css.grade} ${css.originais}`}>
-      {a.imagens.map((i) =>
-        <button type="button" disabled={a.ocupado} key={i.id} aria-pressed={selecionada === i.id} className={`${css.cartao} ${selecionada === i.id ? css.ativo : ''}`} onClick={() => { selecionar(i.id); setDialogo(null) }}>
-          <Foto imagem={i} /><strong>{i.titulo}</strong><span>{i.origem} · {i.formato} · {i.aprovadoEm ? 'Aprovada' : 'Em revisão'}</span>
-        </button>)}
-      {!a.imagens.length && (semFiltro
-        ? <Vazio titulo="Nenhuma imagem no banco ainda" acao={<Botao variante="primario" onClick={() => setDialogo('upload')}>Adicionar imagem</Botao>}>Envie a primeira foto de um prato.</Vazio>
-        : <p>Nenhuma imagem nos filtros selecionados.</p>)}
-    </div>}
-    <div className={css.acoes}><Botao disabled={!a.pagina || a.carregando || a.ocupado} onClick={() => a.setPagina(a.pagina - 1)}>Anterior</Botao><span>Página {a.pagina + 1}</span><Botao disabled={a.imagens.length < 60 || a.carregando || a.ocupado} onClick={() => a.setPagina(a.pagina + 1)}>Próxima</Botao></div>
+    <Secao titulo="Originais e versões do acervo">
+      {!bancoVazio && <BarraDeFiltros className={css.filtros}>
+        <CampoTexto type="search" data-lupa rotulo="Buscar em todo o acervo" placeholder="Buscar em todo o acervo" value={busca} disabled={a.ocupado} onChange={(e) => setBusca(e.target.value)} />
+        {[
+          ['origem', 'Origem', 'da imagem', [['Fotografia', 'Foto real'], ['IA', 'Imagem gerada'], ['Canva', 'Exportação Canva']]],
+          ['natureza', 'Natureza', 'da imagem', [['Produto', 'Imagem de produto'], ['Comunicacao', 'Peça de comunicação'], ['NaoClassificada', 'Classificação pendente']]],
+          ['formato', 'Formato', 'da imagem', formatos.map((f) => [f, f])],
+          ['itemId', 'Produto', 'vinculado', a.itens.map((i) => [i.cardapioItemId, i.nome])],
+          ['canal', 'Uso', 'confirmado', Object.entries(canaisAcervo)],
+        ].map(([campo, titulo, resto, opcoes]) => <CampoSelecao key={campo} rotulo={<span>{titulo}<span className="sr"> {resto}</span></span>} value={filtros[campo] || ''} disabled={a.ocupado}
+          onChange={(e) => setFiltros({ ...filtros, [campo]: e.target.value })}
+          opcoes={[{ valor: '', rotulo: 'Todos' }, ...opcoes.map(([valor, rotulo]) => ({ valor, rotulo }))]} />)}
+      </BarraDeFiltros>}
+      {a.carregando ? <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 5)">Carregando acervo…</EsqueletoDeLista> : <div className={`${css.grade} ${css.originais}`}>
+        {a.imagens.map((i) =>
+          <button type="button" disabled={a.ocupado} key={i.id} aria-pressed={selecionada === i.id} className={`${css.cartao} ${selecionada === i.id ? css.ativo : ''}`} onClick={() => { selecionar(i.id); setDialogo(null) }}>
+            <Foto imagem={i} /><strong>{i.titulo}</strong><span>{i.origem} · {i.formato}{i.aprovadoEm ? '' : ' · Em revisão'}</span>
+          </button>)}
+        {!a.imagens.length && !a.erro && (bancoVazio
+          ? <Vazio icone="imagem" centro titulo="Nenhuma imagem no banco ainda" acao={<Botao variante="primario" icone="mais" onClick={() => setDialogo('upload')}>Adicionar imagem</Botao>}>Envie a primeira foto de um prato.</Vazio>
+          : <p>Nenhuma imagem nos filtros selecionados.</p>)}
+      </div>}
+      {(a.pagina > 0 || a.imagens.length >= 60) && <div className={css.acoes}><Botao disabled={!a.pagina || a.carregando || a.ocupado} onClick={() => a.setPagina(a.pagina - 1)}>Anterior</Botao><span>Página {a.pagina + 1}</span><Botao disabled={a.imagens.length < 60 || a.carregando || a.ocupado} onClick={() => a.setPagina(a.pagina + 1)}>Próxima</Botao></div>}
+    </Secao>
     {imagem && <section ref={detalhe} tabIndex={-1} className={css.detalhe} aria-label="Ficha da imagem">
-      <div><h3>{imagem.titulo}</h3><p>{imagem.origem === 'IA' ? 'Imagem ilustrativa gerada por IA.' : imagem.origem} Original preservado. Uma edição deve ser adicionada como nova versão.</p>
+      <div><h3>{imagem.titulo}</h3><p>{imagem.origem === 'IA' ? 'Imagem ilustrativa gerada por IA.' : `${imagem.origem}.`} Original preservado. Uma edição deve ser adicionada como nova versão.</p>
       <div className={css.acoes}><Botao disabled={a.ocupado || estaNoApp()} onClick={() => a.baixar(imagem.id, (blob) => salvarImagem(blob, imagem.titulo))}>Baixar original para Canva</Botao>
         <Botao onClick={() => setDialogo('canva')}>Vincular design Canva</Botao>
         {imagem.canvaUrl && <><a href={imagem.canvaUrl} target="_blank" rel="noopener noreferrer">Abrir design no Canva</a><Botao onClick={() => setDialogo('retorno')}>Adicionar versão do Canva</Botao></>}
@@ -201,11 +220,14 @@ export function AbaAcervo() {
       {historico.map((h) => <p key={h.id}>{new Date(h.criadoEm).toLocaleString('pt-BR')} · {h.galeria ? 'Galeria' : 'Capa'} · <a href={a.fotoUrl(h.url)} target="_blank" rel="noopener noreferrer">Ver arquivo publicado</a></p>)}
       </div><div><VisualFoto imagem={imagem} previa={previa} />{previa.erro && <Botao onClick={previa.tentar}>Tentar prévia novamente</Botao>}</div>
     </section>}
+    <SugestoesDoAcervo acervo={a} />
     <ProducaoAcervo acervo={a} />
-    <section><h3>Fila de produção</h3><p>Solicitações ficam registradas para execução assistida com as referências do acervo.</p>
+    <details className={css.recolhida} open={a.solicitacoes.length > 0 || undefined}>
+      <summary><h2>Fila de produção</h2><span>{a.solicitacoes.length || null}</span><Icone nome="chevron-down" tamanho={20} /></summary>
+      <div className={css.acoes}><Explicacao rotulo="O que é a fila de produção"><p>Solicitações ficam registradas para execução assistida com as referências do acervo.</p></Explicacao></div>
       {a.solicitacoes.map((s) => <details key={s.id}><summary>{a.itens.find((i) => i.cardapioItemId === s.itemId)?.nome || 'Item'} · {s.formato} · {s.concluidoEm ? 'Concluída; revisar resultado' : 'Pendente'}</summary><p className={css.texto}>{s.brief}</p><p>Referências: {JSON.parse(s.referenciasJson).map((id) => a.imagens.find((i) => i.id === id)?.titulo || id).join(', ') || 'Nenhuma'}</p><small>Solicitação: {s.id}{s.briefingId && ` · Briefing: ${s.briefingId}`}</small></details>)}
-      {!a.solicitacoes.length && <p>Nenhuma solicitação registrada.</p>}
-    </section>
+      {!a.solicitacoes.length && <p className={css.vazioCurto}>Nenhuma solicitação registrada.</p>}
+    </details>
     {dialogo && <Modal titulo={({ upload: 'Adicionar original', retorno: 'Adicionar exportação do Canva', canva: 'Vincular design', aprovar: 'Aprovar esta versão', publicar: 'Conferir publicação', escolherImagem: pratoAlvo ? `Imagem para ${pratoAlvo.nome}` : 'Imagem para o prato', solicitar: 'Solicitar nova imagem', uso: 'Confirmar adequação ao canal', classificar: 'Classificar imagem' })[dialogo]} aoFechar={a.ocupado ? undefined : () => setDialogo(null)}>
       {a.erro && <p role="alert" className={css.erro}>{a.erro}</p>}
       {(dialogo === 'upload' || dialogo === 'retorno') && <form ref={formArquivo} className={css.formulario} onSubmit={enviarArquivo} onInput={(e) => setPassou(algumCampoPassaDoLimite(e.currentTarget, LIMITES_ARQUIVO))}>

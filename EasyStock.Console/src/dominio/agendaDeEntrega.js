@@ -20,8 +20,8 @@ export function janelaEncerrada({ data, fim }, agora) {
   return `${String(horas).padStart(2, '0')}:${String(minutos).padStart(2, '0')}` >= hhmm(fim)
 }
 
-export const ocupacaoDaJanela = ({ ocupadas, capacidade }) =>
-  `${ocupadas} ${ocupadas === 1 ? 'ocupada' : 'ocupadas'} de ${capacidade}`
+// A mesma conta se escreve igual no Painel e na Agenda.
+export const ocupacaoNaTela = (ocupadas, capacidade) => `${ocupadas} de ${capacidade} ocupadas`
 
 // "12h00 às 14h00", "12h às 14h" e "12:00 - 14:00" sob "12:00–14:00" não dizem nada novo.
 const HORARIO = /(\d{1,2})\s*(?:[:h]\s*(\d{2})?)/g

@@ -1,5 +1,9 @@
 import { useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
+import { CampoTexto } from '../../../componentes/Campo'
+import { Secao } from '../../../componentes/Secao'
+import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Icone } from '../../../componentes/Icone'
 import { filtrarCardapio } from '../../../dominio/vitrineCardapio'
@@ -38,16 +42,15 @@ export function FotosCardapio({ acervo: a, aoEscolherPrato }) {
   const fotos = a.itens.filter(i => a.fotoUrl(i.fotoUrl))
   const encontradas = filtrarCardapio(fotos, busca)
   const grupos = agruparApresentacoes(encontradas.map(i => ({ ...i, sku: i.cardapioItemId, porcoes: i.porcoes > 0 ? [i.cardapioItemId] : [] })))
-  return <section className={css.fotosCardapio} aria-label="Fotos do cardápio">
-    <h3>Fotos do cardápio</h3>
-    <label className={css.buscaFotos}>
-      <span className="sr">Buscar foto por nome, categoria ou porção</span>
-      <Icone nome="busca" tamanho={20} />
-      <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por nome, categoria ou porção" />
-    </label>
+  const semFoto = a.itens.length - fotos.length
+  return <Secao titulo="Fotos do cardápio" className={css.fotosCardapio}
+    apoio={!a.carregando && !a.erro && fotos.length > 0 && semFoto > 0 ? `${semFoto} sem foto de capa` : undefined}>
+    {fotos.length > 0 && <BarraDeFiltros>
+      <CampoTexto type="search" data-lupa rotulo="Buscar foto por nome, categoria ou porção" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por nome, categoria ou porção" />
+    </BarraDeFiltros>}
     {a.carregando ? <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 5)">Carregando fotos…</EsqueletoDeLista> : a.erro ? <div className={css.acoes}><p>Não foi possível carregar as fotos agora.</p><Botao onClick={() => a.carregar().catch((e) => a.setErro(e.message))}>Tentar de novo</Botao></div> : <>
       <div className={css.gradeFotos}>{grupos.map(grupo => <FotosDoGrupo key={grupo.nome + grupo.itens[0].cardapioItemId} grupo={grupo} fotoUrl={a.fotoUrl} aoEscolherPrato={aoEscolherPrato} ocupado={a.ocupado} />)}</div>
-      {!encontradas.length && <p>{fotos.length ? 'Nenhuma foto encontrada para esta busca.' : 'Os produtos ainda não têm foto de capa.'}</p>}
+      {!encontradas.length && <div className={css.semRecuo}><Vazio variante="linha" titulo={fotos.length ? 'Nenhuma foto encontrada para esta busca.' : 'Os produtos ainda não têm foto de capa.'} /></div>}
     </>}
-  </section>
+  </Secao>
 }

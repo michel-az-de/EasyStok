@@ -54,3 +54,50 @@ select.controle {
 .erro { margin: var(--e-1) 0 0; font-size: var(--t-apoio); color: var(--erro); font-weight: 600; }
 .controle[aria-invalid='true'] ~ .dica { color: var(--erro); font-weight: 600; }
 @media (max-width: 759px), (pointer: coarse) { .controle { font-size: 1rem; } }
+
+/* Barra de filtros (componentes/BarraDeFiltros): a casca é do campo inteiro, com o rótulo dentro, à esquerda do valor.
+   Parado não tem contorno: o rótulo, a seta e a lupa (tinta 2) dizem que é campo. A borda fica transparente, e não
+   ausente, para o alto contraste do sistema desenhá-la. */
+:global([data-filtros]) .campo {
+  position: relative; display: flex; align-items: center; gap: var(--e-2); box-sizing: border-box;
+  min-height: var(--toque); padding-inline: var(--e-3) 0;
+  border: var(--b-1) solid transparent; border-radius: var(--r-1); background: var(--preenchimento);
+  transition: background-color var(--dur-curta) var(--ease-padrao), border-color var(--dur-curta) var(--ease-padrao);
+}
+:global([data-filtros]) .campo:hover:not(:focus-within, :has(:disabled)) { background: var(--preenchimento-forte); }
+:global([data-filtros]) .campo:focus-within { background: var(--papel); border-color: var(--tinta-3); outline: var(--b-1) solid var(--tinta-3); }
+:global([data-filtros]) .campo:has(:disabled) { background: transparent; border: var(--b-1) dashed var(--linha-forte); }
+:global([data-filtros]) .rotulo {
+  flex: none; align-self: stretch; display: flex; align-items: center; margin: 0 0 0 calc(-1 * var(--e-3)); padding-inline-start: var(--e-3); font-weight: 500; white-space: nowrap;
+}
+/* Rótulo e valor cobrem a casca de ponta a ponta: a folga da direita é do próprio campo, que também recebe o toque. */
+:global([data-filtros]) .controle {
+  flex: 1 1 auto; align-self: stretch; height: auto; min-height: 0; padding-block: 0; padding-inline: 0 var(--e-3);
+  border: 0; border-radius: 0; background-color: transparent; font-size: var(--t-apoio);
+}
+:global([data-filtros]) select.controle { padding-inline-end: calc(var(--e-3) + 20px + var(--e-1)); background-image: none; }
+:global([data-filtros]) .controle:is(:hover, :focus, :focus-visible):not(:disabled) { background-color: transparent; outline: none; }
+/* A busca troca o rótulo escrito pela lupa; o texto de exemplo diz o que dá para procurar e o rótulo segue para o leitor. */
+:global([data-filtros]) .campo:has([data-lupa]) { padding-inline: 0; }
+:global([data-filtros]) .controle[data-lupa] { padding-inline-start: calc(var(--e-3) + 18px + var(--e-2)); }
+:global([data-filtros]) .campo:has([data-lupa])::before {
+  content: ''; position: absolute; left: var(--e-3); pointer-events: none; width: 18px; height: 18px; background-color: var(--tinta-2);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20.5 20.5-4.5-4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20.5 20.5-4.5-4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* A seta do select na linha de filtros é a mesma do Combobox ao lado: um sentido, um desenho. */
+:global([data-filtros]) .campo:has(select)::after {
+  content: ''; position: absolute; right: var(--e-3); pointer-events: none; width: 20px; height: 20px; background-color: var(--tinta-2);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+:global([data-filtros]) .campo:has([data-lupa]) .rotulo {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%);
+}
+@media (max-width: 759px) {
+  /* Duas colunas no celular: o rótulo sobe para cima do valor, na mesma casca. */
+  :global([data-filtros]) .campo:not(:has([data-lupa])) { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; }
+  :global([data-filtros]) .rotulo { flex: 1 0 auto; align-items: flex-end; font-size: var(--t-micro); }
+  :global([data-filtros]) .campo:not(:has([data-lupa])) .controle { flex: 1 0 auto; }
+  :global([data-filtros]) .controle { font-size: 1rem; line-height: var(--lh-compacto); }
+}

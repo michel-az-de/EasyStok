@@ -255,6 +255,12 @@ export function mascaraCep(valor) {
 // Faixa de CEP da zona de frete (#1474): "05500-000 a 05599-999", não os oito dígitos crus.
 export const faixaDeCep = (inicio, fim) => `${mascaraCep(inicio)} a ${mascaraCep(fim)}`
 
+// O complemento como se lê: só o número solto ganha "apto"; "ap 39", "bloco B" e "casa 2" já dizem o que são.
+export function complementoNaTela(valor) {
+  const texto = String(valor ?? '').trim()
+  return /^\d+(?![\dºª°])/.test(texto) ? `apto ${texto}` : texto
+}
+
 // Endereço em string só, formato da massa: "Rua X, 412, apto 71, Bairro,
 // CEP" (seção 2). `partesDoEndereco` separa para o cadastro rápido editar
 // campo a campo; `enderecoDasPartes` junta de volta na mesma ordem.

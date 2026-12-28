@@ -9,10 +9,10 @@
 }
 .topoPagina {
   display: flex; align-items: center; gap: var(--e-3); flex-wrap: wrap;
-  padding: var(--e-3) var(--e-4); border-bottom: 0;
-  flex-shrink: 0;
+  padding: var(--e-3) var(--e-4); flex-shrink: 0;
 }
-.topoPagina h1 { margin: 0; font-size: var(--t-forte); font-weight: 700; flex: 1; }
+.topoPagina h2 { margin: 0; font-size: var(--t-forte); font-weight: 700; flex: 1; }
+.topoPagina > .chipsFiltro { flex: none; flex-wrap: nowrap; }
 .horaTopo { font-family: var(--f-dado); color: var(--tinta-2); font-size: var(--t-apoio); }
 
 .aviso {
@@ -25,11 +25,15 @@
 
 .filtros {
   display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap;
-  padding: var(--e-3) var(--e-4); border-bottom: var(--b-1) solid var(--linha); flex-shrink: 0;
+  padding: var(--e-2) var(--e-4); flex-shrink: 0;
 }
+.dias { display: flex; gap: var(--e-2); }
+.dias + .chipsFiltro { padding-left: var(--e-3); border-left: var(--b-1) solid var(--linha); }
+.situacaoFila { display: flex; align-items: center; gap: var(--e-3); margin-left: auto; }
 
+/* No pé do quadro: em cima, o aviso empurraria os cartões debaixo do ponteiro ao começar o arrasto. */
 .feedbackArrasto {
-  display: flex; align-items: flex-start; gap: var(--e-2); flex-shrink: 0;
+  order: 1; display: flex; align-items: flex-start; gap: var(--e-2); flex-shrink: 0;
   min-height: 2.6em; padding: 0 var(--e-4); color: var(--tinta-2);
   font-size: var(--t-apoio); line-height: 1.4;
 }
@@ -40,12 +44,12 @@
    Entregue). As cinco cabem inteiras na janela que o topo abre (1280 px):
    com 280 px de mínimo a coluna Entregue saía cortada pela borda. Abaixo de
    220 px por coluna, rola na horizontal. */
-.colunas { display: flex; gap: var(--e-3); padding: 0 var(--e-4) var(--e-4); overflow-x: auto; flex: 1; min-height: 0; }
+.colunas { display: flex; gap: var(--e-3); padding: 0 var(--e-4); overflow-x: auto; flex: 1; min-height: 0; }
 .coluna {
   display: flex; flex-direction: column; gap: var(--e-2); min-width: 220px; flex: 1 1 0;
   /* Moldura invisível que o arrasto acende (issue #7): 2 px já reservados,
      então destacar a coluna não empurra cartão nenhum. */
-  padding: var(--e-1); padding-bottom: calc(var(--toque) + var(--e-2));
+  padding: var(--e-1);
   border: var(--b-2) dashed transparent; border-radius: var(--r-2); position: relative;
   transition: background-color var(--dur-curta) var(--ease-padrao), border-color var(--dur-curta) var(--ease-padrao),
     opacity var(--dur-curta) var(--ease-padrao);
@@ -55,6 +59,8 @@
  color: var(--tinta); font-weight: 700; display: flex; align-items: center; gap: var(--e-1);
 }
 .contagem { font-family: var(--f-dado); }
+/* O rodapé da dica só existe enquanto se arrasta; parado, a lista vai até o fim. */
+.colunas[data-arrastando] .coluna { padding-bottom: calc(var(--toque) + var(--e-2)); }
 
 /* Entregue recolhido (RN-30/UC-04): mesmo desenho tipográfico de "coluna h2",
    só que em botão, porque a coluna vira contagem que abre com um toque. #2326: o texto alinha no
@@ -88,7 +94,7 @@
 }
 
 .cabecaCartao { display: flex; align-items: center; gap: var(--e-2); }
-.numeroCartao { font-family: var(--f-corpo); font-size: var(--t-titulo); font-weight: 700; line-height: 1.35; }
+.numeroCartao { font-family: var(--f-corpo); font-size: var(--t-titulo); font-weight: 700; line-height: 1.35; text-wrap: pretty; }
 /* #1899: o código curto do EasyStok vira referência pequena ao lado de "Comanda N". */
 .referencia { margin-left: var(--e-1); font-size: var(--t-apoio); font-weight: 400; color: var(--tinta-2); }
 
@@ -268,7 +274,6 @@ escritos e desliga as animações, inclusive a volta do overlay. */
    olho de quem lê a fila; a cor e o texto já dizem se a fila está ligada. */
 
 .chipsFiltro { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; flex: 1; }
-.topoPagina > .chipsFiltro { flex: none; flex-wrap: nowrap; }
 
 /* #2258 (auditoria K1): de 641 a 1100 px as cinco colunas não cabem lado a lado e a última (Saiu) ficava
    cortada atrás da rolagem lateral. Viram grade de duas colunas e descem em linhas. Abaixo de 641 px segue
@@ -276,6 +281,13 @@ escritos e desliga as animações, inclusive a volta do overlay. */
 @media (min-width: 641px) and (max-width: 1100px) {
   .colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; overflow-x: hidden; }
   .coluna { min-width: 0; }
+  /* Em duas colunas há uma segunda fileira: o rodapé da coluna fica reservado, ou ela pula ao pegar o cartão. */
+  .coluna { padding-bottom: calc(var(--toque) + var(--e-2)); }
+}
+
+/* Tablet em pé: os chips de linha descem inteiros para a segunda linha. */
+@media (min-width: 641px) and (max-width: 900px) {
+  .filtros > .chipsFiltro { order: 1; flex: 1 1 100%; padding-left: 0; border-left: 0; }
 }
 
 .faixaColunas { display: none; }
@@ -284,12 +296,20 @@ escritos e desliga as animações, inclusive a volta do overlay. */
   .topoPagina { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--e-1) var(--e-2); padding: var(--e-2) var(--e-3); }
   .topoPagina > .chipsFiltro { justify-content: flex-end; }
   .topoPagina > .aoVivo { grid-row: 2; grid-column: 1 / -1; padding-right: 56px; }
-  .horaTopo { grid-row: 2; grid-column: 2; justify-self: end; }
-  .filtros { padding: var(--e-2) var(--e-3); }
+  .topoPagina > .horaTopo { display: block; grid-row: 2; grid-column: 2; justify-self: end; }
+  .filtros { padding: var(--e-1) var(--e-3); gap: var(--e-1); }
+  .dias { gap: var(--e-1); }
+  .situacaoFila { gap: var(--e-1); }
+  /* Com via para imprimir, a situação desce inteira: o botão começa alinhado com os dias, não solto no meio. */
+  .situacaoFila:has(> .gavetaCanhotos) { flex: 1 1 100%; }
+  .situacaoFila > .gavetaCanhotos { margin-right: auto; }
+  /* No celular o aparelho já mostra a hora; o "Ao vivo" fica escrito. */
+  .horaTopo { display: none; }
+  .dias + .chipsFiltro { padding-left: 0; border-left: 0; }
   .feedbackArrasto { padding-inline: var(--e-3); }
   /* #2663: a faixa de chips ocupa a linha inteira e a gaveta de canhotos desce; sem isso a gaveta
      espremia os chips em 70 px e só "Toda" aparecia. */
-  .filtros > .chipsFiltro { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; min-width: 0; padding-bottom: var(--e-1); }
+  .filtros > .chipsFiltro { order: 1; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; min-width: 0; padding-bottom: var(--e-1); }
   .filtros > .chipsFiltro > button { flex: none; }
   .colunas { padding-inline: var(--e-3); gap: var(--e-2); }
   .coluna { flex: 0 0 calc(100vw - 56px); min-width: 0; }
@@ -307,13 +327,12 @@ escritos e desliga as animações, inclusive a volta do overlay. */
   .faixaContagem { font-family: var(--f-dado); font-size: var(--t-apoio); font-weight: 700; }
   .faixaRotulo { font-size: var(--t-micro); line-height: 1.15; text-align: center; overflow-wrap: normal; }
   .coluna { scroll-margin-inline-start: var(--e-3); }
+  /* A faixa acima já diz nome e contagem; o título fica só para o leitor de tela. */
+  .coluna h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-.gavetaCanhotos {
-  display: inline-flex; align-items: center; gap: var(--e-2);
-  padding: var(--e-1) var(--e-1) var(--e-1) var(--e-3); border-radius: var(--r-pilula);
-  background: var(--marca-claro); color: var(--marca); font-weight: 700; font-size: var(--t-apoio);
-  animation: dicaEntrar var(--dur-media) var(--ease-saida);
-}
+.gavetaCanhotos { display: inline-flex; align-items: center; gap: var(--e-2); font-size: var(--t-apoio); animation: dicaEntrar var(--dur-media) var(--ease-saida); }
+/* Fundo de botão, para não parecer um aviso entre os filtros cinza. */
+.gavetaCanhotos > span > button { --preenchimento: light-dark(var(--papel), var(--preenchimento-forte)); }
 .cozinhaEmDia { margin: 0 var(--e-4); color: var(--tinta-2); font-size: var(--t-apoio); }
 /* #1899: texto de situação como <output> (role status nativo), em bloco como o <p> que substituiu. */
 .textoStatus { display: block; }

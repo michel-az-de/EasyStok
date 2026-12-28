@@ -39,6 +39,11 @@ await contexto.route('**/api/**', async route => {
   const mapa = registros[recurso]
   assert.ok(mapa, path)
   if (req.method() === 'GET') {
+    if (!id && recurso === 'fornecedores') {
+      // Resposta atrasada: entre apagar a busca e a lista chegar, a tela ainda tem o resultado anterior.
+      await new Promise(r => setTimeout(r, 300))
+      if (url.searchParams.get('search') === 'xyz') return route.fulfill({ json: { data: [], meta: { total: 0 } } })
+    }
     if (!id) return route.fulfill({ json: { data: [...mapa.values()], meta: { total: mapa.size } } })
     const item = mapa.get(id)
     return route.fulfill({ json: { data: recurso === 'clientes' ? { cliente: item, alteracoes: [] } : item } })
@@ -97,6 +102,14 @@ try {
   // Fornecedor com pedido aberto: o 400 fica no Modal, em frase legível, e nada fecha.
   await pagina.goto(`${base}?tela=fornecedores`)
   await linha('Moinho Aberto').waitFor()
+  // Apagar uma busca sem resultado não desmonta os filtros nem tira o foco do campo.
+  const campo = pagina.locator('#cadastros-painel input').first()
+  await campo.fill('xyz')
+  await pagina.getByText('Nenhum resultado para esta busca', { exact: true }).waitFor()
+  const antes = await campo.elementHandle()
+  await campo.fill('')
+  await linha('Moinho Aberto').waitFor()
+  assert.equal(await antes.evaluate(e => e.isConnected && document.activeElement === e), true, 'O campo de busca segue montado e com foco')
   await pagina.getByRole('button', { name: 'Editar Moinho Aberto', exact: true }).click()
   editor = pagina.getByRole('dialog', { name: 'Editar fornecedor', exact: true }); await editor.waitFor()
   await editor.getByRole('button', { name: 'Inativar', exact: true }).click()

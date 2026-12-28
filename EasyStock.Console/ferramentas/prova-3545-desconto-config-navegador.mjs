@@ -14,6 +14,8 @@ const context = await browser.newContext({ viewport: { width: 1280, height: 1000
 const erros = [], gravacoes = []
 let statusConfig = 200
 let configuracao = { descontoPrimeiroPedidoPercentual: null, descontoPrimeiroPedidoAte: null }
+let janelas = [], soltarGravacao = null
+const mudancasDeJanela = []
 await context.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-local', expiraEm: Date.now() + 3600000, empresa: { id: '11111111-1111-4111-8111-111111111111' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona' } })))
 await context.route('**/api/**', async (route) => {
   const r = route.request(), path = new URL(r.url()).pathname
@@ -28,6 +30,12 @@ await context.route('**/api/**', async (route) => {
   if (path === '/api/auth/google/config') return ok({ habilitado: false })
   if (path === '/api/notificacoes/badge') return ok({ count: 0 })
   if (path === '/api/minha-vitrine/entrega/raio') return route.fulfill({ status: 404, json: { error: { message: 'Sem rota.' } } })
+  if (path === '/api/minha-vitrine/entrega/janelas' && r.method() === 'GET') return ok(janelas)
+  if (/\/entrega\/janelas\/[^/]+\/ativa$/.test(path)) {
+    mudancasDeJanela.push(path)
+    await new Promise((soltar) => { soltarGravacao = soltar })
+    return ok({})
+  }
   if (r.method() !== 'GET') throw new Error(`Escrita inesperada ${r.method()} ${path}`)
   return ok([])
 })
@@ -127,6 +135,30 @@ try {
   await page.waitForFunction(() => !document.body.innerText.includes('O desconto não carregou'))
   assert.equal(await secao.getByLabel('Percentual (%)').isDisabled(), false)
   assert.equal(await page.getByRole('button', { name: 'Tentar de novo' }).count(), 0)
+
+  // (i) Janelas, só com o teclado: sem janela cadastrada, desistir de criar devolve o foco ao botão que abriu o formulário.
+  await page.getByRole('tab', { name: /^Horários/ }).click()
+  const novaJanela = page.getByRole('button', { name: 'Nova janela', exact: true })
+  await novaJanela.press('Enter')
+  await page.getByRole('button', { name: 'Criar janela', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter')
+  await novaJanela.waitFor()
+  // O foco volta depois de o botão reaparecer: espera por ele; sem voltar, a cobrança abaixo falha.
+  await novaJanela.and(page.locator(':focus')).waitFor({ timeout: 3000 }).catch(() => {})
+  assert.equal(await novaJanela.evaluate((e) => e === document.activeElement), true, 'desistir da primeira janela perdeu o foco')
+  // (j) enquanto uma gravação corre, o menu das janelas fica desligado: a escolha feita ali seria descartada sem aviso.
+  janelas = [['j1', '12:00:00', '14:00:00'], ['j2', '18:00:00', '20:00:00']].map(([id, horaInicio, horaFim]) => ({ id, diaDaSemana: 1, horaInicio, horaFim, capacidadeMaxima: 4, ativa: true, label: '' }))
+  await page.reload()
+  const menuDaJanela = (faixa) => page.getByRole('button', { name: `Mais opções da janela ${faixa}`, exact: true })
+  await menuDaJanela('12h00 às 14h00').click()
+  await page.getByRole('menuitem', { name: 'Pausar', exact: true }).click()
+  // A gravação chegou à API e segue presa: só então o menu da outra janela é medido.
+  for (const fim = Date.now() + 3000; !mudancasDeJanela.length && Date.now() < fim;) await page.waitForTimeout(50)
+  await menuDaJanela('18h00 às 20h00').and(page.locator(':disabled')).waitFor({ timeout: 3000 }).catch(() => {})
+  assert.equal(mudancasDeJanela.length, 1)
+  assert.equal(await menuDaJanela('18h00 às 20h00').isDisabled(), true, 'o menu da outra janela continuou ligado durante a gravação')
+  soltarGravacao()
+  await page.waitForFunction(() => ![...document.querySelectorAll('button')].some((b) => b.disabled && /^Mais opções da janela/.test(b.getAttribute('aria-label') ?? '')))
 
   assert.deepEqual(erros.filter((e) => !/403|404|500/u.test(e)), [])
   console.log('OK: (a) vazio sem inventar; (d) sem data barra a gravação; (e) 0,001 e 1.000 recusados; (b) corpo exato; (c) valores da API; desligar manda 0; (f) 403 e 404 sem seção; (g) 500 com alerta; (h) tentar de novo habilita o formulário, falha de novo mantém alerta e botão, 403 tira a seção. HTTP controlado, não a API real.')

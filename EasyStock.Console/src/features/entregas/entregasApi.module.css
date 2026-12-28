@@ -8,8 +8,6 @@
 .abaInterna[aria-selected='true'], .abaInterna[aria-selected='true']:hover { background: transparent; color: var(--marca); border-bottom-color: var(--marca); font-weight: 700; }
 .painel { display: flex; flex-direction: column; gap: var(--e-4); min-width: 0; }
 .secao { display: flex; flex-direction: column; gap: var(--e-2); }
-/* #1868: "Organizar transportes" esticava sozinho numa linha de 1.060 px, centralizado. */
-.acaoDoDia { align-self: flex-start; }
 .secao h3 { margin: 0; font-size: var(--t-forte); font-weight: 700; color: var(--tinta); }
 .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-2); }
 .cartao {
@@ -39,11 +37,8 @@
 .edicaoJanela { display: flex; flex-direction: column; gap: var(--e-2); }
 .erroCampo { margin: 0; color: var(--erro); font-size: var(--t-apoio); }
 .campoData { min-width: 150px; }
-.cabecalhoDoDia {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: var(--e-3); flex-wrap: wrap;
-  padding-bottom: var(--e-2); border-bottom: var(--b-1) solid var(--linha);
-}
-.cabecalhoDoDia p { margin: 0; }
+/* O toque no campo vale a altura toda, não só a linha do texto. */
+:is(.campoData, .controlesAgenda) input[type='date'] { min-height: var(--toque); }
 .dataDoDia { font-weight: 700; color: var(--tinta); }
 .dataDoDia::first-letter { text-transform: uppercase; }
 .janelaDoDia { display: flex; flex-direction: column; gap: var(--e-3); }
@@ -58,11 +53,15 @@
 .painelDia { display: flex; flex-direction: column; gap: var(--e-4); min-width: 0; }
 .painelDia .lista { gap: 0; }
 .painelDia .cartao { padding: var(--e-3) 0; background: transparent; border: 0; border-bottom: var(--b-1) solid var(--linha); border-radius: 0; }
+.painelDia .cartao:last-child { border-bottom: 0; }
 .painelDia .cartao .linha > svg { flex-shrink: 0; }
 .painelDia .cartao p { margin: 0; overflow-wrap: anywhere; }
-.painelDia .cartao > .linha:first-child .cresce { font-weight: 700; flex-basis: 12rem; }
+.painelDia .cartao > .linha:first-child .cresce { font-weight: 600; flex-basis: 12rem; }
 .painelDia .janelaDoDia .lista { display: flex; gap: 0; }
-.painelDia .cabecalhoDoDia { gap: var(--e-2); }
+/* Linha do dia: data, contagem e selo à esquerda; dia e impressão à direita. */
+.linhaDoDia { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-4); }
+.cabecalhoDoDia { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); }
+.cabecalhoDoDia p { margin: 0; }
 .escolhaDoDia > .campoData { flex: 1 1 140px; min-width: 140px; max-width: 160px; }
 .escolhaDoDia [role='radiogroup'] button { padding-inline: var(--e-3); }
 .impressaoDoDia { position: relative; max-width: 100%; }
@@ -70,10 +69,10 @@
 .impressaoDoDia summary {
   display: inline-flex; align-items: center; gap: var(--e-2); min-height: var(--toque); padding: 0 var(--e-4);
   list-style: none; cursor: pointer; font-size: var(--t-apoio); font-weight: 600; color: var(--tinta);
-  background: var(--papel); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-2);
+  background: var(--preenchimento); border: var(--b-1) solid transparent; border-radius: var(--r-1);
 }
 .impressaoDoDia summary::-webkit-details-marker { display: none; }
-.impressaoDoDia summary:hover { background: var(--preenchimento); }
+.impressaoDoDia summary:hover { background: var(--preenchimento-forte); }
 .impressaoDoDia summary:focus-visible { outline: var(--anel-foco); outline-offset: 2px; }
 .impressaoDoDia > .linha {
   animation: global(surgir) var(--dur-media) var(--ease-saida) both;
@@ -82,23 +81,36 @@
 }
 .impressaoDoDia > .linha button { white-space: nowrap; }
 
-/* #2418: o painel do dia em cartões (layout aprovado, claro e escuro pelos tokens). */
-.painelDia .secao > .linha > h3, .painelDia .secao > h3 { font-size: var(--t-titulo); font-weight: 800; }
-.painelDia .cabecalhoDoDia { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding-bottom: 0; border-bottom: 0; }
-.painelDia .dataDoDia { font-size: var(--t-titulo); font-weight: 800; }
-.gradeJanelas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--e-3); }
-.janelaDoDia, .vazioCartao, .cartaoChamar, .cartaoChamado {
-  background: var(--papel); border: var(--b-1) solid var(--linha); border-radius: var(--r-3);
+/* O painel do dia em linhas: sem cartão, um divisor entre os blocos. */
+.painelDia .secao > .linha > h3, .painelDia .secao > h3 { font-size: var(--t-forte); }
+.painelDia .dataDoDia { font-size: var(--t-titulo); }
+.gradeJanelas { display: flex; flex-direction: column; }
+.painelDia .janelaDoDia { gap: 0; padding: var(--e-1) 0; border-top: var(--b-1) solid var(--linha); container: janela / inline-size; }
+.cartaoChamado { background: var(--preenchimento); border-radius: var(--r-2); }
+.painelDia > .secao + .secao, .painelDia > .cartaoChamar { padding-top: var(--e-3); border-top: var(--b-1) solid var(--linha); }
+.janelaDoDia h4 { margin: 0; font-size: var(--t-forte); font-weight: 700; color: var(--tinta); }
+.faixaHoras { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--tinta); }
+.cotar { margin-left: auto; }
+/* Pedido: nome e situação juntos, endereço embaixo; valor e ação à direita quando há largura. */
+.painelDia .cartao.pedido { display: grid; grid-template-columns: minmax(0, 1fr) var(--toque); grid-template-areas: 'quem quem' 'onde reagendar' 'fim reagendar'; gap: var(--e-1) var(--e-3); padding: var(--e-2) 0; border-bottom: 0; border-top: var(--b-1) solid var(--linha); line-height: var(--lh-compacto); }
+.quem { grid-area: quem; }
+.painelDia .cartao.pedido .quem .numero { font-weight: 400; }
+.painelDia .cartao.pedido .quem .cresce { flex: 0 1 auto; font-weight: 700; text-wrap: pretty; }
+.onde { grid-area: onde; min-width: 0; }
+.onde > p { flex-wrap: nowrap; align-items: flex-start; }
+.painelDia .cartao > .reagendar { grid-area: reagendar; align-self: center; justify-self: end; width: var(--toque); height: var(--toque); padding: 0; }
+.acoesPedido { justify-content: flex-end; }
+.fim { grid-area: fim; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); min-width: 0; }
+.semPedidos { display: flex; align-items: center; min-height: var(--toque); border-top: var(--b-1) solid var(--linha); margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
+@container janela (min-width: 600px) {
+  .painelDia .cartao.pedido { grid-template-columns: minmax(0, 1fr) fit-content(50%) var(--toque); grid-template-areas: 'quem fim reagendar' 'onde fim reagendar'; align-items: center; }
+  .fim { justify-content: flex-end; text-align: right; }
 }
-.painelDia .janelaDoDia { gap: var(--e-2); padding: var(--e-3) var(--e-4); }
-.janelaDoDia h4 { margin: 0; font-size: var(--t-forte); font-weight: 800; color: var(--tinta); }
-.janelaDoDia .numero { font-weight: 400; color: var(--tinta-2); }
-/* Janela com pedido ocupa a linha inteira: o cartão do pedido não cabe em meia gaveta. */
-.janelaComPedidos { grid-column: 1 / -1; }
-.topoCartao { display: flex; align-items: flex-start; gap: var(--e-3); min-width: 0; }
+@container janela (min-width: 820px) { .painelDia .cartao.pedido { grid-template-columns: minmax(0, 1fr) auto var(--toque); } }
+
+.topoCartao { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); min-width: 0; min-height: var(--toque); }
 .topoCartao p { margin: 0; }
-.iconeJanela { display: inline-flex; padding-top: 2px; color: var(--marca); }
-.ocupacao { font-weight: 600; color: var(--tinta); }
+.iconeJanela { display: inline-flex; color: var(--marca); }
 .selo {
   padding: 2px var(--e-2); border-radius: var(--r-1); white-space: nowrap; flex-shrink: 0;
   background: var(--preenchimento-forte); color: var(--tinta-2); font-weight: 500;
@@ -107,12 +119,12 @@
 .cartaoChamado .selo { background: var(--alerta-pastel); color: var(--alerta); }
 .seloAoVivo { display: inline-flex; }
 .vivo { color: var(--sucesso); }
-.vazioCartao { display: flex; align-items: center; gap: var(--e-4); padding: var(--e-3) var(--e-4); }
-.vazioCartao > svg { flex-shrink: 0; color: var(--tinta-2); padding-right: var(--e-4); border-right: var(--b-1) solid var(--linha); box-sizing: content-box; }
+.vazioCartao { display: flex; align-items: center; gap: var(--e-3); }
+.vazioCartao > svg { flex-shrink: 0; color: var(--tinta-2); }
 .vazioCartao p, .cartaoChamar p { margin: 0; }
 .tituloCartao { font-weight: 700; color: var(--tinta); overflow-wrap: anywhere; }
-.cartaoChamar { padding: var(--e-4); gap: var(--e-1); }
-.formChamado { display: flex; flex-direction: column; gap: var(--e-3); margin-top: var(--e-2); }
+.cartaoChamar { gap: var(--e-1); }
+.formChamado { max-width: 40rem; display: flex; flex-direction: column; gap: var(--e-3); margin-top: var(--e-2); }
 .formChamado > button, .formChamado > span { align-self: flex-end; }
 /* #2762: a borda do campo em repouso tinha contraste fraco (linha clara sobre o cartão) e o puxador nativo
    deixava redimensionar para os lados; só a altura muda. */
@@ -123,11 +135,10 @@
 .acaoPerigo, .acaoPerigo:hover:not(:disabled) { color: var(--erro); }
 
 /* #2423: aba Entregadores com o formulário em duas colunas e a lista abaixo da divisória. */
-.abaEntregadores { display: flex; flex-direction: column; gap: var(--e-5); }
-.abaEntregadores .secao > h3 { font-size: var(--t-titulo); font-weight: 800; }
+.abaEntregadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); align-items: start; gap: var(--e-5); }
+.abaEntregadores .secao > h3 { font-size: var(--t-forte); }
 .formEntregador { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-3) var(--e-4); }
 .formEntregador > button { grid-column: 1 / -1; justify-self: end; }
-.ativos { padding-top: var(--e-5); border-top: var(--b-1) solid var(--linha); }
 .contagem { margin-left: var(--e-2); font-size: var(--t-corpo); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--tinta-2); }
 .vazioCentral { display: flex; flex-direction: column; align-items: center; gap: var(--e-1); padding: var(--e-5) var(--e-3); text-align: center; }
 .vazioCentral > svg { color: var(--tinta-2); margin-bottom: var(--e-2); }
@@ -138,14 +149,13 @@
 .controlesAgenda { display: grid; grid-template-columns: var(--toque) minmax(0, 160px) var(--toque); align-items: center; gap: var(--e-1); }
 .controlesAgenda > * { min-width: 0; }
 .controlesAgenda input { width: 100%; }
-.passoSemana:first-child svg { transform: rotate(180deg); }
+.passoSemana svg { transform: rotate(180deg); }
 .intervaloAgenda { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); }
-.periodoAgenda > button { margin-left: auto; }
-.notaAgenda { margin: 0; }
+.encerrada { color: var(--tinta-2); }
 .semanaAgenda { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .diaAgenda { min-width: 0; padding: var(--e-3) 0; border-top: var(--b-1) solid var(--linha); }
 .cabecalhoAgenda { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--e-1) var(--e-2); margin-bottom: var(--e-2); }
-.cabecalhoAgenda h2 { display: flex; align-items: baseline; gap: var(--e-2); margin: 0; font-family: var(--f-corpo); font-size: var(--t-corpo); font-weight: 800; }
+.cabecalhoAgenda h2 { display: flex; align-items: baseline; gap: var(--e-2); margin: 0; font-family: var(--f-corpo); font-size: var(--t-forte); font-weight: 700; }
 .cabecalhoAgenda h2 > span { text-transform: capitalize; }
 .cabecalhoAgenda p { margin: 0; }
 .diaAgenda[aria-current='date'] .cabecalhoAgenda h2 { color: var(--marca); }
@@ -153,7 +163,7 @@
 .janelaAgenda { display: flex; flex-direction: column; gap: var(--e-2); min-width: 0; }
 .janelaAgenda + .janelaAgenda { padding-top: var(--e-3); border-top: var(--b-1) solid var(--linha); }
 .tituloJanelaAgenda { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2); }
-.tituloJanelaAgenda h3 { margin: 0; font-size: var(--t-apoio); font-weight: 800; font-variant-numeric: tabular-nums; }
+.tituloJanelaAgenda h3 { margin: 0; font-size: var(--t-apoio); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rotuloJanelaAgenda { font-size: var(--t-apoio); overflow-wrap: anywhere; }
 .ocupacaoAgenda { font-size: var(--t-apoio); font-variant-numeric: tabular-nums; color: var(--tinta-2); }
 .estadoAgenda { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2); margin: 0; font-size: var(--t-apoio); overflow-wrap: anywhere; }
@@ -180,15 +190,19 @@
   .navegacao > .apoio { font-size: var(--t-micro); }
   .painelDia { gap: var(--e-3); }
   .painelDia .cartao > .linha:first-child .cresce { flex-basis: 8rem; }
-  .painelDia .cabecalhoDoDia > .cresce { flex-basis: 100%; }
+  /* Título do dia e impressão na mesma linha; os dias embaixo. */
+  .linhaDoDia { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .linhaDoDia > * { grid-column: 1 / -1; }
+  .linhaDoDia > .cabecalhoDoDia { grid-column: 1; grid-row: 1; }
+  .linhaDoDia > .impressaoDoDia { grid-column: 2; grid-row: 1; align-self: start; }
+  .rotuloImpressao { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .impressaoDoDia summary { width: var(--toque); justify-content: center; gap: 0; padding: 0; }
   .periodoAgenda { column-gap: var(--e-1); }
   .controlesAgenda { flex-basis: 100%; grid-template-columns: var(--toque) minmax(0, 1fr) var(--toque); }
-  .periodoAgenda > button { padding-inline: var(--e-1); font-size: var(--t-apoio); }
   .faixa { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .faixa > button { grid-column: 2; justify-self: start; }
-  /* #2418: no celular o papel e o PDF abrem na linha de baixo, sem cartão flutuante cortado na borda. */
-  .impressaoDoDia[open] { flex-basis: 100%; }
-  .impressaoDoDia > .linha { position: static; flex-wrap: wrap; margin-top: var(--e-2); box-shadow: none; }
+  /* #2418: no celular o papel e o PDF quebram dentro da largura da tela. */
+  .impressaoDoDia > .linha { flex-wrap: wrap; width: max-content; max-width: calc(100vw - var(--e-6)); }
   .formEntregador { grid-template-columns: minmax(0, 1fr); }
   .formEntregador > button { justify-self: stretch; }
 }

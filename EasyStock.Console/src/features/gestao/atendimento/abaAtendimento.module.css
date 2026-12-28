@@ -1,15 +1,17 @@
-/* Aba Atendimento da Gestão (F02): três blocos na mesma casca de papel que
-   Mensagens automáticas usa para o horário e o som. */
-.aba { display: grid; gap: var(--e-5); }
-
-.secao {
-  display: grid; gap: var(--e-3);
-  border-top: 0;
-  padding: var(--e-4) 0; background: transparent;
-}
-.secao h3 { margin: 0; font-size: var(--t-forte); font-weight: 700; color: var(--tinta); }
+/* Aba Atendimento da Gestão (F02): situação da loja e mensagem de um lado, semana do outro; operação embaixo. */
+.secao { display: grid; align-content: start; gap: var(--e-3); min-width: 0; padding: var(--e-2) 0; }
+.secao h3 { margin: 0; font-size: var(--t-corpo); font-weight: 700; color: var(--tinta); }
 
 .topo { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; }
+.estado { display: flex; align-items: center; gap: var(--e-1) var(--e-3); flex-wrap: wrap; }
+
+.dias { width: 100%; border-collapse: collapse; font-size: var(--t-corpo); font-variant-numeric: tabular-nums; }
+.dias :is(th, td) { padding: var(--e-2) var(--e-2); text-align: start; border-bottom: var(--b-1) solid var(--linha); }
+.dias thead th { font-size: var(--t-micro); font-weight: 600; color: var(--tinta-2); background: var(--elevado); }
+.dias tbody th { font-weight: 600; }
+.dias small { margin-left: var(--e-2); font-size: var(--t-micro); font-weight: 400; color: var(--tinta-2); }
+.dias [aria-current] { background: var(--preenchimento); }
+.fechado { color: var(--tinta-2); }
 
 .descricao { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); max-width: 72ch; }
 .pendencia { margin: 0; padding: var(--e-2) var(--e-3); border-radius: var(--r-1); background: var(--marca-claro); color: var(--marca-forte); font-size: var(--t-apoio); }
@@ -32,14 +34,24 @@
 .grupo :is(.grupoTitulo, .descricao, .numeros) { grid-column: 1 / -1; }
 .grupoTitulo { margin: 0; font-size: var(--t-corpo); font-weight: 700; color: var(--tinta); }
 
-/* #3491: os campos dos formulários em colunas, na mesma ordem do Tab. Loja agora e Painel só ficam lado a
-   lado a partir de 1680 px: abaixo disso o Painel teria menos de 900 px e o ajuste do nó iria para baixo. */
-.aba { gap: var(--e-3) var(--e-5); grid-template-columns: minmax(0, 1fr); align-items: start; }
-.secao { padding: var(--e-2) 0; }
+/* #3491: os campos dos formulários em colunas, na mesma ordem do Tab. */
+.aba { display: grid; gap: var(--e-3) var(--e-6); grid-template-columns: minmax(0, 1fr); align-items: start; }
 form.secao { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); align-items: start; column-gap: var(--e-4); }
 form.secao :is(h3, .topo, .descricao, .pendencia, .acoes, .numeros, .retorno) { grid-column: 1 / -1; }
-@media (min-width: 1680px) {
-  .aba { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-  /* Do terceiro bloco em diante (formulários, carregando, falha de carga) vale a linha inteira. */
-  .aba > :nth-child(n + 3) { grid-column: 1 / -1; }
+.acoes:empty { display: none; }
+@media (min-width: 1101px) {
+  .aba { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .loja { grid-area: 1 / 1; }
+  .mensagem { grid-area: 2 / 1; }
+  .semana { grid-area: 1 / 2 / 3 / 3; }
+  .aba > :not(.loja, .mensagem, .semana) { grid-column: 1 / -1; }
 }
+
+/* Número de poucos dígitos: campo curto com a unidade ao lado. */
+.curto > * { display: grid; grid-template-columns: 120px 1fr; column-gap: var(--e-2); }
+.curto > * > * { grid-column: 1 / -1; }
+.curto input { grid-column: 1; grid-row: 2; }
+.curto > *::after { content: 'min'; grid-column: 2; grid-row: 2; align-self: center; color: var(--tinta-2); font-size: var(--t-apoio); }
+.comAjuda { display: flex; align-items: flex-end; gap: var(--e-1); min-width: 0; }
+.comAjuda > :first-child { flex: 1; min-width: 0; }
+.comAjuda > .curto:first-child { flex: 0 1 auto; }

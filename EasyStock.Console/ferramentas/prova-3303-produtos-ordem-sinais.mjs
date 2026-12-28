@@ -54,7 +54,8 @@ for (const [w, h, esquema] of [[1440, 900, 'light'], [390, 844, 'light'], [1440,
     return r.fulfill({ json: { data: [] } }) })
   const pg = await ctx.newPage(); const erros = []; pg.on('pageerror', e => erros.push(e.message))
   await pg.goto(`${url}/.build/3303/depois/index.html`)
-  const nomesNaTabela = async () => (await pg.getByRole('row').allInnerTexts()).slice(1).map(t => t.split('\n')[0].trim())
+  // No celular o cabeçalho some: lê as linhas do corpo.
+  const nomesNaTabela = async () => (await pg.locator('tbody tr').allInnerTexts()).map(t => t.split('\n')[0].trim())
   const faixa = pg.getByRole('region', { name: 'Números dos produtos' })
   await pg.getByRole('row').filter({ hasText: 'Linguini 700g' }).waitFor()
   if (w <= 700) await faixa.locator('summary').first().click()

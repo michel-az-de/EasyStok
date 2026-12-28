@@ -7,6 +7,11 @@ import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Icone } from '../../../componentes/Icone'
 import { MarcaIcone } from '../../../componentes/MarcaIcone'
 import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { RotuloCurto } from '../../../componentes/RotuloCurto'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { useMidia } from '../../../hooks/useMidia'
 import { BotaoExcel } from '../../../componentes/planilha/BotaoExcel'
 import { useGestaoCardapioApi } from '../../../aplicacao/useGestaoCardapioApi'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
@@ -35,11 +40,16 @@ function FotoDoPrato({ item }) {
 // #1808: o que falta no prato (foto, categoria, descrição). #2424: vira a coluna Pendência, com o rótulo
 // curto em âmbar e a dica completa no title; quem edita pede a dica da IA num ícone discreto. A resposta
 // aparece numa linha própria do prato; sem IA o servidor devolve a mesma dica estática e a tela avisa.
-function DicaDoPrato({ item, pedirDica }) {
+// No telefone o pedido de dica é um item do menu da linha: a lâmpada solta repetia em toda linha.
+function DicaDoPrato({ item, pedirDica, noMenu, children }) {
   const [resposta, setResposta] = useState(null)
   const [pedindo, setPedindo] = useState(false)
   const estatica = dicaEstatica(item.pendencias)
-  if (!estatica && !resposta) return null
+  const temDica = Boolean(estatica || resposta)
+  // "Sem foto" fica em cinza: é o mais comum e a miniatura já mostra; o resto segue em destaque.
+  const semFoto = item.pendencias?.includes('SemFoto')
+  const resto = rotuloDasPendencias((item.pendencias ?? []).filter((p) => p !== 'SemFoto'))
+  const podePedir = pedirDica && (!resposta || resposta.erro)
   const pedir = () => {
     setPedindo(true)
     Promise.resolve(pedirDica(item.sku))
@@ -47,19 +57,23 @@ function DicaDoPrato({ item, pedirDica }) {
       .catch((e) => setResposta({ texto: estatica, erro: e.message }))
       .finally(() => setPedindo(false))
   }
+  // Sempre a mesma estrutura: o pé do prato não remonta (nem perde o foco) quando a pendência some.
   return (
     <>
-      <div className={css.pendencia}>
-        {estatica && <span className={css.rotuloPendencia} title={estatica}>{rotuloDasPendencias(item.pendencias)}<span className="sr">: {estatica}</span></span>}
-        {pedirDica && (!resposta || resposta.erro) && <BotaoIcone icone="dica" tamanhoIcone={16} className={css.pedirDica} disabled={pedindo}
+      {temDica ? <div className={css.pendencia}>
+        {estatica && <span className={css.rotuloPendencia} title={estatica}>
+          {semFoto && <span className={css.soSemFoto}>Sem foto{resto ? ', ' : ''}</span>}{resto}<span className="sr">: {estatica}</span>
+        </span>}
+        {podePedir && !noMenu && <BotaoIcone icone="dica" tamanhoIcone={16} className={css.pedirDica} disabled={pedindo}
           rotulo={`Pedir dica para ${item.nome}`} dica={pedindo ? 'Pedindo dica…' : 'Pedir à IA uma dica para este prato. Nada será alterado.'} onClick={pedir} />}
-      </div>
-      <p className={css.dica} aria-live="polite">
+      </div> : null}
+      {temDica ? <p className={css.dica} aria-live="polite">
         {resposta && <>
           <span><strong>{resposta.porIa ? 'Sugestão da IA: ' : 'Dica: '}</strong>{resposta.texto || estatica}</span>
           {!resposta.porIa && resposta.erro && <small>A IA não respondeu. Exibindo a dica do sistema.</small>}
         </>}
-      </p>
+      </p> : null}
+      {children(temDica && podePedir && noMenu ? { chave: 'dica', rotulo: `Pedir dica para ${item.nome}`, icone: 'dica', desabilitado: pedindo, aoEscolher: pedir } : null)}
     </>
   )
 }
@@ -77,6 +91,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
   const { acoes } = useAcessoModulos()
   const podeEditar = acoes.editarCardapio === true
   const gestao = useGestaoCardapioApi()
+  const celular = useMidia('(max-width: 759px)')
   const [busca, setBusca] = useState('')
   // #2258 (auditoria C1): a home leva a `#/m/cardapio/itens/pendencia`; o filtro nasce da rota e a acompanha.
   const [filtro, setFiltro] = useState(() => filtroDaHash(globalThis.location?.hash) ?? 'todos')
@@ -85,6 +100,8 @@ export function AbaCardapioApi({ renderizarEditor }) {
   const buscaRef = useRef(null)
   const [ocupado, setOcupado] = useState(() => new Set())
   const [editor, setEditor] = useState(null)
+  const [relendo, marcarReleitura] = useState(false)
+  const reler = () => { marcarReleitura(true); gestao.recarregar().finally(() => marcarReleitura(false)) }
   const temEditor = podeEditar && typeof renderizarEditor === 'function'
   useEffect(() => {
     const aoMudarHash = () => {
@@ -130,45 +147,46 @@ export function AbaCardapioApi({ renderizarEditor }) {
 
   return (
     <div className={css.aba}>
-      <div className={css.ferramentas}>
-        <div className={css.busca}>
-          <div className={css.campoBusca}>
-            <CampoTexto ref={buscaRef} tipo="search" rotulo="Buscar prato, categoria ou porção" rotuloOculto className={css.entradaBusca}
-              placeholder="Buscar prato, categoria ou porção" value={busca} onChange={(e) => setBusca(e.target.value)} />
-            <Icone nome="busca" tamanho={20} className={css.lupa} />
-          </div>
-          {contagens.categorias.length > 0 && <div className={categoria ? `${css.campoCategoria} ${css.escolhida}` : css.campoCategoria}><CampoSelecao rotulo="Categoria" value={categoria ?? ''}
-            onChange={(e) => setCategoria(e.target.value || null)}
-            opcoes={[
-              { valor: '', rotulo: `Todas (${contagens.todas})` },
-              ...contagens.categorias.map((c) => ({ valor: c.nome, rotulo: `${rotuloDaCategoria(c.nome)} (${c.total})` })),
-            ]} /></div>}
-          {/* #3627: exporta o recorte da lista (filtro, categoria e busca) numa planilha do Excel. */}
-          <BotaoExcel className={css.excel} rotulo="Exportar os pratos da lista para Excel" planilha={() => planilhaDoCardapio(itens)}
-            disabled={faltaLerAlergenos || itens.length === 0} motivo={itens.length === 0 ? 'Nenhum prato na lista para exportar.' : undefined} />
-          {temEditor && <Botao variante="primario" onClick={() => abrirEditor()}><MarcaIcone nome="adicionar" tamanho={20} />Novo prato</Botao>}
-        </div>
+      <TopoDaTela>
+        <BotaoIcone rotulo="Atualizar o cardápio" icone="refresh-cw" disabled={relendo} ocupado={relendo} onClick={reler} />
+        {/* #3627: exporta o recorte da lista (filtro, categoria e busca) numa planilha do Excel. */}
+        <BotaoExcel rotulo="Exportar os pratos da lista para Excel" planilha={() => planilhaDoCardapio(itens)}
+          disabled={faltaLerAlergenos || itens.length === 0} motivo={itens.length === 0 ? 'Nenhum prato na lista para exportar.' : undefined} />
+        <Explicacao rotulo="Entenda os controles">
+          <p>Fotos, preços e disponibilidade dos pratos. <strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. <strong>Em validação</strong> marca o prato novo que falta conferir; para esconder do cliente, desligue No site.</p>
+        </Explicacao>
+        {/* Cardápio vazio: o botão de criar fica no aviso, não nos dois lugares. */}
+        {temEditor && (faltaLerAlergenos || gestao.itens.length > 0) && <Botao variante="primario" onClick={() => abrirEditor()}><MarcaIcone nome="adicionar" tamanho={20} />Novo prato</Botao>}
+      </TopoDaTela>
+
+      <BarraDeFiltros className={css.barraItens}>
+        <CampoTexto ref={buscaRef} type="search" data-lupa rotulo="Buscar prato, categoria ou porção"
+          placeholder="Buscar prato, categoria ou porção" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        {contagens.categorias.length > 0 && <CampoSelecao rotulo="Categoria" value={categoria ?? ''}
+          onChange={(e) => setCategoria(e.target.value || null)}
+          opcoes={[
+            { valor: '', rotulo: `Todas (${contagens.todas})` },
+            ...contagens.categorias.map((c) => ({ valor: c.nome, rotulo: `${rotuloDaCategoria(c.nome)} (${c.total})` })),
+          ]} />}
         <div className={css.linhaFiltros}>
         <fieldset className={css.filtros}>
           <legend className="sr">Filtrar pratos</legend>
-          {FILTROS_DO_CARDAPIO.map((f) => (
-            <button type="button" key={f.id} aria-pressed={filtro === f.id} className={css.filtro} title={EXPLICA.filtros} onClick={() => escolherFiltro(f.id)}>
-              {f.rotulo}{' '}<span className={css.contagem}>{contagens.filtros[f.id] ?? (gestao.erroDosAlergenos ? '?' : '…')}</span>
-            </button>
-          ))}
+          {FILTROS_DO_CARDAPIO.map((f) => {
+            // Sem número enquanto os alérgenos não chegam: nada de reticências no filtro.
+            const total = contagens.filtros[f.id] ?? (gestao.erroDosAlergenos ? '?' : null)
+            return (
+              <button type="button" key={f.id} aria-pressed={filtro === f.id} className={css.filtro} title={EXPLICA.filtros} onClick={() => escolherFiltro(f.id)}>
+                <RotuloCurto curto={f.curto}>{f.rotulo}</RotuloCurto>{total !== null && ' '}{total !== null && <span className={css.contagem}>{total}</span>}
+              </button>
+            )
+          })}
         </fieldset>
-        <div className={css.leitura}>
-          <div className={css.contador}>
-            {!faltaLerAlergenos && <output>{itens.length} de {gestao.itens.length} {gestao.itens.length === 1 ? 'prato' : 'pratos'}</output>}
-            {!ordenando && <Botao variante="texto" className={css.link} onClick={limpar}>Limpar filtros</Botao>}
-          </div>
-          <details className={css.ajuda}>
-            <summary>Entenda os controles</summary>
-            <p>Fotos, preços e disponibilidade dos pratos. <strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. <strong>Em validação</strong> marca o prato novo que falta conferir; para esconder do cliente, desligue No site.</p>
-          </details>
+        <div className={ordenando ? 'sr' : css.contador}>
+          {!faltaLerAlergenos && <output>{itens.length} de {gestao.itens.length} {gestao.itens.length === 1 ? 'prato' : 'pratos'}</output>}
+          {!ordenando && <Botao variante="texto" className={css.link} onClick={limpar}>Limpar filtros</Botao>}
         </div>
         </div>
-      </div>
+      </BarraDeFiltros>
 
       {gestao.aviso && <div className={css.aviso} role="alert"><span>{gestao.aviso}</span><Botao variante="texto" onClick={gestao.fecharAviso}>Fechar aviso</Botao></div>}
       {gestao.estado === 'erro' && <div className={css.aviso} role="alert"><span>Não foi possível atualizar o cardápio. {gestao.erro}</span><Botao variante="texto" onClick={gestao.recarregar}>Tentar de novo</Botao></div>}
@@ -237,14 +255,15 @@ export function AbaCardapioApi({ renderizarEditor }) {
                     </div>
                   </div>
                 </div>
-                <DicaDoPrato item={item} pedirDica={podeEditar ? gestao.dicaDoPrato : null} />
+                <DicaDoPrato item={item} pedirDica={podeEditar ? gestao.dicaDoPrato : null} noMenu={celular}>{(dica) => (
                 <div className={css.rodapePrato}>
                   {temEditor && <div className={css.acoesCadastro}>
                     <BotaoIcone rotulo={`Editar prato ${item.nome}`} dica={EXPLICA.editar} icone="lapis" disabled={ocupado.has(item.sku)} onClick={() => abrirEditor(item)} />
                   </div>}
                   <MenuDeAcoes
-                    rotulo={`Mais opções de ${item.nome}`} dica={EXPLICA.maisAcoes}
+                    rotulo={`Mais opções de ${item.nome}`} dica={EXPLICA.maisAcoes} ocupado={Boolean(dica?.desabilitado)}
                     itens={[
+                      dica,
                       item.emValidacao && {
                         chave: 'validar', rotulo: 'Validar', icone: 'check', detalhe: EXPLICA.validar,
                         desabilitado: !podeEditar || ocupado.has(item.sku), aoEscolher: () => fazer(item.sku, () => gestao.validar(item.sku)),
@@ -270,6 +289,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
                     ]}
                   />
                 </div>
+                )}</DicaDoPrato>
               </li>
             ))}
           </ol>

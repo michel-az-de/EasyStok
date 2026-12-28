@@ -132,9 +132,11 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
     const { contexto, page } = await preparar(largura, comRelacao, { gastoTotalDaCarteira: CARTEIRA })
     await linha(page, 5).waitFor()
     // A API disse fiel com 1 compra: a tela diz Fiel, não recalcula.
-    assert.equal(await linha(page, 4).getByRole('img', { name: 'Estágio 4 de 4: Fiel' }).count(), 1, 'fiel com 1 compra aparece como Fiel')
-    assert.equal(await linha(page, 2).getByRole('img', { name: 'Estágio 2 de 4: Primeira compra' }).count(), 1)
-    assert.equal(await linha(page, 3).getByRole('img', { name: 'Estágio 3 de 4: Recorrente' }).count(), 1)
+    // No celular os 4 passos não aparecem (só o nome do estágio); na mesa, a barra com nome acessível.
+    const estagio = (n, passo, nome) => largo ? linha(page, n).getByRole('img', { name: `Estágio ${passo} de 4: ${nome}` }).count() : linha(page, n).getByText(nome, { exact: true }).locator('visible=true').count()
+    assert.equal(await estagio(4, 4, 'Fiel'), 1, 'fiel com 1 compra aparece como Fiel')
+    assert.equal(await estagio(2, 2, 'Primeira compra'), 1)
+    assert.equal(await estagio(3, 3, 'Recorrente'), 1)
     assert.equal(await page.getByText('Em risco', { exact: true }).count(), 1, 'Em risco só em quem a API marcou')
     assert.equal(await linha(page, 3).getByText('Em risco', { exact: true }).count(), 1)
     assert.equal(await linha(page, 4).getByText('Em risco', { exact: true }).count(), 0, 'fiel sem emRisco não ganha o alerta')

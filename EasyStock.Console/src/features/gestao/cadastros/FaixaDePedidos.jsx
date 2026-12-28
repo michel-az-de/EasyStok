@@ -1,34 +1,22 @@
 // #3294: a faixa de indicadores de Pedidos. Quatro perguntas da dona lado a lado: quanto vendi, quanto falta receber,
 // o que pede ação agora e quem voltou a comprar. Os números vêm da API sobre os filtros da lista, sem a situação; os que
 // são uma situação filtram a lista ao clicar (e clicar de novo tira o filtro). Falhar aqui não derruba a lista.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { Icone } from '../../../componentes/Icone'
 import { moeda, plural } from '../../../dominio/formato'
+import { useMidia } from '../../../hooks/useMidia'
 import { clientesQueVoltaram, textoDoItem, variacaoDoVendido } from '../../../dominio/pedidosCadastro'
 import css from './faixaDePedidos.module.css'
 
 const ROTULO = 'Indicadores dos pedidos'
-const BAIXA = '(max-height: 760px)'
-const FOLGADA = '(min-width: 701px) and (min-height: 761px)'
+const FOLGADA = '(min-width: 1101px) and (min-height: 761px)'
 
-// No celular e em tela baixa (#3490) a faixa começa recolhida numa linha (vendido, a receber, atrasados) para a lista
+// Abaixo de 1100 px e em tela baixa (#3490) a faixa começa recolhida numa linha (vendido, a receber, atrasados) para a lista
 // aparecer sem rolar; com folga fica aberta. Quem abre ou fecha manda até a tela cruzar um desses limites.
-function useMidia(consulta, semMidia) {
-  const [vale, definir] = useState(() => globalThis.matchMedia?.(consulta).matches ?? semMidia)
-  useEffect(() => {
-    const midia = globalThis.matchMedia?.(consulta)
-    if (!midia) return undefined
-    const mudar = () => definir(midia.matches)
-    midia.addEventListener('change', mudar)
-    return () => midia.removeEventListener('change', mudar)
-  }, [consulta])
-  return vale
-}
-
 export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, situacao, aoFiltrar, aoTentar }) {
   const folgada = useMidia(FOLGADA, true)
-  const baixa = useMidia(BAIXA, false)
   const [escolha, escolher] = useState({ folgada, aberta: folgada })
   const aberta = escolha.folgada === folgada ? escolha.aberta : folgada
   if (!resumo) {
@@ -43,16 +31,16 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
   const aReceber = resumo.aReceber ?? { valor: 0, pedidos: 0 }
   const cancelados = resumo.cancelados ?? { valor: 0, pedidos: 0 }
   const filtro = { situacao, aoFiltrar }
-  // Em tela baixa, recolhida, o recorte vai na própria linha do resumo em vez de gastar uma só dele.
-  const recorteNaLinha = baixa && !aberta
+  // Recolhida, o recorte vai na própria linha do resumo em vez de gastar uma só dele.
   const doRecorte = <>{recorte} · <strong>{plural(resumo.pedidos, 'pedido', 'pedidos')}</strong></>
   return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
-    {!recorteNaLinha && <p className={css.recorte}>{doRecorte}</p>}
+    {aberta && <div className={css.recorte}><span>{doRecorte}</span>
+      <Explicacao rotulo="Como estes números são contados" alinhamento="esquerda"><p>Vendido e ticket contam só compras: sem cancelado, rascunho e aguardando pagamento.</p><p>A receber é o saldo das compras ainda não quitadas; o Financeiro conta pelo vencimento.</p><p>Estes números não mudam com o filtro de situação.</p></Explicacao></div>}
     <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ folgada, aberta: e.currentTarget.open }) }}>
     <summary className={css.resumoMovel}>
-      <span>Indicadores: {moeda(resumo.vendido)} vendido · {moeda(aReceber.valor)} a receber</span>
+      <span><span className="sr">Indicadores: </span>{moeda(resumo.vendido)} vendido · {moeda(aReceber.valor)} a receber</span>
       {resumo.atrasados > 0 && <span className={css.perigo}>{resumo.atrasados === 1 ? '1 atrasado' : `${resumo.atrasados} atrasados`}</span>}
-      {recorteNaLinha && <span className={css.recorte}>{doRecorte}</span>}
+      {!aberta && <span className={css.recorte}>{doRecorte}</span>}
       <span className={css.abrir}>{aberta ? 'Fechar' : 'Ver tudo'}<Icone nome={aberta ? 'chevron-up' : 'chevron-down'} tamanho={16} /></span>
     </summary>
     <div className={css.grupos}>
@@ -89,7 +77,6 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
       </div>
     </div>
     </details>
-    <p className={css.legenda}>Vendido e ticket contam só compras: sem cancelado, rascunho e aguardando pagamento. A receber é o saldo das compras ainda não quitadas; o Financeiro conta pelo vencimento. Estes números não mudam com o filtro de situação.</p>
   </section>
 }
 

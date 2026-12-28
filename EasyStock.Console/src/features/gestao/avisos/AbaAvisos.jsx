@@ -6,6 +6,9 @@ import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { carregarAvisos, gravarAvisos } from '../../../aplicacao/avisosDaOperacao'
 import { Botao } from '../../../componentes/Botao'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { Secao } from '../../../componentes/Secao'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import {
   GRUPOS_DE_AVISOS, avisoLigado, avisosMudaram, ligarAviso, mudarPrazo, textoDaFaixa, textoDoSla, validarAvisos,
 } from '../../../dominio/avisosDaOperacao'
@@ -20,6 +23,13 @@ function LinhaDoAviso({ aviso, avisos, erro, desabilitado, aoMudar }) {
   return (
     <li className={css.linha}>
       <label className={css.interruptor} htmlFor={`${id}-ligado`}>
+        <span className={css.rotulo}>{aviso.rotulo}</span>
+      </label>
+      {dica && <>
+        <Explicacao rotulo={`Explicação: ${aviso.rotulo}`}><p>{dica}</p></Explicacao>
+        <p id={`${id}-dica`} className="sr">{dica}</p>
+      </>}
+      <span className={css.chave}>
         <input
           id={`${id}-ligado`}
           type="checkbox"
@@ -30,9 +40,7 @@ function LinhaDoAviso({ aviso, avisos, erro, desabilitado, aoMudar }) {
           aria-describedby={dica ? `${id}-dica` : undefined}
           onChange={(evento) => aoMudar(ligarAviso(avisos, aviso.campo, evento.target.checked))}
         />
-        <span className={css.rotulo}>{aviso.rotulo}</span>
-      </label>
-      {dica && <p id={`${id}-dica`} className={css.dica}>{dica}</p>}
+      </span>
       {aviso.tipo === 'prazo' && ligado && (
         <div className={css.prazo}>
           <label className={css.rotuloPrazo} htmlFor={`${id}-prazo`}>{aviso.antes ? 'Quanto antes' : 'Depois de'}</label>
@@ -136,8 +144,7 @@ function FormularioDeAvisos() {
   return (
     <form className={css.formulario} onSubmit={aoSalvar} noValidate>
       {GRUPOS_DE_AVISOS.map((grupo) => (
-        <fieldset key={grupo.id} className={css.grupo}>
-          <legend className={css.tituloGrupo}>{grupo.titulo}</legend>
+        <Secao key={grupo.id} titulo={grupo.titulo} nivel="h3" role="group" className={css.grupo}>
           <ul className={css.lista}>
             {grupo.avisos.map((aviso) => (
               <LinhaDoAviso
@@ -150,15 +157,17 @@ function FormularioDeAvisos() {
               />
             ))}
           </ul>
-        </fieldset>
+        </Secao>
       ))}
-      {pendente && !salvando && <output className={css.pendencia}>Alterações não salvas.</output>}
       {conferir && comErro && <p className={css.erro} role="alert">Confira os prazos marcados antes de salvar.</p>}
       <div className={css.acoes}>
-        <Botao variante="primario" tipo="submit" className={css.toque} disabled={!pendente || salvando}>Salvar avisos</Botao>
-        <Botao variante="texto" disabled={!pendente || salvando} onClick={() => { setRascunho(null); setConferir(false); setSituacao({ estado: 'ocioso' }) }}>
-          Desfazer edição
-        </Botao>
+        {(pendente || salvando) && <>
+          <Botao variante="primario" tipo="submit" className={css.toque} disabled={!pendente || salvando}>Salvar avisos</Botao>
+          <Botao variante="texto" disabled={!pendente || salvando} onClick={() => { setRascunho(null); setConferir(false); setSituacao({ estado: 'ocioso' }) }}>
+            Desfazer edição
+          </Botao>
+        </>}
+        {pendente && !salvando && <output className={css.pendencia}>Alterações não salvas.</output>}
         <Retorno situacao={situacao} />
       </div>
     </form>
@@ -169,10 +178,11 @@ export function AbaAvisos() {
   const { acoes } = useAcessoModulos()
   return (
     <div className={css.aba}>
-      <p className={css.introducao}>
-        A gerência recebe os avisos no aparelho, por e-mail e no sino. Para receber no aparelho, use
-        {' '}&lsquo;Ativar avisos neste aparelho&rsquo; no sino.
-      </p>
+      <TopoDaTela>
+        <Explicacao rotulo="Como os avisos chegam">
+          <p>A gerência recebe os avisos no aparelho, por e-mail e no sino. Para receber no aparelho, use &lsquo;Ativar avisos neste aparelho&rsquo; no sino.</p>
+        </Explicacao>
+      </TopoDaTela>
       {acoes.editarAtendimento === true
         ? <><FormularioDeAvisos /><EquipeNoWhatsApp /></>
         : <p className={css.descricao}>A configuração dos avisos fica com a administração da loja.</p>}

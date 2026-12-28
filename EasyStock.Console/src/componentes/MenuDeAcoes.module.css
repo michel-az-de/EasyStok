@@ -17,3 +17,14 @@
 .perigo { color: var(--erro); }
 .rotulo { flex: 1; min-width: 0; }
 .motivo { margin: 0; padding: 0 var(--e-3) var(--e-2); font-size: var(--t-micro); color: var(--tinta-2); }
+/* No menu cada ação é uma linha: o ícone e, ao lado, o nome que na barra só aparece na dica. */
+.linhas { display: grid; gap: var(--e-1); }
+/* O ⋮ fica no meio da barra do celular: presa a ele, a caixa sairia pela esquerda. Usa a largura da tela, logo abaixo dele. */
+.falha { position: fixed; z-index: 8; inset-inline: var(--e-2); align-self: end; transform: translateY(100%); display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); padding: var(--e-2) var(--e-3); border-radius: var(--r-1); background: var(--papel); box-shadow: var(--sombra-media); color: var(--erro); font-size: var(--t-apoio); }
+.linhas button {
+  width: 100%; height: auto; min-height: 48px; justify-content: flex-start; gap: var(--e-3); padding: var(--e-2) var(--e-3);
+  border-radius: var(--r-1); background: transparent; font-size: var(--t-corpo); font-weight: 600; text-align: start; white-space: normal;
+}
+.linhas button:hover:not(:disabled) { background: var(--preenchimento); }
+.linhas > :is(span, div) { display: grid; }
+.linhas :global([data-botao-icone])::after { content: attr(aria-label); }

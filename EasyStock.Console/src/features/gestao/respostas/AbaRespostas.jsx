@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { Botao } from '../../../componentes/Botao'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { Linha, Linhas } from '../../../componentes/Linhas'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
 import { Vazio } from '../../../componentes/Vazio'
 import { FormResposta } from '../../../componentes/FormResposta'
 import { CampoTexto } from '../../../componentes/Campo'
@@ -77,32 +82,36 @@ function SecaoRespostas() {
   const categorias = useMemo(() => categoriasUsadas(respostasProntas), [respostasProntas])
   const ativas = (respostasProntas ?? []).filter((r) => !r.arquivada).length
 
-  return (
-    <section className={css.secao} aria-labelledby="gestao-respostas">
-      <header className={css.topo}>
-        <div>
-          <h3 id="gestao-respostas">Respostas prontas</h3>
-          <p className={css.descricao}>{plural(ativas, 'resposta ativa', 'respostas ativas')}. Em Conversas, digite / no campo da mensagem ou toque em Respostas.</p>
-          {!editavel && <p className={css.descricao}>Somente a gerência pode criar, editar e arquivar respostas prontas.</p>}
-        </div>
-        {editavel && <Botao ref={novaRef} variante="primario" icone="plus" onClick={() => setEditando('nova')} disabled={editando !== null}>Nova resposta</Botao>}
-      </header>
+  // Nada cadastrado: sem filtros, e o único botão de criar fica no próprio vazio.
+  const semNada = (respostasProntas ?? []).length === 0
+  const botaoNova = editavel && <Botao ref={novaRef} variante="primario" icone="plus" onClick={() => setEditando('nova')} disabled={editando !== null}>Nova resposta</Botao>
+  const limpar = () => { setBusca(''); buscaRef.current?.focus() }
 
-      <div className={css.filtros}>
-        <div className={css.filtroBusca}>
-          <CampoTexto ref={buscaRef} disabled={editando !== null} tipo="search" rotulo="Buscar resposta pronta"
-            placeholder="Título, atalho ou trecho da resposta" value={busca} onChange={(e) => setBusca(e.target.value)} />
-          {busca && <div className={css.retornoBusca}>
-            <output className={css.descricao}>{plural(lista.length, 'resposta encontrada', 'respostas encontradas')}</output>
-            <Botao variante="texto" icone="x" disabled={editando !== null} onClick={() => { setBusca(''); buscaRef.current?.focus() }}>Limpar busca</Botao>
-          </div>}
-        </div>
+  return (
+    <section className={css.secao} aria-label="Respostas prontas">
+      <TopoDaTela>
+        <Explicacao rotulo="Como usar as respostas prontas">
+          <p>No Atendimento, digite / no campo da mensagem ou toque em Mensagens.</p>
+        </Explicacao>
+        {!semNada && botaoNova}
+      </TopoDaTela>
+      {!editavel && <p className={css.descricao}>Somente a gerência pode criar, editar e arquivar respostas prontas.</p>}
+
+      {!semNada && <BarraDeFiltros>
+        <CampoTexto ref={buscaRef} disabled={editando !== null} tipo="search" data-lupa rotulo="Buscar resposta pronta"
+          placeholder="Título, atalho ou trecho" value={busca} onChange={(e) => setBusca(e.target.value)} />
         <label className={css.chave}>
-          <input type="checkbox" disabled={editando !== null} checked={verArquivadas} onChange={(e) => setVerArquivadas(e.target.checked)} />
+          <input type="checkbox" aria-label="Mostrar arquivadas nas respostas prontas" disabled={editando !== null} checked={verArquivadas} onChange={(e) => setVerArquivadas(e.target.checked)} />
           Mostrar arquivadas
         </label>
-      </div>
-      <p className={css.descricao} role="status">{aviso}</p>
+        {busca
+          ? <span className={css.retornoBusca}>
+            <output className={css.contagem}>{plural(lista.length, 'resposta encontrada', 'respostas encontradas')}</output>
+            <Botao variante="texto" icone="circle-x" disabled={editando !== null} onClick={limpar}>Limpar busca</Botao>
+          </span>
+          : <span className={css.contagem}>{plural(ativas, 'resposta ativa', 'respostas ativas')}</span>}
+      </BarraDeFiltros>}
+      <p className={css.retorno} role="status">{aviso}</p>
 
       {editando === 'nova' && (
         <FormResposta
@@ -113,40 +122,33 @@ function SecaoRespostas() {
       )}
 
       {lista.length === 0 ? (
-        <Vazio icone={busca ? 'search' : 'respostas'} titulo={busca ? 'Nada com essa busca' : 'Nenhuma resposta pronta ainda'}>
-          {busca ? 'Busque outro título, atalho ou trecho.' : editavel ? 'Use Nova resposta para salvar mensagens frequentes.' : 'Peça à gerência para cadastrar respostas prontas.'}
+        editando === null && <Vazio icone={busca ? 'search' : 'respostas'} titulo={busca ? 'Nada com essa busca' : semNada ? 'Nenhuma resposta pronta ainda' : 'Nenhuma resposta ativa'}
+          acao={semNada ? botaoNova || null : null}>
+          {busca ? 'Busque outro título, atalho ou trecho.' : !editavel ? 'Peça à gerência para cadastrar respostas prontas.' : 'Salve aqui as mensagens frequentes.'}
         </Vazio>
       ) : (
-        <ul className={css.lista} ref={listaRef}>
-          {lista.map((r) => (
-            <li key={r.id} className={`${css.linha} ${r.arquivada ? css.arquivada : ''}`}>
-              {editando === r.id ? (
-                <FormResposta
-                  className={css.form} regras={REGRAS_DO_FORM} categorias={categorias}
-                  inicial={r}
-                  aoSalvar={(dados) => depois(editarRespostaPronta(r.id, dados), () => fechar(r.id))}
-                  aoCancelar={() => fechar(r.id)}
-                />
-              ) : (
-                <>
-                  <div className={css.resumo}>
-                    <span className={css.titulo}>{r.titulo}</span>
-                    <span className={css.atalho}>{r.atalho}</span>
-                    {r.categoria && <span className={css.selo}>{r.categoria}</span>}
-                    {r.arquivada && <span className={css.marca}>arquivada</span>}
-                    <span className={css.texto}>{r.texto}</span>
-                  </div>
-                  {editavel && <div className={css.acoesLinha}>
-                    {!r.arquivada && <Botao variante="texto" disabled={editando !== null || gravando !== null} icone="lapis" data-editar={r.id} aria-label={`Editar resposta ${r.titulo}`} onClick={() => setEditando(r.id)}>Editar</Botao>}
-                    <Botao variante="texto" disabled={editando !== null || gravando !== null} data-alternar={r.id} aria-label={`${r.arquivada ? 'Restaurar' : 'Arquivar'} resposta ${r.titulo}`} icone={r.arquivada ? 'undo-2' : 'archive'} onClick={() => alternarArquivo(r)}>
-                      {r.arquivada ? 'Restaurar' : 'Arquivar'}
-                    </Botao>
-                  </div>}
-                </>
-              )}
+        <Linhas className={css.lista} ref={listaRef}>
+          {lista.map((r) => editando === r.id ? (
+            <li key={r.id} className={css.editando}>
+              <FormResposta
+                className={css.form} regras={REGRAS_DO_FORM} categorias={categorias}
+                inicial={r}
+                aoSalvar={(dados) => depois(editarRespostaPronta(r.id, dados), () => fechar(r.id))}
+                aoCancelar={() => fechar(r.id)}
+              />
             </li>
+          ) : (
+            <Linha key={r.id} nivel="h3" titulo={r.titulo} className={`${css.linha} ${r.arquivada ? css.arquivada : ''}`}
+              apoio={<>{[r.atalho, r.categoria].filter(Boolean).join(' · ')}{r.arquivada && <> · <span>arquivada</span></>}</>}
+              acoes={editavel && <>
+                {!r.arquivada && <BotaoIcone rotulo={`Editar resposta ${r.titulo}`} icone="lapis" data-editar={r.id} disabled={editando !== null || gravando !== null} onClick={() => setEditando(r.id)} />}
+                <BotaoIcone rotulo={`${r.arquivada ? 'Restaurar' : 'Arquivar'} resposta ${r.titulo}`} icone={r.arquivada ? 'undo-2' : 'archive'} data-alternar={r.id}
+                  disabled={editando !== null || gravando !== null} onClick={() => alternarArquivo(r)} />
+              </>}>
+              <p className={css.texto}>{r.texto}</p>
+            </Linha>
           ))}
-        </ul>
+        </Linhas>
       )}
     </section>
   )

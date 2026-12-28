@@ -57,7 +57,7 @@ async function abrir(largura, altura, estado = { cardapioFalha: false }) {
     if (caminho === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cardapio', 'producao'].map((id) => ({ id, liberado: true })), acoes: { editarCardapio: true, editarProducao: true } })
     if (r.request().method() !== 'GET') { erros.push(`escrita inesperada em ${caminho}`); return r.abort() }
     if (caminho.endsWith('/cardapio/gestao')) return estado.cardapioFalha ? r.fulfill({ status: 500, json: { error: { message: 'Falha de prova no cardápio.' } } }) : ok(pratos)
-    if (caminho.endsWith('/producao/receitas')) return ok(receitas)
+    if (caminho.endsWith('/producao/receitas')) return estado.receitasFalha ? r.fulfill({ status: 503, json: { error: { message: 'Falha de prova nas receitas.' } } }) : ok(receitas)
     const detalhe = receitas.find((x) => x.produtoId && caminho.endsWith(`/producao/receitas/${x.produtoId}`))
     if (detalhe) return ok({ ...detalhe, unidadeMedidaBase: 'Un', linhas: [] })
     return ok([])
@@ -156,6 +156,38 @@ console.log('\n== cardápio fora do ar')
   await aviso.waitFor({ state: 'detached' })
   linhas = await textos(pagina)
   cobrar(linhas[0].includes('R$ 48,00'), 'falha: tentar de novo traz o preço')
+  await contexto.close()
+}
+
+console.log('\n== Atualizar')
+{
+  const { contexto, pagina, estado } = await abrir(1366, 768)
+  const atualizar = pagina.getByRole('button', { name: 'Atualizar', exact: true })
+  // O preço mudou em outra janela: Atualizar relê o cardápio junto das receitas.
+  const antigo = pratos[0].preco
+  pratos[0].preco = 50
+  await atualizar.click()
+  // Espera a releitura chegar à lista, e não um prazo fixo.
+  let relida = ''
+  for (const fim = Date.now() + 5000; !relida.includes('R$ 50,00') && Date.now() < fim; await pagina.waitForTimeout(50)) relida = (await textos(pagina))[0] ?? ''
+  cobrar(relida.includes('R$ 50,00'), 'Atualizar em Receitas relê o preço do cardápio')
+  pratos[0].preco = antigo
+
+  await pagina.goto(`${origem}/#/m/producao/calculadora`)
+  const quantidade = pagina.getByLabel('Quantidade desejada', { exact: true })
+  await quantidade.fill('7')
+  estado.receitasFalha = true
+  await atualizar.click()
+  const aviso = pagina.getByRole('alert').filter({ hasText: 'Falha de prova nas receitas.' })
+  await aviso.waitFor()
+  const digitado = await quantidade.inputValue({ timeout: 2000 }).catch(() => null)
+  cobrar(digitado === '7', `calculadora: a falha no Atualizar não apaga o digitado (${digitado})`)
+  if (digitado !== null) {
+    estado.receitasFalha = false
+    await aviso.getByRole('button', { name: 'Tentar de novo' }).click()
+    await aviso.waitFor({ state: 'detached' })
+    cobrar((await quantidade.inputValue()) === '7', 'calculadora: tentar de novo tira o aviso e mantém o digitado')
+  }
   await contexto.close()
 }
 

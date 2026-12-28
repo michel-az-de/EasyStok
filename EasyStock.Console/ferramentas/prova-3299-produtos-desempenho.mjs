@@ -33,11 +33,11 @@ const desempenho = { janelaDias: 90, hoje: '2026-11-24', resumo: { receita: 1478
     D(6, { receita: 136, unidades: 4, pedidos: 2, fatiaDaReceita: 9.2, curva: 'B', ultimaVenda: '2026-10-14', diasSemVender: 41, pedidosNoHistorico: 2, precoVendido: 34 }),
     D(7, { receita: 90, unidades: 6, pedidos: 3, fatiaDaReceita: 6.1, ritmoDe30Dias: 2, curva: 'C', ultimaVenda: '2026-11-04', diasSemVender: 20, pedidosNoHistorico: 3, precoVendido: 15, custo: 18, margem: -20 }),
     D(8, { nuncaVendeu: true }),
-    D(9, { receita: 82, unidades: 1, pedidos: 1, fatiaDaReceita: 5.5, curva: 'C', ultimaVenda: '2026-11-01', diasSemVender: 23, pedidosNoHistorico: 1, precoVendido: 82 }),
+    D(9, { receita: 82, unidades: 1, pedidos: 1, fatiaDaReceita: 5.5, curva: 'C', ultimaVenda: '2026-11-01', diasSemVender: 23, pedidosNoHistorico: 1, precoVendido: 82, precoTabela: null }),
     D(10, { curva: 'C', ultimaVenda: '2026-05-07', diasSemVender: 201, pedidosNoHistorico: 1, precoVendido: 69 })] }
 const resultado = {}
 const browser = await chromium.launch({ headless: true })
-for (const [w, h, esquema] of [[1920, 1080, 'light'], [1440, 900, 'light'], [390, 844, 'light'], [1440, 900, 'dark']]) {
+for (const [w, h, esquema] of [[1920, 1080, 'light'], [1440, 900, 'light'], [390, 844, 'light'], [1024, 768, 'light'], [1440, 900, 'dark']]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'pt-BR', colorScheme: esquema, reducedMotion: 'reduce' })
   await ctx.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture', empresa: { id: 'empresa' }, usuario: { id: 'op' }, expiraEm: Date.now() + 600000 })))
   await ctx.route('**/api/**', r => { const p = new URL(r.request().url()).pathname; if (!p.startsWith("/api/")) return r.continue()
@@ -49,21 +49,40 @@ for (const [w, h, esquema] of [[1920, 1080, 'light'], [1440, 900, 'light'], [390
   const linha = (n) => pg.getByRole('row').filter({ hasText: n })
   await linha('Linguini 700g').waitFor()
   const faixa = pg.getByRole('region', { name: 'Números dos produtos' })
-  if (w > 700) {
+  if (w > 700 && w <= 1100) {
+    // Entre 701 e 1100 a coluna "Última venda" some: o sinal de parado vai junto do nome.
+    await linha('Linguini 700g').waitFor()
+    assert.ok(await linha('Linguini 700g').getByRole('cell').first().getByText('Parado', { exact: true }).isVisible(), 'parado junto do nome em ' + w)
+    // A curva e a última venda, que perdem a coluna, também.
+    assert.ok(await linha('Lasanha Bolonhesa').getByRole('cell').first().getByText('última venda há 10 dias', { exact: true }).isVisible(), 'última venda junto do nome em ' + w)
+    assert.ok(await linha('Lasanha Bolonhesa').getByRole('cell').first().getByText('curva A', { exact: true }).isVisible(), 'curva junto do nome em ' + w)
+    assert.equal(await linha('Fonduta').getByRole('cell').first().getByText(/^nunca vend/i).count(), 1, 'nunca vendido dito uma vez só')
+  } else if (w > 700) {
     await faixa.locator('strong', { hasText: /^R\$\s1\.478$/ }).waitFor()
     assert.ok(await faixa.getByText('+32% sobre os 90 dias antes').isVisible(), 'variação da receita')
     assert.ok(await faixa.getByText('Curva A do ano (prévia)').isVisible(), 'curva prévia com base pequena')
     assert.equal(await linha('Linguini 700g').getByText('Parado', { exact: true }).count(), 1, 'Linguini parado')
     assert.equal(await linha('Lasanha Bolonhesa').getByText('Abaixo da tabela', { exact: true }).count(), 1, 'abaixo da tabela no preço')
-    assert.equal(await linha('Lasanha Bolonhesa').getByText('margem 61,5%', { exact: true }).count(), 1)
     assert.equal(await linha('Molho Pomodoro').getByText('margem -20%', { exact: true }).count(), 1, 'margem negativa aparece')
     assert.equal(await linha('Fonduta').getByText('Nunca vendido', { exact: true }).count(), 1)
     assert.equal(await linha('Nhoque').getByText('Inativo', { exact: true }).count(), 1, 'inativo vira selo no nome')
     assert.equal(await pg.getByRole('columnheader', { name: 'Situação' }).count(), 0, 'sem coluna Situação')
-    assert.ok(await linha('Lasanha Bolonhesa').getByText('previsão ~4 vendidos em 30 dias').isVisible(), 'previsão com unidade')
-    assert.equal(await faixa.locator('details', { hasText: 'Como contamos' }).getAttribute('open'), null, 'definições recolhidas')
+    assert.ok(await linha('Lasanha Bolonhesa').getByText('9 pedidos · 12 vendidos · previsão ~4 em 30 dias', { exact: true }).isVisible(), 'previsão escrita na linha')
+    // O número principal é o preço cadastrado; a média vendida aparece quando difere dele.
+    const preco = linha('Lasanha Bolonhesa').getByRole('cell').nth(4)
+    assert.match(await preco.locator('strong').innerText(), /^R\$\s45,00$/, 'preço cadastrado em destaque')
+    // A margem da API é sobre a média vendida, então mora com ela.
+    assert.ok(await preco.getByText(/^média vendida R\$\s39,00, margem 61,5%$/).isVisible(), 'média vendida e a margem dela à vista')
+    assert.equal(await linha('Linguini 700g').getByText(/média vendida/).count(), 0, 'média igual ao cadastrado não repete')
+    assert.ok(await linha('Linguini 700g').getByText('sem custo', { exact: true }).isVisible(), 'sem custo dito na célula')
+    // As definições passaram para o "?" (Explicacao).
+    assert.equal(await faixa.getByRole('button', { name: 'Como contamos' }).getAttribute('aria-expanded'), 'false', 'definições recolhidas')
   } else {
     assert.equal(await faixa.locator('details').first().getAttribute('open'), null, 'no celular a faixa começa recolhida')
+    const { parados, nuncaVenderam, abaixoDaTabela } = desempenho.resumo
+    assert.ok((await faixa.locator('summary').innerText()).includes(`${parados + nuncaVenderam + abaixoDaTabela} pedem atenção`), 'resumo recolhido conta quem pede atenção')
+    assert.match(await linha('Lasanha Bolonhesa').locator('td').nth(4).innerText(), /^R\$\s45,00$/, 'no celular só o preço cadastrado')
+    assert.match(await linha('Tortellini').locator('td').nth(4).innerText(), /^R\$\s82,00\s*média vendida$/, 'sem preço cadastrado, o celular diz que o valor é a média vendida')
     assert.ok(await linha('Linguini 700g').getByText('sem venda em 90 dias · curva A · Parado').isVisible(), 'resumo sob o nome')
     assert.ok(await linha('Lasanha Bolonhesa').getByText('R$ 540 em 90 dias · curva A · Abaixo da tabela').isVisible(), 'sinal de preço no celular')
     resultado.semRolagemLateral = await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth)

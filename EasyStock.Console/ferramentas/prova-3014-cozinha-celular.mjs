@@ -120,7 +120,24 @@ async function provar(browser, origem, modo) {
     assert.ok(tops.length >= 4 && new Set(tops.slice(0, 4)).size === 1, `[${modo}] as quatro colunas na mesma linha: ${tops}`)
     if (capturas) await larga.page.screenshot({ path: join(capturas, `${modo}-1440-escuro.png`) })
   } finally { await larga.context.close() }
-  console.log(`ok    [${modo}] faixa com as ${nomes.length} contagens a 390 px, toque leva à coluna, desktop sem a faixa`)
+  // 3b. Pegar o cartão não move o quadro: o aviso do arrasto fica no pé e o rodapé da coluna já está reservado.
+  for (const [largura, altura] of modo === 'api' ? [[390, 844], [1024, 768], [1440, 900]] : []) {
+    const arrasto = await abrir(browser, origem, modo, largura, altura, 'light')
+    try {
+      const topos = () => arrasto.page.locator('section[data-coluna]').evaluateAll((s) => s.map((e) => Math.round(e.getBoundingClientRect().top)))
+      const antes = await topos()
+      const alca = await arrasto.page.getByRole('button', { name: /^(Arrastar|Mover)/ }).filter({ visible: true }).first().boundingBox()
+      const [x, y] = [alca.x + alca.width / 2, alca.y + alca.height / 2]
+      await arrasto.page.mouse.move(x, y); await arrasto.page.mouse.down(); await arrasto.page.mouse.move(x - 30, y + 24, { steps: 6 })
+      const aviso = arrasto.page.getByText(/Escolha o próximo passo destacado/).first()
+      await aviso.waitFor()
+      assert.deepEqual(await topos(), antes, `[${modo}] ${largura}: as colunas não andam ao pegar o cartão`)
+      const caixa = await aviso.boundingBox()
+      assert.ok(caixa.y > alca.y && caixa.y + caixa.height <= altura, `[${modo}] ${largura}: o aviso aparece no pé, dentro da tela`)
+      await arrasto.page.keyboard.press('Escape'); await arrasto.page.mouse.up()
+    } finally { await arrasto.context.close() }
+  }
+  console.log(`ok    [${modo}] faixa com as ${nomes.length} contagens a 390 px, toque leva à coluna, desktop sem a faixa, quadro parado no arrasto`)
 }
 
 const browser = await chromium.launch({ headless: true })

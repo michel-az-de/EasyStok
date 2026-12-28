@@ -18,12 +18,12 @@ process.env.NODE_ENV = 'production'
 const HTML = 'http://www.w3.org/1999/xhtml'
 export const descendentes = (no) => no.childNodes.flatMap((f) => [f, ...descendentes(f)])
 
-// Seletores que as telas usam: `tag`, `[atributo="valor"]` e `:not(:disabled)`, separados por vírgula.
+// Seletores que as telas usam: `tag`, `[atributo="valor"]`, `:not(:disabled)` e `:not([atributo])`, separados por vírgula.
 function casa(no, seletor) {
-  const partes = /^([a-z0-9-]*)((?:\[[^\]]+\])*)((?::not\(:disabled\))?)$/i.exec(seletor.trim())
+  const partes = /^([a-z0-9-]*)((?:\[[^\]]+\])*)((?::not\(:disabled\))?)(?::not\(\[([^\]=]+)\]\))?$/i.exec(seletor.trim())
   if (!partes) throw new Error(`seletor que o DOM mínimo não entende: ${seletor}`)
-  const [, tag, atributos, habilitado] = partes
-  if (no.nodeType !== 1 || (tag && no.localName !== tag.toLowerCase())) return false
+  const [, tag, atributos, habilitado, sem] = partes
+  if (no.nodeType !== 1 || (tag && no.localName !== tag.toLowerCase()) || (sem && no.hasAttribute(sem))) return false
   for (const [, nome, valor] of atributos.matchAll(/\[([^=\]]+)(?:="([^"]*)")?\]/g)) {
     if (valor === undefined ? !no.hasAttribute(nome) : no.getAttribute(nome) !== valor) return false
   }

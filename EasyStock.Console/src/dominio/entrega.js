@@ -311,7 +311,7 @@ export function minutosDoDia(hhmm) {
 // 690 -> "11h30", o MESMO formato que `inicioDaFaixa`/`fimDaFaixaBruta` já lêem
 // no topo deste arquivo. Ponto único: quem monta uma faixa nova passa por
 // aqui, em vez de escrever "Xh" à mão e desalinhar do parser.
-function horaComH(minutosDesdeZero) {
+export function horaComH(minutosDesdeZero) {
   return `${Math.floor(minutosDesdeZero / 60)}h${String(minutosDesdeZero % 60).padStart(2, '0')}`
 }
 

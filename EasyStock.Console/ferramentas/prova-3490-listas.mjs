@@ -35,33 +35,47 @@ async function montar(tela) {
   const css = async (caminho) => (await import(/* @vite-ignore */ `/src/${caminho}.module.css`)).default
   const g = 'features/gestao'
   const ped = await css(`${g}/cadastros/pedidos`), cad = await css(`${g}/cadastros/cadastros`)
-  const card = await css(`${g}/cardapio/gestaoCardapio`), aba = await css(`${g}/cardapio/abaCardapio`)
+  const card = await css(`${g}/cardapio/gestaoCardapio`), barra = await css('componentes/BarraDeFiltros'), aba = await css(`${g}/cardapio/abaCardapio`)
   const tab = await css(`${g}/producao/tabelaProducao`), prod = await css(`${g}/producao/producao`), passos = await css(`${g}/producao/checklistConfiguracao`)
-  const botao = await css('componentes/Botao'), campo = await css('componentes/Campo'), combo = await css('componentes/Combobox'), abas = await css('componentes/BarraDeAbas')
+  const botao = await css('componentes/Botao'), campo = await css('componentes/Campo'), combo = await css('componentes/Combobox'), abas = await css('componentes/BarraDeAbas'), soIcone = await css('componentes/BotaoIcone')
   const vezes = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('')
   const btn = (t, extra = '') => `<button type="button" class="${botao.botao} ${extra}">${t}</button>`
   const texto = (r, v) => `<div class="${campo.campo}"><label class="${campo.rotulo}">${r}</label><input class="${campo.controle}" value="${v}"></div>`
+  const busca = (r) => `<div class="${campo.campo}"><label class="${campo.rotulo}">${r}</label><input class="${campo.controle}" data-lupa placeholder="Nº, nome ou telefone"></div>`
+  const icone = (s) => `<button type="button" class="${soIcone.botaoIcone}" style="min-width:var(--toque);min-height:var(--toque)">${s}</button>`
   const lista = (r, v) => `<div class="${combo.campo}"><label class="${combo.rotulo}">${r}</label><div class="${combo.controle}"><input value="${v}"></div></div>`
   const topo = (t, d, b) => `<header class="${cad.cabecalho}"><div><h2>${t}</h2><p>${d}</p></div>${btn(b, botao.primario)}</header>`
-  const checklist = `<nav class="${passos.checklist}"><p class="${passos.titulo}">Configuração inicial</p><ol class="${passos.passos}">${vezes(2, (i) => `<li class="${passos.passo}"><span class="${passos.marca}">${i + 1}</span><span class="${passos.texto}"><a href="#x" class="${passos.link}">Montar receitas</a><span class="${passos.detalhe}">1 de 43 pratos com receita</span></span></li>`)}</ol></nav>`
+  // Como na tela: só o passo ativo aparece.
+  const checklist = `<nav class="${passos.checklist}"><p class="${passos.titulo}">Configuração inicial</p><ol class="${passos.passos}">${vezes(2, (i) => `<li class="${passos.passo} ${i ? '' : passos.ativo}"><span class="${passos.marca}">${i + 1}</span><span class="${passos.texto}"><a href="#x" class="${passos.link}">Montar receitas</a><span class="${passos.detalhe}">1 de 43 pratos com receita</span></span></li>`)}</ol></nav>`
   const telas = {
-    pedidos: () => `<section class="${cad.painel}">${topo('Pedidos', 'Todos os pedidos da loja, de qualquer canal e de qualquer dia.', 'Novo pedido')}<div class="${cad.superficie}">
-      <div class="${ped.filtros}">${texto('Buscar pedido', '')}${lista('Feito em', 'Qualquer data')}${lista('Entrega', 'Qualquer dia')}${lista('Situação', 'Todas')}${lista('Ordem', 'Mais recentes')}${btn('Atualizar')}</div>
+    // Polimento: o título subiu para a barra da moldura, os filtros são a BarraDeFiltros e Atualizar virou ícone do topo.
+    pedidos: () => `<section class="${cad.painel}"><div class="${cad.superficie} ${ped.superficie}">
+      <div class="${barra.barra}" data-filtros>${busca('Buscar pedido')}${lista('Feito em', 'Qualquer data')}${lista('Entrega', 'Qualquer dia')}${lista('Situação', 'Todas')}${lista('Ordem', 'Mais recentes')}</div>
       <div id="faixa-real"></div>
-      <div class="${cad.lista} ${ped.tabela}"><table><thead><tr>${['Pedido', 'Cliente', 'Itens', 'Situação', 'Entrega', 'Total', ''].map((t) => `<th>${t}</th>`).join('')}</tr></thead><tbody>${vezes(12, () => `<tr><td><strong>Nº 001 de 17/11</strong><small>12:23 · Site</small></td><td><span class="${ped.cliente}"><span>Pessoa Fictícia</span></span><small class="${ped.contato}"><span class="${ped.primeiraCompra}">1ª compra</span><span>(11) 90000-0000</span></small></td><td><span class="${ped.itensDaLinha}"><span>2× Lasanha 600 g</span></span></td><td><span class="${ped.situacao}"><span>Aguardando pagamento</span><span>Atrasado</span><small>há 40 dias</small></span></td><td class="${ped.entrega}">17/11, 14:00</td><td class="${ped.valor}"><span>R$ 88,00</span><small class="${ped.falta}">Falta R$ 88,00</small></td><td><div class="${ped.acoes}">${btn('Abrir')}${btn('⋮')}</div></td></tr>`)}</tbody></table></div></div></section>`,
-    clientes: () => `<section class="${cad.painel}">${topo('Leads e clientes', 'Pessoas, contatos e histórico de relacionamento.', 'Novo cliente')}<div class="${cad.superficie}">
-      <div class="${abas.barra}"><div class="${abas.trilho}">${['Todos', 'Sem pedido', 'Clientes', 'Recompra'].map((t) => `<button class="${abas.aba}">${t}</button>`).join('')}</div></div>
-      <div class="${cad.filtros} ${cad.comOrdem}"><div>${texto('Buscar', '')}</div>${lista('Situação', 'Todas')}${lista('Ordem', 'Nome (A a Z)')}${btn('Atualizar')}</div>
-      <div class="${cad.lista}"><table class="${cad.comRelacao}"><thead><tr>${['Nome', 'Estágio', 'Gasto', 'Última compra', 'Sinais', ''].map((t, i) => `<th>${i ? t : `<button class="${cad.ordenar}">Nome</button>`}</th>`).join('')}</tr></thead><tbody>${vezes(12, () => `<tr><td><div class="${cad.identidade}"><div><span class="${cad.nomeDaLinha}"><button class="${cad.nomeFicha}">Pessoa Fictícia</button></span><small>1 compra</small><small class="${cad.contatoMovel}">(11) 90000-0000</small></div></div></td><td><div class="${cad.estagio}"><strong>Primeira compra</strong><span class="${cad.passos}"><i></i><i></i><i></i><i></i></span></div></td><td><div class="${cad.gasto}"><strong>R$ 65</strong><span class="${cad.trilhoGasto}"><i></i></span><small>6% da carteira</small><small>ticket R$ 65</small></div></td><td><div class="${cad.gasto}"><strong>há 44 dias</strong><small>desde outubro de 2026</small></div></td><td>Sem dado</td><td><div class="${cad.acoes}">${btn('Novo pedido')}</div></td></tr>`)}</tbody></table></div></div></section>`,
-    cardapio: () => `<div class="${card.aba}"><div class="${card.ferramentas}"><div class="${card.busca}"><div class="${card.campoBusca}"><input class="${campo.controle}" placeholder="Buscar prato"></div><div class="${card.campoCategoria}"><div class="${campo.campo}"><label class="${campo.rotulo}">Categoria</label><select class="${campo.controle}"><option>Todas (43)</option></select></div></div>${btn('Novo prato', botao.primario)}</div>
-      <div class="${card.linhaFiltros}"><fieldset class="${card.filtros}">${['Todos 43', 'Disponíveis hoje 43', 'Fora de hoje 0', 'Sem foto 43'].map((t) => `<button class="${card.filtro}">${t}</button>`).join('')}</fieldset><div class="${card.leitura}"><div class="${card.contador}"><output>43 de 43 pratos</output></div><details class="${card.ajuda}"><summary>Entenda os controles</summary></details></div></div></div>
+      <div class="${cad.lista} ${ped.tabela}"><table><thead><tr>${['Pedido', 'Cliente', 'Itens', 'Situação', 'Entrega', 'Total', ''].map((t) => `<th>${t}</th>`).join('')}</tr></thead><tbody>${vezes(12, () => {
+        const primeira = `<span class="${ped.primeiraCompra}">1ª compra</span>`, situacao = '<span>Aguardando pagamento</span><span>Atrasado</span><small>há 40 dias</small>'
+        return `<tr class="${cad.clicavel}"><td><strong>Nº 001 de 17/11</strong><small>12:23 · Site</small><span class="${ped.soCelular}"><small class="${ped.cliente}">Pessoa Fictícia${primeira}</small><small class="${ped.situacao}">${situacao}</small><small>Entrega: 17/11, 14h00</small></span></td><td><span class="${ped.cliente}"><span>Pessoa Fictícia</span>${primeira}</span><small>(11) 90000-0000</small></td><td><span class="${ped.itensDaLinha}"><span>2× Lasanha 600 g</span></span></td><td><span class="${ped.situacao}">${situacao}</span></td><td class="${ped.entrega}">17/11, 14h00</td><td class="${ped.valor}"><span>R$ 88,00</span><small class="${ped.falta}">Falta R$ 88,00</small></td><td><div class="${ped.acoes}">${icone('⋮')}${icone('›')}</div></td></tr>`
+      })}</tbody></table></div></div></section>`,
+    clientes: () => `<section class="${cad.painel}"><div class="${cad.superficie}">
+      <div class="${cad.topoDasAbas}"><nav class="${abas.barra} ${cad.abasDaTela}"><div class="${abas.trilho}" role="tablist">${['Todos', 'Sem pedido', 'Clientes', 'Recompra', 'Sem cadastro'].map((t) => `<button role="tab" class="${abas.aba}"><span>${t}</span></button>`).join('')}</div></nav></div>
+      <div class="${cad.conteudo}"><div class="${barra.barra}" data-filtros>${busca('Buscar')}${lista('Situação', 'Todas')}${lista('Ordem', 'Nome (A a Z)')}</div>
+      <div class="${cad.lista}"><table class="${cad.fichas} ${cad.comRelacao}"><thead><tr>${['Nome', 'Estágio', 'Gasto', 'Última compra', 'Sinais', ''].map((t, i) => `<th>${i ? t : `<button class="${cad.ordenar}">Nome</button>`}</th>`).join('')}</tr></thead><tbody>${vezes(12, () => `<tr class="${cad.clicavel}"><td><div class="${cad.identidade}"><span class="${cad.fotoDaLinha}"><i style="display:block;width:40px;height:40px"></i></span><div><span class="${cad.nomeDaLinha}"><button class="${cad.nomeFicha}">Pessoa Fictícia</button></span><span class="${cad.corridos}"><small>1 compra</small><small class="${cad.contatoMovel}">(11) 90000-0000</small></span></div></div></td><td><div class="${cad.estagio}"><strong>Primeira compra</strong><span class="${cad.passos}"><i></i><i></i><i></i><i></i></span></div></td><td><div class="${cad.gasto}"><strong>R$ 65</strong><span class="${cad.trilhoGasto}"><i></i></span><span class="${cad.corridos}"><small>6% da carteira</small><small>ticket R$ 65</small></span></div></td><td><div class="${cad.gasto}"><strong>há 44 dias</strong></div></td><td><div class="${cad.sinais}"><span class="${cad.traco}"></span></div></td><td><div class="${cad.acoes}"><button type="button" class="${botao.botao}"><i style="display:block;width:20px;height:20px"></i><span class="${cad.rotuloDoPedido}">Novo pedido</span></button></div></td></tr>`)}</tbody></table></div></div></div></section>`,
+    cardapio: () => `<div class="${card.aba}">${/* Polimento: busca e categoria na BarraDeFiltros; Novo prato e ajuda subiram para o topo. */''}<div class="${barra.barra} ${card.barraItens}" data-filtros><div class="${campo.campo}"><label class="${campo.rotulo}">Buscar prato</label><input class="${campo.controle}" data-lupa placeholder="Buscar prato, categoria ou porção"></div><div class="${campo.campo}"><label class="${campo.rotulo}">Categoria</label><select class="${campo.controle}"><option>Todas (43)</option></select></div>
+      <div class="${card.linhaFiltros}"><fieldset class="${card.filtros}">${['Todos 43', 'Disponíveis hoje 43', 'Fora de hoje 0', 'Sem foto 43'].map((t) => `<button class="${card.filtro}">${t}</button>`).join('')}</fieldset><div class="${card.contador}"><output>43 de 43 pratos</output></div></div></div>
       <div class="${card.tabela}"><div class="${card.colunas}"><span class="${card.colunaPrato}">Prato</span><span>Preço</span><span>Hoje</span><span>No site</span><span>Pendência</span><span>Ações</span></div><ol class="${card.lista}">${vezes(12, () => `<li class="${card.prato}"><div class="${card.cabecalhoPrato}"><button class="${card.abrirFoto}"></button><div class="${card.resumo}"><h3 class="${card.nome}">Ravioli de limão 500 g</h3><p class="${card.detalhe}">Massas recheadas · Preparar em casa</p></div><div class="${card.valor}"><span class="${card.preco}">R$ 42,00</span><div class="${card.interruptores}"><label class="${card.hoje} ${card.chaveHoje}"><input type="checkbox" checked><span class="${card.rotuloChave}">Hoje</span></label><label class="${card.hoje} ${card.chaveSite}"><input type="checkbox" checked><span class="${card.rotuloChave}">No site</span></label></div></div></div><div class="${card.pendencia}"><span class="${card.rotuloPendencia}">Sem foto</span></div><div class="${card.rodapePrato}">${btn('✎')}${btn('⋮')}</div></li>`)}</ol></div></div>`,
-    receitas: () => `${checklist}<div class="${aba.aba}"><p class="${aba.descricao} ${aba.comContagem}"><strong>1 de 43 pratos com receita. </strong>Monte a receita de cada prato do cardápio (rendimento e insumos) para calcular o custo por porção e poder baixar os insumos ao produzir.</p><div class="${tab.moldura}"><table class="${tab.tabela}"><thead><tr><th>Prato</th><th>Rendimento</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${vezes(12, () => `<tr><td><span class="${tab.nome}">Ravioli de limão 500 g</span><span class="${tab.apoio}">3 insumos</span></td><td class="${tab.valor}">4 porções</td><td><span class="${tab.situacao}">Com custo</span><span class="${tab.apoio}">Baixa insumos ao produzir</span></td><td class="${tab.colunaAcoes}"><div class="${tab.acoes} ${tab.acoesFixas}">${btn('Editar')}</div></td></tr>`)}</tbody></table></div></div>`,
+    receitas: () => {
+      const resumo = [['Com receita', '41 de 43'], ['Custo fechado', '40'], ['Incompletos', '1'], ['Margem média', '70%'], ['Menor margem', '60%']]
+        .map(([r, v]) => `<button type="button"><span class="${tab.resumoRotulo}">${r}</span> <span class="${tab.resumoValor}">${v}</span> <span class="${tab.resumoDica}">Ravioli de limão</span></button>`).join('')
+      const filtros = `<div class="${tab.filtros}"><div class="${barra.barra} ${tab.campos}" data-filtros>${busca('Buscar prato')}<div class="${campo.campo}"><label class="${campo.rotulo}">Ordenar por</label><select class="${campo.controle}"><option>Cardápio</option></select></div></div><div class="${tab.escolhas}" role="radiogroup">${['Todas 43', 'Sem receita 2', 'Custo incompleto 1', 'Com custo 40'].map((t) => btn(t)).join('')}</div></div>`
+      const numero = (classe, v) => `<td class="${tab.numero} ${tab.metrica} ${classe}"><span><span class="${tab.valor}">${v}</span><span class="${tab.porBase}">por porção</span></span></td>`
+      const linhas = vezes(12, () => `<tr><td class="${tab.prato}"><span class="${tab.nome}">Ravioli de limão 500 g</span><span class="${tab.apoio} ${tab.detalhe}">3 insumos</span><span class="${tab.apoio} ${tab.detalhe} ${tab.rende}">4 porções</span></td>${numero(tab.venda, 'R$ 42,00')}${numero(tab.custo, 'R$ 12,00')}${numero('', 'R$ 30,00')}<td class="${tab.colunaAcoes}"><div class="${tab.acoes}">${icone('✎')}${icone('⋮')}</div></td></tr>`)
+      return `${checklist}<div class="${aba.aba}"><div class="${tab.painel}"><div class="${tab.faixaDoResumo}"><section class="${tab.resumo}" aria-label="Resumo das receitas">${resumo}</section><p class="${aba.descricao} ${aba.comContagem} ${tab.soLeitor}"><strong class="${tab.soLeitor}">41 de 43 pratos com receita. </strong></p></div>${filtros}<div class="${tab.moldura} ${tab.solta} ${tab.receitas}"><table class="${tab.tabela} ${tab.cabecaDiscreta}"><thead><tr><th>Prato</th><th class="${tab.numero}">Venda</th><th class="${tab.numero}">Custo</th><th class="${tab.numero}">Margem <span class="${tab.soInsumos}">(só insumos)</span></th><th class="${tab.colunaAcoes}">Ações</th></tr></thead><tbody>${linhas}</tbody></table></div></div></div>`
+    },
     perdas: () => `${checklist}<div class="${aba.aba}"><ul class="${aba.lista} ${prod.listaDasPerdas}">${vezes(12, () => `<li class="${aba.linha}"><div class="${aba.resumo}"><span class="${aba.nome}">Molho pesto 200 ml</span><span class="${aba.detalhe}">LOT-0001 · 6 · venceu em 19/10 · R$ 31,80</span></div><div class="${aba.acoes}">${btn('Lançar perda do lote')}</div></li>`)}</ul></div>`,
   }
   const W = window.innerWidth, esquerda = W > 759 ? 312 : 12, direita = W > 759 ? 20 : 12
-  // 62 px é a faixa do nome do módulo, acima de toda tela.
-  document.body.innerHTML = `<main style="position:absolute;top:62px;left:${esquerda}px;width:${W - esquerda - direita}px">${telas[tela]()}</main>`
+  // 52 px é a barra da moldura, com o título da tela, acima do painel.
+  document.body.innerHTML = `<main style="position:absolute;top:52px;left:${esquerda}px;width:${W - esquerda - direita}px">${telas[tela]()}</main>`
   if (tela !== 'pedidos') return
   const { montarFaixa } = await import(/* @vite-ignore */ '/@id/__x00__virtual:faixa-3490')
   const resumo = { pedidos: 42, vendido: 1180, vendas: 21, ticketMedio: 56.19, aReceber: { valor: 556.8, pedidos: 17 }, cancelados: { valor: 848.8, pedidos: 17 }, aguardandoPagamento: 4, aguardandoAprovacao: 1, atrasados: 19, emAndamento: 16, primeiraCompra: 19, recompra: 1, maisVendidos: [{ nome: 'lasanha bolonhesa 600 g', quantidade: 13 }, { nome: 'talharim fresco 500 g', quantidade: 3 }] }
@@ -74,7 +88,8 @@ function lerFaixa() {
   const visivel = (e) => e.getBoundingClientRect().height > 0
   return {
     aberta: faixa.querySelector('details').open,
-    soltas: [...faixa.querySelectorAll(':scope > p')].filter(visivel).length,
+    soltas: [...faixa.querySelectorAll(':scope > :not(details)')].filter(visivel).length,
+    dica: [...faixa.querySelectorAll('button[aria-label="Como estes números são contados"]')].filter(visivel).length === 1,
     texto: resumo.textContent.replace(/\s+/g, ' '),
     altura: Math.round(resumo.getBoundingClientRect().height),
     grupos: [...faixa.querySelectorAll('h3')].filter((e) => e.checkVisibility()).length,
@@ -93,7 +108,8 @@ function medir() {
     linha: linhas[linhas.length >> 1], n: linhas.length,
     primeiro: Math.round(caixa(main.querySelector('tbody tr') ?? main.querySelector('li:not([class*="passo"]), article')).top),
     sobra: Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth),
-    alvo: Math.round(Math.min(...alvos.map((e) => caixa(e).height))),
+    // Na barra de filtros o alvo é a casca inteira: o rótulo de dentro também abre o campo.
+    alvo: Math.round(Math.min(...alvos.map((e) => caixa(e.closest('[data-filtros] [class*="_campo_"]') ?? e).height))),
     fonte: Math.min(...textos.map((e) => parseFloat(getComputedStyle(e).fontSize))), micro,
     nome: Math.round(main.querySelector('button[class*="nomeFicha"]')?.getBoundingClientRect().height ?? 0),
   }
@@ -130,7 +146,7 @@ async function cobrarRecolhida(p, largura) {
   await p.locator('summary', { hasText: 'Indicadores' }).click()
   await p.waitForTimeout(200)
   const depois = await p.evaluate(lerFaixa)
-  cobrar(depois.aberta && depois.grupos === 4 && depois.soltas === 2, `${onde}: um clique abre os grupos, o recorte e a legenda`)
+  cobrar(depois.aberta && depois.grupos === 4 && depois.soltas === 1 && depois.dica, `${onde}: um clique abre os grupos, o recorte e a dica da conta`)
 }
 
 try {
@@ -150,11 +166,11 @@ try {
       await p.close()
     }
   }
-  // Em altura maior nada muda: aberta na mesa; no celular, recolhida com o recorte na própria linha.
-  for (const [largura, altura, aberta, soltas] of [[1912, 914, true, 2], [1366, 761, true, 2], [390, 844, false, 1]]) {
+  // Com folga, aberta na mesa; no celular, recolhida com o recorte na própria linha.
+  for (const [largura, altura, aberta, soltas] of [[1912, 914, true, 1], [1366, 761, true, 1], [390, 844, false, 0]]) {
     const p = await abrir(largura, altura, 'pedidos')
     const f = await p.evaluate(lerFaixa)
-    cobrar(f.aberta === aberta && f.soltas === soltas, `pedidos a ${largura}x${altura}: ${aberta ? 'aberta' : 'recolhida'} como antes (${f.soltas} linha(s) solta(s))`)
+    cobrar(f.aberta === aberta && f.soltas === soltas && f.dica === aberta, `pedidos a ${largura}x${altura}: ${aberta ? 'aberta, com o recorte e a dica numa linha' : 'recolhida, com o recorte no resumo'} (${f.soltas} linha(s) solta(s))`)
     await p.close()
   }
   // Os botões do cabeçalho (Categorias) mantêm o respiro próprio quando quebram: a regra do título não os alcança.
@@ -171,10 +187,15 @@ try {
   await servidor.close()
 }
 const fonte = (caminho) => readFileSync(new URL(`../src/features/gestao/${caminho}`, import.meta.url), 'utf8')
-cobrar(fonte('cadastros/PainelPedidos.jsx').includes('className={css.contato}'), 'Pedidos: selo da compra e telefone na mesma linha')
+cobrar(fonte('cadastros/PainelPedidos.jsx').includes('<span className={css.cliente}><span>{nome}</span>{seloDaCompra}</span>'), 'Pedidos: selo da compra na linha do nome')
 cobrar(fonte('cardapio/AbaCardapioApi.jsx').includes('className={css.linhaFiltros}'), 'Itens do cardápio: filtros, contagem e ajuda na mesma linha')
 cobrar(fonte('producao/AbaPerdasApi.jsx').split('producao.listaDasPerdas').length === 3, 'Perdas: as duas listas na versão compacta')
-cobrar(/<\/tbody><\/table>[\s\S]*css\.legendaDaLista[\s\S]*<footer className=\{css\.rodape\}>/.test(fonte('cadastros/PainelCadastros.jsx')), 'Clientes: legenda de estágio no pé da lista')
-cobrar(/<p className=\{[^>]*css\.descricao[^>]*>\s*\{progresso\.total > 0 && <strong[^>]*>\{textoDoProgresso\(progresso\)\}[^<]*<\/strong>\}\s*Monte a receita de cada prato do cardápio/.test(fonte('producao/AbaReceitasApi.jsx')), 'Receitas: contagem dentro da descrição, com "de cada prato do cardápio"')
+cobrar(/\{comRelacao && <Explicacao rotulo="Como ler o estágio e o gasto">/.test(fonte('cadastros/PainelCadastros.jsx')), 'Clientes: a legenda do estágio mora na dica do topo, sem gastar linha da lista')
+const receitas = fonte('producao/AbaReceitasApi.jsx')
+cobrar(receitas.includes('{progresso.total > 0 && <strong className={tabela.soLeitor} aria-live="polite">{textoDoProgresso(progresso)} </strong>}'), 'Receitas: o andamento segue anunciado')
+cobrar(/<Explicacao rotulo="Para que serve a receita">\s*Monte a receita de cada prato do cardápio/.test(receitas), 'Receitas: a explicação mora na dica do topo, com "de cada prato do cardápio"')
+// A medida de cima usa uma cópia da marcação de Receitas: a tela precisa seguir com as mesmas classes.
+const usa = (codigo, classes) => classes.every((c) => codigo.includes(`tabela.${c}`))
+cobrar(usa(receitas, ['solta', 'receitas']) && usa(fonte('producao/PainelDasReceitas.jsx'), ['metrica', 'escolhas', 'campos']), 'Receitas: a tela usa as classes medidas aqui')
 if (falhas.length) { console.log(`\n${falhas.length} falha(s)`); process.exit(1) }
 console.log('\nprova-3490 verde')

@@ -81,12 +81,27 @@ try {
   const { context, page } = await abrir()
   try {
     await confere('C1: os botões da linha nomeiam a pessoa', async () => {
-      for (const nome of ['Reenviar convite para Pessoa 11', 'Gerar código de acesso de Pessoa 11', 'Desativar Pessoa 11', 'Reativar Pessoa 12', 'Marcar Pessoa 01 como dona']) {
-        assert.equal(await page.getByRole('button', { name: nome, exact: true }).count(), 1, `sem botão "${nome}"`)
+      // #polimento: o código de quem nunca entrou fica na linha; o resto mora no menu "⋮", nomeado com a pessoa.
+      assert.equal(await page.getByRole('button', { name: 'Gerar código de acesso de Pessoa 11', exact: true }).count(), 1, 'sem "Gerar código" na linha')
+      for (const [pessoaDoMenu, itens] of [['Pessoa 11', ['Reenviar convite', 'Desativar']], ['Pessoa 12', ['Reativar']], ['Pessoa 01', ['Marcar como dona', 'Desativar']]]) {
+        const gatilho = page.getByRole('button', { name: `Mais opções de ${pessoaDoMenu}`, exact: true })
+        await gatilho.click()
+        const menu = page.getByRole('menu', { name: `Mais opções de ${pessoaDoMenu}` })
+        await menu.waitFor()
+        assert.deepEqual((await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.trim()), itens, `menu de ${pessoaDoMenu}`)
+        await page.keyboard.press('Escape')
+        await menu.waitFor({ state: 'detached' })
       }
     })
 
     const linha11 = page.locator('li[data-usuario="u-11"]')
+    // Gerar outro código revoga o anterior: um segundo Enter depois de desistir não pode cair nesse botão.
+    await confere('desistir da troca de perfil devolve o foco ao lápis, não ao "Gerar código"', async () => {
+      await linha11.getByRole('button', { name: 'Trocar o perfil de Pessoa 11', exact: true }).press('Enter')
+      await linha11.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter')
+      await linha11.getByRole('button', { name: 'Trocar o perfil de Pessoa 11', exact: true }).waitFor()
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Trocar o perfil de Pessoa 11')
+    })
     await confere('C3: gerar numa linha de baixo leva o foco ao código, e o código entra na tela', async () => {
       await linha11.getByRole('button', { name: /^Gerar código de acesso/ }).click()
       const campo = page.getByRole('textbox', { name: 'Código de acesso de Pessoa 11' })
@@ -120,6 +135,19 @@ try {
     })
   } finally { await falha.context.close() }
 
+  // O separador "·" é dos dados em texto; a etiqueta da situação tem o ponto dela.
+  for (const largura of [360, 1280]) {
+    const etiqueta = await abrir({ largura })
+    try {
+      await confere(`a ${largura} px, a etiqueta da situação guarda o próprio ponto`, async () => {
+        for (const [usuario, texto] of [['u-11', 'Convite enviado'], ['u-12', 'Desativado']]) {
+          const pilula = etiqueta.page.locator(`li[data-usuario="${usuario}"]`).getByText(texto, { exact: true })
+          assert.equal(await pilula.evaluate((el) => getComputedStyle(el, '::before').content), '""', texto)
+        }
+      })
+    } finally { await etiqueta.context.close() }
+  }
+
   // #3185: com a confirmação da marca aberta, a área de ações da linha ficava vazia e ainda ocupava a altura de um
   // botão: sobrava um vão de 60 a 80 px entre os dados da pessoa e a confirmação.
   for (const largura of [360, 768, 1280]) {
@@ -127,11 +155,12 @@ try {
     try {
       await confere(`a ${largura} px, a confirmação da marca de dona fica junto dos dados da pessoa`, async () => {
         const linha = marca.page.locator('li[data-usuario="u-01"]')
-        await linha.getByRole('button', { name: 'Marcar Pessoa 01 como dona', exact: true }).click()
+        await linha.getByRole('button', { name: 'Mais opções de Pessoa 01', exact: true }).click()
+        await marca.page.getByRole('menuitem', { name: 'Marcar como dona', exact: true }).click()
         await linha.getByRole('group', { name: 'Marcar Pessoa como dona' }).waitFor()
         const medida = await linha.evaluate((li) => {
           const grupo = li.querySelector('fieldset')
-          const antes = [...li.children].filter((no) => no !== grupo)
+          const antes = [...li.querySelectorAll('*')].filter((no) => !no.contains(grupo) && !grupo.contains(no))
           const comTexto = antes.filter((no) => no.textContent.trim() !== '' || no.querySelector('select'))
           return {
             vao: Math.round(grupo.getBoundingClientRect().top - Math.max(...comTexto.map((no) => no.getBoundingClientRect().bottom))),

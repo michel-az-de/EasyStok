@@ -86,6 +86,8 @@ try {
   const ficha = page.locator('[class*="notasDaFicha"]')
   await ficha.getByRole('button', { name: 'Opções da nota' }).click()
   await page.getByRole('menuitem', { name: 'Destacar nota' }).click()
+  // A nota solta puxa o foco para si ao abrir: a tecla só sai depois disso, senão o Enter cai na alça dela.
+  await page.waitForFunction(() => document.activeElement?.closest('[data-postit-solto]'))
   await ficha.getByRole('button', { name: 'Recolher nota à ficha' }).press('Enter')
   await ficha.getByRole('button', { name: 'Opções da nota' }).waitFor()
   await page.waitForTimeout(300)

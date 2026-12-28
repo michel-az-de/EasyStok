@@ -50,7 +50,7 @@ function TelaCozinhaPronta({ estado, acoes }) {
   return (
     <div className={css.pagina}>
       <header className={css.topoPagina}>
-        <h1>Fila da cozinha</h1>
+        <h2>Fila da cozinha</h2>
         <span className={css.horaTopo}>{horaCurta(new Date(agora).toISOString())}</span>
       </header>
       <ConteudoCozinha

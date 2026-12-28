@@ -21,6 +21,7 @@ import { impressaoDoPedido } from '../../aplicacao/impressos'
 import { Botao } from '../../componentes/Botao'
 import { Chip } from '../../componentes/Chip'
 import { EsqueletoDeLista } from '../../componentes/Esqueleto'
+import { Explicacao } from '../../componentes/Explicacao'
 import { Icone } from '../../componentes/Icone'
 import { Vazio } from '../../componentes/Vazio'
 import { CartaoKds, CartaoKdsErguido } from './CartaoKds'
@@ -164,20 +165,43 @@ export function TelaCozinhaApi({ linhas, pedidoDoLinkId = null, renderizarPedido
     }
   }
 
+  const naFilaDeImpressao = filaDeCanhotos.length === 1 ? '1 canhoto na fila' : `${filaDeCanhotos.length} canhotos na fila`
+
   return (
     <div className={css.pagina}>
-      <header className={css.topoPagina}>
-        <h1>Cozinha</h1>
-        <div className={css.chipsFiltro} role="radiogroup" aria-label="Dia da fila">
+      <div className={css.filtros}>
+        <div className={css.dias} role="radiogroup" aria-label="Dia da fila">
           <Chip papel="escolha" ativo={!amanha} onClick={() => setAmanhaDesde(null)}>Hoje</Chip>
           <Chip papel="escolha" ativo={amanha} onClick={() => setAmanhaDesde(dataIsoNoFuso(agora))}>Amanhã</Chip>
         </div>
-        <span className={`${css.aoVivo} ${aoVivo ? css.aoVivoLigado : ''}`}>
-          <span className={css.pontoVivo} aria-hidden="true" />
-          {aoVivo ? 'Ao vivo' : 'Atualizando a cada 15 s'}
-        </span>
-        <span className={css.horaTopo}>{horaCurta(new Date(agora).toISOString())}</span>
-      </header>
+        <div className={css.chipsFiltro} role="radiogroup" aria-label="Filtrar por linha de produto">
+          <Chip papel="escolha" ativo={linhaFiltro === null} onClick={() => setLinhaFiltro(null)}>
+            Todas as linhas
+          </Chip>
+          {ORDEM_DAS_LINHAS.map((chave) => (
+            <Chip key={chave} papel="escolha" ativo={linhaFiltro === chave} onClick={() => setLinhaFiltro(chave)}>
+              {linhas[chave]?.rotulo ?? chave}
+            </Chip>
+          ))}
+        </div>
+        <div className={css.situacaoFila}>
+          {filaDeCanhotos.length > 0 && (
+            <output className={css.gavetaCanhotos} aria-live="polite">
+              <span>{naFilaDeImpressao}</span>
+              <ImprimirPedido
+                key={topoDaFila.id} {...impressaoDoPedido(topoDaFila.pedidoId, topoDaFila.id)} documentoInicial="cozinha"
+                variante="secundario" aoImprimir={() => recarregar()}
+              />
+            </output>
+          )}
+          <span className={`${css.aoVivo} ${aoVivo ? css.aoVivoLigado : ''}`}>
+            <span className={css.pontoVivo} aria-hidden="true" />
+            <span>{aoVivo ? 'Ao vivo' : 'Atualizando a cada 15 s'}</span>
+          </span>
+          <span className={css.horaTopo}>{horaCurta(new Date(agora).toISOString())}</span>
+          <Explicacao rotulo="Como mover um pedido">Arraste pela alça para o próximo passo ou use o botão do pedido.</Explicacao>
+        </div>
+      </div>
       {erro && (
         <p className={css.motivoRecusa} role="alert">
           <Icone nome="circle-x" tamanho={16} /> {erro}
@@ -214,28 +238,6 @@ export function TelaCozinhaApi({ linhas, pedidoDoLinkId = null, renderizarPedido
             onDragEnd={aoSoltar} onDragCancel={aoCancelar}
           >
             <div className={css.conteudo}>
-              <div className={css.filtros}>
-                <div className={css.chipsFiltro} role="radiogroup" aria-label="Filtrar por linha de produto">
-                  <Chip papel="escolha" ativo={linhaFiltro === null} onClick={() => setLinhaFiltro(null)}>
-                    Todas as linhas
-                  </Chip>
-                  {ORDEM_DAS_LINHAS.map((chave) => (
-                    <Chip key={chave} papel="escolha" ativo={linhaFiltro === chave} onClick={() => setLinhaFiltro(chave)}>
-                      {linhas[chave]?.rotulo ?? chave}
-                    </Chip>
-                  ))}
-                </div>
-                {filaDeCanhotos.length > 0 && (
-                  <output className={css.gavetaCanhotos} aria-live="polite">
-                    <Icone nome="printer" tamanho={20} />
-                    <span>{filaDeCanhotos.length === 1 ? '1 canhoto na fila' : `${filaDeCanhotos.length} canhotos na fila`}</span>
-                    <ImprimirPedido
-                      key={topoDaFila.id} {...impressaoDoPedido(topoDaFila.pedidoId, topoDaFila.id)} documentoInicial="cozinha"
-                      rotulo="Imprimir" variante="primario" aoImprimir={() => recarregar()}
-                    />
-                  </output>
-                )}
-              </div>
               <FeedbackArrasto feedback={feedback} erro={Boolean(erro) && !movendo.has(feedback?.id)} />
               {vazia && (
                 <p className={css.cozinhaEmDia}>{textoDaCozinhaVazia({ amanha })}</p>
@@ -247,7 +249,7 @@ export function TelaCozinhaApi({ linhas, pedidoDoLinkId = null, renderizarPedido
                 </div>
               )}
               <FaixaColunas quadroRef={quadroRef} itens={COLUNAS_KDS.map((c) => ({ id: c.status, rotulo: c.rotulo, contagem: cartoesPorColuna.get(c.status).length }))} />
-              <div ref={quadroRef} className={css.colunas}>
+              <div ref={quadroRef} className={css.colunas} data-arrastando={arrastado ? '' : undefined}>
                 {COLUNAS_KDS.map((coluna) => {
                   const cartoes = cartoesPorColuna.get(coluna.status)
                   const saindoDaqui = filtrarPorColunaKds(fantasmas, coluna.status)

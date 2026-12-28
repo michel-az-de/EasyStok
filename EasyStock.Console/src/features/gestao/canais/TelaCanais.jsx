@@ -14,7 +14,7 @@ import { TesteEmailDaSessao } from './TesteEmailDaSessao'
 import css from './TelaCanais.module.css'
 
 const LIGADAS = [
-  { href: hashDoModulo('atendimento'), icone: 'conversa', titulo: 'Conversas', detalhe: 'As conversas do WhatsApp chegam aqui' },
+  { href: hashDoModulo('atendimento'), icone: 'conversa', titulo: 'Atendimento', detalhe: 'As conversas do WhatsApp chegam aqui' },
   {
     href: hashDoModulo('atendimento', 'horarios'), icone: 'relogio',
     titulo: 'Horários e mensagens', detalhe: 'Horário da loja e imagem do pedido',
@@ -32,10 +32,10 @@ function EstadoDoCanal() {
         {carregando && <p className={css.apoio}>{resumo ? 'Atualizando o estado do canal…' : 'Conferindo o canal…'}</p>}
         {resumo && (
           <>
-            <Pilula tom={resumo.tom}>{resumo.titulo}</Pilula>
-            <ul className={css.linhas}>
+            <Pilula tom={resumo.tom} ponto>{resumo.titulo}</Pilula>
+            {resumo.linhas.length > 0 && <ul className={css.linhas}>
               {resumo.linhas.map((linha) => <li key={linha}>{linha}</li>)}
-            </ul>
+            </ul>}
           </>
         )}
         {erro && (
@@ -56,10 +56,8 @@ export function TelaCanais() {
     <div className={css.tela}>
       <section className={css.canal} aria-labelledby="canal-whatsapp">
         <header className={css.cabeca}>
-          <span className={css.selo}><Icone nome="whatsapp" tamanho={32} /></span>
-          <div>
-            <h2 id="canal-whatsapp" className={css.titulo}>WhatsApp Business</h2>
-          </div>
+          <Icone nome="whatsapp" tamanho={24} className={css.selo} />
+          <h2 id="canal-whatsapp" className={css.titulo}>WhatsApp Business</h2>
         </header>
         <EstadoDoCanal />
       </section>
@@ -70,7 +68,7 @@ export function TelaCanais() {
           {LIGADAS.map((item) => (
             <li key={item.href}>
               <a className={css.ligada} href={item.href}>
-                <Icone nome={item.icone} tamanho={24} />
+                <Icone nome={item.icone} tamanho={20} />
                 <span className={css.textoLigada}>
                   <strong>{item.titulo}</strong>
                   <span>{item.detalhe}</span>

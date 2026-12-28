@@ -5,6 +5,11 @@ import { Botao } from '../../../componentes/Botao'
 import { Vazio } from '../../../componentes/Vazio'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Pilula } from '../../../componentes/Pilula'
+import { Numero, Numeros } from '../../../componentes/Numeros'
+import { TopoDaTela } from '../../../componentes/TopoDaTela'
+import { BotaoIcone } from '../../../componentes/BotaoIcone'
+import { Explicacao } from '../../../componentes/Explicacao'
+import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { usePerdasApi } from '../../../aplicacao/usePerdasApi'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { detalheDoVencido, MOTIVOS_PERDA, perdasSemCusto, semCusto, textoDaPerda } from '../../../aplicacao/perdas'
@@ -66,19 +71,14 @@ export function AbaPerdasApi() {
         As perdas não foram atualizadas. Os dados abaixo são da última consulta concluída. {gestao.erro}
         {' '}<Botao variante="texto" icone="refresh-cw" disabled={enviando} onClick={gestao.recarregar}>Recarregar perdas</Botao>
       </p>}
-      {/* #2081 (E11): a ação principal fica no topo, do tamanho do texto, como "Lançamento" no Caixa. */}
-      <div className={`${css.topo} ${producao.topoDasPerdas}`}>
-        {/* #2235 (banca B1): uma linha de resumo; as regras da loja ficam em "Saiba mais". */}
-        <div className={css.resumo}>
-          <p className={css.descricao}>O que se perdeu e por quê.</p>
-          <details className={css.saibaMais}>
-            <summary>Saiba mais</summary>
-            A baixa segue a validade dos lotes e considera o custo de cada lote. Acima de {moeda(50)} quem
-            lança é o Gerente. Ajuste de contagem não é perda e não entra aqui.
-          </details>
-        </div>
+      <TopoDaTela titulo="Perdas">
+        <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={enviando} onClick={gestao.recarregar} />
+        <Explicacao rotulo="Saiba mais sobre as perdas">
+          A baixa segue a validade dos lotes e considera o custo de cada lote. Acima de {moeda(50)} quem
+          lança é o Gerente. Ajuste de contagem não é perda e não entra aqui.
+        </Explicacao>
         <Botao variante="primario" icone="mais" aria-haspopup="dialog" onClick={() => { gestao.fecharAviso(); setLancamentoAberto(true) }}>Lançar perda</Botao>
-      </div>
+      </TopoDaTela>
       {gestao.aviso && <p className={css.aviso} role="alert">{gestao.aviso} <Botao variante="texto" onClick={gestao.fecharAviso}>Fechar</Botao></p>}
       {gestao.feito && <output className={css.aviso}>{gestao.feito} <Botao variante="texto" onClick={gestao.fecharAviso}>Fechar</Botao></output>}
 
@@ -135,29 +135,26 @@ export function AbaPerdasApi() {
         </div>
       </form></Modal>}
 
-      <section className={css.aba} aria-label="Resumo do período">
-        <div className={`${css.campos} ${producao.periodoDasPerdas}`}>
+      <section className={producao.blocoDeLista} aria-label="Resumo do período">
+        <BarraDeFiltros className={producao.periodo}>
           <CampoTexto disabled={enviando} tipo="date" rotulo="Data inicial" value={gestao.periodo.de ?? resumo?.de ?? ''}
             onChange={(e) => gestao.setPeriodo((p) => ({ ...p, de: e.target.value || null }))} />
           <CampoTexto disabled={enviando} tipo="date" rotulo="Data final" value={gestao.periodo.ate ?? resumo?.ate ?? ''}
             onChange={(e) => gestao.setPeriodo((p) => ({ ...p, ate: e.target.value || null }))} />
-        </div>
+        </BarraDeFiltros>
         {/* #2081 (A5/E7): o total perdido é o número da tela; perda sem custo não entra como R$ 0,00. */}
-        <dl className={`${css.resumoOperacao} ${producao.resumoDasPerdas}`} aria-label="Total do período">
-          <div><dt>Perdido no período</dt><dd>{moeda(resumo?.valor ?? 0)}</dd></div>
+        <Numeros aria-label="Total do período">
+          <Numero rotulo="Perdido no período" valor={moeda(resumo?.valor ?? 0)} />
           {/* #2235 (banca B6): o total ao lado do que ainda espera baixa, para o zero não parecer "nada perdido". */}
-          {gestao.vencidos.length > 0 && (
-            <div className={css.resumoAtencao}><dt>{gestao.vencidos.length === 1 ? 'lote vencido sem baixa' : 'lotes vencidos sem baixa'}</dt><dd>{gestao.vencidos.length}</dd></div>
-          )}
-          {semCustoNoPeriodo > 0 && (
-            <div><dt>{semCustoNoPeriodo === 1 ? 'perda sem custo cadastrado, fora do total' : 'perdas sem custo cadastrado, fora do total'}</dt><dd>{semCustoNoPeriodo}</dd></div>
-          )}
-        </dl>
+          {gestao.vencidos.length > 0 && <Numero rotulo={gestao.vencidos.length === 1 ? 'lote vencido sem baixa' : 'lotes vencidos sem baixa'} valor={gestao.vencidos.length} tom="atencao" />}
+          {semCustoNoPeriodo > 0 && <Numero rotulo={semCustoNoPeriodo === 1 ? 'perda sem custo cadastrado, fora do total' : 'perdas sem custo cadastrado, fora do total'} valor={semCustoNoPeriodo} />}
+        </Numeros>
         {(resumo?.porMotivo ?? []).length > 0 && (
-          <ul className={css.chips} aria-label="Perdas por motivo">{resumo.porMotivo.map((m) => <li key={m.motivo ?? m.rotulo}><Pilula fina>{`${m.rotulo}: ${m.valor > 0 || !(m.quantidade > 0) ? moeda(m.valor) : 'sem custo'}`}</Pilula></li>)}</ul>
+          <ul className={producao.motivos} aria-label="Perdas por motivo">{resumo.porMotivo.map((m) => <li key={m.motivo ?? m.rotulo}>{`${m.rotulo}: ${m.valor > 0 || !(m.quantidade > 0) ? moeda(m.valor) : 'sem custo'}`}</li>)}</ul>
         )}
+        {(resumo?.lancamentos ?? []).length > 0 && <h3 className={css.tituloSecao}>Lançamentos <small className={producao.contagem}>{resumo.lancamentos.length}</small></h3>}
         {(resumo?.lancamentos ?? []).length === 0 ? (
-          <Vazio variante="linha" titulo="Nenhuma perda no período. Use Lançar perda, no topo, para registrar a primeira." />
+          <Vazio icone="alerta" titulo="Nenhuma perda no período" />
         ) : (
           <ul className={`${css.lista} ${producao.listaDasPerdas}`}>
             {resumo.lancamentos.map((l) => (

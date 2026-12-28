@@ -1,0 +1,3 @@
+.ancora { position: relative; display: inline-flex; }
+.texto { display: grid; gap: var(--e-2); padding: var(--e-2); color: var(--tinta); font-size: var(--t-apoio); font-weight: 400; line-height: var(--lh-corpo); text-align: start; white-space: normal; }
+.texto > p { margin: 0; }

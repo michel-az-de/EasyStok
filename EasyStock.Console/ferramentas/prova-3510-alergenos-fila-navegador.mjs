@@ -129,7 +129,7 @@ try {
   await caso('link direto espera a leitura sem dizer que está vazio', async () => {
     const { page, chipCom, lista, soltar, capturar } = await abrir('#/m/cardapio/itens/alergenos', { presa: true })
     await page.getByText('Lendo os alérgenos dos pratos…').waitFor()
-    await chipCom('…')
+    await page.getByRole('button', { name: 'Alérgenos a informar', exact: true }).waitFor() // polimento: sem número até a leitura chegar
     assert.equal(await page.getByText('Nenhum prato encontrado').count(), 0)
     await capturar('1280-lendo')
     soltar()
@@ -195,7 +195,7 @@ try {
     let liberar
     estado.trava = new Promise((ok) => { liberar = ok })
     await salvar.click()
-    await page.locator('button[aria-pressed]', { hasText: 'Alérgenos a informar …' }).waitFor({ state: 'attached' })
+    await page.getByRole('button', { name: 'Alérgenos a informar', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
     liberar()
     await editor.waitFor({ state: 'detached' })
     await chipCom(3)

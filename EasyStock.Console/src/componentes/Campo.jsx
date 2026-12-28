@@ -22,10 +22,19 @@ const descricao = (id, textos, adicional) => [
 // e o campo fica `aria-invalid`. Quem envia trava o botão com `algumPassaDoLimite` (componentes/limiteDoCampo.js).
 // A contagem muda a cada tecla, então ela não é região viva: o leitor de tela ouve uma vez "Passou do limite de N
 // caracteres." (região própria, texto estável) e lê a contagem pelo aria-describedby do campo.
+// Na barra de filtros o rótulo fica dentro da casca: tocar nele abre a lista ou o calendário, como tocar no valor.
+function abrirPeloRotulo(evento) {
+  const campo = evento.currentTarget.control
+  if (!evento.currentTarget.closest('[data-filtros]') || !campo?.matches('select:enabled, input[type="date"]:enabled')) return
+  evento.preventDefault()
+  campo.focus()
+  campo.showPicker?.()
+}
+
 function Envelope({ id, rotulo, rotuloOculto, textos, limite, obrigatorio, children }) {
   return (
     <div className={css.campo}>
-      <label className={rotuloOculto ? 'sr' : css.rotulo} htmlFor={id}>{rotulo}{obrigatorio && <span aria-hidden="true"> *</span>}</label>
+      <label className={rotuloOculto ? 'sr' : css.rotulo} htmlFor={id} onClick={abrirPeloRotulo}>{rotulo}{obrigatorio && <span aria-hidden="true"> *</span>}</label>
       {children}
       {textos.erro && <p id={`${id}-erro`} className={css.erro} role="alert">{textos.erro}</p>}
       {textos.passou && <p id={`${id}-limite`} className={css.erro}>{textos.passou}</p>}

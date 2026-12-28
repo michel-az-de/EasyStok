@@ -164,7 +164,7 @@ const foto = async (page, nome) => {
   await page.screenshot({ path: join(evidencias, nome + '.png'), fullPage: true })
 }
 const controlesNoInicio = (page) => page.evaluate(() => {
-  const hall = document.querySelector('h1').closest('main').parentElement
+  const hall = document.querySelector('main').parentElement
   return [...hall.querySelectorAll('a, button, input, select, textarea, summary')]
     .filter((el) => !el.closest('nav[aria-label="Navegação"], nav[aria-label="Atalhos dos módulos"]') && el.getClientRects().length > 0).length
 })

@@ -39,6 +39,8 @@ export function BuscaNaCasa({ aoFechar, aoAbrirConversa, renderizarCadastro, ren
   const telas = buscarDestinosDoConsole(modulosDoHall({ fonteApi: true, acoes }).filter(m => pode(m.id)), termo)
     .map(d => ({ id: `telas:${d.href}`, tipo: 'telas', rotulo: d.tela.rotulo, descricao: `Tela · ${d.modulo.nome}`, href: d.href }))
   const resultados = [...consulta.resultados, ...telas]
+  // A frase do limite só aparece quando ele corta alguma coisa.
+  const noTeto = consulta.resultados.some((r, _, todos) => todos.filter((o) => o.tipo === r.tipo).length >= LIMITE_BUSCA_CASA)
 
   async function escolher(resultado) {
     if (abrindo) return
@@ -59,11 +61,11 @@ export function BuscaNaCasa({ aoFechar, aoAbrirConversa, renderizarCadastro, ren
     finally { if (!controle.signal.aborted) abrir(null) }
   }
   return <>
-    <Modal titulo="Buscar na Casa" descricao="Pessoas, conversas, pedidos, produtos e telas que seu perfil pode abrir." aoFechar={aoFechar} largura="md" focarCampo>
-      <div className={css.busca}>
-        <p>Até {LIMITE_BUSCA_CASA} resultados por categoria. Pessoas: por nome, telefone, e-mail ou documento, com os inativos marcados. Refine a busca para encontrar outro registro.</p>
+    <Modal titulo="Buscar na Casa" aoFechar={aoFechar} largura="md" focarCampo>
+      <div className={css.busca} data-filtros>
         <BuscaComSugestoes valor={termo} aoMudar={valor => { buscando.current?.abort(); leitura.current?.abort(); abrir(null); falhar(null); definir({ resultados: [], indisponiveis: [], carregando: Boolean(valor.trim()) }); mudar(valor) }} opcoes={resultados.map(r => ({ ...r, item: r }))} aoEscolher={escolher}
           carregando={consulta.carregando} minimo={1} rotulo="Buscar na Casa" rotuloLista="Resultados da busca na Casa" textoCarregando="Consultando a loja…" placeholder="Nome, telefone, e-mail, ID ou tela" />
+        {noTeto && <p>Até {LIMITE_BUSCA_CASA} resultados por categoria. Refine a busca para encontrar outro registro.</p>}
         {abrindo && <p role="status">Abrindo o registro…</p>}
         {erro && <p role="alert">{erro}</p>}
         {consulta.indisponiveis.length > 0 && <div role="alert"><p>Parte da busca não está disponível:</p><ul>{consulta.indisponiveis.map(e => <li key={e.tipo}>{nomesDaBusca[e.tipo]}: {e.mensagem}</li>)}</ul><Botao onClick={() => tentar(t => t + 1)}>Tentar de novo</Botao></div>}
