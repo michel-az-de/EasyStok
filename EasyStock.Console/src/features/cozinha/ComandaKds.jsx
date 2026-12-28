@@ -4,6 +4,7 @@ import { Icone } from '../../componentes/Icone'
 import { ImprimirPedido } from '../../componentes/ImprimirPedido'
 import { DesfazerComPrazo } from '../../componentes/DesfazerComPrazo'
 import { Modal } from '../../componentes/Modal'
+import { Tooltip } from '../../componentes/Tooltip'
 import { impressaoDoPedido } from '../../aplicacao/impressos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { RegistrarAtraso } from './RegistrarAtraso'
@@ -48,7 +49,9 @@ export function ComandaKds({
             {reimpressao === 'enviando' ? 'Reenviando…' : 'Reimprimir na fila'}
           </Botao>
           {/* #1839: um caminho só, o impresso da API com o papel na tela (o PDF próprio saiu). */}
-          <ImprimirPedido {...impressaoDoPedido(pedido.id, null, nomeNaComanda(pedido))} documentoInicial="cozinha" rotulo="Imprimir canhoto" />
+          <Tooltip texto="Imprimir via da cozinha">
+            <ImprimirPedido {...impressaoDoPedido(pedido.id, null, nomeNaComanda(pedido))} documentoInicial="cozinha" rotulo="Imprimir via" />
+          </Tooltip>
           {/* #1686 (item 5): o mesmo "Desfazer" do cartão. */}
           {proximo && adiado && (
             <DesfazerComPrazo ate={adiado.ate} texto={`Vai para ${rotuloDoDestinoKds(adiado.status)}`} aoDesfazer={() => aoDesfazer?.(pedido.id)} />
@@ -69,7 +72,7 @@ export function ComandaKds({
         )}
         {reimpressao === 'feita' && !erro && (
           <output className={css.comandaApoio}>
-            <Icone nome="check" tamanho={16} /> Canhoto de volta na fila de impressão.
+            <Icone nome="check" tamanho={16} /> Via da cozinha de volta na fila de impressão.
           </output>
         )}
         <p className={css.comandaCliente}>{nomeNaComanda(pedido)}</p>

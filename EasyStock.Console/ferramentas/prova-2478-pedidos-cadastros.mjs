@@ -115,5 +115,10 @@ assert.equal(linha[2].quem, 'Thati · Cozinha')
 assert.equal(linha[0].quem, 'WhatsApp')
 assert.equal(linha[1].quem, 'Mercado Pago')
 assert.deepEqual(linhaDoTempoDoPedido(null), [])
+// #4104: a imagem que a cliente recebe não é o papel da cozinha; o texto que a API guarda no evento ainda diz "canhoto".
+const daImagem = (tipo, detalhes) => linhaDoTempoDoPedido([{ tipo, detalhes, ocorridoEm: '2026-11-13T14:10:00Z' }])[0].texto
+assert.equal(daImagem('canhoto_enviado', 'Canhoto em imagem enviado à cliente, com o selo de pago.'), 'Imagem do pedido enviada à cliente, com o selo de pago.')
+assert.equal(daImagem('canhoto_enviado', 'Canhoto em imagem com envio incerto (o canal não respondeu a tempo).'), 'Imagem do pedido com envio incerto (o canal não respondeu a tempo).')
+assert.equal(daImagem('canhoto_aberto_para_compartilhar', 'Canhoto aberto no app para compartilhar com a cliente.'), 'Imagem do pedido aberta no app para compartilhar com a cliente.')
 
 console.log('prova-2478-pedidos-cadastros: ok')

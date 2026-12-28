@@ -28,7 +28,7 @@ export const somarImpressa = (contagem, hoje) => {
   return { dia: hoje, total: atual.total + 1 }
 }
 
-export const textoDaContagem = (total) => (total === 1 ? '1 canhoto hoje' : `${total} canhotos hoje`)
+export const textoDaContagem = (total) => (total === 1 ? '1 via hoje' : `${total} vias hoje`)
 
 // Atalho do Windows que abre o console sem o diálogo de impressão.
 export const CAMINHO_DO_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
@@ -37,7 +37,7 @@ export const atalhoDoChrome = (endereco) => `"${CAMINHO_DO_CHROME}" --kiosk-prin
 // #2377: a medição do `print()` mora em `componentes/medirPrint.js`; aqui o que o indicador diz.
 export const textoDeConferir = ({ numero } = {}) => (numero
   ? `Confira se a folha do pedido ${numero} saiu`
-  : 'Confira se a folha do canhoto saiu')
+  : 'Confira se a via da cozinha saiu')
 export const AVISO_SEM_IMPRESSAO_SILENCIOSA = 'A impressão silenciosa não está ativa: abra o Chrome pelo atalho com --kiosk-printing.'
 
 // Fila de impressão que não responde (rede, 401/403): falhas seguidas e desde quando.

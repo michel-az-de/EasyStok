@@ -19,7 +19,7 @@ const rotuloDe = (opcoes, valor) => opcoes.find((o) => o.valor === valor)?.rotul
 // "Imprimir", que abre o diálogo do sistema na hora com a prévia que a pessoa está vendo e grava a
 // tentativa no histórico em paralelo (`preparar`). A conferência "saiu certo?" fica no rodapé, sem
 // bloquear o Fechar. `semGatilho` + `aoFechar` deixam a tela que chamou abrir o modal direto
-// (o "Ver canhoto" do Balcão), sem um modal intermediário.
+// (o "Ver via da cozinha" do Balcão), sem um modal intermediário.
 export function ImprimirPedido({
   documentos, papeis, papelPadrao, perfis = perfilLivre(papeis), perfilPadrao = () => perfis[0].valor, orientacao,
   preparar, obterPrevia, historico, confirmar, documentoInicial, aoImprimir, aoAbrirImpressao, abrirImpressao = imprimirHtml,

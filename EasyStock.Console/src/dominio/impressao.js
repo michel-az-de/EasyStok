@@ -45,7 +45,7 @@ export function documentoDoCanhoto({ pedido, itens, linhas, nomeCliente, enderec
   const c = caneta(LARGURA_BOBINA, margem)
   const recuo = mm(7)
 
-  c.escrever('CANHOTO DE PEDIDO, NÃO É CUPOM FISCAL', { tamanho: 7.5, fonte: 'negrito' })
+  c.escrever('VIA DA COZINHA, NÃO É CUPOM FISCAL', { tamanho: 7.5, fonte: 'negrito' })
   c.espaco(mm(1.5))
   c.escrever('Comanda', { tamanho: 16, fonte: 'negrito', larguraMax: c.largura - mm(24) })
   c.direita(`Nº ${numeroCurto(pedido.numero)}`, { tamanho: 16, fonte: 'negrito', y: c.estado.y - 16 * 0.3 })
@@ -81,8 +81,8 @@ export function documentoDoCanhoto({ pedido, itens, linhas, nomeCliente, enderec
 
   const altura = c.estado.y + mm(6)
   return {
-    nomeArquivo: `canhoto-${numeroCurto(pedido.numero)}.pdf`,
-    titulo: `Canhoto ${numeroCurto(pedido.numero)}`,
+    nomeArquivo: `via-da-cozinha-${numeroCurto(pedido.numero)}.pdf`,
+    titulo: `Via da cozinha ${numeroCurto(pedido.numero)}`,
     paginas: [{ largura: LARGURA_BOBINA, altura, desenhos: c.desenhos }],
   }
 }

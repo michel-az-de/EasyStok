@@ -347,7 +347,7 @@ export function BlocoPedido({
         )}
         {/* #2185 (E30): no modo API o rascunho ainda não é pedido; imprimir seria mostrar algo que não existe. */}
         {itens.length > 0 && podeVerCanhoto(pedido, { fonteApi }) && (
-          <Botao largo icone="printer" onClick={() => setCanhotoAberto(true)}>Ver canhoto</Botao>
+          <Botao largo icone="printer" onClick={() => setCanhotoAberto(true)}>Ver via da cozinha</Botao>
         )}
       </div>
 

@@ -91,7 +91,7 @@ export function ModalLoteDePapel() {
           <Icone nome="alerta" tamanho={20} />
           <span>
             Sem conexão desde {horaCurta(conexao.offlineDesde)}. Nenhuma mensagem está saindo pro
-            cliente agora. Continue pelos canhotos no quadro.
+            cliente agora. Continue pelas vias da cozinha no quadro.
           </span>
           <Botao variante="primario" onClick={() => conexaoVoltou(agora)}>Conexão voltou</Botao>
         </output>
@@ -110,7 +110,7 @@ export function ModalLoteDePapel() {
       {modalAberta && (
         <Modal
           titulo="Lançar o que foi feito no papel"
-          descricao={`Sem conexão de ${horaCurta(conexao.offlineDesde)} até ${horaCurta(conexao.voltouEm)}. Marque até onde cada pedido andou no canhoto: confirmar lança tudo de uma vez, na ordem da esteira, ${fonteApi
+          descricao={`Sem conexão de ${horaCurta(conexao.offlineDesde)} até ${horaCurta(conexao.voltouEm)}. Marque até onde cada pedido andou na via da cozinha: confirmar lança tudo de uma vez, na ordem da esteira, ${fonteApi
             ? 'no EasyStok. O cliente não recebe aviso do que já passou.'
             : 'e cada cliente recebe um aviso só, com o passo final.'}`}
           aoFechar={fechar}

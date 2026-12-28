@@ -150,11 +150,11 @@ await provar('editar e desfazer o preparo não altera a loja antes de salvar', a
 })
 await provar('navegar e voltar conserva o texto em memória, incluindo espaço para continuar escrevendo', async () => {
   const tela = montar('OperacaoDoAtendimento'); await tela.atualizar()
-  mudar(tela, 'Frase de fecho do canhoto', 'acolhedor ')
-  assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'acolhedor ')
+  mudar(tela, 'Frase de fecho da imagem do pedido', 'acolhedor ')
+  assert.equal(campo(tela, 'Frase de fecho da imagem do pedido').props.value, 'acolhedor ')
   tela.desmontar()
   const volta = montar('OperacaoDoAtendimento'); await volta.atualizar()
-  assert.equal(campo(volta, 'Frase de fecho do canhoto').props.value, 'acolhedor '); assert.equal(pendente(volta), true)
+  assert.equal(campo(volta, 'Frase de fecho da imagem do pedido').props.value, 'acolhedor '); assert.equal(pendente(volta), true)
 })
 await provar('formulário inválido não envia e os limites reais estão nos campos', async () => {
   const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Preparo padrão (min)', '')
@@ -165,14 +165,14 @@ await provar('formulário inválido não envia e os limites reais estão nos cam
   assert.equal(campo(tela, 'Modelo de retomada (WhatsApp)').props.limite, 512) // #2792: o teto virou aviso no campo (limite), sem cortar o texto
 })
 await provar('falha de gravação preserva a edição e permite tentar novamente', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'direto')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', 'direto')
   salvar = async () => { throw new Error('Sem conexão com o EasyStok.') }
   await enviar(tela); await tela.atualizar()
-  assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(pendente(tela), true)
+  assert.equal(campo(tela, 'Frase de fecho da imagem do pedido').props.value, 'direto'); assert.equal(pendente(tela), true)
   assert.match(texto(tela.arvore), /Sem conexão/); assert.equal(botao(tela, 'Salvar configuração').props.disabled, false)
 })
 await provar('texto só com espaços recebe orientação antes de qualquer gravação', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', '   ')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', '   ')
   let mensagem = ''
   await tela.arvore.props.onSubmit({ preventDefault() {}, currentTarget: {
     querySelectorAll: () => [{ value: '   ', setCustomValidity(valor) { mensagem = valor } }],
@@ -180,63 +180,63 @@ await provar('texto só com espaços recebe orientação antes de qualquer grava
   } })
   assert.match(mensagem, /Preencha este campo/); assert.equal(escritas.length, 0)
   let limpou = false
-  campo(tela, 'Frase de fecho do canhoto').props.onChange({ target: { value: 'direto', setCustomValidity(valor) { limpou = valor === '' } } })
+  campo(tela, 'Frase de fecho da imagem do pedido').props.onChange({ target: { value: 'direto', setCustomValidity(valor) { limpou = valor === '' } } })
   assert.equal(limpou, true)
 })
 await provar('falha parcial explica o que gravou e desfazer relê o estado confirmado', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'direto')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', 'direto')
   salvar = async (dados) => { atual = { ...dados }; throw new Error('Os demais ajustes foram salvos. O modelo de retomada não salvou: sem conexão.') }
   await enviar(tela); await tela.atualizar()
   assert.match(texto(tela.arvore), /Os demais ajustes foram salvos/); assert.equal(g.rascunhos.size, 1)
   botao(tela, 'Desfazer edição da configuração').props.onClick(); await tela.atualizar()
-  assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(g.rascunhos.size, 0)
+  assert.equal(campo(tela, 'Frase de fecho da imagem do pedido').props.value, 'direto'); assert.equal(g.rascunhos.size, 0)
   assert.ok(leituras > 1)
 })
 await provar('resposta sem confirmação não exibe Salvo nem apaga o rascunho', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'direto')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', 'direto')
   salvar = async () => null
   await enviar(tela); await tela.atualizar()
   assert.match(texto(tela.arvore), /não confirmou/); assert.doesNotMatch(texto(tela.arvore), /Salvo no EasyStok/)
   assert.equal(g.rascunhos.size, 1)
 })
 await provar('sucesso usa a resposta confirmada e desativa gravação repetida', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', ' direto ')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', ' direto ')
   salvar = async (dados) => ({ ...dados, fraseFechoCanhoto: dados.fraseFechoCanhoto.trim() })
   await enviar(tela); await tela.atualizar()
-  assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(g.rascunhos.size, 0)
+  assert.equal(campo(tela, 'Frase de fecho da imagem do pedido').props.value, 'direto'); assert.equal(g.rascunhos.size, 0)
   assert.match(texto(tela.arvore), /Salvo no EasyStok/); assert.equal(botao(tela, 'Salvar configuração'), undefined)
 })
 await provar('configuração: voltar durante PUT permite editar, bloqueia outro envio e atualiza o baseline', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'direto')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', 'direto')
   const espera = adiado(); salvar = async (dados) => { await espera.promessa; atual = { ...dados }; return atual }
   const envio = enviar(tela); tela.desmontar()
-  const volta = montar('OperacaoDoAtendimento'); await volta.atualizar(); mudar(volta, 'Frase de fecho do canhoto', 'sem gírias')
+  const volta = montar('OperacaoDoAtendimento'); await volta.atualizar(); mudar(volta, 'Frase de fecho da imagem do pedido', 'sem gírias')
   assert.equal(botao(volta, 'Salvar configuração').props.disabled, true)
   assert.match(texto(volta.arvore), /Outro ajuste está sendo salvo/)
   await enviar(volta); assert.equal(escritas.length, 1)
   espera.resolver(); await envio; await volta.atualizar()
-  assert.equal(campo(volta, 'Frase de fecho do canhoto').props.value, 'sem gírias'); assert.equal(pendente(volta), true)
+  assert.equal(campo(volta, 'Frase de fecho da imagem do pedido').props.value, 'sem gírias'); assert.equal(pendente(volta), true)
   assert.equal(botao(volta, 'Salvar configuração').props.disabled, false)
   botao(volta, 'Desfazer edição da configuração').props.onClick(); await volta.atualizar()
-  assert.equal(campo(volta, 'Frase de fecho do canhoto').props.value, 'direto')
-  mudar(volta, 'Frase de fecho do canhoto', 'sem gírias'); await enviar(volta); await volta.atualizar()
+  assert.equal(campo(volta, 'Frase de fecho da imagem do pedido').props.value, 'direto')
+  mudar(volta, 'Frase de fecho da imagem do pedido', 'sem gírias'); await enviar(volta); await volta.atualizar()
   assert.equal(atual.fraseFechoCanhoto, 'sem gírias'); assert.equal(escritas.length, 2)
 })
 await provar('sucesso após voltar à tela atualiza o valor confirmado', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'direto')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', 'direto')
   const espera = adiado(); salvar = () => espera.promessa
   const envio = enviar(tela); tela.desmontar()
   const volta = montar('OperacaoDoAtendimento'); await volta.atualizar()
   atual = { ...padrao(), fraseFechoCanhoto: 'direto' }; espera.resolver(atual); await envio; await volta.atualizar()
-  assert.equal(campo(volta, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(pendente(volta), false)
+  assert.equal(campo(volta, 'Frase de fecho da imagem do pedido').props.value, 'direto'); assert.equal(pendente(volta), false)
 })
 await provar('GET iniciado ao desfazer não sobrescreve um PUT confirmado depois', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'temporário')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', 'temporário')
   const espera = adiado(), antigo = { ...atual }; carregar = () => espera.promessa
   botao(tela, 'Desfazer edição da configuração').props.onClick(); await tela.atualizar()
-  mudar(tela, 'Frase de fecho do canhoto', 'direto'); await enviar(tela); await tela.atualizar()
+  mudar(tela, 'Frase de fecho da imagem do pedido', 'direto'); await enviar(tela); await tela.atualizar()
   espera.resolver(antigo); await tela.atualizar()
-  assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(g.rascunhos.size, 0)
+  assert.equal(campo(tela, 'Frase de fecho da imagem do pedido').props.value, 'direto'); assert.equal(g.rascunhos.size, 0)
   assert.equal(botao(tela, 'Salvar configuração'), undefined)
 })
 await provar('mensagens do expediente conservam a edição na falha e limpam após confirmação', async () => {
@@ -252,7 +252,7 @@ await provar('mensagens do expediente conservam a edição na falha e limpam ap�
 await provar('desfazer mensagens preserva o outro formulário e não deixa pendência falsa', async () => {
   const mensagens = montar('MensagemDeLojaFechada')
   const config = montar('OperacaoDoAtendimento'); await config.atualizar()
-  mudar(mensagens, 'Loja fechada manualmente', 'Voltamos às 10h'); mudar(config, 'Frase de fecho do canhoto', 'direto')
+  mudar(mensagens, 'Loja fechada manualmente', 'Voltamos às 10h'); mudar(config, 'Frase de fecho da imagem do pedido', 'direto')
   assert.equal(g.rascunhos.size, 2)
   botao(mensagens, 'Desfazer edição da mensagem').props.onClick(); await mensagens.atualizar()
   assert.equal(g.rascunhos.size, 1); assert.equal(g.rascunhos.get('configuracao-atendimento').fraseFechoCanhoto, 'direto')
@@ -377,19 +377,19 @@ await provar('a trava é síncrona, idempotente, independente por recurso e isol
   assert.equal(visita.estaGravando('expediente-atendimento'), false); liberarOutra()
 })
 await provar('configuração: dupla entrada antes de renderizar mantém a confirmação da única escrita', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'direto')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', 'direto')
   const espera = adiado(); salvar = async (dados) => { await espera.promessa; atual = dados; return dados }
   const primeiro = enviar(tela), segundo = enviar(tela)
   assert.equal(escritas.length, 1)
   espera.resolver(); await Promise.all([primeiro, segundo]); await tela.atualizar()
-  assert.equal(campo(tela, 'Frase de fecho do canhoto').props.value, 'direto'); assert.equal(botao(tela, 'Salvar configuração'), undefined)
+  assert.equal(campo(tela, 'Frase de fecho da imagem do pedido').props.value, 'direto'); assert.equal(botao(tela, 'Salvar configuração'), undefined)
 })
 await provar('mensagens e horários compartilham a gravação; configuração continua independente', async () => {
   let funcionamento = semana()
   recarregarExpediente = async () => ({ funcionamento })
   const mensagens = montar('MensagemDeLojaFechada'); mudar(mensagens, 'Loja fechada manualmente', 'Voltamos às 10h')
   const horarios = new Tela(ModalHorariosDaSemana, { aoFechar() {} }); await horarios.atualizar(); mudar(horarios, 'Abre, Segunda', '09:00')
-  const config = montar('OperacaoDoAtendimento'); await config.atualizar(); mudar(config, 'Frase de fecho do canhoto', 'direto')
+  const config = montar('OperacaoDoAtendimento'); await config.atualizar(); mudar(config, 'Frase de fecho da imagem do pedido', 'direto')
   const esperaMensagem = adiado(); salvarMensagens = async () => { await esperaMensagem.promessa; throw new Error('Conexão perdida') }
   const envioMensagem = enviar(mensagens); await horarios.atualizar(); await config.atualizar()
   assert.equal(botao(horarios, 'Salvar horários').props.disabled, true)
@@ -405,13 +405,13 @@ await provar('mensagens e horários compartilham a gravação; configuração co
   assert.equal(botao(mensagens, 'Salvar mensagem').props.disabled, false)
 })
 await provar('configuração: voltar ao valor antigo durante gravação conserva essa nova escolha', async () => {
-  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho do canhoto', 'direto')
+  const tela = montar('OperacaoDoAtendimento'); await tela.atualizar(); mudar(tela, 'Frase de fecho da imagem do pedido', 'direto')
   const espera = adiado(); salvar = async (dados) => { await espera.promessa; atual = dados; return dados }
   const envio = enviar(tela); tela.desmontar()
-  const volta = montar('OperacaoDoAtendimento'); await volta.atualizar(); mudar(volta, 'Frase de fecho do canhoto', 'acolhedor')
+  const volta = montar('OperacaoDoAtendimento'); await volta.atualizar(); mudar(volta, 'Frase de fecho da imagem do pedido', 'acolhedor')
   volta.desmontar(); const outraVolta = montar('OperacaoDoAtendimento'); await outraVolta.atualizar()
   espera.resolver(); await envio; await outraVolta.atualizar()
-  assert.equal(campo(outraVolta, 'Frase de fecho do canhoto').props.value, 'acolhedor'); assert.equal(pendente(outraVolta), true)
+  assert.equal(campo(outraVolta, 'Frase de fecho da imagem do pedido').props.value, 'acolhedor'); assert.equal(pendente(outraVolta), true)
 })
 await provar('mensagens: voltar ao valor antigo durante gravação conserva essa nova escolha', async () => {
   const tela = montar('MensagemDeLojaFechada'); mudar(tela, 'Loja fechada manualmente', 'Voltamos às 10h')

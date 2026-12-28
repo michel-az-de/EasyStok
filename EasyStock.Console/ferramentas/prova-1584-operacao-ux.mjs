@@ -350,7 +350,7 @@ await confere('Comanda: "Reimprimir na fila" limpa o erro antigo, trava o botão
   el = c.renderizar()
   assert.equal(botao(el, 'Reimprimir na fila').props.disabled, false)
   assert.equal(confirmacoes(el).length, 1)
-  assert.match(confirmacoes(el)[0], /Canhoto de volta na fila de impressão\./)
+  assert.match(confirmacoes(el)[0], /Via da cozinha de volta na fila de impressão\./)
 })
 
 await confere('Comanda: reimpressão que falha mostra o erro e não confirma', async () => {

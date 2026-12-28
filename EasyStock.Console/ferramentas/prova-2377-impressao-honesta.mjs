@@ -69,7 +69,7 @@ await confere('"Fila parada desde HH:MM" usa o fuso da loja', () => {
 
 await confere('aviso de conferência nomeia o pedido', () => {
   assert.match(textoDeConferir({ numero: 1234 }), /Confira se a folha do pedido 1234 saiu/)
-  assert.match(textoDeConferir({}), /Confira se a folha/)
+  assert.equal(textoDeConferir({}), 'Confira se a via da cozinha saiu')
 })
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

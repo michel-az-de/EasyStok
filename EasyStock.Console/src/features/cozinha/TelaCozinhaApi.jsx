@@ -23,6 +23,7 @@ import { Chip } from '../../componentes/Chip'
 import { EsqueletoDeLista } from '../../componentes/Esqueleto'
 import { Explicacao } from '../../componentes/Explicacao'
 import { Icone } from '../../componentes/Icone'
+import { Tooltip } from '../../componentes/Tooltip'
 import { Vazio } from '../../componentes/Vazio'
 import { CartaoKds, CartaoKdsErguido } from './CartaoKds'
 import { ComandaKds } from './ComandaKds'
@@ -165,7 +166,7 @@ export function TelaCozinhaApi({ linhas, pedidoDoLinkId = null, renderizarPedido
     }
   }
 
-  const naFilaDeImpressao = filaDeCanhotos.length === 1 ? '1 canhoto na fila' : `${filaDeCanhotos.length} canhotos na fila`
+  const naFilaDeImpressao = filaDeCanhotos.length === 1 ? '1 via na fila' : `${filaDeCanhotos.length} vias na fila`
 
   return (
     <div className={css.pagina}>
@@ -188,10 +189,12 @@ export function TelaCozinhaApi({ linhas, pedidoDoLinkId = null, renderizarPedido
           {filaDeCanhotos.length > 0 && (
             <output className={css.gavetaCanhotos} aria-live="polite">
               <span>{naFilaDeImpressao}</span>
-              <ImprimirPedido
-                key={topoDaFila.id} {...impressaoDoPedido(topoDaFila.pedidoId, topoDaFila.id)} documentoInicial="cozinha"
-                variante="secundario" aoImprimir={() => recarregar()}
-              />
+              <Tooltip texto="Imprimir via da cozinha">
+                <ImprimirPedido
+                  key={topoDaFila.id} {...impressaoDoPedido(topoDaFila.pedidoId, topoDaFila.id)} documentoInicial="cozinha"
+                  variante="secundario" rotulo="Imprimir via" aoImprimir={() => recarregar()}
+                />
+              </Tooltip>
             </output>
           )}
           <span className={`${css.aoVivo} ${aoVivo ? css.aoVivoLigado : ''}`}>

@@ -205,8 +205,11 @@ for (const [largura, altura] of [[390, 844], [1440, 900]]) {
     await linhaCom(sucesso, '2x Lasanha', /96,00/)
     await linhaCom(sucesso, '1x Coxinha', /18,00/)
   })
-  await conferir(onde('recibo e canhoto'), async () => {
-    for (const nome of ['Ver recibo', 'Imprimir canhoto']) assert.equal(await sucesso.getByRole('button', { name: nome }).count(), 1, nome)
+  await conferir(onde('recibo e via da cozinha'), async () => {
+    for (const nome of ['Ver recibo', 'Imprimir via']) assert.equal(await sucesso.getByRole('button', { name: nome }).count(), 1, nome)
+    // #4104: o botão é curto; o nome inteiro do papel fica na dica, que o leitor de tela lê como descrição.
+    const dica = await sucesso.getByRole('button', { name: 'Imprimir via' }).evaluate((b) => document.getElementById(b.getAttribute('aria-describedby'))?.textContent)
+    assert.equal(dica, 'Imprimir via da cozinha')
   })
   await conferir(onde('P2-5 recibo que falhou é pendente'), async () => assert.deepEqual(await pintura(aviso), { fundo: await cor(aviso, 'var(--erro-pastel)'), borda: await cor(aviso, 'var(--erro)') }))
   await conferir(onde('P2-5 principal é repetir o recibo'), async () => assert.deepEqual(await primarios(sucesso), ['Tentar de novo']))

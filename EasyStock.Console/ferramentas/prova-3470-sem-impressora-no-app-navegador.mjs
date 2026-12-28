@@ -98,7 +98,7 @@ const page = await context.newPage()
 page.setDefaultTimeout(8000)
 page.on('pageerror', (erro) => erros.push(erro.message))
 page.on('download', () => { downloads += 1 })
-const naFila = () => page.getByText('1 canhoto na fila', { exact: true })
+const naFila = () => page.getByText('1 via na fila', { exact: true })
 // Cada caminho é conferido por conta própria: um vermelho não esconde os outros.
 const conferir = async (nome, passo) => {
   try { await passo() } catch (erro) { falhas.push(`${nome}: ${String(erro.message).split('\n').filter(Boolean).slice(0, 2).join(' ')}`) }
@@ -156,7 +156,7 @@ try {
   })
 
   await conferir('gaveta e modal de impressão', async () => {
-    await page.locator('output').filter({ hasText: 'na fila' }).getByRole('button', { name: 'Imprimir', exact: true }).click()
+    await page.locator('output').filter({ hasText: 'na fila' }).getByRole('button', { name: 'Imprimir via', exact: true }).click()
     const janela = page.getByRole('dialog').filter({ hasText: 'Imprimir pedido' })
     await janela.getByText(NAO_IMPRIME).waitFor()
     assert.equal(await janela.getByRole('button', { name: 'Imprimir', exact: true }).isDisabled(), true, '"Imprimir" desabilitado')

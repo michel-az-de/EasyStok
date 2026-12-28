@@ -123,17 +123,17 @@ ok(`altura acompanha o conteúdo: ${(alturaCurta / mm(1)).toFixed(1)} mm com 1 i
 // Conteúdo do estado (RN-33, US-036): número, cliente, janela, endereço, itens
 // agrupados por linha com porção e observação.
 const doLongo = textos(canhotoLongo).join('\n')
-for (const esperado of ['CANHOTO DE PEDIDO, NÃO É CUPOM FISCAL', 'Nº 0190', 'Janela 12h30 às 13h30', 'Enviada', 'PARA SERVIR', 'PREPARAR EM CASA',
+for (const esperado of ['VIA DA COZINHA, NÃO É CUPOM FISCAL', 'Nº 0190', 'Janela 12h30 às 13h30', 'Enviada', 'PARA SERVIR', 'PREPARAR EM CASA',
   'Lasanha clássica', 'Ravióli de limão siciliano', 'Tortéi de costela', '800 g', '500 g', 'Molho à parte', 'Sem queijo', '2×', '3×']) {
   assert.ok(doLongo.includes(esperado), `canhoto traz "${esperado}"`)
 }
 assert.ok(doLongo.indexOf('PARA SERVIR') < doLongo.indexOf('PREPARAR EM CASA'), 'linha servir antes de casa')
 assert.ok(doLongo.includes('Maria Aparecida') && doLongo.includes('Perdizes'), 'nome e endereço longos quebram sem se perder')
-assert.equal(canhotoLongo.nomeArquivo, 'canhoto-0190.pdf')
-ok('canhoto traz número, cliente, janela, endereço, itens por linha com porção e observação; arquivo canhoto-0190.pdf')
+assert.equal(canhotoLongo.nomeArquivo, 'via-da-cozinha-0190.pdf')
+ok('canhoto traz número, cliente, janela, endereço, itens por linha com porção e observação; arquivo via-da-cozinha-0190.pdf')
 
 // Acento em WinAnsi: "NÃO" vira \303 no fluxo, nunca some nem vira lixo UTF-8.
-assert.ok(comoTexto(canhotoLongo.bytes).includes('(CANHOTO DE PEDIDO, N\\303O \\311 CUPOM FISCAL) Tj'), 'acento em WinAnsi')
+assert.ok(comoTexto(canhotoLongo.bytes).includes('(VIA DA COZINHA, N\\303O \\311 CUPOM FISCAL) Tj'), 'acento em WinAnsi')
 assert.ok(comoTexto(canhotoLongo.bytes).includes('/Encoding /WinAnsiEncoding'), 'fontes com WinAnsiEncoding')
 ok('acentos do português codificados em WinAnsi (Ã = \\303, É = \\311)')
 

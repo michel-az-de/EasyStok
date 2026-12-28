@@ -24,7 +24,7 @@ export function PapelCanhoto({
   const grupos = agruparPorLinha(itens, linhas)
   return (
     <div className={css.papelCanhoto}>
-      <p className={css.canhotoAviso}>Canhoto de pedido, não é cupom fiscal</p>
+      <p className={css.canhotoAviso}>Via da cozinha, não é cupom fiscal</p>
       <Cabecalho
         numero={pedido.numero}
         nomeCliente={nomeCliente}
@@ -57,7 +57,7 @@ export function PapelCanhoto({
   )
 }
 
-// Casca de impressão do canhoto (direção 19, seção 3.4): "Ver canhoto" abre
+// Casca de impressão do canhoto (direção 19, seção 3.4): "Ver via da cozinha" abre
 // isto numa Modal de verdade (`Modal.jsx`, trap de foco e fundo inerte do
 // próprio navegador), nunca mais cobrindo a tela inteira. A mesma casca serve
 // o clique manual (BlocoPedido) e a fila automática do pagamento
@@ -68,7 +68,7 @@ export function ModalCanhoto({
   // Rodada 11 (issue #9): sem o pedido no EasyStok (demonstração), a Modal é a pré-visualização e
   // "Baixar PDF" e "Imprimir" usam o mesmo PDF de 80 mm (dominio/impressao.js); `aoImprimir` é o
   // gancho que marca o canhoto como impresso (RN-27).
-  // #1839: com o pedido no EasyStok (`pedidoIdApi`, modo API) o "Ver canhoto" abre direto o impresso
+  // #1839: com o pedido no EasyStok (`pedidoIdApi`, modo API) o "Ver via da cozinha" abre direto o impresso
   // da API, já no canhoto de cozinha e com o papel na tela: um modal só e o layout aprovado (#1632).
   if (pedidoIdApi) {
     return (
@@ -83,7 +83,7 @@ export function ModalCanhoto({
   return (
     <>
       <Modal
-        titulo={`Canhoto ${numeroCurto(pedido.numero)}`}
+        titulo={`Via da cozinha ${numeroCurto(pedido.numero)}`}
         aoFechar={aoFechar}
         rodape={(
           <>

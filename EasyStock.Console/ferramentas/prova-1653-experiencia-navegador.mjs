@@ -167,7 +167,7 @@ try {
     assert.equal(await abrir.evaluate(el => el === document.activeElement), true)
   })
   const config = page.getByRole('form', { name: 'Operação do atendimento' })
-  const fecho = page.getByLabel('Frase de fecho do canhoto', { exact: true })
+  const fecho = page.getByLabel('Frase de fecho da imagem do pedido', { exact: true })
   const foraDaArea = page.getByLabel('Mensagem para endereço fora da área', { exact: true })
   await conferir('horários preservam edição, exigem preenchimento e só confirmam após salvar', async () => {
     const antes = estado.escritas.length

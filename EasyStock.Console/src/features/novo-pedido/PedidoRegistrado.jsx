@@ -1,6 +1,7 @@
 import { Botao } from '../../componentes/Botao'
 import { ImprimirPedido } from '../../componentes/ImprimirPedido'
 import { Modal } from '../../componentes/Modal'
+import { Tooltip } from '../../componentes/Tooltip'
 import { impressaoDoPedido } from '../../aplicacao/impressos'
 import { TENTAR_DE_NOVO } from '../../aplicacao/novoPedidoAvisos'
 import { janelaDoId } from '../../dominio/agendaDeEntrega'
@@ -78,7 +79,7 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
         </section>
         <section aria-label="Impressos" className={css.acoes}>
           <ImprimirPedido {...impressao} documentoInicial="pedido" rotulo="Ver recibo" />
-          <ImprimirPedido {...impressao} documentoInicial="cozinha" rotulo="Imprimir canhoto" />
+          <Tooltip texto="Imprimir via da cozinha"><ImprimirPedido {...impressao} documentoInicial="cozinha" rotulo="Imprimir via" /></Tooltip>
         </section>
         {pagoAgora && (
           <section aria-label="Pagamento" className={css.pagamento}>
