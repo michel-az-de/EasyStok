@@ -27,8 +27,9 @@ export const estornarMovimento = (id, motivo, chave = null) =>
 
 // Sem data: a API fecha a sessão aberta, que pode ser de um dia anterior (#640).
 // #2113 (B3 da #2084): o contado vai em campo próprio; a abertura seguinte parte dele.
-export const fecharCaixa = ({ observacoes, valorContado = null }) =>
-  chamarApi(`${BASE}/fechar`, { metodo: 'POST', corpo: { observacoes, valorContado } })
+// #4134: com `data`, a API recusa se o caixa aberto for outro; a resposta é o fechamento que ficou gravado.
+export const fecharCaixa = ({ observacoes, valorContado = null, data }) =>
+  chamarApi(`${BASE}/fechar`, { metodo: 'POST', corpo: { data, observacoes, valorContado } }).then(fechamentoDaApi)
 
 export const fechamentoDaApi = (f) => (f ? {
   id: f.id,
@@ -44,6 +45,7 @@ export const fechamentoDaApi = (f) => (f ? {
   fechadoPorNome: f.fechadoPorNome ?? null,
   observacoes: f.observacoes ?? null,
   fechadoEm: f.fechadoEm,
+  valorContado: f.valorContado ?? null,
 } : null)
 
 // #2687 (F3): o pagamento de uma conta lança no Caixa com a categoria técnica; a tela mostra como se lê.

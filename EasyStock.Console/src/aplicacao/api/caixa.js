@@ -37,7 +37,7 @@ export function criarAcoesCaixaApi({ gerarChave } = {}) {
     },
 
     // #2113: o contado vai em `valorContado` (a API grava desde a #2084) e continua nas observações, com a diferença.
-    fecharCaixa: (_agora, contado, saldoEsperado, nota) =>
-      fecharCaixa({ observacoes: observacaoDoFechamento({ contado, saldoEsperado, nota }), valorContado: contado }),
+    fecharCaixa: (_agora, contado, saldoEsperado, nota, data) =>
+      fecharCaixa({ observacoes: observacaoDoFechamento({ contado, saldoEsperado, nota }), valorContado: contado, data }),
   }
 }

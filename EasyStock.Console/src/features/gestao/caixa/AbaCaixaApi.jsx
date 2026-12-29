@@ -16,12 +16,13 @@ import { useAcoes, useAtendimento } from '../../../aplicacao/contextos'
 import { useCaixaDoDiaApi } from '../../../aplicacao/useCaixaDoDiaApi'
 import { useConfirmacaoDaAbertura } from '../../../aplicacao/useConfirmacaoDaAbertura'
 import { useFluxoDeCaixaApi } from '../../../aplicacao/useFluxoDeCaixaApi'
-import { relerParaFechar } from '../../../aplicacao/fechamentoDoCaixa'
+import { FALHA_AO_FECHAR, relerParaFechar, useFechamentoDoCaixa } from '../../../aplicacao/fechamentoDoCaixa'
+import { useAviso } from '../../../componentes/Aviso'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendentes'
 import {
   ROTULO_GAVETA_CONTADA_AGORA, avisoDaAberturaAConfirmar, diaMes, dicaDoSaldoInicial, gavetaDoFechamento, observacaoDaAbertura,
-  observacaoDaConfirmacao, retificacaoDoSaldo, situacaoDoCaixaParaAbrirLoja,
+  observacaoDaConfirmacao, retificacaoDoSaldo, situacaoDoCaixaParaAbrirLoja, DIFERENCA_GRANDE_NA_ABERTURA, dataDoCaixaAberto,
 } from '../../../dominio/aberturaDaLoja'
 import {
   CATEGORIAS_ENTRADA_SUGERIDAS, CATEGORIAS_SAIDA_SUGERIDAS, EXPLICACAO_DAS_CATEGORIAS, METODOS_CAIXA, TIPOS_MOVIMENTO, avisoDeDevolucoesNasTelas, avisoForaDoFechamento, categoriaAoTrocarTipo, conferenciaDaGaveta, gavetaDoDia, lancamentosEmOrdem, linhasDoFluxo,
@@ -58,7 +59,7 @@ const FALHAS_DA_ACAO = {
   lancamento: ['O lançamento não foi salvo.', { fica: CONTINUA_AQUI, onde: 'em Lançamentos' }],
   estorno: ['O lançamento não foi estornado.', { comChave: true }],
   // Sem chave na rota: quem evita fechar duas vezes é a releitura antes de cada tentativa (#2078, `confirmarFechamento`).
-  fechamento: ['O caixa não foi fechado.', { fica: CONTINUA_AQUI, comChave: true }],
+  fechamento: FALHA_AO_FECHAR,
 }
 
 // Uma ação por vez, com o erro da API ao lado do botão; depois de gravar, relê o dia.
@@ -162,7 +163,7 @@ function ConfirmarAbertura({ dia, gaveta, ultimo, podeGerenciar, executar, envia
   const { agora } = useAtendimento()
   const { abrirCaixa } = useAcoes()
   const [centavos, setCentavos] = useState(null)
-  const conferencia = conferenciaDaGaveta(centavos, gaveta.naGaveta)
+  const conferencia = conferenciaDaGaveta(centavos, gaveta.naGaveta, DIFERENCA_GRANDE_NA_ABERTURA)
   const confirmar = () => {
     const contado = centavos / 100
     executar(() => abrirCaixa(agora, contado, observacaoDaConfirmacao(contado, gaveta.naGaveta)), 'confirmacao')
@@ -313,7 +314,7 @@ function Lancamentos({ dia, executar, podeGerenciar, enviando, erro, limparErro,
           ? (
             <li key={m.id}>
               <PromptEstorno
-                rotulo={nomeDoMovimento(m).titulo}
+                rotulo={`${nomeDoMovimento(m).titulo}, ${moeda(m.valor)}, das ${horaCurta(m.em)}`}
                 enviando={enviando}
                 erro={erro}
                 aoCancelar={() => { limparErro(); setEstornando(null) }}
@@ -563,7 +564,9 @@ export function AbaCaixaApi() {
     </p>
   )
   const [acao, executar, limparErro] = useAcaoComRecarga(caixa.recarregar)
-  const [fecharAberto, setFecharAberto] = useState(false)
+  const { mostrar: avisar } = useAviso()
+  const fechamento = useFechamentoDoCaixa({ caixa, aoFechado: (texto) => avisar({ texto, tom: 'sucesso' }), aoResolver: () => { limparErro(); setAvisoDoFechamento(null) } })
+  const fecharAberto = Boolean(fechamento.janela) && fechamento.janela.desfecho !== 'meu'
   const [lancamentoAberto, setLancamentoAberto] = useState(false)
   // #2005 (console-02): o fechamento só abre, e só confirma, com o dia relido.
   const [conferindo, setConferindo] = useState(false)
@@ -635,24 +638,26 @@ export function AbaCaixaApi() {
     limparErro()
     setAvisoDoFechamento(null)
     setConferindo(true)
+    // O caixa do botão clicado: se a releitura traz outro, a janela diz o desfecho dele.
+    const clicado = dataDoCaixaAberto(dia)
     try {
       const lido = await relerParaFechar(caixa.recarregar)
       if (lido.erro) setAvisoDoFechamento(lido.erro)
-      else setFecharAberto(true)
+      else fechamento.abrir(clicado)
     } finally { setConferindo(false) }
   }
   // #2078 (B12): cada tentativa começa sem o erro da anterior (o erro velho da API vencia o aviso
-  // novo da releitura). Se a tentativa anterior gravou sem resposta, a releitura já vem fechada.
-  const confirmarFechamento = async (contado) => {
+  // novo da releitura).
+  const confirmarFechamento = (contado) => {
     limparErro()
     setAvisoDoFechamento(null)
-    setConferindo(true)
-    try {
-      const lido = await relerParaFechar(caixa.recarregar, { esperadoVisto: gaveta.naGaveta })
-      if (lido.dia?.fechado) { setFecharAberto(false); return }
-      if (lido.erro) { setAvisoDoFechamento(lido.erro); return }
-      if (await executar(() => fecharCaixa(agora, contado, lido.gaveta.naGaveta), 'fechamento')) setFecharAberto(false)
-    } finally { setConferindo(false) }
+    return fechamento.confirmar({
+      contado,
+      esperadoVisto: gaveta.naGaveta,
+      enviar: (fn) => executar(fn, 'fechamento'),
+      gravar: (naGaveta, data) => fecharCaixa(agora, contado, naGaveta, undefined, data),
+      aoNaoConferir: setAvisoDoFechamento,
+    })
   }
 
   // #1627: um retorno só. Com dois, a tabela dos 7 dias mudava de lugar na árvore ao abrir o caixa,
@@ -764,10 +769,11 @@ export function AbaCaixaApi() {
           consultarDevolucoes
           resumo={dia}
           gaveta={gaveta}
-          enviando={acao.enviando || conferindo}
+          enviando={acao.enviando || conferindo || fechamento.ocupado}
           erro={acao.origem === 'fechamento' ? frase : null}
           aviso={avisoDoFechamento}
-          aoFechar={() => { limparErro(); setFecharAberto(false) }}
+          desfecho={fechamento.janela.frase}
+          aoFechar={() => { limparErro(); fechamento.fechar() }}
           aoConfirmar={confirmarFechamento}
         />
       )}

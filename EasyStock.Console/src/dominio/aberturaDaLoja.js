@@ -4,7 +4,7 @@
 // Puro: o caixa chega já traduzido (`infra/api/caixaApi.js`) e "agora" chega por parâmetro.
 
 import { AVISO_AO_FECHAR_CAIXA, conferenciaDaGaveta, esperadoDoEsquecido, gavetaDoDia } from './caixa.js'
-import { moeda } from './formato.js'
+import { horaCurta, moeda } from './formato.js'
 import { dentroDoHorario } from './funcionamento.js'
 
 // Mesmo mínimo do DefinirControleExpedienteUseCase: a API recusa abaixo disso.
@@ -151,3 +151,30 @@ export function caixaAoFecharLoja(dia) {
 
 // Fechar na mão dentro do horário de funcionamento pede gerente e justificativa; fora dele, não.
 export const fecharLojaPedeJustificativa = (agora, funcionamento) => dentroDoHorario(agora, funcionamento)
+
+// #4134: a confirmação da abertura não fecha nada, então a diferença grande pede a conta antes de confirmar.
+export const DIFERENCA_GRANDE_NA_ABERTURA = 'Diferença grande: conte de novo antes de confirmar.'
+
+// #4134: qual caixa está aberto. No esquecido é o dia em que abriu; nulo quando não há caixa aberto.
+export function dataDoCaixaAberto(dia) {
+  if (dia?.esquecidoAberto) return dia.abertoDesde?.slice(0, 10) ?? null
+  return dia?.aberto && !dia.fechado ? dia.data : null
+}
+
+// #4134: a API responde 200 com o fechamento antigo a quem chega depois, sem gravar a contagem nova.
+// `enviou`: algum envio desta janela saiu, com ou sem resposta.
+export function desfechoDoFechamento({ fechamento, contado, enviou }) {
+  if (!enviou) return 'outro'
+  if (!fechamento) return 'duvida'
+  if (fechamento.valorContado == null) return 'outro'
+  return centavos(fechamento.valorContado) === centavos(contado) ? 'meu' : 'outro'
+}
+
+export function fraseDoDesfecho(desfecho, { data, hoje, fechamento = null }) {
+  const outroDia = data !== hoje
+  if (desfecho === 'meu') return `${outroDia ? `Caixa de ${diaMes(data)}` : 'Caixa'} fechado com ${moeda(fechamento.valorContado)} na gaveta.`
+  if (desfecho === 'duvida') return `${outroDia ? `O caixa de ${diaMes(data)}` : 'Este caixa'} foi fechado. Confira o valor contado.`
+  const quando = fechamento?.fechadoEm ? ` às ${horaCurta(fechamento.fechadoEm)}` : ''
+  const quem = fechamento?.fechadoPorNome ? ` por ${fechamento.fechadoPorNome}` : ''
+  return `${outroDia ? `O caixa de ${diaMes(data)}` : 'Este caixa'} já foi fechado${quando}${quem}. A sua contagem não foi gravada.`
+}

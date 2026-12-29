@@ -72,6 +72,7 @@ registerHooks({
     if (url.endsWith('/aplicacao/contextos.js')) return inline(`export const useAcoes=()=>${DE_FORA}.acoes;export const useAtendimento=()=>({agora:${DE_FORA}.agora})`)
     if (url.endsWith('.css')) return inline('export default new Proxy({},{get:(_,p)=>p})')
     if (url.endsWith('.json')) return inline('export default ' + readFileSync(new URL(url), 'utf8'))
+    if (url.endsWith('/componentes/Aviso.jsx')) return { format: 'module', shortCircuit: true, source: "export const useAviso=()=>({mostrar(){},dispensar(){}})" }
     if (url.endsWith('.jsx')) return inline(nomesExportados(readFileSync(new URL(url), 'utf8')).map((n) => `export const ${n}='${n}'`).join('\n'))
     return next(url, ctx)
   },
