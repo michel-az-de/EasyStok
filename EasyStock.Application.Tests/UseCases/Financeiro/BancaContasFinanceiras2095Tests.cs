@@ -156,7 +156,7 @@ public class BancaContasFinanceiras2095Tests
         var repo = Substitute.For<IContaPagarRepository>();
         repo.GetParcelaWithContaAsync(Empresa, parcela.Id, Arg.Any<CancellationToken>()).Returns(parcela);
         var estornar = new EstornarPagamentoParcelaPagarUseCase(repo, Substitute.For<ICaixaRepository>(),
-            Substitute.For<IUnitOfWork>(), Substitute.For<ILogger<EstornarPagamentoParcelaPagarUseCase>>());
+            Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>(), Substitute.For<ILogger<EstornarPagamentoParcelaPagarUseCase>>());
 
         await estornar.ExecuteAsync(new EstornarPagamentoParcelaPagarCommand(Empresa, parcela.Id, pag.Id, "engano"));
 
@@ -181,7 +181,7 @@ public class BancaContasFinanceiras2095Tests
         var repo = Substitute.For<IContaReceberRepository>();
         repo.GetParcelaWithContaAsync(Empresa, parcela.Id, Arg.Any<CancellationToken>()).Returns(parcela);
         var estornar = new EstornarPagamentoParcelaReceberUseCase(repo, Substitute.For<ICaixaRepository>(),
-            Substitute.For<IUnitOfWork>(), Substitute.For<ILogger<EstornarPagamentoParcelaReceberUseCase>>());
+            Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>(), Substitute.For<ILogger<EstornarPagamentoParcelaReceberUseCase>>());
 
         await estornar.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(Empresa, parcela.Id, pag.Id, "engano"));
 

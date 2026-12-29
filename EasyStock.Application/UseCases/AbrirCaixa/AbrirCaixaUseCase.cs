@@ -26,6 +26,7 @@ public class AbrirCaixaUseCase(
     ObterCaixaDiaUseCase? caixaDia = null,
     ILojaRepository? lojas = null)
 {
+    /// <summary>#378: a abertura lê e grava o dia atrás da trava do Caixa, a mesma do fechamento e das saídas.</summary>
     public async Task<MovimentoCaixaResult> ExecuteAsync(AbrirCaixaCommand cmd)
     {
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
@@ -36,6 +37,15 @@ public class AbrirCaixaUseCase(
             throw new UseCaseValidationException("Saldo inicial não pode ser negativo.");
         ValidacaoCaixa.ExigirValorMonetario(cmd.SaldoInicial, "Saldo inicial");
 
+        return await uow.ExecuteInTransactionSemRetryAsync(async ct =>
+        {
+            await repo.TravarSaidasAsync(cmd.EmpresaId, cmd.LojaId, ct);
+            return await AbrirSobTravaAsync(cmd);
+        });
+    }
+
+    private async Task<MovimentoCaixaResult> AbrirSobTravaAsync(AbrirCaixaCommand cmd)
+    {
         var dataMov = cmd.DataMovimento ?? DateTime.UtcNow;   // timestamp do movimento (UTC, armazenado)
         var data = HorarioBrasil.DataOperacional(dataMov);    // dia operacional em Brasilia (alinha com o card; BUG-09)
 

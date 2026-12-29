@@ -60,15 +60,17 @@ public class ContaReceberDoPedidoComBaixaTests
             Contas.GetParcelaWithContaAsync(Empresa, parcela.Id, Arg.Any<CancellationToken>()).Returns(parcela);
             var pedidos = Substitute.For<IPedidoRepository>();
             pedidos.GetByIdWithDetailsAsync(Empresa, Pedido.Id).Returns(Pedido);
+            var caixa = Substitute.For<ICaixaRepository>();
             var uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
 
-            (await new EstornarPagamentoParcelaReceberUseCase(Contas, Substitute.For<ICaixaRepository>(), uow,
+            (await new EstornarPagamentoParcelaReceberUseCase(Contas, caixa, uow,
                     NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos, saldos: null,
                     efi is null ? null : RemocaoCobrancaPixTeste.Criar(efi))
                 .ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(Empresa, parcela.Id, parcela.Pagamentos.Last().Id, "Baixa em dobro", Usuario)))
                 .Should().BeTrue();
             Received.InOrder(() =>
             {
+                caixa.TravarSaidasAsync(Empresa, Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
                 pedidos.TravarAsync(Empresa, Pedido.Id, Arg.Any<CancellationToken>());
                 pedidos.GetByIdWithDetailsAsync(Empresa, Pedido.Id);
                 uow.CommitAsync();

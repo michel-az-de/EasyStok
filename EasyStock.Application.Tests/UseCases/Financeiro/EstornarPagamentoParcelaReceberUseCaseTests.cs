@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
@@ -47,7 +48,7 @@ public class EstornarPagamentoParcelaReceberUseCaseTests
         var caixaRepo = Substitute.For<ICaixaRepository>();
         if (mov is not null)
             caixaRepo.GetMovimentoAsync(Empresa, mov.Id).Returns(mov);
-        var uow = Substitute.For<IUnitOfWork>();
+        var uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
         var logger = Substitute.For<ILogger<EstornarPagamentoParcelaReceberUseCase>>();
         var uc = new EstornarPagamentoParcelaReceberUseCase(contaRepo, caixaRepo, uow, logger);
         return new Cenario(uc, caixaRepo, parcela, pag, mov);

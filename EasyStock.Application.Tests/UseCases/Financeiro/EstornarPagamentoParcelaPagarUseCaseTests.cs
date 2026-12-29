@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
@@ -34,7 +35,7 @@ public class EstornarPagamentoParcelaPagarUseCaseTests
         caixaRepo.GetMovimentoAsync(Empresa, mov.Id).Returns(mov);
         caixaRepo.GetFechamentoDoDiaAsync(Empresa, Arg.Any<DateOnly>(), null)
             .Returns(FechamentoCaixa.Criar(Empresa, DateOnly.FromDateTime(DateTime.UtcNow), 0m, 0m, 0m, 0m, 0m, null));
-        var uc = new EstornarPagamentoParcelaPagarUseCase(contaRepo, caixaRepo, Substitute.For<IUnitOfWork>(),
+        var uc = new EstornarPagamentoParcelaPagarUseCase(contaRepo, caixaRepo, Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>(),
             Substitute.For<ILogger<EstornarPagamentoParcelaPagarUseCase>>());
 
         var ok = await uc.ExecuteAsync(new EstornarPagamentoParcelaPagarCommand(Empresa, parcela.Id, pag.Id, "Lancado por engano"));
@@ -67,7 +68,7 @@ public class EstornarPagamentoParcelaPagarUseCaseTests
         var fechamento = FechamentoCaixa.Criar(Empresa, DateOnly.FromDateTime(DateTime.UtcNow), 0m, 0m, 0m, 0m, 0m, null);
         fechamento.FechadoEm = mov.DataMovimento.AddHours(-1);
         caixaRepo.GetFechamentoDoDiaAsync(Empresa, Arg.Any<DateOnly>(), null).Returns(fechamento);
-        var uc = new EstornarPagamentoParcelaPagarUseCase(contaRepo, caixaRepo, Substitute.For<IUnitOfWork>(),
+        var uc = new EstornarPagamentoParcelaPagarUseCase(contaRepo, caixaRepo, Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>(),
             Substitute.For<ILogger<EstornarPagamentoParcelaPagarUseCase>>());
 
         var ok = await uc.ExecuteAsync(new EstornarPagamentoParcelaPagarCommand(Empresa, parcela.Id, pag.Id, "Lancado por engano"));

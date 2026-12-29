@@ -71,6 +71,28 @@ public class RegistrarEstornoManualUseCaseTests
         repetido.Should().BeSameAs(primeiro);
     }
 
+    // #378: a devolução é uma saída do Caixa, então espera o fechamento em curso. Caixa sempre antes do pedido (#4032).
+    [Fact]
+    public async Task Devolucao_trava_o_caixa_antes_do_pedido_e_ve_o_fechamento_que_esperou()
+    {
+        var (f, caso) = Montar();
+        var ordem = new List<string>();
+        FechamentoCaixa? fechamento = null;
+        f.CaixaRepo.GetFechamentoDoDiaAsync(f.EmpresaId, Arg.Any<DateOnly>(), Arg.Any<Guid?>()).Returns(_ => fechamento);
+        f.CaixaRepo.When(c => c.TravarSaidasAsync(f.EmpresaId, Arg.Any<Guid?>(), Arg.Any<CancellationToken>())).Do(_ =>
+        {
+            ordem.Add("caixa");
+            fechamento = FechamentoCaixa.Criar(f.EmpresaId, DateOnly.FromDateTime(CobrancaPedidoFixture.Agora), 0m, 0m, 0m, 0m, 0m);
+        });
+        f.PedidoRepo.When(p => p.TravarAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>())).Do(_ => ordem.Add("pedido"));
+
+        await FluentActions.Invoking(() => caso.ExecuteAsync(Entrada(f, "dinheiro", null)))
+            .Should().ThrowAsync<UseCaseValidationException>().WithMessage("*já foi fechado*");
+
+        ordem.Should().Equal("caixa", "pedido");
+        await f.CaixaRepo.DidNotReceive().AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
+    }
+
     [Fact]
     public async Task Pagamento_ifood_nao_se_devolve_na_mao_e_responde_409_com_codigo_proprio()
     {

@@ -103,6 +103,25 @@ public class CaixaUseCasesTests
         await _repo.DidNotReceive().AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
     }
 
+    // #378: a abertura lê o dia atrás da trava do caixa. O fechamento que terminou enquanto ela esperava já vale.
+    [Fact]
+    public async Task AbrirCaixa_DeveLancarValidation_QuandoOCaixaFechouDuranteAEsperaDaTrava()
+    {
+        var empresaId = Guid.NewGuid();
+        var data = HorarioBrasil.Hoje();
+        FechamentoCaixa? fechamento = null;
+        _repo.GetFechamentoDoDiaAsync(empresaId, data, null).Returns(_ => fechamento);
+        _repo.When(r => r.TravarSaidasAsync(empresaId, null, Arg.Any<CancellationToken>()))
+            .Do(_ => fechamento = FechamentoCaixa.Criar(empresaId, data, 0, 0, 0, 0, 0));
+
+        var useCase = new AbrirCaixaUseCase(_repo, _uow, Substitute.For<ILogger<AbrirCaixaUseCase>>());
+
+        var act = () => useCase.ExecuteAsync(new AbrirCaixaCommand(empresaId, 100m));
+
+        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*já foi fechado*");
+        await _repo.DidNotReceive().AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
+    }
+
     [Fact]
     public async Task AbrirCaixa_DeveLancarValidation_QuandoCaixaDeDiaAnteriorFicouAberto()
     {

@@ -1,6 +1,7 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.FecharCaixa;
 using EasyStock.Application.UseCases.RegistrarMovimentoCaixa;
@@ -41,6 +42,33 @@ public sealed class CaixaFechamentoTravaIntegrationTests(PostgreSqlDatabaseFixtu
         await fechar;
 
         esperouATrava.Should().BeTrue("o retrato do dia só sai depois de quem segura o caixa da loja");
+    }
+
+    [SkippableFact]
+    public async Task Dois_fechamentos_ao_mesmo_tempo_gravam_um_retrato_so()
+    {
+        // #378: os dois esperam quem segura o caixa; depois um grava e o outro devolve o mesmo retrato.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await SemearCaixaAbertoAsync();
+        await using var provider = BuildProductionProvider();
+
+        await using var segura = fixture.CreateDbContext();
+        await using var tx = await segura.Database.BeginTransactionAsync();
+        await TravaDoCaixaTeste.TomarComoOFechamentoAsync(segura, empresaId, null);
+
+        var retratos = new FechamentoCaixaResult[2];
+        var fechamentos = Enumerable.Range(0, 2).Select(i => Task.Run(() =>
+            Executar<FecharCaixaUseCase>(provider, empresaId, async uc =>
+                retratos[i] = await uc.ExecuteAsync(new FecharCaixaCommand(empresaId, LojaId: lojaId))))).ToArray();
+        var osDoisNaFila = await TravaDoCaixaTeste.EsperamATravaAsync(fixture, empresaId, 2, fechamentos);
+        await tx.CommitAsync();
+        await Task.WhenAll(fechamentos);
+
+        osDoisNaFila.Should().BeTrue("os dois fechamentos disputam a trava do caixa");
+        await using var conferir = fixture.CreateDbContext();
+        conferir.SetMobileTenantContext(empresaId);
+        (await conferir.FechamentosCaixa.CountAsync(f => f.EmpresaId == empresaId)).Should().Be(1);
+        retratos[1].Id.Should().Be(retratos[0].Id);
     }
 
     [SkippableTheory]
