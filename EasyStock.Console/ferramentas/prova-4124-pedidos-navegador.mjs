@@ -220,7 +220,11 @@ try {
       await cena.page.getByRole('dialog', { name: 'Imprimir Pedido Nº 008 de 27/12', exact: true }).waitFor()
     })
     await caso('P13 o número de atrasados filtra em aberto por urgência', largura, async (cena) => {
-      if (largura < 700) await cena.tocar(cena.page.getByText('Ver tudo'))
+      if (largura < 700) {
+        await cena.tocar(cena.page.getByText('Ver tudo'))
+        // Enquanto o quadro abre, o atalho da linha recolhida (#4133) ainda está na tela com o mesmo nome.
+        await cena.page.locator('summary').getByText('Fechar').waitFor()
+      }
       const atrasados = cena.page.getByRole('button', { name: '2 atrasados' })
       assert.equal(await atrasados.getAttribute('title'), 'Mostrar os mais atrasados primeiro')
       await cena.tocar(atrasados)
