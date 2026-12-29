@@ -42,6 +42,9 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
         var pixARemover = new List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta>();
         return DepoisDoCommitAsync(uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
+            // #378: a devolução é uma saída do Caixa e espera o fechamento em curso; a trava dele vem antes da do pedido
+            // (#4032). A da empresa serializa todas as lojas, e a loja só se conhece depois de ler o pedido.
+            await caixa.TravarSaidasAsync(input.EmpresaId, null, token);
             // Recebimento, remoção e devolução compartilham o lock do pedido.
             await pedidos.TravarAsync(input.EmpresaId, input.PedidoId, token);
             var pedido = await pedidos.GetByIdWithDetailsAsync(input.EmpresaId, input.PedidoId);

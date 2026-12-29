@@ -219,7 +219,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             }
             await repo.AtualizarAsync(atual, token);
             return atual;
-        }, ct, operacao.UsuarioId);
+        }, ct, operacao.UsuarioId, gravaNoCaixa: true);
 
     private async Task<PedidoEstornoOnline> DetalharAsync(PedidoEstornoOnline operacao, string detalhe, CancellationToken ct, bool recusado = false)
     {
@@ -270,7 +270,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 else if (restante != 0)
                     throw new InvalidOperationException("A lista de estornos ainda não confirma o total devolvido; repetir o webhook.");
                 return true;
-            }, ct);
+            }, ct, gravaNoCaixa: true);
         await AvisarAtualizacaoAsync(empresaId.Value, pedidoId, ct);
         return true;
     }
@@ -303,7 +303,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 estornos.Add(externo);
             }
             return true;
-        }, ct);
+        }, ct, gravaNoCaixa: true);
 
     private async Task ConfirmarAsync(PedidoEstornoOnline estorno, RecebimentoOnline pagamento, List<PedidoEstornoOnline> estornos, CancellationToken ct)
     {
@@ -337,15 +337,18 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
     private Task AvisarAtualizacaoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct) =>
         eventos?.PublicarAsync(EventosOperacao.PedidoEstornoAtualizado, empresaId, new { pedidoId }, ct) ?? Task.CompletedTask;
 
+    // #378: gravaNoCaixa em quem chega a ConfirmarAsync: a saída espera o fechamento em curso, com o Caixa travado antes do
+    // pedido (#4032). A reserva fica de fora: ela não grava no Caixa e roda em transações que já travaram o pedido.
     private async Task<T> ComPedidoTravadoAsync<T>(Guid empresaId, Guid pedidoId,
         Func<IReadOnlyList<RecebimentoOnline>, List<PedidoEstornoOnline>, CancellationToken, Task<T>> acao, CancellationToken ct,
-        Guid? usuarioId = null)
+        Guid? usuarioId = null, bool gravaNoCaixa = false)
     {
         var pixARemover = new List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta>();
         var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             UseCaseGuards.EnsureEmpresaId(empresaId);
             UseCaseGuards.EnsureNotEmpty(pedidoId, "PedidoId");
+            if (gravaNoCaixa) await caixa.TravarSaidasAsync(empresaId, null, token);
             await pedidos.TravarAsync(empresaId, pedidoId, token);
             await ConferirPedidoAsync(empresaId, pedidoId);
             var r = await acao(await repo.RecebimentosAsync(empresaId, pedidoId, token),

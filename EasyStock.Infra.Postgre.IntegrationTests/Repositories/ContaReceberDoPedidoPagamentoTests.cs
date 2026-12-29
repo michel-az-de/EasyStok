@@ -410,7 +410,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
             var pedidos = Substitute.For<IPedidoRepository>();
             pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
             var estorno = new EstornarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), new CaixaRepository(db),
-                new UowDoBanco(db), NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos, SaldosReais(db));
+                db, NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos, SaldosReais(db));
             (await estorno.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(empresaId, parcelaId, baixaId, "Baixa em dobro"))).Should().BeTrue();
         }
 

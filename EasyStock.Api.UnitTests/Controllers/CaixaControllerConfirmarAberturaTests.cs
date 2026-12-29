@@ -1,7 +1,9 @@
 using EasyStock.Api.Controllers;
+using EasyStock.Api.UnitTests.Helpers;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.AbrirCaixa;
+using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
 using FluentAssertions;
@@ -17,7 +19,7 @@ namespace EasyStock.Api.UnitTests.Controllers;
 public class CaixaControllerConfirmarAberturaTests
 {
     private readonly ICaixaRepository _repo = Substitute.For<ICaixaRepository>();
-    private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>();
+    private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<MovimentoCaixaResult>();
     private readonly ICurrentUserAccessor _currentUser = Substitute.For<ICurrentUserAccessor>();
     private readonly Guid _empresaId = Guid.NewGuid();
 

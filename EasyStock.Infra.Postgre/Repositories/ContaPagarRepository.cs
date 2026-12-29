@@ -190,7 +190,11 @@ public sealed class ContaPagarRepository(EasyStockDbContext db, TimeProvider? re
         foreach (var parcela in conta.Parcelas)
         {
             await db.Entry(parcela).ReloadAsync(ct);
-            await db.Entry(parcela).Collection(p => p.Pagamentos).LoadAsync(ct);
+            // #378: o pagamento já rastreado pode ter sido estornado, e LoadAsync direto na coleção já carregada não vai ao
+            // banco: a baixa que esperou outra não a enxergava e a soma passava do valor da parcela.
+            foreach (var pagamento in parcela.Pagamentos.ToList())
+                await db.Entry(pagamento).ReloadAsync(ct);
+            await db.Entry(parcela).Collection(p => p.Pagamentos).Query().LoadAsync(ct);
         }
     }
 

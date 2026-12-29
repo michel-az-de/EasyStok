@@ -1,5 +1,7 @@
+using EasyStock.Application.Common;
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
@@ -130,6 +132,132 @@ public sealed class BaixasSimultaneasParcelaIntegrationTests(PostgreSqlDatabaseF
         await FluentActions.Invoking(() => velho.SaveChangesAsync()).Should().ThrowAsync<DbUpdateConcurrencyException>();
     }
 
+    /// <summary>
+    /// #378: o estorno espera o fechamento em curso. Sem a trava ele marcava o movimento como estornado depois de o
+    /// retrato do dia já o ter somado, e o total fechado deixava de bater com os lançamentos.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(TipoLadoFinanceiro.Pagar)]
+    [InlineData(TipoLadoFinanceiro.Receber)]
+    public async Task Estorno_que_esperou_o_fechamento_nao_toca_o_movimento_retratado(TipoLadoFinanceiro lado)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, _, parcelaId) = await SemearAsync(lado);
+        await using var provider = BuildProductionProvider();
+        var pagamentoId = await NoEscopoAsync(provider, empresaId, sp => BaixarAsync(sp, lado, empresaId, parcelaId, 100m));
+
+        await using var fechamento = fixture.CreateDbContext();
+        fechamento.SetMobileTenantContext(empresaId);
+        await using var tx = await fechamento.Database.BeginTransactionAsync();
+        await TravaDoCaixaTeste.TomarComoOFechamentoAsync(fechamento, empresaId, null);
+        var estorno = Task.Run(() => NoEscopoAsync(provider, empresaId,
+            sp => EstornarAsync(sp, lado, empresaId, parcelaId, pagamentoId)));
+        var estornoNaFila = await TravaDoCaixaTeste.EsperamATravaAsync(fixture, empresaId, 1, estorno);
+        fechamento.FechamentosCaixa.Add(FechamentoCaixa.Criar(empresaId, HorarioBrasil.Hoje(), 100m, 0m, 0m, 0m, 0m));
+        await fechamento.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        (await estorno).Should().BeTrue();
+        estornoNaFila.Should().BeTrue("o estorno só decide sobre o movimento depois do retrato do dia");
+        await using var conferir = fixture.CreateDbContext();
+        conferir.SetMobileTenantContext(empresaId);
+        var pagamento = await conferir.PagamentosParcela.AsNoTracking().SingleAsync(p => p.Id == pagamentoId);
+        pagamento.Status.Should().Be(StatusPagamentoParcela.Estornado, "a reversão fica no razão");
+        (await conferir.MovimentosCaixa.AsNoTracking().SingleAsync(m => m.Id == pagamento.MovimentoCaixaId))
+            .EstornadoEm.Should().BeNull("o fechamento já somou este movimento");
+    }
+
+    /// <summary>#378: a baixa que esperou um estorno relê os pagamentos: o estornado não entra mais na soma da parcela.</summary>
+    [SkippableTheory]
+    [InlineData(TipoLadoFinanceiro.Pagar)]
+    [InlineData(TipoLadoFinanceiro.Receber)]
+    public async Task Baixa_que_esperou_um_estorno_nao_soma_o_pagamento_estornado(TipoLadoFinanceiro lado)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, _, parcelaId) = await SemearAsync(lado);
+        await using var provider = BuildProductionProvider();
+        var pagamentoId = await NoEscopoAsync(provider, empresaId, sp => BaixarAsync(sp, lado, empresaId, parcelaId, 60m));
+
+        await BaixarDepoisDeEsperarAsync(provider, lado, empresaId, parcelaId, 40m,
+            sp => EstornarAsync(sp, lado, empresaId, parcelaId, pagamentoId));
+
+        (await ParcelaAsync(lado, empresaId, parcelaId)).Should().Be((40m, StatusParcela.ParcialmentePaga));
+    }
+
+    /// <summary>#378: a baixa parcial que esperou outra soma as duas. Relida pela metade, a parcela ficava só com o valor da segunda.</summary>
+    [SkippableTheory]
+    [InlineData(TipoLadoFinanceiro.Pagar)]
+    [InlineData(TipoLadoFinanceiro.Receber)]
+    public async Task Baixa_parcial_que_esperou_outra_soma_as_duas(TipoLadoFinanceiro lado)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, _, parcelaId) = await SemearAsync(lado);
+        await using var provider = BuildProductionProvider();
+
+        await BaixarDepoisDeEsperarAsync(provider, lado, empresaId, parcelaId, 30m,
+            sp => BaixarAsync(sp, lado, empresaId, parcelaId, 60m));
+
+        (await ParcelaAsync(lado, empresaId, parcelaId)).Should().Be((90m, StatusParcela.ParcialmentePaga));
+    }
+
+    // O primeiro grava e segura o commit (e a trava do Caixa) até a baixa, que já leu a parcela, entrar na fila.
+    private async Task BaixarDepoisDeEsperarAsync<T>(ServiceProvider provider, TipoLadoFinanceiro lado, Guid empresaId,
+        Guid parcelaId, decimal valor, Func<IServiceProvider, Task<T>> primeiro)
+    {
+        var gravou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liberarCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var naFrente = Task.Run(() => NoEscopoAsync(provider, empresaId, sp =>
+            sp.GetRequiredService<IUnitOfWork>().ExecuteInTransactionSemRetryAsync(async _ =>
+            {
+                await primeiro(sp);
+                gravou.SetResult();
+                await liberarCommit.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                return true;
+            })));
+        await await Task.WhenAny(gravou.Task, naFrente);
+        var baixa = Task.Run(() => NoEscopoAsync(provider, empresaId, sp => BaixarAsync(sp, lado, empresaId, parcelaId, valor)));
+        bool baixaNaFila;
+        try { baixaNaFila = await TravaDoCaixaTeste.EsperamATravaAsync(fixture, empresaId, 1, baixa); }
+        finally { liberarCommit.TrySetResult(); }
+        await naFrente;
+        await baixa;
+        baixaNaFila.Should().BeTrue("a baixa leu a parcela antes do commit do primeiro e esperou a trava do Caixa");
+    }
+
+    private async Task<(decimal ValorPago, StatusParcela Status)> ParcelaAsync(TipoLadoFinanceiro lado, Guid empresaId, Guid parcelaId)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresaId);
+        if (lado == TipoLadoFinanceiro.Pagar)
+        {
+            var pagar = await db.ParcelasPagar.AsNoTracking().SingleAsync(p => p.Id == parcelaId);
+            return (pagar.ValorPago, pagar.Status);
+        }
+        var receber = await db.ParcelasReceber.AsNoTracking().SingleAsync(p => p.Id == parcelaId);
+        return (receber.ValorPago, receber.Status);
+    }
+
+    private static async Task<T> NoEscopoAsync<T>(ServiceProvider provider, Guid empresaId, Func<IServiceProvider, Task<T>> acao)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(empresaId);
+        return await acao(scope.ServiceProvider);
+    }
+
+    private static async Task<Guid> BaixarAsync(IServiceProvider sp, TipoLadoFinanceiro lado, Guid empresaId, Guid parcelaId, decimal valor) =>
+        (lado == TipoLadoFinanceiro.Pagar
+            ? await sp.GetRequiredService<RegistrarPagamentoParcelaPagarUseCase>()
+                .ExecuteAsync(new RegistrarPagamentoParcelaPagarCommand(empresaId, parcelaId, valor, "pix"))
+            : await sp.GetRequiredService<RegistrarPagamentoParcelaReceberUseCase>()
+                .ExecuteAsync(new RegistrarPagamentoParcelaReceberCommand(empresaId, parcelaId, valor, "pix")))!.PagamentoId;
+
+    private static Task<bool> EstornarAsync(IServiceProvider sp, TipoLadoFinanceiro lado, Guid empresaId, Guid parcelaId, Guid pagamentoId) =>
+        lado == TipoLadoFinanceiro.Pagar
+            ? sp.GetRequiredService<EstornarPagamentoParcelaPagarUseCase>()
+                .ExecuteAsync(new EstornarPagamentoParcelaPagarCommand(empresaId, parcelaId, pagamentoId, "Engano"))
+            : sp.GetRequiredService<EstornarPagamentoParcelaReceberUseCase>()
+                .ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(empresaId, parcelaId, pagamentoId, "Engano"));
+
     private async Task<(Guid EmpresaId, Guid ContaId, Guid ParcelaId)> SemearAsync(TipoLadoFinanceiro lado)
     {
         var empresaId = Guid.NewGuid();
@@ -175,6 +303,9 @@ public sealed class BaixasSimultaneasParcelaIntegrationTests(PostgreSqlDatabaseF
         services.AddSingleton(Substitute.For<ICurrentUserAccessor>());
         services.AddMemoryCache();
         services.AddSingleton(Substitute.For<ICacheService>());
+        // A remoção de Pix do estorno pede serviços que só a API registra (Infra.Async e Infra.Notifications).
+        services.AddSingleton(Substitute.For<IEfiPixService>());
+        services.AddSingleton(Substitute.For<IRendererTemplate>());
         services.AddEasyStockPostgreInfrastructure(fixture.ConnectionString, config);
         services.AddEasyStockApplication();
         return services.BuildServiceProvider();
