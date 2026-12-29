@@ -1,6 +1,7 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.FecharCaixa;
 using EasyStock.Application.UseCases.RegistrarMovimentoCaixa;
@@ -41,6 +42,25 @@ public sealed class CaixaFechamentoTravaIntegrationTests(PostgreSqlDatabaseFixtu
         await fechar;
 
         esperouATrava.Should().BeTrue("o retrato do dia só sai depois de quem segura o caixa da loja");
+    }
+
+    [SkippableFact]
+    public async Task Dois_fechamentos_ao_mesmo_tempo_gravam_um_retrato_so()
+    {
+        // #378: o segundo espera o primeiro e devolve o retrato dele, sem gravar outro.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await SemearCaixaAbertoAsync();
+        await using var provider = BuildProductionProvider();
+
+        var retratos = new FechamentoCaixaResult[2];
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(i => Task.Run(() =>
+            Executar<FecharCaixaUseCase>(provider, empresaId, async uc =>
+                retratos[i] = await uc.ExecuteAsync(new FecharCaixaCommand(empresaId, LojaId: lojaId))))));
+
+        await using var conferir = fixture.CreateDbContext();
+        conferir.SetMobileTenantContext(empresaId);
+        (await conferir.FechamentosCaixa.CountAsync(f => f.EmpresaId == empresaId)).Should().Be(1);
+        retratos[1].Id.Should().Be(retratos[0].Id);
     }
 
     [SkippableTheory]
