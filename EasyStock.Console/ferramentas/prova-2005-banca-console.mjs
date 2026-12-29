@@ -362,7 +362,11 @@ await confere('02. relerParaFechar: falha na leitura segura o fechamento; espera
 
 await confere('02. a aba Caixa relê antes de abrir o modal e ao confirmar', () => {
   const tela = readFileSync(new URL('../src/features/gestao/caixa/AbaCaixaApi.jsx', import.meta.url), 'utf8')
-  assert.equal((tela.match(/relerParaFechar\(/g) ?? []).length, 2, 'ao abrir e ao confirmar')
+  // #4134: ao abrir, a aba relê; ao confirmar, quem relê é o hook que ela usa.
+  const hook = readFileSync(new URL('../src/aplicacao/fechamentoDoCaixa.js', import.meta.url), 'utf8')
+  assert.equal((tela.match(/relerParaFechar\(/g) ?? []).length, 1, 'ao abrir')
+  assert.match(tela, /fechamento\.confirmar\(/)
+  assert.match(hook, /await relerParaFechar\(caixa\.recarregar, \{ esperadoVisto \}\)/, 'ao confirmar')
   assert.doesNotMatch(tela, /fecharCaixa\(agora, contado, gaveta\.naGaveta\)/, 'o esperado gravado vinha da carga antiga')
 })
 

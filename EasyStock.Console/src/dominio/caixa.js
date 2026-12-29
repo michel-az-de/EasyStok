@@ -524,7 +524,7 @@ export function lancamentosEmOrdem(dia) {
 // esperado mostrava "bate certo" sem ninguém contar. Diferença dita do jeito que ela fala:
 // faltam, sobram ou bate certo. Até 5 reais de diferença é aviso; acima, perigo.
 // #2078 (E5): a gravidade também vai em palavra; "Faltam R$ 3" e "Faltam R$ 300" só mudavam a cor.
-export function conferenciaDaGaveta(centavosContados, esperado) {
+export function conferenciaDaGaveta(centavosContados, esperado, avisoDeGrande = 'Diferença grande: conte de novo antes de fechar.') {
   if (centavosContados == null) return { pronta: false, texto: null, tom: 'neutro', diferenca: null, gravidade: null }
   const diferenca = (centavosContados - centavos(esperado)) / 100
   if (diferenca === 0) return { pronta: true, texto: 'Bate certo', tom: 'ok', diferenca, gravidade: null }
@@ -532,7 +532,7 @@ export function conferenciaDaGaveta(centavosContados, esperado) {
   const pequena = Math.abs(diferenca) <= 5
   return {
     pronta: true, texto, tom: pequena ? 'aviso' : 'perigo', diferenca,
-    gravidade: pequena ? 'Diferença pequena.' : 'Diferença grande: conte de novo antes de fechar.',
+    gravidade: pequena ? 'Diferença pequena.' : avisoDeGrande,
   }
 }
 

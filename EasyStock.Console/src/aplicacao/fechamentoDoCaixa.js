@@ -1,10 +1,16 @@
+import { useEffect, useRef, useState } from 'react'
+import { dataDoCaixaAberto, desfechoDoFechamento, fraseDoDesfecho } from '../dominio/aberturaDaLoja'
 import { gavetaDoDia } from '../dominio/caixa'
-import { moeda } from '../dominio/formato'
+import { CONTINUA_AQUI, semConfirmacao } from '../dominio/falha'
+import { dataIsoNoFuso, moeda } from '../dominio/formato'
+import { obterCaixaDoDia } from '../infra/api/caixaApi'
 
 // #2005 (console-02): a aba Caixa fica aberta o dia todo e o "Na gaveta" do modal vinha da carga da
 // manhã. Antes de abrir o fechamento, e de novo ao confirmar, o dia é relido: a conta é a do EasyStok
 // de agora (a mesma que o esperado gravado nas observações do fechamento).
 export const SEM_CONFERIR_O_CAIXA = 'Não deu para conferir o caixa agora. Tente de novo antes de fechar.'
+// O que dizer quando o fechamento falha. Repetir não duplica: a API devolve o fechamento que já existe.
+export const FALHA_AO_FECHAR = ['O caixa não foi fechado.', { fica: CONTINUA_AQUI, comChave: true }]
 
 const avisoDoEsperadoQueMudou = (esperado) =>
   `Entrou ou saiu dinheiro enquanto você contava. O esperado na gaveta agora é ${moeda(esperado)}. Confira a contagem e feche de novo.`
@@ -18,4 +24,66 @@ export async function relerParaFechar(recarregar, { esperadoVisto = null } = {})
   const gaveta = gavetaDoDia(dia)
   if (esperadoVisto != null && gaveta.naGaveta !== esperadoVisto) return { erro: avisoDoEsperadoQueMudou(gaveta.naGaveta), dia, gaveta }
   return { dia, gaveta }
+}
+
+async function fechamentoDaData(data, dia) {
+  if (dia.data === data) return dia.fechamento
+  try { return (await obterCaixaDoDia(data)).fechamento } catch { return null }
+}
+
+// #4134: quem fecha (a janela do caixa e o "Abrir a loja") fecha só o caixa que mostrou. `janela.data` é o
+// caixa dela; `desfecho` ('meu', 'outro' ou 'duvida') e `frase`, o que aconteceu com ele.
+export function useFechamentoDoCaixa({ caixa, aoFechado, aoResolver }) {
+  const [janela, setJanela] = useState(null)
+  const [ocupado, setOcupado] = useState(false)
+  const enviado = useRef(null)
+  const emCurso = useRef(false)
+  const aberta = janela && !janela.frase ? janela.data : null
+
+  const abrir = (data) => { enviado.current = null; setJanela(data ? { data } : null) }
+
+  const concluir = async (data, dia, gravado) => {
+    const contado = enviado.current
+    const fechamento = gravado === undefined ? await fechamentoDaData(data, dia) : gravado
+    const desfecho = desfechoDoFechamento({ fechamento, contado, enviou: contado != null })
+    const frase = fraseDoDesfecho(desfecho, { data, hoje: dataIsoNoFuso(Date.now()), fechamento })
+    setJanela((atual) => (atual?.data === data ? { data, desfecho, frase } : atual))
+    aoResolver?.()
+    if (desfecho === 'meu') aoFechado?.(frase)
+  }
+
+  // Vale para qualquer leitura, a automática inclusive; com envio em curso, quem decide é a resposta dele.
+  useEffect(() => {
+    if (!aberta || ocupado || !caixa.dia || emCurso.current || dataDoCaixaAberto(caixa.dia) === aberta) return
+    emCurso.current = true
+    concluir(aberta, caixa.dia).finally(() => { emCurso.current = false })
+  }, [aberta, ocupado, caixa.dia]) // oxlint-disable-line react-hooks/exhaustive-deps -- reage à leitura, não às funções da renderização.
+
+  // `enviar` é o canal de quem chama (mostra a falha ao lado do botão). O POST sai uma vez só.
+  const confirmar = async ({ contado, esperadoVisto, enviar, gravar, aoNaoConferir }) => {
+    if (!aberta || emCurso.current) return
+    // Depois de um envio, o que vale para comparar é o que está no campo agora.
+    if (enviado.current != null) enviado.current = contado
+    emCurso.current = true
+    setOcupado(true)
+    try {
+      const lido = await relerParaFechar(caixa.recarregar, { esperadoVisto })
+      if (lido.dia && dataDoCaixaAberto(lido.dia) !== aberta) { await concluir(aberta, lido.dia); return }
+      if (lido.erro) { aoNaoConferir(lido.erro); return }
+      let resposta, falha
+      await enviar(async () => {
+        enviado.current = contado
+        try { resposta = { fechamento: (await gravar(lido.gaveta.naGaveta, aberta)) ?? null } } catch (erro) { falha = erro; throw erro }
+      })
+      if (resposta) { await concluir(aberta, lido.dia, resposta.fechamento); return }
+      if (!falha || !(semConfirmacao(falha) || falha.status === 400)) return
+      const dia = await caixa.recarregar()
+      if (dia && dataDoCaixaAberto(dia) !== aberta) await concluir(aberta, dia)
+    } finally {
+      emCurso.current = false
+      setOcupado(false)
+    }
+  }
+
+  return { janela, ocupado, abrir, fechar: () => setJanela(null), confirmar }
 }

@@ -77,6 +77,7 @@ registerHooks({
     if (url.endsWith('.css')) return inline('export default new Proxy({},{get:(_,p)=>String(p)})')
     if (url.endsWith('.json')) return inline('export default ' + readFileSync(new URL(url), 'utf8'))
     // Componente de fora das telas (Botao, Chip, CampoTexto) vira o próprio nome: aparece na árvore sem rodar.
+    if (url.endsWith('/componentes/Aviso.jsx')) return { format: 'module', shortCircuit: true, source: "export const useAviso=()=>({mostrar(){},dispensar(){}})" }
     if (url.endsWith('.jsx')) {
       const nomes = [...readFileSync(new URL(url), 'utf8').matchAll(/export (?:function|const) (\w+)/g)].map((m) => m[1])
       return inline(nomes.map((n) => `export const ${n}='${n}'`).join('\n'))
@@ -1140,11 +1141,11 @@ await confere('#2078 B12: sem conexão no fechamento não culpa o valor e a nova
   c.recarregar = async () => null
   await confirmar()
   assert.equal(alerta(), 'Não deu para conferir o caixa agora. Tente de novo antes de fechar.')
-  // Ela tenta de novo e o fechamento sem resposta tinha gravado: a releitura vê o dia fechado e o modal sai.
+  // Ela tenta de novo e o fechamento sem resposta tinha gravado: a releitura vê o dia fechado e o modal diz (#4134).
   c.recarregar = async () => { c.dia = fechadoAgora; return fechadoAgora }
   await confirmar()
   assert.equal(fechamentos, 1, 'não manda fechar de novo')
-  assert.equal(doTipo(t.renderizar(), 'Modal').length, 0)
+  assert.match(alerta(), /^O caixa de \d\d\/\d\d já foi fechado( às \d\d:\d\d)?\. A sua contagem não foi gravada\.$/)
 })
 
 await confere('#2078 B12: recusa da API diz que o caixa não fechou, sem culpar o valor; esperado que mudou aparece uma vez', async () => {

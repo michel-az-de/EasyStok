@@ -13,22 +13,24 @@ import { Modal } from '../../componentes/Modal'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useCaixaDoDiaApi } from '../../aplicacao/useCaixaDoDiaApi'
+import { FALHA_AO_FECHAR, useFechamentoDoCaixa } from '../../aplicacao/fechamentoDoCaixa'
 import { useConfirmacaoDaAbertura } from '../../aplicacao/useConfirmacaoDaAbertura'
 import {
-  JUSTIFICATIVA_MINIMA, ROTULO_GAVETA_CONTADA_AGORA, avisoDaAberturaAConfirmar, caixaAoFecharLoja, diaMes, dicaDoSaldoInicial,
+  DIFERENCA_GRANDE_NA_ABERTURA, JUSTIFICATIVA_MINIMA, ROTULO_GAVETA_CONTADA_AGORA, avisoAoFecharCaixa, dataDoCaixaAberto, avisoDaAberturaAConfirmar, caixaAoFecharLoja, diaMes, dicaDoSaldoInicial,
   gavetaDoFechamento, justificativaValida, observacaoDaAbertura, observacaoDaConfirmacao, retificacaoDoSaldo, situacaoDoCaixaParaAbrirLoja,
 } from '../../dominio/aberturaDaLoja'
 import {
   ROTULO_CONTADO_DO_ESQUECIDO, ROTULO_ENTROU_DEPOIS, conferenciaDaGaveta, conferenciaDoFechamento,
 } from '../../dominio/caixa'
+import { falhaDeEscrita } from '../../dominio/falha'
 import {
-  horaCurta, lerMoeda, moeda, moedaAltaDemais,
+  dataIsoNoFuso, horaCurta, lerMoeda, moeda, moedaAltaDemais,
 } from '../../dominio/formato'
 import css from './loja.module.css'
 
 const MOTIVO_MINIMO = 3
 
-function useEnvio() {
+function useEnvio(frase = (erro) => erro.message) {
   const [envio, setEnvio] = useState({ enviando: false, erro: null })
   const enviar = async (fn) => {
     setEnvio({ enviando: true, erro: null })
@@ -37,7 +39,7 @@ function useEnvio() {
       setEnvio({ enviando: false, erro: null })
       return true
     } catch (erro) {
-      setEnvio({ enviando: false, erro: erro.message })
+      setEnvio({ enviando: false, erro: frase(erro) })
       return false
     }
   }
@@ -65,11 +67,9 @@ function Erro({ texto }) {
 // O caixa de um dia anterior ficou aberto: confere a gaveta e fecha aquele dia antes de abrir hoje.
 // #1474: confere só o dinheiro da gaveta (Pix e cartão não estão nela) e o campo nasce vazio: o
 // botão só libera depois que ela digitar o que contou.
-function FecharEsquecido({ situacao, aoFechou }) {
-  const { agora } = useAtendimento()
-  const { fecharCaixa } = useAcoes()
+function FecharEsquecido({ situacao, ocupado, erro, aoConfirmar }) {
   const [contado, setContado] = useState(null)
-  const [envio, enviar] = useEnvio()
+  const [hoje] = useState(() => dataIsoNoFuso(Date.now()))
   // #2113 (D1 da #2084): o esperado do dia da abertura e, à parte, o que entrou depois e fica no caixa de hoje.
   const { esquecido } = situacao
   const conferencia = conferenciaDoFechamento(contado, situacao.naGaveta, esquecido)
@@ -87,7 +87,9 @@ function FecharEsquecido({ situacao, aoFechou }) {
           </>
         ) : <div><dt>Na gaveta (dinheiro)</dt><dd>{moeda(situacao.naGaveta)}</dd></div>}
       </dl>
+      <p className={css.apoio}>{avisoAoFecharCaixa(situacao.desde, hoje)}</p>
       <CampoReais
+        disabled={ocupado}
         rotulo={esquecido ? ROTULO_CONTADO_DO_ESQUECIDO : 'Quanto você contou na gaveta (só dinheiro)'}
         dica="Conte o dinheiro. A diferença fica registrada no fechamento."
         placeholder="Digite o que contou"
@@ -97,15 +99,12 @@ function FecharEsquecido({ situacao, aoFechou }) {
         aoMudar={setContado}
       />
       <DiferencaDaGaveta conferencia={conferencia} className={css.diferenca} />
-      <Erro texto={envio.erro} />
+      <Erro texto={erro} />
       <Botao
         variante="secundario"
         icone="log-out"
-        disabled={envio.enviando || !conferencia.pronta || moedaAltaDemais(contado)}
-        onClick={async () => {
-          const ok = await enviar(() => fecharCaixa(agora, contado / 100, situacao.naGaveta, 'Fechado ao abrir a loja.'))
-          if (ok) aoFechou()
-        }}
+        disabled={ocupado || !conferencia.pronta || moedaAltaDemais(contado)}
+        onClick={() => aoConfirmar(contado / 100)}
       >
         Fechar o caixa de {diaMes(situacao.desde)}
       </Botao>
@@ -163,13 +162,33 @@ function AbrirLojaSemPermissao({ aoFechar }) {
 }
 
 function AbrirLojaComCaixa({ aoFechar }) {
-  const { abrirLojaComCaixa } = useAcoes()
+  const { abrirLojaComCaixa, fecharCaixa } = useAcoes()
+  const { agora } = useAtendimento()
   const caixa = useCaixaDoDiaApi({ fechamentos: 1 })
   const [centavos, setCentavos] = useState(null)
   const [motivo, setMotivo] = useState('')
   const [envio, enviar] = useEnvio()
 
-  const situacao = caixa.estado === 'ok' ? situacaoDoCaixaParaAbrirLoja(caixa.dia, caixa.fechamentos[0] ?? null) : null
+  // #4134: a releitura que falha não desmonta o caixa esquecido nem apaga o que ela digitou.
+  const situacao = caixa.estado === 'ok' || caixa.dia?.esquecidoAberto ? situacaoDoCaixaParaAbrirLoja(caixa.dia, caixa.fechamentos[0] ?? null) : null
+  const [fechando, enviarFechamento] = useEnvio((erro) => falhaDeEscrita(FALHA_AO_FECHAR[0], erro, FALHA_AO_FECHAR[1]))
+  const [semConferir, setSemConferir] = useState(null)
+  const fechamento = useFechamentoDoCaixa({ caixa })
+  const { janela } = fechamento
+  const dataEsquecida = caixa.dia?.esquecidoAberto ? dataDoCaixaAberto(caixa.dia) : null
+  // Com o desfecho dito, o formulário sai mesmo que a leitura seguinte caia: fica só o caminho de reler.
+  const resolvido = Boolean(janela?.frase) && janela.data === dataEsquecida
+  if (dataEsquecida && (!janela || (janela.data !== dataEsquecida && janela.frase))) fechamento.abrir(dataEsquecida)
+  const fecharEsquecido = (contado) => {
+    setSemConferir(null)
+    return fechamento.confirmar({
+      contado,
+      esperadoVisto: situacao.naGaveta,
+      enviar: (fn) => enviarFechamento(fn).then((ok) => ok && caixa.recarregar()),
+      gravar: (naGaveta, data) => fecharCaixa(agora, contado, naGaveta, 'Fechado ao abrir a loja.', data),
+      aoNaoConferir: setSemConferir,
+    })
+  }
   const saldoCentavos = centavos ?? Math.round((situacao?.saldoSugerido ?? 0) * 100)
   const saldoInicial = saldoCentavos / 100
   const retificacao = retificacaoDoSaldo(saldoInicial, situacao)
@@ -180,7 +199,7 @@ function AbrirLojaComCaixa({ aoFechar }) {
 
   // #2113 (B1 da #2084): o caixa abriu sozinho; abrir a loja confirma a abertura com a gaveta contada agora.
   const aConfirmar = situacao?.tipo === 'aberto' && situacao.aConfirmar
-  const conferenciaDaConfirmacao = conferenciaDaGaveta(centavos, situacao?.naGaveta)
+  const conferenciaDaConfirmacao = conferenciaDaGaveta(centavos, situacao?.naGaveta, DIFERENCA_GRANDE_NA_ABERTURA)
 
   const abrir = async () => {
     if (confirmacao.segurar()) return
@@ -204,10 +223,11 @@ function AbrirLojaComCaixa({ aoFechar }) {
     <Modal
       titulo="Abrir a loja"
       descricao="Abrir a loja é abrir o caixa. Confira a gaveta antes."
-      aoFechar={aoFechar}
+      segurarFechamento={fechamento.ocupado}
+      aoFechar={() => { if (!fechamento.ocupado) aoFechar() }}
       rodape={(
         <>
-          <Botao variante="texto" onClick={aoFechar}>Cancelar</Botao>
+          <Botao variante="texto" disabled={fechamento.ocupado} onClick={aoFechar}>Cancelar</Botao>
           {podeAbrir && (
             <Botao
               variante="primario"
@@ -223,15 +243,26 @@ function AbrirLojaComCaixa({ aoFechar }) {
       )}
     >
       <div className={css.corpo}>
-        {caixa.estado === 'carregando' && <EsqueletoDeLista linhas={2} altura="var(--toque)">Conferindo o caixa…</EsqueletoDeLista>}
-        {caixa.estado === 'erro' && (
+        {(caixa.estado === 'carregando' || (resolvido && caixa.estado === 'ok')) && <EsqueletoDeLista linhas={2} altura="var(--toque)">Conferindo o caixa…</EsqueletoDeLista>}
+        {caixa.estado === 'erro' && (!situacao || resolvido) && (
           <div className={css.bloco}>
             <Erro texto={`O caixa não carregou: ${caixa.erro}`} />
             <Botao variante="texto" onClick={caixa.recarregar}>Tentar de novo</Botao>
           </div>
         )}
 
-        {situacao?.tipo === 'esquecido' && <FecharEsquecido situacao={situacao} aoFechou={caixa.recarregar} />}
+        {janela?.frase && (
+          <p className={janela.desfecho === 'meu' ? css.apoio : css.alerta} role={janela.desfecho === 'meu' ? 'status' : 'alert'}>{janela.frase}</p>
+        )}
+
+        {situacao?.tipo === 'esquecido' && !resolvido && (
+          <FecharEsquecido
+            situacao={situacao}
+            ocupado={fechamento.ocupado}
+            erro={semConferir ?? fechando.erro}
+            aoConfirmar={fecharEsquecido}
+          />
+        )}
 
         {situacao?.tipo === 'fechadoHoje' && (
           <p className={css.alerta}>

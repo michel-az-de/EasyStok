@@ -32,7 +32,7 @@ import css from './abaCaixa.module.css'
 // Dois avisos (B12): `aviso` é da releitura antes de fechar; `erro` é a frase pronta da gravação que falhou.
 // Nenhum deles culpa o valor contado: a API nem recebe o contado como número.
 export function ModalFecharCaixa({
-  resumo, gaveta = null, aoFechar, aoConfirmar, enviando = false, erro = null, aviso = null, consultarDevolucoes = false,
+  resumo, gaveta = null, aoFechar, aoConfirmar, enviando = false, erro = null, aviso = null, consultarDevolucoes = false, desfecho = null,
 }) {
   const esperado = gaveta ? gaveta.naGaveta : resumo.saldoEsperado
   const [centavosContado, setCentavosContado] = useState(null)
@@ -46,10 +46,19 @@ export function ModalFecharCaixa({
   const avisoDevolucoes = avisoDeDevolucoesPendentes(devolucoes)
   const falha = aviso ?? erro
 
+  // #4134: o caixa da janela não está mais aberto; sai o formulário, sem pergunta de descarte.
+  if (desfecho) {
+    return (
+      <Modal titulo="Fechar o caixa" aoFechar={aoFechar} rodape={<Botao variante="primario" onClick={aoFechar}>Ver o caixa</Botao>}>
+        <p className={css.avisoFechado} role="alert">{desfecho}</p>
+      </Modal>
+    )
+  }
+
   return (
     <Modal
       titulo="Fechar o caixa"
-      descricao={avisoAoFecharCaixa(resumo.abertoDesde, hoje)}
+      descricao={avisoAoFecharCaixa(resumo.abertoDesde, resumo.data ?? hoje)}
       focarCampo
       segurarFechamento={enviando}
       confirmarDescarte={centavosContado != null}
