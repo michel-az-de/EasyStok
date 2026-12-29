@@ -53,9 +53,8 @@ export function RelacionamentoCliente({ clienteId, relacionamento, contexto, pod
 
   if (!dados) {
     return <div className={css.relacionamento}>
-      {erroDeLeitura
-        ? <AvisoDeFalha oQue="As notas e as tags não carregaram." erro={erroDeLeitura} aoRepetir={recarregar} />
-        : <p className={css.legenda}>Carregando notas e tags…</p>}
+      {/* #4133: o aviso com "Tentar de novo" é um só, no cartão da ficha; a leitura é a mesma. */}
+      <p className={css.legenda}>{erroDeLeitura ? 'As notas e as tags não carregaram.' : 'Carregando notas e tags…'}</p>
     </div>
   }
 

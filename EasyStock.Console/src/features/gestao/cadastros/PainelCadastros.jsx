@@ -28,6 +28,7 @@ import { BotaoExcel } from '../../../componentes/planilha/BotaoExcel'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Vazio } from '../../../componentes/Vazio'
 import { linkDoConvite, resumoDaRecompra } from '../../../dominio/recompra'
+import { avisoDeCelularBr } from '../../../dominio/validacaoDoCadastro'
 import { hashDoModulo } from '../../../dominio/modulos'
 import { planilhaDeClientes } from '../../../dominio/planilhaDeClientes'
 import { clienteDaHash } from '../../../dominio/fichaCliente'
@@ -239,7 +240,7 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
     if (abrindo || desfazendo) return
     prepararReversao(null)
     aoFixarContexto(true)
-    falhar(null); anotarNaoAbriu(null); abrir(item.id ?? item.produtoId)
+    falhar(null); anotarNaoAbriu(null); novoPedido.cancelar(); novoPedido.limparErro(); abrir(item.id ?? item.produtoId)
     const abortar = new AbortController(); pedido.current = abortar
     try {
       const dados = tela === 'bancos' ? abrirEdicaoCadastro(tela, item) : await obterCadastro(tela, item.id ?? item.produtoId, contexto, abortar.signal)
@@ -251,7 +252,7 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
     if (desfazendo) return
     prepararReversao(null)
     aoFixarContexto(true)
-    pedido.current?.abort(); abrir(null)
+    pedido.current?.abort(); abrir(null); novoPedido.cancelar(); novoPedido.limparErro()
     const dados = { nome: '', tipoPessoa: 'fisica', tipo: tela === 'bancos' ? 'corrente' : 'Alimento', status: 'Inativo', ativo: true, requestId: crypto.randomUUID() }
     definir({ editor: { dados, inicial: dados, ...(tela === 'clientes' && conversa && !conversa.clienteId ? { origemConversa: { id: conversa.id, vinculoRevisao: conversa.vinculoRevisao ?? 0 } } : {}) } })
   }
@@ -317,7 +318,7 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
       {tela === 'clientes' && !soLeads && <BotaoExcel rotulo="Exportar os clientes do filtro para Excel" disabled={consulta.carregando || lista.length === 0} motivo={!consulta.carregando && lista.length === 0 ? 'Nenhum cliente na lista para exportar.' : undefined}
         planilha={async () => { const coleta = await todosOsCadastros('clientes', filtrosDaLista, contexto); return planilhaDeClientes(coleta.itens, coleta) }} />}
       {/* #3281: os limites do estágio são os da API (spec 3237, seção 4, item 1); mudou lá, muda aqui. */}
-      {comRelacao && <Explicacao rotulo="Como ler o estágio e o gasto"><p>Estágio é quantas vezes a pessoa comprou. Sem pedido: nenhuma. Primeira compra: 1. Recorrente: 2 a 4. Fiel: 5 ou mais. Em risco: 2 compras ou mais e 30 dias sem pedir.</p><p>A barra é a parte dela no gasto de todos os clientes. Valor médio é quanto ela costuma gastar por compra.</p><p>Sinais são notas, tags e reclamações.</p></Explicacao>}
+      {comRelacao && <Explicacao rotulo="Como ler o estágio e o gasto"><p>Estágio é quantas vezes a pessoa comprou. Sem pedido: nenhuma. Primeira compra: 1. Recorrente: 2 a 4. Fiel: 5 ou mais. Em risco: 2 compras ou mais e 30 dias sem pedir.</p><p>A barra é a parte dela no gasto de todos os clientes. Valor médio é quanto ela costuma gastar por compra.</p><p>Sinais são notas, tags e reclamações.</p><p>Recompra: quem comprou 2 vezes ou mais e está há 30 dias sem pedir. Compra cancelada, rascunho ou reserva sem pagamento não conta.</p></Explicacao>}
       {!nadaCadastrado && botaoNovo}
     </TopoDaTela>
     {conversa && <div className={css.contexto}><Icone nome="conversa" tamanho={20} /><span>Atendimento de <strong>{nome(conversa)}</strong></span>
@@ -372,7 +373,7 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
 {!comRelacao && !comDesempenho && <>
             <td>{tela === 'produtos' ? moeda(item.precoReferencia ?? 0) : tela === 'bancos' ? item.instituicao || 'Não informada' : <><span>{telefone(item) || emailCadastro(item) || 'Contato não informado'}</span>{telefone(item) && <small>{emailCadastro(item)}</small>}</>}</td>
             </>}
-            <td><div className={css.acoes}>{emRecompra && (link ? <a className={css.chamar} href={link} target="_blank" rel="noopener noreferrer" aria-label={`Chamar ${nome(item)} no WhatsApp`} onClick={() => recompra.convidar(id, nome(item))} onAuxClick={e => e.button === 1 && recompra.convidar(id, nome(item))}>Chamar<span className={css.rotuloDoConvite}>&nbsp;no WhatsApp</span></a> : <span className={css.situacao}>Sem telefone</span>)}{!soLeads && !comRelacao && <BotaoIcone rotulo={`${podeEditar ? 'Editar' : 'Ver'} ${nome(item)}`} dica={podeEditar ? 'Editar' : 'Ver'} icone={podeEditar ? 'lapis' : 'chevron-right'} disabled={Boolean(abrindo)} aria-busy={abrindo === id || undefined} onClick={() => editar(item)} />}{podeNovoPedido && emAtividadeCadastro(item) && <Botao icone="pedido-novo" disabled={Boolean(novoPedido.abrindo || novoPedido.motivo)} title={novoPedido.motivo ?? novoPedido.rotulo(id)} aria-describedby={novoPedido.motivo ? ID_MOTIVO_NOVO_PEDIDO : undefined} onClick={() => (telefoneCadastro(item) ? novoPedido.iniciar(id) : pedirCelular({ id, nome: nome(item) }))} aria-label={`${novoPedido.rotulo(id)} de ${nome(item)}`}><span className={css.rotuloDoPedido}>{novoPedido.abrindo === id ? 'Abrindo…' : novoPedido.rotulo(id)}</span></Botao>}{/* #3281: com a relação, a conversa abre pela ficha; a Recompra, que existe para chamar, mantém o atalho. */}{c && (!comRelacao || emRecompra) && <BotaoIcone rotulo={`Abrir conversa de ${nome(item)}`} dica="Conversa" icone="conversa" onClick={() => abrirConversa(c.id)} />}</div></td>
+            <td><div className={css.acoes}>{emRecompra && (link ? <a className={css.chamar} href={link} target="_blank" rel="noopener noreferrer" aria-label={`Chamar ${nome(item)} no WhatsApp`} onClick={() => recompra.convidar(id, nome(item))} onAuxClick={e => e.button === 1 && recompra.convidar(id, nome(item))}>Chamar<span className={css.rotuloDoConvite}>&nbsp;no WhatsApp</span></a> : <span className={css.situacao}>Sem telefone</span>)}{!soLeads && !comRelacao && <BotaoIcone rotulo={`${podeEditar ? 'Editar' : 'Ver'} ${nome(item)}`} dica={podeEditar ? 'Editar' : 'Ver'} icone={podeEditar ? 'lapis' : 'chevron-right'} disabled={Boolean(abrindo)} aria-busy={abrindo === id || undefined} onClick={() => editar(item)} />}{podeNovoPedido && emAtividadeCadastro(item) && <Botao icone="pedido-novo" disabled={Boolean(novoPedido.abrindo || novoPedido.motivo)} title={novoPedido.motivo ?? novoPedido.rotulo(id)} aria-describedby={novoPedido.motivo ? ID_MOTIVO_NOVO_PEDIDO : undefined} onClick={() => (!telefoneCadastro(item) ? pedirCelular({ id, nome: nome(item) }) : avisoDeCelularBr(telefoneCadastro(item)) ? editar(item) : novoPedido.iniciar(id, { nome: nome(item) }))} aria-label={`${novoPedido.rotulo(id)} de ${nome(item)}`}><span className={css.rotuloDoPedido}>{novoPedido.abrindo === id ? 'Abrindo…' : novoPedido.rotulo(id)}</span></Botao>}{/* #3281: com a relação, a conversa abre pela ficha; a Recompra, que existe para chamar, mantém o atalho. */}{c && (!comRelacao || emRecompra) && <BotaoIcone rotulo={`Abrir conversa de ${nome(item)}`} dica="Conversa" icone="conversa" onClick={() => abrirConversa(c.id)} />}</div></td>
           </tr>
         })}</tbody></table>
       </div>}

@@ -160,11 +160,14 @@ const marcacao = (el) => renderToStaticMarkup(el).replaceAll(/<!-- -->/g, '')
 const textoDe = (html) => html.replaceAll(/<[^>]+>/g, ' ').replaceAll(/\s+/g, ' ')
 const modalCom = (extra) => marcacao(h(ModalFecharCaixa, { resumo: { ...diaBase, ...extra }, gaveta: caixa.gavetaDoDia({ ...diaBase, ...extra }), aoFechar() {}, aoConfirmar() {} }))
 const resumoCom = (extra) => { const dia = { ...diaBase, ...extra }; return marcacao(h(ResumoDoDia, { dia, gaveta: caixa.gavetaDoDia(dia) })) }
-caso('render do modal: com pagoNoIfood > 0 mostra "Pago no iFood" e o valor, fora da grade e antes do campo contado', () => {
+caso('render do modal: com pagoNoIfood > 0 mostra "Pago no iFood" e o valor, fora da grade, em "Ver a conta"', () => {
   const html = modalCom({ pagoNoIfood: 42.5 })
   assert.match(textoDe(html), /Pago no iFood \(fora do caixa\) R\$\s?42,50/)
   assert.ok(!/receber do iFood/i.test(html))
-  assert.ok(html.indexOf('</dl>') < html.indexOf('resumoPagoNoIfoodModal') && html.indexOf('resumoPagoNoIfoodModal') < html.indexOf('Quanto você contou'))
+  // #4133 (K7): o campo contado vem primeiro; o que foi pago no iFood fica recolhido em "Ver a conta".
+  const em = (trecho) => html.indexOf(trecho)
+  assert.ok(em('Quanto você contou') < em('<summary>Ver a conta') && em('<summary>Ver a conta') < em('resumoPagoNoIfoodModal') && em('resumoPagoNoIfoodModal') < em('</details>'))
+  assert.match(html, /<\/dl><dl class="[^"]*resumoPagoNoIfoodModal/, 'fora da grade')
 })
 caso('render do modal: com pagoNoIfood 0 ou ausente a linha some', () => {
   assert.ok(!/iFood/.test(modalCom({ pagoNoIfood: 0 })))

@@ -176,5 +176,6 @@ export function fraseDoDesfecho(desfecho, { data, hoje, fechamento = null }) {
   if (desfecho === 'duvida') return `${outroDia ? `O caixa de ${diaMes(data)}` : 'Este caixa'} foi fechado. Confira o valor contado.`
   const quando = fechamento?.fechadoEm ? ` às ${horaCurta(fechamento.fechadoEm)}` : ''
   const quem = fechamento?.fechadoPorNome ? ` por ${fechamento.fechadoPorNome}` : ''
-  return `${outroDia ? `O caixa de ${diaMes(data)}` : 'Este caixa'} já foi fechado${quando}${quem}. A sua contagem não foi gravada.`
+  const com = fechamento?.valorContado != null ? `, com ${moeda(fechamento.valorContado)} na gaveta` : ''
+  return `${outroDia ? `O caixa de ${diaMes(data)}` : 'Este caixa'} já foi fechado${quando}${quem}${com}. A sua contagem não foi gravada.`
 }

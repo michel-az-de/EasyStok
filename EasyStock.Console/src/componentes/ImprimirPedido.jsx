@@ -10,7 +10,7 @@ import css from './ImprimirPedido.module.css'
 const naoPropagar = (e) => e.stopPropagation()
 const CODIGOS = [{ valor: 'qr', rotulo: 'QR Code' }, { valor: 'barras', rotulo: 'Código de barras · Code128' }]
 // Sem catálogo de perfis (#1756), só o diálogo do sistema, que aceita todo papel.
-const perfilLivre = (papeis) => [{ valor: 'sistema', rotulo: 'Escolher no diálogo do sistema', papeis: papeis.map((p) => p.valor) }]
+const perfilLivre = (papeis) => [{ valor: 'sistema', rotulo: 'Escolher na hora de imprimir', papeis: papeis.map((p) => p.valor) }]
 const data = (valor) => new Date(valor).toLocaleString('pt-BR')
 const estadoRegistro = (valor) => ({ preparada: 'Prévia guardada', impressa: 'Saída confirmada', falhou: 'Falha informada' })[valor] ?? valor
 const rotuloDe = (opcoes, valor) => opcoes.find((o) => o.valor === valor)?.rotulo ?? valor
@@ -219,13 +219,13 @@ export function ImprimirPedido({
               <Botao variante="texto" onClick={limpar} disabled={ocupado}>Nova impressão</Botao>
             </div> : <>
               <CampoSelecao rotulo="Documento" opcoes={documentos} value={documento} disabled={ocupado} onChange={(e) => escolherDocumento(e.target.value)} />
-              <CampoSelecao rotulo="Perfil de impressão" opcoes={perfis} value={perfil} disabled={ocupado} onChange={(e) => escolherPerfil(e.target.value)} />
+              <CampoSelecao rotulo="Tipo de impressora" opcoes={perfis} value={perfil} disabled={ocupado} onChange={(e) => escolherPerfil(e.target.value)} />
               <CampoSelecao rotulo="Papel" opcoes={papeis.filter((p) => perfilDe(perfil).papeis.includes(p.valor))} value={papel ?? ''} disabled={ocupado} onChange={(e) => { limpar(); setPapel(e.target.value) }} />
               {!semCodigo && <CampoSelecao rotulo="Código" opcoes={CODIGOS} value={codigo} disabled={ocupado} onChange={(e) => { limpar(); setCodigo(e.target.value) }} />}
             </>}
             {!noApp && <>
-              <p className={css.dica}>{orientacao?.(papelNaTela?.modelo ?? papel) ?? 'No diálogo, escolha a impressora, escala 100% e desligue cabeçalhos e rodapés.'}</p>
-              <p className={css.dica}>Para guardar em PDF, escolha "Salvar como PDF" no diálogo.</p>
+              <p className={css.dica}>{orientacao?.(papelNaTela?.modelo ?? papel) ?? 'Na janela de imprimir, escolha a impressora, escala 100% e desligue cabeçalhos e rodapés.'}</p>
+              <p className={css.dica}>Para guardar em PDF, escolha "Salvar como PDF" na janela de imprimir.</p>
             </>}
           </div>
           <section className={css.previa} aria-label="Prévia do documento" aria-busy={!papelNaTela && previaAtual?.estado !== 'erro'}>

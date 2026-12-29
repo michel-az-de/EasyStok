@@ -37,6 +37,7 @@ const GUIAS = {
 }
 
 const TELAS = {
+  'cadastros/pedidos': ['Ache o pedido pelo número, nome ou telefone e abra para ver os itens, registrar o pagamento ou imprimir.', 'Para cancelar, toque nos três pontos da linha. Para montar um pedido, use Novo pedido.'],
   'atendimento/horarios': ['Use Ajustar horários da semana para conferir o expediente e Salvar horários para confirmar. As mudanças valem para o atendimento da empresa.', 'As mensagens também precisam de Salvar. Um rascunho fica mantido nesta sessão ao trocar de tela; use Desfazer edição na seção desejada para recuperar os valores salvos.'],
   'atendimento/respostas': ['Crie ou edite respostas prontas com título, atalho e texto. Use a busca para encontrar uma mensagem.', 'Confira a prévia da mensagem antes de usá-la no atendimento.'],
   'cardapio/categorias': ['Organize as categorias que agrupam os pratos no cardápio.', 'Só uma categoria vazia pode ser excluída. Mude os pratos de categoria antes de excluir.'],

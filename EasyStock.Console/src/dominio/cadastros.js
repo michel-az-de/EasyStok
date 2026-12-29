@@ -77,6 +77,8 @@ export function corpoProduto(dados, empresaId) {
 const BRASIL_COM_DDI = /^55\d{10,11}$/
 // #2734: a máscara e a validação leem o telefone do mesmo jeito, para a tela não recusar o que ela mesma deixou
 // digitar. `deFora`: começa com "+" e o DDI não é 55. `nacional`: os dígitos do Brasil, já sem o DDI.
+// O zero antes do DDD ("011 ...") e o 55 não fazem parte do número: a mesma leitura da API (`TelefoneE164.NacionalBr`).
+export const semZeroNemDdi = (digitos) => digitos.replace(/^0/, '').replace(/^55(?=\d{10,11}$)/, '')
 export function partesDoTelefone(valor) {
   const bruto = String(valor ?? '').trim()
   const digitos = bruto.replace(/\D/g, '')

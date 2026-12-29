@@ -112,7 +112,7 @@ try {
       cena.mock.falha.cancelar = INTERNO
       const lidas = cena.mock.listas.length
       await cena.tocar(botao(janela, 'Cancelar pedido'))
-      await alerta(janela, 'Não deu para saber se o pedido foi cancelado. Confira na lista antes de repetir.')
+      await alerta(janela, 'Não deu para saber se o pedido foi cancelado. Veja a situação dele antes de tentar de novo.')
       // "Confira na lista" só vale com a lista de agora.
       for (let i = 0; i < 40 && cena.mock.listas.length === lidas; i += 1) await cena.page.waitForTimeout(50)
       assert.ok(cena.mock.listas.length > lidas, 'releu a lista')
@@ -164,7 +164,7 @@ try {
       await cena.page[largura < 700 ? 'touchscreen' : 'mouse'][largura < 700 ? 'tap' : 'click'](x + width / 2, y + height / 2)
       const aviso = janela.getByRole('alert').filter({ hasText: MOTIVO })
       await aviso.waitFor()
-      assert.ok(await aviso.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + 2, r.top + 1)) && el.contains(document.elementFromPoint(r.left + 2, r.bottom - 1)) }), 'visível de cima a baixo')
+      assert.ok(await aviso.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + 16, r.top + 1)) && el.contains(document.elementFromPoint(r.left + 16, r.bottom - 1)) }), 'visível de cima a baixo')
     })
     await caso('P08 lista que não carrega diz isso e tenta de novo', largura, async (cena) => {
       const aviso = await alerta(cena.page, 'Os pedidos não carregaram.')

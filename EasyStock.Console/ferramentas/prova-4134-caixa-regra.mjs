@@ -41,7 +41,8 @@ caso('K5 e K6 com envio, compara o contado em centavos; sem valor é dúvida', (
 })
 caso('K4 a K6 a frase de cada desfecho, com nome e hora só quando vierem', () => {
   const { fraseDoDesfecho: f } = regra
-  assert.equal(f('outro', { data: HOJE, hoje: HOJE, fechamento }), 'Este caixa já foi fechado às 18:00 por Ana Paula. A sua contagem não foi gravada.')
+  assert.match(f('outro', { data: HOJE, hoje: HOJE, fechamento }), /^Este caixa já foi fechado às 18:00 por Ana Paula, com R\$\s100,10 na gaveta\. A sua contagem não foi gravada\.$/)
+  assert.equal(f('outro', { data: HOJE, hoje: HOJE, fechamento: { ...fechamento, valorContado: null } }), 'Este caixa já foi fechado às 18:00 por Ana Paula. A sua contagem não foi gravada.')
   assert.equal(f('outro', { data: HOJE, hoje: HOJE, fechamento: null }), 'Este caixa já foi fechado. A sua contagem não foi gravada.')
   assert.equal(f('outro', { data: ONTEM, hoje: HOJE, fechamento: null }), 'O caixa de 27/12 já foi fechado. A sua contagem não foi gravada.')
   assert.equal(f('duvida', { data: HOJE, hoje: HOJE, fechamento: null }), 'Este caixa foi fechado. Confira o valor contado.')

@@ -28,6 +28,8 @@ const clientes = new Map([
   [F, { id: F, revisao: 1, nome: 'Fixo Silva', telefone: '+551133334444', email: '', documento: '', tipoPessoa: 'fisica', ativo: true }],
   // Gravado antes da regra: a API guarda o telefone cru quando não casa (AtualizarClienteUseCase).
   [L, { id: L, revisao: 1, nome: 'Legado Souza', telefone: '12', email: '', documento: '', tipoPessoa: 'fisica', ativo: true }],
+  // Celular válido aqui, recusado pela API: o fixo nem chega a pedir (#4133).
+  ['5b4dae30-7c69-4f2b-9d80-3e4f5a6b7c8d', { id: '5b4dae30-7c69-4f2b-9d80-3e4f5a6b7c8d', revisao: 1, nome: 'Celso Prado', telefone: '+5511988887777', email: '', documento: '', tipoPessoa: 'fisica', ativo: true }],
 ])
 const dossie = (c) => ({ cliente: { id: c.id, nome: c.nome, telefone: c.telefone, email: null, observacoes: null, motivoBloqueio: null, fotoUrl: null }, enderecos: [], tags: [], notas: [], ultimosPedidos: [], itemFavorito: null, ultimaCompraEm: null, totalPedidos: 0, bloqueado: false, conversasRecentes: [], pedidoEmAndamento: null, contatoInformado: null, totalGasto: 0 })
 const escritas = [], erros = []
@@ -57,7 +59,7 @@ const pagina = await contexto.newPage()
 pagina.setDefaultTimeout(10000)
 pagina.on('pageerror', e => erros.push(e.message))
 const base = `${process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'}/.build/3155/telefone-cadastro/index.html`
-const AVISO = 'Este número não abre pedido'
+const AVISO = 'O pedido vai pelo WhatsApp'
 const semRolagemLateral = async (largura) => assert.ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `Sem rolagem lateral a ${largura}`)
 const novoCliente = async () => {
   await pagina.getByRole('button', { name: 'Novo cliente', exact: true }).click()
@@ -110,7 +112,7 @@ try {
   await pagina.setViewportSize({ width: 1440, height: 1200 })
   await pagina.getByRole('button', { name: 'Abrir ficha de Legado Souza', exact: true }).click()
   let ficha = pagina.getByRole('dialog', { name: 'Ficha do cliente', exact: true }); await ficha.waitFor()
-  await ficha.getByText('Não abre pedido', { exact: true }).waitFor()
+  await ficha.getByText('Sem celular para pedido', { exact: true }).waitFor()
   await ficha.getByRole('button', { name: 'Editar dados', exact: true }).click()
   await ficha.getByText(AVISO).first().waitFor()
   assert.equal(await ficha.getByRole('textbox', { name: 'Telefone', exact: true }).getAttribute('aria-invalid'), null, 'O gravado avisa sem erro')
@@ -125,7 +127,7 @@ try {
   // 4. A Ficha marca o principal fixo com selo e motivo; contorno ou selo, nunca borda colorida de um lado só.
   await pagina.getByRole('button', { name: 'Abrir ficha de Fixo Silva', exact: true }).click()
   ficha = pagina.getByRole('dialog', { name: 'Ficha do cliente', exact: true }); await ficha.waitFor()
-  const selo = ficha.getByText('Não abre pedido', { exact: true }); await selo.waitFor()
+  const selo = ficha.getByText('Sem celular para pedido', { exact: true }); await selo.waitFor()
   // #3249: cada parte da ficha é uma aba; o selo fica no cartão e também no item da aba Telefones.
   await ficha.getByRole('tab', { name: /^Telefones/ }).click()
   await ficha.getByLabel('Telefones').getByText(AVISO).waitFor()
@@ -139,7 +141,7 @@ try {
   await ficha.waitFor({ state: 'detached' })
 
   // 5. A recusa do Novo pedido recebe o foco (o botão desligado no "Abrindo…" o perdia).
-  await pagina.getByRole('button', { name: 'Novo pedido de Fixo Silva', exact: true }).click()
+  await pagina.getByRole('button', { name: 'Novo pedido de Celso Prado', exact: true }).click()
   const recusa = pagina.getByRole('alert').filter({ hasText: RECUSA }); await recusa.waitFor()
   await pagina.waitForFunction(() => document.activeElement?.getAttribute('role') === 'alert')
   assert.equal(await recusa.evaluate(el => el === document.activeElement), true, 'O foco fica na recusa')

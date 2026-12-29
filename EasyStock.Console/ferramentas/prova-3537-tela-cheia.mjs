@@ -120,9 +120,10 @@ const visto = { id: 'cli1', revisao: 3, nome: 'Ana', telefone: '11988887777', em
   assert.match(jsx, /antesDeGerar: cadastro\.salvar/)
   assert.match(cliente, /<BuscaComSugestoes /)
   assert.match(cliente, /pedirCelular/)
-  // #3537 F3: a única troca de hash permitida é a do botão "Abrir o pedido em andamento" (leva ao Atendimento).
-  const semAbrirPedido = jsx.replace("window.location.hash = hashDoModulo('atendimento', 'balcao')", '')
-  assert.doesNotMatch(semAbrirPedido + cliente, /location\.hash|#\/m\//, 'a janela não troca a hash, salvo o botão de abrir o pedido em andamento')
+  // Só dois botões trocam a hash: "Abrir o pedido em andamento" (#3537 F3, Atendimento) e "Ver em Pedidos" (#4133).
+  const semOsBotoes = jsx.replace("window.location.hash = hashDoModulo('atendimento', 'balcao')", '')
+    .replace("window.location.hash = hashDoRecorteDePedidos('mais-recentes')", '')
+  assert.doesNotMatch(semOsBotoes + cliente, /location\.hash|#\/m\//, 'a janela não troca a hash, salvo os dois botões')
   assert.match(ler('componentes/Modal.jsx'), /telaCheia && css\.telaCheia/)
   assert.match(ler('componentes/Modal.module.css'), /\.caixa\.telaCheia \{[^}]*100dvh/)
 }

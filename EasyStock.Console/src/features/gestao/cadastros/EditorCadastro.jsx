@@ -9,21 +9,24 @@ import { useGravacaoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
 import { CampoArea, CampoTexto } from '../../../componentes/Campo'
 import { CampoReais } from '../../../componentes/CampoReais'
 import { Combobox } from '../../../componentes/Combobox'
-import { Modal } from '../../../componentes/Modal'
+import { Modal, PerguntaNoRodape } from '../../../componentes/Modal'
 import { Botao } from '../../../componentes/Botao'
 import { FichaCliente } from './FichaCliente'
 import { ResumoDoCliente } from './ResumoDoCliente'
 import { RelacionamentoCliente } from './RelacionamentoCliente'
 import { LeituraDoCliente } from './LeituraDoCliente'
 import { lerMoeda } from '../../../dominio/formato'
-import { avisoDeDuplicado, duplicadosDoCliente, termoDeDuplicado } from '../../../dominio/clienteDuplicado'
-import { bloqueiaRepeticaoDoCadastro, CAMPOS_CLIENTE, categoriasRaiz, subcategoriasDe, confirmacaoDeAtividade, emAtividadeCadastro, mensagemDeAtividade, temAtividadeNoEditor, errosDoFormularioCadastro, MENSAGEM_CADASTRO_REPETIDO, mensagemDoQueJaExiste, motivoDoCadastroVazio, mudarDadosCadastro, OBRIGATORIOS_CADASTRO, reconferirCadastroCliente, documentoNaTela, telefoneNaTela } from '../../../dominio/cadastros'
+import { avisoDeDuplicado, duplicadosDoCliente, recusaDeTelefoneRepetido, termoDeDuplicado } from '../../../dominio/clienteDuplicado'
+import { bloqueiaRepeticaoDoCadastro, CAMPOS_CLIENTE, categoriasRaiz, subcategoriasDe, confirmacaoDeAtividade, emAtividadeCadastro, telefoneCadastro, mensagemDeAtividade, temAtividadeNoEditor, errosDoFormularioCadastro, MENSAGEM_CADASTRO_REPETIDO, mensagemDoQueJaExiste, motivoDoCadastroVazio, mudarDadosCadastro, OBRIGATORIOS_CADASTRO, reconferirCadastroCliente, documentoNaTela, telefoneNaTela } from '../../../dominio/cadastros'
 import css from './cadastros.module.css'
 import perfil from './perfilDoCliente.module.css'
 
 const pessoa = [{ valor: 'fisica', rotulo: 'Pessoa física' }, { valor: 'juridica', rotulo: 'Pessoa jurídica' }]
 const tiposProduto = [{ valor: 'Alimento', rotulo: 'Alimento' }, { valor: 'Fisico', rotulo: 'Produto físico' }, { valor: 'Servico', rotulo: 'Serviço' }]
 const tiposConta = [{ valor: 'corrente', rotulo: 'Conta corrente' }, { valor: 'poupanca', rotulo: 'Poupança' }, { valor: 'pagamento', rotulo: 'Conta de pagamento' }]
+// #4133: o salvar espera a busca de duplicado por este prazo; passado ele, grava como sem resposta.
+const PRAZO_DA_BUSCA = 4000
+const comPrazo = (promessa) => Promise.race([promessa, new Promise(resolver => setTimeout(resolver, PRAZO_DA_BUSCA, null))])
 const opcoesStatus = [{ valor: 'Inativo', rotulo: 'Inativo' }, { valor: 'Ativo', rotulo: 'Ativo' }]
 
 export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, podeEditar, aoFechar, aoSalvo, aoAlternarAtividade, aoAbrirCadastro, conversasNoAtendimento, aoAbrirConversa, aoGravarRelacionamento, aoRascunharRelacionamento, restricoes, editarAoAbrir = false, complemento, novoPedido = null }) {
@@ -61,22 +64,33 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
   const [erroAtividade, falharAtividade] = useState(null)
   const atividadeEmVoo = useRef(false)
   // #2495 (S5, B6): ao sair de Telefone ou Documento, avisa quem já tem os mesmos dígitos. Salvar segue liberado.
-  const [duplicado, definirDuplicado] = useState(null)
+  // #4133: telefone e documento têm cada um o seu dono e a sua busca.
+  const [donos, definirDonos] = useState({ telefone: null, documento: null })
+  const buscas = useRef({})
+  const [pergunta, perguntar] = useState(null)
+  const [donoRecusado, definirDonoRecusado] = useState(null)
+  const refDoAviso = useRef(null)
   const [abrirOutro, confirmarAbrirOutro] = useState(null)
-  const buscaDuplicado = useRef(null)
-  const termoBuscado = useRef(null)
   const [avisoDoTelefoneLiberado, liberarAvisoDoTelefone] = useState(false)
   // #3192: o erro de e-mail e de documento fica escondido só enquanto a pessoa digita no campo (da primeira tecla até sair; focar sem digitar mantém o erro); valor que entra sem digitação
   // (rascunho, "Usar este dado", autopreenchimento) mostra o erro na hora, e o Salvar só liga/desliga junto com ele.
   const [campoEmFoco, focarCampo] = useState(null)
-  useEffect(() => { montado.current = true; return () => { montado.current = false; leituraAtual.current?.abort(); buscaDuplicado.current?.abort() } }, [])
+  useEffect(() => { montado.current = true; return () => { montado.current = false; leituraAtual.current?.abort(); Object.values(buscas.current).forEach(b => b.controlador.abort()); buscas.current = {} } }, [])
+  // #4133: a janela rola até o aviso do salvar; erro de campo tem preferência no foco.
+  useEffect(() => {
+    if ((erro || donoRecusado || editor.semConfirmacao) && !formRef.current?.querySelector('[aria-invalid="true"]')) refDoAviso.current?.focus()
+  }, [erro, donoRecusado, editor.semConfirmacao])
+  const esquecerBusca = (chave) => { buscas.current[chave]?.controlador.abort(); delete buscas.current[chave] }
   const mudar = (campo, valor, manual = true) => {
     aoMudar({ ...editor, dados: mudarDadosCadastro(tela, dados, campo, valor) })
     definirErros(anteriores => ({ ...anteriores, [campo]: null }))
     if (campo === 'telefone') liberarAvisoDoTelefone(false)
     // Mudar o campo tira o aviso e cancela a busca em voo: resposta velha não avisa.
-    definirDuplicado(atual => atual?.campo === campo ? null : atual)
-    if (campo === 'telefone' || campo === 'documento') { buscaDuplicado.current?.abort(); termoBuscado.current = null }
+    if (campo === 'telefone' || campo === 'documento') {
+      esquecerBusca(campo); definirDonos(atual => ({ ...atual, [campo]: null }))
+      if (pergunta?.campo === campo || pergunta?.outro) perguntar(null)
+      if (campo === 'telefone') definirDonoRecusado(null)
+    }
     if (manual) revisarFormulario(r => r + 1)
   }
   const sugestao = useSugestaoCadastro({ conversa, revisaoFormulario: `${id ?? 'novo'}:${revisaoManual}`, conversaId: conversa?.id, clienteId: conversa?.clienteId, vinculoRevisao: conversa?.vinculoRevisao, aoAplicar: (campo, valor) => mudar(campo, valor, false) })
@@ -112,32 +126,50 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
   // "123" e afins não parecem documento, mas o servidor os aceita: avisa, não desliga o Salvar.
   const avisoDoDocumento = tela === 'clientes' && !erroDoDocumentoNaTela && campoEmFoco !== 'documento' && dados.documento !== inicial.documento ? avisoDoDocumentoDoCadastro(dados.documento) : null
   const naTela = (campo, valor) => (campo === 'telefone' ? telefoneNaTela(valor) : campo === 'documento' ? documentoNaTela(valor) : String(valor ?? '')) || 'Vazio'
-  const telefone = () => <CampoTexto key="telefone" rotulo="Telefone" tipo="tel" inputMode="tel" autoComplete="tel" value={telefoneNaTela(dados.telefone)} onChange={e => { const v = mesmoTelefone(e.target.value) ? inicial.telefone : e.target.value; mudar('telefone', v); conferirDuplicado('telefone', v) }} onBlur={() => { conferirDuplicado('telefone'); liberarAvisoDoTelefone(true); if (erroDoTelefoneNovo) definirErros(a => ({ ...a, telefone: erroDoTelefoneNovo })) }} erro={erroDo('telefone')} aviso={avisoDoTelefone ?? undefined} />
-  const documento = (rotulo) => <CampoTexto key="documento" rotulo={rotulo} obrigatorio={obrigatorio('documento')} value={documentoNaTela(dados.documento)} onChange={e => { const v = mesmoDocumento(e.target.value) ? inicial.documento : e.target.value; mudar('documento', v); conferirDuplicado('documento', v); if (e.target === document.activeElement) focarCampo('documento') }} onBlur={() => { conferirDuplicado('documento'); focarCampo(null) }} erro={erroDo('documento') ?? erroDoDocumentoNaTela} aviso={avisoDoDocumento ?? undefined} />
+  const telefone = () => <CampoTexto key="telefone" rotulo="Telefone" tipo="tel" inputMode="tel" autoComplete="tel" value={telefoneNaTela(dados.telefone)} data-campo="telefone" aria-describedby={faixaVisivel('telefone') ? idDaFaixa('telefone') : undefined} onChange={e => { const v = mesmoTelefone(e.target.value) ? inicial.telefone : e.target.value; mudar('telefone', v); conferirDuplicado('telefone', v) }} onBlur={() => { conferirDuplicado('telefone'); liberarAvisoDoTelefone(true); if (erroDoTelefoneNovo) definirErros(a => ({ ...a, telefone: erroDoTelefoneNovo })) }} erro={erroDo('telefone')} aviso={avisoDoTelefone ?? undefined} />
+  const documento = (rotulo) => <CampoTexto key="documento" rotulo={rotulo} obrigatorio={obrigatorio('documento')} data-campo="documento" aria-describedby={faixaVisivel('documento') ? idDaFaixa('documento') : undefined} value={documentoNaTela(dados.documento)} onChange={e => { const v = mesmoDocumento(e.target.value) ? inicial.documento : e.target.value; mudar('documento', v); conferirDuplicado('documento', v); if (e.target === document.activeElement) focarCampo('documento') }} onBlur={() => { conferirDuplicado('documento'); focarCampo(null) }} erro={erroDo('documento') ?? erroDoDocumentoNaTela} aviso={avisoDoDocumento ?? undefined} />
   const area = (chave, rotulo) => <div className={css.larguraTotal}><CampoArea rotulo={rotulo} value={dados[chave] ?? ''} onChange={e => mudar(chave, e.target.value)} erro={erroDo(chave)} /></div>
   const selecao = (chave, rotulo, opcoes) => <Combobox rotulo={rotulo} obrigatorio={obrigatorio(chave)} valor={dados[chave]} aoMudar={valor => mudar(chave, valor)} opcoes={opcoes} erro={erros[chave]} disabled={salvando || !podeEditar} />
   const subcategorias = tela === 'produtos' ? subcategoriasDe(categorias, dados.categoriaId) : []
   const dinheiro = (chave, rotulo) => <CampoReais rotulo={rotulo} centavos={dados[chave] == null ? null : Math.round(dados[chave] * 100)} aoMudar={valor => mudar(chave, valor == null ? null : valor / 100)} ler={lerMoeda} erro={erros[chave]} />
 
   // #3192: também ao digitar (com os dígitos completos): Enter e Salvar não passam pelo blur.
-  async function conferirDuplicado(chave, digitado = dados[chave]) {
+  function conferirDuplicado(chave, digitado = dados[chave]) {
     if (tela !== 'clientes' || !podeEditar) return
     const valor = digitado
     const termo = termoDeDuplicado(chave, valor)
-    if (!termo) { termoBuscado.current = null; return }
+    if (!termo) { esquecerBusca(chave); return }
     // O blur não repete a busca já feita ao digitar o mesmo número.
-    if (termoBuscado.current === `${chave}:${termo}`) return
-    termoBuscado.current = `${chave}:${termo}`
-    buscaDuplicado.current?.abort()
-    const controlador = new AbortController(); buscaDuplicado.current = controlador
-    try {
-      const itens = await buscarClientesParecidos(termo, contexto, controlador.signal)
-      if (controlador.signal.aborted || !montado.current) return
-      const [cliente] = duplicadosDoCliente(chave, valor, itens, id)
-      definirDuplicado(cliente ? { campo: chave, cliente } : null)
-    } catch { termoBuscado.current = null /* O aviso é ajuda: se a busca falhar, o cadastro segue normal. */ }
+    if (buscas.current[chave]?.termo === termo) return buscas.current[chave].promessa
+    esquecerBusca(chave)
+    const controlador = new AbortController()
+    const promessa = buscarClientesParecidos(termo, contexto, controlador.signal).then(itens => {
+      if (controlador.signal.aborted || !montado.current) return null
+      const cliente = duplicadosDoCliente(chave, valor, itens, id)[0] ?? null
+      definirDonos(atual => ({ ...atual, [chave]: cliente }))
+      return cliente
+    }, () => {
+      // O aviso é ajuda: se a busca falhar, o cadastro segue normal.
+      if (buscas.current[chave]?.controlador === controlador) delete buscas.current[chave]
+      return null
+    })
+    buscas.current[chave] = { termo, controlador, promessa }
+    return promessa
   }
   const pedirAbrirOutro = (cliente) => alterado ? confirmarAbrirOutro(cliente) : aoAbrirCadastro(cliente)
+
+  const nomeDe = (cliente) => cliente?.nome?.trim() || 'cliente sem nome'
+  const idDaFaixa = (chave) => `${idForm}-repetido-${chave}`
+  const faixaVisivel = (chave) => Boolean(donos[chave]) && !pergunta && !(chave === 'telefone' && donoRecusado)
+  const faixa = (chave) => faixaVisivel(chave) && <div id={idDaFaixa(chave)} className={css.avisoDuplicado} role="status">
+    <p>{avisoDeDuplicado(chave, donos[chave])}</p>
+    {aoAbrirCadastro && <Botao onClick={() => pedirAbrirOutro(donos[chave])}>Abrir cadastro de {nomeDe(donos[chave])}</Botao>}
+  </div>
+  function desfazerPergunta() {
+    const { campo } = pergunta
+    flushSync(() => perguntar(null))
+    formRef.current?.querySelector(`[data-campo="${campo}"]`)?.focus()
+  }
 
   async function carregarVersaoAtual() {
     leituraAtual.current?.abort()
@@ -155,8 +187,8 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     } catch (e) { falhar(`${falhaDeLeitura('O cadastro não foi salvo.', e)} ${CONTINUA_AQUI}`) }
   }
 
-  async function salvar(evento) {
-    evento.preventDefault()
+  async function salvar(evento, mesmoAssim = false) {
+    evento?.preventDefault()
     if (salvando || !podeEditar || editor.semConfirmacao || editor.conflito) return
     const faltas = errosDoFormularioCadastro(tela, dados)
     const recusaDoEndereco = tela === 'clientes' ? erroDoEnderecoDoCadastro(dados, inicial) : null
@@ -166,8 +198,14 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     if (erroDoDocumentoNovo) faltas.documento = erroDoDocumentoNovo
     if (Object.keys(faltas).length) { definirErros(faltas); focarPrimeiroErro(); return }
     const concluir = iniciar(); if (!concluir) return
-    falhar(null)
+    falhar(null); definirDonoRecusado(null); perguntar(null)
     try {
+      if (tela === 'clientes' && !id && !mesmoAssim && aoAbrirCadastro) {
+        const [porTelefone, porDocumento] = await Promise.all(['telefone', 'documento'].map(chave => comPrazo(conferirDuplicado(chave))))
+        if (!montado.current) return
+        const outro = porTelefone && porDocumento?.id !== porTelefone.id ? porDocumento : null
+        if (porTelefone || porDocumento) { perguntar({ campo: porTelefone ? 'telefone' : 'documento', cliente: porTelefone ?? porDocumento, outro }); return }
+      }
       const atual = await salvarCadastro(tela, dados, contexto)
       // #3076 (#2776): o pedido entrega no endereço estruturado; o cadastro já salvo não volta atrás se só este falhar.
       // A Ficha abaixo do formulário pode ter gravado um endereço depois que o editor abriu: relê antes de decidir o Padrão.
@@ -184,12 +222,21 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       }
       if (montado.current) aoSalvo({ anterior: inicial, atual, aviso })
     } catch (e) {
+      // O cadastro novo pode ter sido gravado sem a resposta chegar: daí em diante o repetido achado pode ser ele mesmo, e
+      // "Nada foi salvo." seria mentira. Repetir o envio leva a mesma chave e não grava duas vezes. Mora no rascunho,
+      // que continua aqui quando ela sai da tela e volta.
+      if (!id && semResposta(e)) aoMudar(atual => atual && { ...atual, envioSemResposta: true })
       if (!montado.current) return
       const semConfirmacao = bloqueiaRepeticaoDoCadastro(tela, dados, e)
       const conflitoCliente = e.status === 409 && tela === 'clientes' && id
       // #2457 (B5): erro de validação da API vai para baixo do campo; o aviso geral só diz para conferir.
       const camposComErro = e.campos ?? {}
       if (Object.keys(camposComErro).length) { definirErros(camposComErro); focarPrimeiroErro() }
+      if (tela === 'clientes' && id && aoAbrirCadastro && recusaDeTelefoneRepetido(e)) {
+        const dono = donos.telefone ?? await comPrazo(conferirDuplicado('telefone'))
+        if (!montado.current) return
+        if (dono?.nome?.trim()) { definirDonoRecusado(dono); return }
+      }
       const repetido = !id && e.codigo === 'DUPLICATE_RESOURCE'
       const motivo = Object.keys(camposComErro).length ? `Confira os campos destacados: ${Object.values(camposComErro).join(' ')}`
         : repetido ? mensagemDoQueJaExiste(tela) : e.message
@@ -214,18 +261,38 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
   const mostraAtividade = podeEditar && temAtividadeNoEditor(tela, dados)
   // #3387: a ficha é um perfil em duas colunas; com 880 px a coluna da direita apertava a leitura e as abas.
   const titulo = ehFicha ? 'Ficha do cliente' : `${podeEditar ? id ? 'Editar' : 'Novo' : 'Consultar'} ${({ clientes: 'cliente', produtos: 'produto', fornecedores: 'fornecedor', bancos: 'cadastro bancário' })[tela]}`
-  return <Modal titulo={titulo} largura={ehFicha ? 'xl' : 'md'} focarCampo={!ehFicha || editarAoAbrir} aoFechar={salvando ? undefined : aoFechar} segurarFechamento={salvando} confirmarDescarte={alterado && !salvando} rodape={<>
+  // #4133: com os dois botões travados pela mesma edição, uma frase só vale para ambos.
+  const podePedir = Boolean(novoPedido && id && emAtividadeCadastro(dados))
+  const trava = mostraAtividade && podePedir
+  const travado = alterado || Boolean(editor.conflito || editor.semConfirmacao)
+  const idDaTrava = `${idForm}-trava`
+  const telefoneDoPedido = telefoneCadastro(dados)
+  const faltaCelular = tela !== 'clientes' ? null : !telefoneDoPedido ? 'Para abrir pedido, cadastre um celular do Brasil em Editar dados.'
+    : avisoDeCelularBr(telefoneDoPedido) ? 'Para abrir pedido, troque o telefone por um celular do Brasil em Editar dados.' : null
+  return <Modal titulo={titulo} largura={ehFicha ? 'xl' : 'md'} focarCampo={!ehFicha || editarAoAbrir} aoFechar={pergunta ? desfazerPergunta : salvando ? undefined : aoFechar} segurarFechamento={salvando} confirmarDescarte={alterado && !salvando && !pergunta} rodape={pergunta
+    ? <PerguntaNoRodape className={css.perguntaDoRepetido} titulo={avisoDeDuplicado(pergunta.campo, pergunta.cliente)} detalhe={`${pergunta.outro ? `${avisoDeDuplicado('documento', pergunta.outro)} ` : ''}${editor.envioSemResposta ? 'Pode ser o que você acabou de enviar.' : 'Nada foi salvo.'}`}
+      voltar={`Abrir cadastro de ${nomeDe(pergunta.cliente)}`} aoVoltar={() => pedirAbrirOutro(pergunta.cliente)}
+      confirmar="Cadastrar mesmo assim" varianteDoSim="secundario" aoConfirmar={() => salvar(null, true)} />
+    : <>
+    {trava && travado && <p id={idDaTrava} className={css.travaDoRodape}>Salve ou cancele para inativar ou abrir pedido.</p>}
     {/* O vermelho fica só na confirmação: aqui o botão é discreto e afastado de Salvar. Com `motivo` sempre
         presente o invólucro não troca e o botão não remonta (#2258). */}
-    {mostraAtividade && <span className={css.acaoAtividade}><Botao disabled={salvando || alterado || Boolean(editor.conflito || editor.semConfirmacao)} motivo={`Salve ou descarte as alterações antes de ${emAtividadeCadastro(dados) ? 'inativar' : 'reativar'}.`} onClick={() => { falharAtividade(null); confirmarAtividade(confirmacaoDeAtividade(tela, dados)) }}>{emAtividadeCadastro(dados) ? 'Inativar' : 'Reativar'}</Botao></span>}
+    {mostraAtividade && <span className={css.acaoAtividade}><Botao disabled={salvando || alterado || Boolean(editor.conflito || editor.semConfirmacao)} motivo={trava ? undefined : `Salve ou descarte as alterações antes de ${emAtividadeCadastro(dados) ? 'inativar' : 'reativar'}.`} aria-describedby={trava && travado ? idDaTrava : undefined} onClick={() => { falharAtividade(null); confirmarAtividade(confirmacaoDeAtividade(tela, dados)) }}>{emAtividadeCadastro(dados) ? 'Inativar' : 'Reativar'}</Botao></span>}
     {/* #2871: o pedido que o cliente fez pelo WhatsApp pessoal da dona nasce na conversa dele, no Atendimento. */}
     {/* #3249: na ficha em leitura, o Novo pedido é a ação principal; com o formulário aberto, é o Salvar. */}
-    {novoPedido && id && emAtividadeCadastro(dados) && <Botao icone="mais" variante={formularioAberto ? undefined : 'primario'} disabled={salvando || alterado || Boolean(novoPedido.abrindo || novoPedido.motivo)} motivo={novoPedido.motivo ?? 'Salve ou descarte as alterações antes de registrar um pedido.'} onClick={() => novoPedido.iniciar(id)}>{novoPedido.abrindo ? 'Abrindo…' : novoPedido.rotulo(id)}</Botao>}
+    {podePedir && <Botao icone="mais" variante={formularioAberto ? undefined : 'primario'} disabled={salvando || alterado || Boolean(faltaCelular || novoPedido.abrindo || novoPedido.motivo)} motivo={novoPedido.motivo ?? (alterado ? trava ? undefined : 'Salve ou descarte as alterações antes de registrar um pedido.' : faltaCelular ?? undefined)} aria-describedby={trava && alterado ? idDaTrava : undefined} onClick={() => novoPedido.iniciar(id, { nome: dados.nome?.trim() || undefined })}>{novoPedido.abrindo ? 'Abrindo…' : novoPedido.rotulo(id)}</Botao>}
     <Botao onClick={e => e.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))} disabled={salvando}>{podeEditar && formularioAberto ? 'Cancelar' : 'Fechar'}</Botao>
     {podeEditar && formularioAberto && <Botao tipo="submit" form={idForm} variante="primario" disabled={salvando || editor.semConfirmacao || editor.conflito || !alterado || Boolean(erroDoEmailNaTela || erroDoDocumentoNaTela)} motivo={editor.conflito ? 'Confira a versão atual antes de salvar novamente.' : editor.semConfirmacao ? 'Confira a lista antes de repetir um cadastro sem confirmação.' : erroDoEmailNaTela ? 'Corrija o e-mail para salvar.' : erroDoDocumentoNaTela ? 'Corrija o documento para salvar.' : !alterado ? id ? 'Nada mudou para salvar.' : motivoDoCadastroVazio(tela) : undefined}>{salvando ? 'Salvando…' : 'Salvar cadastro'}</Botao>}
   </>}>
-    {erro && <p className={css.erro} role="alert">{erro}</p>}
-    {novoPedido?.falha && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.falha}</p>}
+    {erro && <p ref={refDoAviso} tabIndex={-1} className={css.erro} role="alert">{erro}</p>}
+    {donoRecusado && <div ref={refDoAviso} tabIndex={-1} className={`${css.erro} ${css.avisoDoEditor}`} role="alert">
+      <p>O cadastro não foi salvo: este telefone já é de {donoRecusado.nome.trim()}.</p>
+      <Botao onClick={() => pedirAbrirOutro(donoRecusado)}>Abrir cadastro de {donoRecusado.nome.trim()}</Botao>
+    </div>}
+    {novoPedido?.falha && <div ref={novoPedido.refDoErro} tabIndex={-1} className={`${css.erro} ${css.avisoDoEditor}`} role="alert">
+      <p>{novoPedido.falha}</p>
+      {novoPedido.repetir && <Botao onClick={novoPedido.repetir}>Tentar de novo</Botao>}
+    </div>}
     {tela === 'clientes' && editor.conflito && <section className={css.areaIa} aria-label="Conferir versão do cadastro">
       <p>Outra edição foi salva para esta pessoa. Conferir a versão atual não grava nem descarta o que você digitou.</p>
       <Botao disabled={conferindo} onClick={carregarVersaoAtual}>{conferindo ? 'Carregando versão…' : 'Conferir versão atual'}</Botao>
@@ -237,11 +304,12 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       </>}
     </section>}
     {editor.reconferido && !editor.conflito && <p role="status">Versão atual conferida. Revise os campos e use Salvar cadastro para confirmar sua edição.</p>}
-    {editor.semConfirmacao && <div className={css.erro} role="alert"><p>A resposta não chegou. O cadastro pode ter sido salvo. Feche e confira a lista antes de criar outro.</p></div>}
+    {editor.semConfirmacao && <div ref={refDoAviso} tabIndex={-1} className={css.erro} role="alert"><p>A resposta não chegou. O cadastro pode ter sido salvo. Feche e confira a lista antes de criar outro.</p></div>}
     {/* #3249: a ficha é um perfil em duas colunas, o cartão do cliente à esquerda e o resto à direita; os alertas acima
         ficam em largura total. Fora da ficha (cliente novo, produto, fornecedor, conta) os invólucros somem. */}
     <div className={ehFicha ? perfil.perfil : perfil.semColunas}>
     {ehFicha && <div className={perfil.colunaCartao}><ResumoDoCliente key={`resumo:${id}`} dados={dados} relacionamento={relacionamento.dados} carregando={relacionamento.carregando && !relacionamento.dados}
+      erroDasCompras={relacionamento.dados ? null : relacionamento.erro} aoReler={relacionamento.recarregar}
       editando={formularioAberto} aoEditar={podeEditar ? abrirFormulario : undefined}
       aoMudarFoto={podeEditar ? () => { relacionamento.recarregar(); aoGravarRelacionamento?.() } : undefined} /></div>}
     <div className={ehFicha ? perfil.colunaConteudo : perfil.semColunas}>
@@ -263,12 +331,9 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
         {campo('nome', tela === 'bancos' ? 'Nome da conta' : 'Nome', { required: true, 'data-foco-inicial': true })}
         {tela === 'clientes' && <>
           {selecao('tipoPessoa', 'Tipo de pessoa', pessoa)}
-          {telefone()}{campo('email', 'E-mail', { tipo: 'email' })}
-          {documento(dados.tipoPessoa === 'juridica' ? 'CNPJ' : 'CPF ou documento')}
-          {duplicado && <div className={`${css.larguraTotal} ${css.avisoDuplicado}`} role="status">
-            <p>{avisoDeDuplicado(duplicado.campo, duplicado.cliente)}</p>
-            {aoAbrirCadastro && <Botao onClick={() => pedirAbrirOutro(duplicado.cliente)}>Abrir cadastro de {duplicado.cliente.nome?.trim() || 'cliente sem nome'}</Botao>}
-          </div>}
+          <div className={css.campoComFaixa}>{telefone()}{faixa('telefone')}</div>
+          {campo('email', 'E-mail', { tipo: 'email' })}
+          <div className={css.campoComFaixa}>{documento(dados.tipoPessoa === 'juridica' ? 'CNPJ' : 'CPF ou documento')}{faixa('documento')}</div>
           {dados.tipoPessoa === 'juridica' && <>{campo('nomeFantasia', 'Nome fantasia')}{campo('inscricaoEstadual', 'Inscrição estadual')}</>}
           {campo('endereco', 'Endereço', tela === 'clientes' ? { placeholder: 'Rua, número, bairro, CEP' } : {})}{campo('apt', 'Complemento')}
           {area('observacoes', 'Observações')}

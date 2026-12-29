@@ -143,7 +143,7 @@ async function cobrarRecolhida(p, largura) {
   cobrar(f.altura >= (largura <= 759 ? 48 : 36), `${onde}: linha do resumo com ${f.altura} px de alvo`)
   if (largura >= 1366) cobrar(f.altura <= 48, `${onde}: resumo numa linha só (${f.altura} px)`)
   if (f.altura === 0) return cobrar(false, `${onde}: sem linha do resumo para abrir a faixa`)
-  await p.locator('summary', { hasText: 'Indicadores' }).click()
+  await p.locator('summary', { hasText: 'Indicadores' }).getByText('Ver tudo').click() // o meio da linha é o atalho dos atrasados (#4133)
   await p.waitForTimeout(200)
   const depois = await p.evaluate(lerFaixa)
   cobrar(depois.aberta && depois.grupos === 4 && depois.soltas === 1 && depois.dica, `${onde}: um clique abre os grupos, o recorte e a dica da conta`)

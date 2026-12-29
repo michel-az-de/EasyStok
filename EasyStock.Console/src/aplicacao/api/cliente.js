@@ -24,7 +24,7 @@ export const precisaLerFicha = (c) => deveCarregarDossie(c)
 // (o efeito do Provider depende de um booleano e não rodaria outra vez). A primeira tentativa mais quatro.
 const ESPERA_DO_DOSSIE_MS = 8000
 const RETENTATIVAS_DO_DOSSIE = 4
-const FICHA_NAO_CARREGOU = 'A ficha do cliente não carregou.'
+export const FICHA_NAO_CARREGOU = 'A ficha do cliente não carregou.'
 
 // Código do 409 de `POST .../cliente` quando o telefone informado pelo visitante já é de um cadastro (#1430).
 const TELEFONE_JA_CADASTRADO = 'TELEFONE_JA_CADASTRADO'
@@ -37,7 +37,7 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
 
   async function carregar(id, revisao = conversaDe(id)?.vinculoRevisao ?? 0) {
     const dossie = await obterDossie(id)
-    if ((conversaDe(id)?.vinculoRevisao ?? 0) !== revisao) return
+    if ((conversaDe(id)?.vinculoRevisao ?? 0) !== revisao) return false
     const cliente = clienteDoDossie(dossie)
     if (cliente) despachar({ tipo: acao.CLIENTE_DA_API, id, ...cliente })
     else despachar({ tipo: acao.NOTAS_DA_CONVERSA, id, notas: (dossie?.notas ?? []).map(notaDaApi) })
@@ -125,7 +125,7 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
   // dossiê juntos; com um em voo, o segundo recebe a mesma promessa.
   function carregarClienteDaConversa(id, retentativas = RETENTATIVAS_DO_DOSSIE, revisao = undefined) {
     if (!lendoDossie.has(id)) {
-      lendoDossie.set(id, carregar(id, revisao).then(() => { recolherAvisoDaFicha(id); return true }, () => {
+      lendoDossie.set(id, carregar(id, revisao).then((lida) => { if (lida !== false) recolherAvisoDaFicha(id); return lida !== false }, () => {
         // Releitura de uma Ficha que já está na tela (SSE) que falha fica quieta, como antes: nada a avisar.
         // #4124: a de uma conversa que ninguém tem à vista também: quem grava em Clientes pede essa releitura.
         if (!fichaAVista(id) || !precisaLerFicha(conversaDe(id))) return false
@@ -154,6 +154,7 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
   }
 
   return {
+    recolherAvisoDaFicha,
     corrigirVinculoClienteConversa: async (id, corpo) => {
       const vinculo = await alterarVinculoCliente(id, corpo)
       despachar({ tipo: acao.VINCULO_CLIENTE_DA_API, id, vinculo })

@@ -47,8 +47,8 @@ export function useResumoPedidos({ busca, periodo, entrega }, contexto, revisao)
 // `PedidoResult` (sem cobrança nem `requerAprovacao`): o botão só liga em pedido operacional, e o registro vale
 // para a vida da aba, para o reenvio depois de uma queda reusar a chave.
 const registrarNoDetalhe = criarRegistroDePagamento()
-export const registrarPagamentoDoDetalhe = (pedido, valor, metodo) =>
-  registrarNoDetalhe({ pedidoId: pedido.id, pedido: { pedidoId: pedido.id, statusApi: pedido.status }, valor, metodo })
+export const registrarPagamentoDoDetalhe = (pedido, valor, metodo, iguaisAntes) =>
+  registrarNoDetalhe({ pedidoId: pedido.id, pedido: { pedidoId: pedido.id, statusApi: pedido.status }, valor, metodo, iguaisAntes })
 
 // #3627: todos os pedidos do filtro da tela (sem a página), para a planilha do Excel.
 export const todosOsPedidos = ({ busca, situacao, periodo, ordem, entrega }, contexto) =>
