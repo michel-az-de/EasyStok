@@ -58,8 +58,13 @@ async function abrir(largura) {
   page.on('pageerror', (e) => erros.push(e.message))
   return { contexto, page, mock, tocar: (alvo) => (toque ? alvo.tap() : alvo.click()) }
 }
+// Cada parte roda num processo próprio, para caber no tempo do CI.
+const PARTES = { gravar: /^P0[2-5] /, lista: /^(P0[89]|P1\d|F17) / }
+const PARTE = process.env.PARTE_4124 ?? 'gravar'
 // `antes` liga a falha de leitura antes de a tela abrir.
 const caso = async (nome, largura, fn, antes) => {
+  assert.equal(Object.values(PARTES).filter((parte) => parte.test(nome)).length, 1, `${nome}: cada caso roda em uma parte, e só uma`)
+  if (!PARTES[PARTE].test(nome)) return
   const cena = await abrir(largura)
   try {
     antes?.(cena.mock)
@@ -69,7 +74,7 @@ const caso = async (nome, largura, fn, antes) => {
     await fn(cena); console.log(`ok    ${largura} ${nome}`)
   } catch (e) {
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${e.message.split('\n').filter(Boolean).slice(0, 4).join(' | ').slice(0, 380)}`)
-    await cena.page.screenshot({ path: `${pasta}/falha-pedidos-${largura}-${falhas.length}.png` }).catch(() => {})
+    await cena.page.screenshot({ path: `${pasta}/falha-pedidos-${PARTE}-${largura}-${falhas.length}.png` }).catch(() => {})
   } finally { await cena.contexto.close() }
 }
 const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })

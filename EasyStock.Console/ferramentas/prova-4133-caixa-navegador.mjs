@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_URL ?? process.env.CONSOLE_TEST_URL ?? 'http://127.0.0.1:5735'
 const pasta = resolve(import.meta.dirname, '../.build/4133')
+const PARTE = process.env.PARTE_4133 ?? 'pergunta'
 mkdirSync(pasta, { recursive: true })
 
 const fuso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
@@ -72,12 +73,12 @@ const caso = async (nome, fn, ajuste = {}) => {
     await fn(cena)
     // O main rola por dentro: o que sobra nele não aparece na largura do documento.
     assert.deepEqual(await cena.page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth].map((sobra) => Math.max(0, sobra))), [0, 0], 'sem rolagem lateral')
-    await cena.page.screenshot({ path: `${pasta}/caixa-${largura}-${++feitos}.png` })
+    await cena.page.screenshot({ path: `${pasta}/caixa-${PARTE}-${largura}-${++feitos}.png` })
     console.log(`ok    ${largura} ${nome}`)
   } catch (e) {
     const motivo = e.message.split('\n').filter(Boolean).slice(0, 5).join(' | ').slice(0, 420)
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${motivo}`)
-    await cena.page.screenshot({ path: `${pasta}/caixa-falha-${largura}-${falhas.length}.png` }).catch(() => {})
+    await cena.page.screenshot({ path: `${pasta}/caixa-falha-${PARTE}-${largura}-${falhas.length}.png` }).catch(() => {})
   } finally { await cena.contexto.close() }
 }
 
@@ -276,7 +277,7 @@ const gaveta = async () => {
   await caso('K1 o dinheiro dos dias do meio aparece e entra na conta', diasDoMeio(abaComEsquecido, fechar), { dia: comMeio })
   await caso('K1 Abrir a loja: o dinheiro dos dias do meio aparece e entra na conta', diasDoMeio(lojaComEsquecido, fecharOntem), { ...naLoja, dia: comMeio })
 }
-const desenho = async () => {
+const conta = async () => {
   for (const largura of [1440, 390]) await caso('K7 esperado e contado no alto, a conta recolhida', contaRecolhida, { largura, dia: aberto({ vendas: true }) })
   await caso('K7 em 390x640 o campo aparece sem rolar a janela', async ({ page }) => {
     const d = await janela(page)
@@ -290,6 +291,8 @@ const desenho = async () => {
     }), [0, true], 'sem rolagem e sem nada por cima')
   }, { largura: 390, altura: 640, dia: aberto({ vendas: true }) })
   // A altura se compara entre as portas pela medida impressa: onde começa o conteúdo abaixo do topo.
+}
+const ajuda = async () => {
   for (const largura of [1440, 390]) await caso('K9 o "?" do topo explica a gaveta', async ({ page }) => {
     const hojeNaTela = page.getByRole('heading', { name: /^Hoje/ }).or(page.getByText('Hoje', { exact: true })).first()
     await hojeNaTela.waitFor()
@@ -320,6 +323,8 @@ const desenho = async () => {
       await page.getByText('Ritmo do dia').first().waitFor()
     }
   }, { largura: 390, semGerencia: true, preso: true })
+}
+const horas = async () => {
   // A dica de cada hora anda com a coluna, dentro do gráfico: não sai da tela nem alarga a página, sejam poucas ou muitas horas.
   const porHora = (de, quantas) => Array.from({ length: quantas }, (_, i) => ({ ...linha(1234.56, 'pix'), hora: `${hoje}T${String(de + i).padStart(2, '0')}:10:00-03:00` }))
   for (const [largura, de, quantas] of [[1440, 8, 12], [390, 8, 12], [390, 13, 5], [360, 8, 10]]) await caso(`Ritmo do dia com ${quantas} horas: a dica de cada uma cabe na tela`, async ({ page }) => {
@@ -339,8 +344,10 @@ const desenho = async () => {
   }, { largura, dia: { ...aberto({ vendas: true }), linhasExtras: porHora(de, quantas) }, comMedia: true })
 }
 
+// Cada parte roda num processo próprio, para caber no tempo do CI.
+const PARTES = { pergunta: [dupla, volta, gaveta], tela: [conta, ajuda, horas] }
 try {
-  await Promise.all([dupla(), volta(), gaveta(), desenho()])
+  await Promise.all(PARTES[PARTE].map((grupo) => grupo()))
   assert.deepEqual(erros, [], 'sem erro de página')
 } finally { await browser.close() }
 console.log(falhas.length ? `${falhas.length} FALHA(S)` : `${feitos} casos ok`)

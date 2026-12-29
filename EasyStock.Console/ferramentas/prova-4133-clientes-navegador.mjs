@@ -1,4 +1,4 @@
-// #4133: área Clientes (C1 a C8 e R7 a R12). C1 a C3 e R8 rodam aqui; o resto em prova-4133-clientes-ficha-navegador.mjs.
+// #4133: área Clientes (C1 a C8 e R7 a R12). C1 a C3 rodam aqui; C4 a C8 e R7 em prova-4133-clientes-ficha-navegador.mjs; R8 a R12 em prova-4133-clientes-conferencia-navegador.mjs.
 // Chromium, Console real, HTTP controlado: nada sai para API ou WhatsApp reais.
 //   CONSOLE_URL=http://127.0.0.1:5735 node ferramentas/prova-4133-clientes-navegador.mjs
 import assert from 'node:assert/strict'
