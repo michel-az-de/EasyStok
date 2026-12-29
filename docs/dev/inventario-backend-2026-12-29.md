@@ -49,11 +49,11 @@ Linha de base antes de mexer: build Release sem erro; 12.652 testes sem banco ve
 | 1 | Toda gravação no Caixa atrás da trava do dia; estorno de parcela com um ajudante só para os dois lados; releitura da conta a pagar | Idempotência, DRY | `solid-2`, parte de `http-1`, `manutencao-testes-5` e `-10` | #378 | baixo |
 | 2 | Conta e baixa com chave de repetição; baixa repetida devolve o mesmo pagamento; segunda abertura do dia recusada; todo POST de dinheiro e estoque declara a própria proteção | Idempotência | `http-1`, `http-2`, `http-3` | #917 (S9) | baixo |
 | 3 | `Dinheiro.Arredondar` e status que baixa estoque com um dono só | DRY | `manutencao-testes-3` e `-4` | #2373 (S5) | baixo |
-| 4 | Relógio injetado onde ele já chega | Testabilidade, DIP | `manutencao-testes-7` | S6 | baixo |
-| 5 | `SaldoFinanceiroPedido` obrigatório | DIP, uma regra só | A6 | S7 | baixo |
-| 6 | Edição de produto sem recriar variação, com o método dividido | SRP, clean code | `limpo-2`, `limpo-3` | S8 | baixo |
-| 7 | Aviso reservado um por vez; mensagem programada presa volta a ter desfecho | Idempotência | `async-1`, `async-2` | própria | baixo |
-| 8 | Recebimento de fornecedor atrás de trava | Concorrência | `limpo-1` | própria | baixo |
+| 4 | Relógio injetado onde ele já chega | Testabilidade, DIP | `manutencao-testes-7` | #4141 (S6) | baixo |
+| 5 | `SaldoFinanceiroPedido` obrigatório | DIP, uma regra só | A6 | #4142 (S7) | baixo |
+| 6 | Edição de produto sem recriar variação, com o método dividido | SRP, clean code | `limpo-2`, `limpo-3` | #4143 (S8) | baixo |
+| 7 | Aviso reservado um por vez; mensagem programada presa volta a ter desfecho | Idempotência | `async-1`, `async-2` | #4144 | baixo |
+| 8 | Recebimento de fornecedor atrás de trava | Concorrência | `limpo-1` | #4145 | baixo |
 
 Cada bloco sai em PR própria, com teste que falhava antes (correção) ou guarda executável com lista que só diminui (refactor).
 
@@ -67,20 +67,20 @@ Cada bloco sai em PR própria, com teste que falhava antes (correção) ou guard
 | `http-4` | parcial | P3 | Cobrança Pix da conta nasce no provedor antes da gravação; provedor desligado em produção | #3828, antes de ligar |
 | `solid-1` | confirmado | P3 | Cancelar a conta a receber não encerra a cobrança Pix dela; P1 se o provedor for ligado | #2110, antes de ligar |
 | `solid-2` | confirmado | P2 | Devolução de pedido gravava no Caixa sem a trava do dia | bloco 1 |
-| `solid-3` | confirmado | P3 | Venda de balcão avisa as telas antes da gravação final | issue |
+| `solid-3` | confirmado | P3 | Venda de balcão avisa as telas antes da gravação final | #4146 |
 | `sync-1` | parcial | P2 | Cancelar no console não chega ao aparelho | decidido na ADR-0060; mudar pede decisão do Felipe |
 | `sync-2` | parcial | P3 | Saldo do espelho do aparelho somado sem trava num caso raro | #3710 (o espelho sai) |
-| `sync-3` | parcial | P3 | Rota de venda do aparelho sem nenhum chamador | issue |
-| `sync-4` | parcial | P3 | Preenchimento retroativo de vendas sem trava, só por gerente | issue |
+| `sync-3` | parcial | P3 | Rota de venda do aparelho sem nenhum chamador | #4146 |
+| `sync-4` | parcial | P3 | Preenchimento retroativo de vendas sem trava, só por gerente | #4146 |
 | `limpo-1` | parcial | P3 | Recebimento por item de fornecedor lê e regrava sem trava | bloco 8 |
 | `limpo-2` | confirmado | P2 | Editar produto apaga e recria as variações | bloco 6 |
 | `limpo-3` | confirmado | P3 | Erro inesperado na edição de produto vira 409 com texto do banco | bloco 6 |
 | `async-1` | confirmado | P2 | Lote de avisos perdido quando o processo reinicia no meio | bloco 7 |
 | `async-2` | confirmado | P3 | Mensagem programada presa em "enviando" depois de uma queda | bloco 7 |
-| `async-3` | confirmado | P3 | Pedido de saída da lista gravado depois da confirmação do webhook | issue |
-| `limpo-4` a `limpo-6` | confirmados ou parciais | P3 | Aviso de vencimento de conta: carimbo, janela um dia adiantada e gravação única. Avisos desligados por padrão | issue, antes de ligar |
-| `limpo-7` | parcial | P3 | Resumo de saídas soma em memória | issue |
-| `limpo-8` | parcial | P3 | Pedido avulso credita cliente por nome parecido | decisão do Felipe |
+| `async-3` | confirmado | P3 | Pedido de saída da lista gravado depois da confirmação do webhook | #4146 |
+| `limpo-4` a `limpo-6` | confirmados ou parciais | P3 | Aviso de vencimento de conta: carimbo, janela um dia adiantada e gravação única. Avisos desligados por padrão | #4146, antes de ligar |
+| `limpo-7` | parcial | P3 | Resumo de saídas soma em memória | #4146 |
+| `limpo-8` | parcial | P3 | Pedido avulso credita cliente por nome parecido | #4146: decisão do Felipe |
 
 ## 4. Achados de back end abertos em 20/12
 

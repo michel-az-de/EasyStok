@@ -111,24 +111,24 @@ Pedido do Felipe em 29/12: diagnóstico, banca de devs, clean code, idempotênci
 - Fora: quantidade (3 casas), custo de insumo (6 casas), percentual (1 casa), centavos inteiros e os arquivos das PRs abertas.
 - Aceite: teste com meio centavo dando o mesmo ticket médio nos dois lugares; guarda verde.
 
-### S6. Relógio injetado onde ele já chega (M3, `manutencao-testes-7`, refactor, tier baixo por esta spec)
+### S6. Relógio injetado onde ele já chega (#4141, M3, `manutencao-testes-7`, refactor, tier baixo por esta spec)
 
 - Nove arquivos do núcleo recebem `TimeProvider` e ainda leem `DateTime.UtcNow` (35 leituras): checkout, webhook do WhatsApp, middleware de idempotência, sync do aparelho e análises de estoque, entre outros. A leitura direta passa ao relógio que já está na classe.
 - Guarda: arquivo que recebe `TimeProvider` não lê `UtcNow`. É a primeira parte da M3; o resto (cerca de 700 leituras, metade no Domain) fica para depois.
 - Fora: criar injeção onde ela não existe.
 - Aceite: teste com relógio falso em pelo menos um ponto de cada classe da Application; guarda verde.
 
-### S7. Dependência que muda a conta não é opcional (A6, refactor, tier baixo por esta spec)
+### S7. Dependência que muda a conta não é opcional (#4142, A6, refactor, tier baixo por esta spec)
 
 - `SaldoFinanceiroPedido? saldos = null` aparece em 18 classes. Sem ela, a classe usa `pedido.TotalPago` e ignora estorno, cupom e baixa da conta a receber: são duas regras de "quanto já foi pago" no mesmo método, e só o teste usa a segunda. A dependência vira obrigatória e o ramo de reserva sai.
 - Guarda: por reflexão, `SaldoFinanceiroPedido` nunca é parâmetro opcional, e o número de dependências opcionais por classe da Application só diminui.
 - Fora: log, cache, métrica e aviso em tempo real opcionais, que não mudam resultado.
 - Aceite: nenhum `saldos is null` na Application; testes atuais montados com o saldo real sobre repositórios falsos, sem mudar asserção.
 
-### S8. Editar produto sem recriar as variações (`limpo-2` e `limpo-3` da banca, fix com divisão de método, tier baixo)
+### S8. Editar produto sem recriar as variações (#4143, `limpo-2` e `limpo-3` da banca, fix com divisão de método, tier baixo)
 
 - `AtualizarProdutoUseCase.ExecuteAsync` tem 307 linhas e complexidade 69. O PATCH com variações apaga e recria todas: com variação em uso, a chave estrangeira derruba a edição inteira, e o `catch` genérico devolve 409 com o texto do banco; sem uso, os Ids mudam e somem ficha e dimensões que a tela não manda.
-- A lista enviada passa a ser reconciliada com a atual (mesmo SKU; sem SKU, mesmo nome, cor e tamanho): atualiza, inclui e só apaga a que saiu, com a recusa que a rota avulsa já dá para variação em uso. O `catch` genérico sai.
+- A lista enviada passa a ser reconciliada com a atual (mesmo SKU; sem SKU, mesmo nome, cor e tamanho): atualiza, inclui e inativa a que saiu, com a recusa que a rota avulsa já dá para variação com estoque. O `catch` genérico sai.
 - O método se divide em validação, aplicação dos campos, variações e auditoria, na própria pasta de `Comandos`.
 - Guarda: o teto de linhas por método da Application só diminui.
 - Aceite: teste no Postgres com variação ligada a lote, que hoje falha.
