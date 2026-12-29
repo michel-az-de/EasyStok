@@ -27,8 +27,10 @@ const comMeio = { ...esquecido, saldoEsperado: 175, totalVendas: 75, linhasExtra
 
 const browser = await chromium.launch({ headless: true })
 const falhas = [], erros = []
-async function abrir({ largura = 1440, altura, dia = aberto(), hash = '#/m/financeiro/caixa' }) {
+async function abrir({ largura = 1440, altura, dia = aberto(), hash = '#/m/financeiro/caixa', semGerencia = false, preso = false, comMedia = false }) {
   const toque = largura < 700
+  let soltar
+  const chegou = preso ? new Promise((r) => { soltar = r }) : Promise.resolve()
   const contexto = await browser.newContext({ viewport: { width: largura, height: altura ?? (toque ? 844 : 900) }, isMobile: toque, hasTouch: toque, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3 * 86400000, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { nome: 'Pessoa de teste', papel: 'Owner' } })))
   const posts = []
@@ -42,9 +44,9 @@ async function abrir({ largura = 1440, altura, dia = aberto(), hash = '#/m/finan
       posts.push(corpo)
       return ok({ id: 'f1', data: dia.abertoDesde, valorContado: corpo.valorContado, fechadoPorNome: 'Pessoa de teste', fechadoEm: `${hoje}T17:40:00-03:00` })
     }
-    if (path === '/api/auth/me/modulos') return ok({ modulos: ['financeiro', 'atendimento'].map((id) => ({ id, liberado: true })), acoes })
+    if (path === '/api/auth/me/modulos') return ok({ modulos: ['financeiro', 'atendimento'].map((id) => ({ id, liberado: true })), acoes: semGerencia ? { ...acoes, gerenciarCaixa: false } : acoes })
     if (path === '/api/atendimento/expediente') return ok({ horarios: [{ diaDaSemana: 1, abre: '08:00:00', fecha: '18:00:00' }], controleManual: 'ForcarFechada', mensagemLojaFechada: '' })
-    if (path === '/api/caixa/dia') return ok((url.searchParams.get('data') ?? hoje) === hoje ? atual : { ...base, data: url.searchParams.get('data') })
+    if (path === '/api/caixa/dia') return chegou.then(() => ok((url.searchParams.get('data') ?? hoje) === hoje ? atual : { ...base, data: url.searchParams.get('data'), ...(comMedia && { totalVendas: 92, linhasExtras: atual.linhasExtras.map((l) => ({ ...l, hora: l.hora.replace(hoje, url.searchParams.get('data')) })) }) }))
     return ok([])
   })
   const page = await contexto.newPage()
@@ -60,7 +62,7 @@ async function abrir({ largura = 1440, altura, dia = aberto(), hash = '#/m/finan
     await lido
     await respiro(page)
   }
-  return { contexto, page, posts, reler }
+  return { contexto, page, posts, reler, soltar }
 }
 let feitos = 0
 const caso = async (nome, fn, ajuste = {}) => {
@@ -68,7 +70,8 @@ const caso = async (nome, fn, ajuste = {}) => {
   const largura = ajuste.largura ?? 1440
   try {
     await fn(cena)
-    assert.equal(await cena.page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'sem rolagem lateral')
+    // O main rola por dentro: o que sobra nele não aparece na largura do documento.
+    assert.deepEqual(await cena.page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth].map((sobra) => Math.max(0, sobra))), [0, 0], 'sem rolagem lateral')
     await cena.page.screenshot({ path: `${pasta}/caixa-${largura}-${++feitos}.png` })
     console.log(`ok    ${largura} ${nome}`)
   } catch (e) {
@@ -302,6 +305,37 @@ const desenho = async () => {
     await page.getByText('Na gaveta é só dinheiro. Pix e cartão aparecem à parte. Suprimento é pôr troco; sangria é tirar dinheiro para guardar.').waitFor()
     assert.equal((await hojeNaTela.boundingBox()).y, y, 'o conteúdo não desce')
   }, { largura })
+  // Com uma ação só além da principal, ela fica na barra do celular: o "?" não a empurra para dentro do menu.
+  for (const largura of [1440, 390]) await caso('K9 caixa esquecido: "Atualizar" continua na barra, e o "?" aparece onde cabe', async ({ page }) => {
+    await page.getByText('ainda aberto').first().waitFor()
+    await botao(page, 'Atualizar').waitFor()
+    assert.equal(await botao(page, 'Mais opções da tela').count(), 0)
+    assert.equal(await botao(page, 'O que entra na gaveta').count(), largura < 700 ? 0 : 1)
+  }, { largura, dia: esquecido })
+  await caso('K9 quem não fecha o caixa mantém o "Atualizar" na barra do celular', async ({ page, soltar }) => {
+    for (const quando of ['antes de o dia chegar', 'com o dia na tela']) {
+      await botao(page, 'Atualizar').waitFor()
+      assert.equal(await botao(page, 'Mais opções da tela').count(), 0, quando)
+      soltar()
+      await page.getByText('Ritmo do dia').first().waitFor()
+    }
+  }, { largura: 390, semGerencia: true, preso: true })
+  // A dica de cada hora abre para dentro: nas pontas do gráfico estreito ela não sai da tela nem alarga a página.
+  const horaAHora = Array.from({ length: 12 }, (_, i) => ({ ...linha(1234.56, 'pix'), hora: `${hoje}T${String(8 + i).padStart(2, '0')}:10:00-03:00` }))
+  for (const largura of [1440, 390]) await caso('Ritmo do dia: a dica de cada hora cabe na tela', async ({ page }) => {
+    const horas = page.getByRole('group', { name: /^Entradas por hora/ }).getByRole('button')
+    await horas.first().waitFor()
+    await page.getByText(/Média de \d+ dias anteriores/).waitFor()
+    assert.ok(await horas.count() >= 12, 'uma barra por hora')
+    const fora = []
+    for (const hora of await horas.all()) {
+      await hora.focus()
+      await page.waitForTimeout(250)
+      const r = await hora.locator('[class*="dica"]').boundingBox()
+      if (r.x < 0 || r.x + r.width > largura) fora.push(`${await hora.getAttribute('aria-label')}: de ${Math.round(r.x)} a ${Math.round(r.x + r.width)}`)
+    }
+    assert.deepEqual(fora, [])
+  }, { largura, dia: { ...aberto({ vendas: true }), linhasExtras: horaAHora }, comMedia: true })
 }
 
 try {

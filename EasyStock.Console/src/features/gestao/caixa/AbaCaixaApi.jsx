@@ -19,6 +19,7 @@ import { useFluxoDeCaixaApi } from '../../../aplicacao/useFluxoDeCaixaApi'
 import { FALHA_AO_FECHAR, relerParaFechar, useFechamentoDoCaixa } from '../../../aplicacao/fechamentoDoCaixa'
 import { useAviso } from '../../../componentes/Aviso'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
+import { useMidia } from '../../../hooks/useMidia'
 import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendentes'
 import {
   ROTULO_GAVETA_CONTADA_AGORA, avisoDaAberturaAConfirmar, diaMes, dicaDoSaldoInicial, gavetaDoFechamento, observacaoDaAbertura,
@@ -535,6 +536,7 @@ function FluxoDaSemana({ hoje, anteriores }) {
 export function AbaCaixaApi() {
   const { acoes } = useAcessoModulos()
   const podeGerenciar = acoes.gerenciarCaixa === true
+  const celular = useMidia('(max-width: 640px)')
   const { agora } = useAtendimento()
   const { fecharCaixa } = useAcoes()
   const caixa = useCaixaDoDiaApi({ fechamentos: 7 })
@@ -579,7 +581,7 @@ export function AbaCaixaApi() {
     <div className={`${css.painel} ${css.caixaApi}`}>
       {/* Os botões do topo ficam no lugar, parados, enquanto o dia não chega. */}
       <TopoDaTela>
-        {EXPLICACAO_DA_GAVETA}
+        {(!celular || podeGerenciar) && EXPLICACAO_DA_GAVETA}
         <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled />
         {podeGerenciar && <Botao variante="texto" icone="lock" disabled>Fechar o caixa</Botao>}
         <Botao variante="primario" icone="mais" disabled>Lançamento</Botao>
@@ -669,7 +671,8 @@ export function AbaCaixaApi() {
   return (
     <div className={`${css.painel} ${css.caixaApi}`}>
       <TopoDaTela>
-        {EXPLICACAO_DA_GAVETA}
+        {/* #4133: no celular, duas ações além da principal viram menu. Sem o "Fechar o caixa", o "?" tiraria o Atualizar da barra. */}
+        {(!celular || (podeGerenciar && podeLancar)) && EXPLICACAO_DA_GAVETA}
         <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={acao.enviando} onClick={caixa.recarregar} />
         {/* #2512 (Q07): no caixa esquecido aberto o botão de fechar é o do alerta, um só na vista. */}
         {podeGerenciar && dia.aberto && !dia.fechado && !dia.esquecidoAberto && (

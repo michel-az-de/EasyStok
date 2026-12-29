@@ -8,7 +8,7 @@ import { useConviteDeRecompra } from '../../../aplicacao/conviteDeRecompra'
 import { falhaDeEscrita } from '../../../dominio/falha'
 import { AvisoDeFalha } from './AvisoDeFalha'
 import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
-import { contextoCadastro, obterCadastro, salvarCadastro, todosOsCadastros, useContextoVisualCadastro, useDesempenhoDosProdutos, useListaCadastros } from '../../../aplicacao/cadastros'
+import { contextoCadastro, obterCadastro, relerListas, salvarCadastro, todosOsCadastros, useContextoVisualCadastro, useDesempenhoDosProdutos, useListaCadastros } from '../../../aplicacao/cadastros'
 import { useFotoCliente } from '../../../aplicacao/useFotoCliente'
 import { useChegouNaTela } from '../../../hooks/useChegouNaTela'
 import { Avatar } from '../../../componentes/Avatar'
@@ -270,9 +270,9 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
     prepararReversao(tela === 'bancos' && anterior?.id && atual?.id === anterior.id && Number.isInteger(atual.revisao)
       ? { ...anterior, revisao: atual.revisao, requestId: crypto.randomUUID() } : null)
     definir({ editor: null }); aoFixarContexto(false); const volta = editor?.origemConversa ? ' Volte à conversa e confira o vínculo com a pessoa.' : ''
-    // #4133: com ela em outra tela, o aviso diz de quem é, para não parecer o cadastro que ela preenche agora.
-    const quem = naTela.current ? '' : atual?.nome?.trim()
-    anotarPendencia(aviso ? aviso + volta : null); if (!aviso) avisar(`${quem ? `Cadastro de ${quem} salvo.` : 'Cadastro salvo.'}${volta}`, { orienta: Boolean(volta) }); consulta.recarregar()
+    // #4133: com ela em outra tela, o aviso diz de quem é, para não parecer o cadastro que ela preenche agora. Editar volta sem corpo.
+    const quem = naTela.current ? '' : (atual?.nome ?? editor?.dados.nome)?.trim()
+    anotarPendencia(aviso ? aviso + volta : null); if (!aviso) avisar(`${quem ? `Cadastro de ${quem} salvo.` : 'Cadastro salvo.'}${volta}`, { orienta: Boolean(volta) }); relerListas(tela)
     relerConversasDoCliente(editor?.dados.id)
   }
   // #2495 (S2): inativar ou reativar fecha o editor, avisa e relê a lista (e as conversas desse cliente).

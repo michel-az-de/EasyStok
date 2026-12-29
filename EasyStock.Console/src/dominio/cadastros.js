@@ -96,9 +96,10 @@ export function telefoneNaTela(valor) {
   if (deFora || !nacional) return bruto
   return nacional.length > 11 ? bruto : mascaraTelefone(nacional)
 }
+// #4133: o número copiado do WhatsApp traz caractere invisível e hífen de outro tipo, que a API não tira (Telefone.cs).
+export const telefoneLimpo = (valor) => String(valor ?? '').replace(/\p{Cf}/gu, '').replace(/\p{Pd}/gu, '-').trim()
 export function telefoneParaApi(valor) {
-  // #4133: o número copiado do WhatsApp traz caractere invisível e hífen de outro tipo, que a API não tira (Telefone.cs).
-  const bruto = String(valor ?? '').replace(/\p{Cf}/gu, '').replace(/\p{Pd}/gu, '-').trim()
+  const bruto = telefoneLimpo(valor)
   if (!bruto) return null
   const digitos = bruto.replace(/\D/g, '')
   if (bruto.startsWith('+')) return `+${digitos}`

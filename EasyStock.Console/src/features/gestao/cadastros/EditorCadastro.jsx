@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { enderecoDeEntregaDoCadastro, erroDoEnderecoDoCadastro, erroDoTelefoneExtra, gravaEnderecoDoCadastro } from '../../../dominio/fichaCliente'
 import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, semConfirmacao as semResposta } from '../../../dominio/falha'
 import { avisoDeCelularBr, avisoDoDocumentoDoCadastro, erroDoDocumentoDoCadastro, erroDoEmailDoCadastro } from '../../../dominio/validacaoDoCadastro'
-import { adicionarEnderecoCliente, alternarAtividadeCadastro, buscarClientesParecidos, listarCategoriasCadastro, obterCadastro, salvarCadastro, useRelacionamentoCliente } from '../../../aplicacao/cadastros'
+import { adicionarEnderecoCliente, alternarAtividadeCadastro, buscarClientesParecidos, listarCategoriasCadastro, obterCadastro, relerListas, salvarCadastro, useRelacionamentoCliente } from '../../../aplicacao/cadastros'
 import { useSugestaoCadastro } from '../../../aplicacao/useSugestaoCadastro'
 import { useGravacaoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
 import { CampoArea, CampoTexto } from '../../../componentes/Campo'
@@ -223,7 +223,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       // #4133: vale também para quem saiu da tela antes da resposta: o que já foi salvo não fica como se faltasse salvar.
       // A pendência do endereço só aparece na lista: fora dela, o rascunho fica, e a pergunta do repetido não diz que nada foi salvo.
       if (montado.current || !aviso) aoSalvo({ anterior: inicial, atual, aviso })
-      else if (!id) aoMudar({ ...editor, envioSemResposta: true })
+      else if (!id) { aoMudar({ ...editor, envioSemResposta: true }); relerListas(tela) }
     } catch (e) {
       // O cadastro novo pode ter sido gravado sem a resposta chegar: daí em diante o repetido achado pode ser ele mesmo, e
       // "Nada foi salvo." seria mentira. Repetir o envio leva a mesma chave e não grava duas vezes. Mora no rascunho,

@@ -42,6 +42,8 @@ assert.equal(erroDoTelefoneExtra('3333-2222'), 'Telefone incompleto')
 assert.equal(erroDoTelefoneExtra('(11) 3333-2222'), null)
 assert.deepEqual(corpoDoTelefone(' (11) 3333-2222 ', false, 'E'), { empresaId: 'E', numero: '(11) 3333-2222', whatsapp: false })
 assert.deepEqual(corpoDoTelefone('11955554444', 'sim', 'E'), { empresaId: 'E', numero: '11955554444', whatsapp: true })
+// #4133: colado do WhatsApp, o número perde os caracteres invisíveis e o hífen de outro tipo.
+assert.equal(corpoDoTelefone('\u202a+55 11 98765\u20114321\u202c', true, 'E').numero, '+55 11 98765-4321')
 
 // Resumo de pedidos: contagem e o último, no fuso da loja.
 assert.deepEqual(resumoDePedidos({ orderCount: 0 }), { contagem: 'Nenhum pedido ainda', ultimo: null })

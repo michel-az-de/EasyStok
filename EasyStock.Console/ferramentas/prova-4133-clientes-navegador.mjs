@@ -54,6 +54,8 @@ async function abrir(largura) {
     }
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros', 'cardapio', 'financeiro', 'pedidos'].map((id) => ({ id, liberado: true })), acoes: ACOES })
     if (path === '/api/clientes') return ler('clientes', [ANA, BRUNO], { meta: { total: 2, totalCount: 2, page: 1, limit: 20, gastoTotalDaCarteira: 10000 } })
+    if (mock.fornecedor && path === '/api/fornecedores') return ler('fornecedores', [mock.fornecedor], { meta: { total: 1, totalCount: 1 } })
+    if (mock.fornecedor && path === `/api/fornecedores/${mock.fornecedor.id}`) return ok(mock.fornecedor)
     if (path === '/api/produtos' || path === '/api/fornecedores' || path === '/api/cadastros/contas-bancarias') return ler(path.split('/').at(-1), [], { meta: { total: 0, totalCount: 0 } })
     if (/^\/api\/clientes\/(ana|bruno)$/.test(path)) { const c = path.endsWith('ana') ? ANA : BRUNO; return ler('ficha', { cliente: c, enderecos: [], telefones: c === BRUNO ? [{ id: 'tel-bruno', numero: BRUNO.telefone, principal: true }] : mock.telefones ?? [], documentos: [], alteracoes: [] }) }
     if (path === `/api/atendimento/conversas/${CONVERSA.id}/dossie`) return ler('conversa', { cliente: { id: 'ana', nome: ANA.nome, telefone: ANA.telefone }, enderecos: [], tags: [], notas: [] })
@@ -404,7 +406,23 @@ for (const quando of ['longe da tela', 'com ela de volta']) caso(`R8 o envio que
   assert.equal(await page.getByRole('dialog').count(), 0, 'o cadastro já foi salvo: nada fica por salvar')
   assert.equal(posts(mock), 1)
 })
-caso('R8 endereço que não entrou com ela longe da tela: o rascunho fica e a pergunta não diz que nada foi salvo', 1440, async ({ page, mock }) => {
+// A edição do fornecedor volta sem corpo (204): o nome é o que ela salvou.
+caso('R8 fornecedor editado com ela em outra tela: o aviso diz de quem é', 1440, async ({ page, mock }) => {
+  let soltar
+  mock.fornecedor = { id: 'moinho', nome: 'Moinho Teste', ativo: true }; mock.escrita = { status: 204 }
+  mock.segura.escrita = new Promise((r) => { soltar = r })
+  await irPara(page, 'fornecedores')
+  await page.getByRole('button', { name: /Moinho Teste/ }).first().click()
+  const d = page.getByRole('dialog')
+  await campo(d, 'Nome').fill('Moinho Novo')
+  await botao(d, 'Salvar cadastro').click()
+  await ate(page, () => mock.gravacoes.length === 1, 'enviou')
+  await irPara(page, 'clientes')
+  await d.waitFor({ state: 'detached' })
+  soltar()
+  await page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Cadastro de Moinho Novo salvo.' }).waitFor()
+})
+for (const quando of ['longe da tela', 'com ela de volta']) caso(`R8 endereço que não entrou ${quando}: o rascunho fica e a pergunta não diz que nada foi salvo`, 1440, async ({ page, mock }) => {
   let soltar
   mock.busca.modo = 'ninguem'; mock.escrita = (path) => (path.endsWith('/enderecos') ? recusa(400) : CRIADA)
   mock.segura.escrita = new Promise((r) => { soltar = r })
@@ -415,11 +433,18 @@ caso('R8 endereço que não entrou com ela longe da tela: o rascunho fica e a pe
   await ate(page, () => posts(mock) === 1, 'enviou')
   await irPara(page, 'fornecedores')
   await d.waitFor({ state: 'detached' })
+  if (quando === 'com ela de volta') {
+    await irPara(page, 'clientes')
+    await d.waitFor()
+    await page.waitForTimeout(400)
+  }
+  const lidas = mock.lidos.clientes
   soltar()
   await ate(page, () => mock.gravacoes.some((g) => g.endsWith('/enderecos')), 'enviou o endereço')
+  if (quando === 'com ela de volta') await ate(page, () => mock.lidos.clientes > lidas, 'releu a lista atrás do rascunho')
   await page.waitForTimeout(400)
   mock.busca.modo = undefined
-  await irPara(page, 'clientes')
+  if (quando === 'longe da tela') await irPara(page, 'clientes')
   await botao(d, 'Salvar cadastro').click()
   await talvezSejaEste(d).waitFor()
   assert.equal(await perguntou(d).count(), 0, '"Nada foi salvo." não aparece')

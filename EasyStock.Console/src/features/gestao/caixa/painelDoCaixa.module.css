@@ -67,6 +67,10 @@
   /* O rótulo é mais largo que a coluna estreita: transborda por cima do vizinho, cujo rótulo some. */
   .hora { overflow: visible; margin-inline: calc(var(--e-1) * -1); }
   .agora + .coluna .hora, .coluna:has(+ .agora) .hora { visibility: hidden; }
+  /* #4133: com a média, a dica passa de cinco colunas estreitas: as cinco de cada ponta abrem para dentro, sem sair da tela. */
+  .coluna:nth-child(-n+5) .dica { left: 0; translate: 0 4px; }
+  .coluna:nth-last-child(-n+5) .dica { left: auto; right: 0; translate: 0 4px; }
+  .coluna:nth-child(-n+5):is(:hover, :focus-visible) .dica, .coluna:nth-last-child(-n+5):is(:hover, :focus-visible) .dica { translate: 0 0; }
 }
 
 /* --- Como entrou ----------------------------------------------------------------------------------- */
