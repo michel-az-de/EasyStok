@@ -99,6 +99,48 @@ Cada spec vira uma issue filha do #2171, worktree próprio, Red antes do Green, 
 - Risco: quebrar o sync do APK. Validação no laboratório com o APK no emulador antes do merge.
 - Aceite: label `aprovado`, testes de RLS e do Mobile verdes.
 
-## 4. Próxima rodada (sem execução agora)
+## 4. Segunda rodada (29/12/2026)
 
-Ordem sugerida quando as guardas fecharem: A5 (total dentro do agregado), A7 (ADR que substitui o 0013 e guarda de CT), M3 (estender a guarda de relógio a `UtcNow`), M8 (um formato de erro e remoção dos catches repetidos), A6 (dividir a Comanda por grupo de operação).
+Pedido do Felipe em 29/12: diagnóstico, banca de devs, clean code, idempotência e SOLID, com o inventário antes. O inventário medido, os achados da banca e o destino de cada um estão em `docs/dev/inventario-backend-2026-12-29.md` (#4140). Estas specs seguem as mesmas regras da seção 3: uma issue por spec, Red antes do Green, guarda executável com lista que só diminui e nenhum teste atual com asserção alterada.
+
+### S5. Dinheiro arredondado e status que baixa estoque, cada um com um dono só (#2373, `manutencao-testes-3` e `-4`, refactor, tier baixo por esta spec)
+
+- `Math.Round(valor, 2, MidpointRounding.AwayFromZero)` sobre dinheiro passa a `Dinheiro.Arredondar`. `Math.Round(valor, 2)`, sem o modo, também: hoje ele arredonda o meio centavo para o par, então o ticket médio do relatório pode sair um centavo abaixo do da tela de pedidos.
+- `SyncMutationDispatcher.StatusDescontaEstoque` pergunta a `PedidoStateMachine.ComEstoqueDescontado` em vez de repetir os três textos de status.
+- Guarda: teste de arquitetura que reprova arredondamento de 2 casas fora de `Dinheiro`, com lista por arquivo do que não é dinheiro (medida, taxa, percentual).
+- Fora: quantidade (3 casas), custo de insumo (6 casas), percentual (1 casa), centavos inteiros e os arquivos das PRs abertas.
+- Aceite: teste com meio centavo dando o mesmo ticket médio nos dois lugares; guarda verde.
+
+### S6. Relógio injetado onde ele já chega (M3, `manutencao-testes-7`, refactor, tier baixo por esta spec)
+
+- Nove arquivos do núcleo recebem `TimeProvider` e ainda leem `DateTime.UtcNow` (35 leituras): checkout, webhook do WhatsApp, middleware de idempotência, sync do aparelho e análises de estoque, entre outros. A leitura direta passa ao relógio que já está na classe.
+- Guarda: arquivo que recebe `TimeProvider` não lê `UtcNow`. É a primeira parte da M3; o resto (cerca de 700 leituras, metade no Domain) fica para depois.
+- Fora: criar injeção onde ela não existe.
+- Aceite: teste com relógio falso em pelo menos um ponto de cada classe da Application; guarda verde.
+
+### S7. Dependência que muda a conta não é opcional (A6, refactor, tier baixo por esta spec)
+
+- `SaldoFinanceiroPedido? saldos = null` aparece em 18 classes. Sem ela, a classe usa `pedido.TotalPago` e ignora estorno, cupom e baixa da conta a receber: são duas regras de "quanto já foi pago" no mesmo método, e só o teste usa a segunda. A dependência vira obrigatória e o ramo de reserva sai.
+- Guarda: por reflexão, `SaldoFinanceiroPedido` nunca é parâmetro opcional, e o número de dependências opcionais por classe da Application só diminui.
+- Fora: log, cache, métrica e aviso em tempo real opcionais, que não mudam resultado.
+- Aceite: nenhum `saldos is null` na Application; testes atuais montados com o saldo real sobre repositórios falsos, sem mudar asserção.
+
+### S8. Editar produto sem recriar as variações (`limpo-2` e `limpo-3` da banca, fix com divisão de método, tier baixo)
+
+- `AtualizarProdutoUseCase.ExecuteAsync` tem 307 linhas e complexidade 69. O PATCH com variações apaga e recria todas: com variação em uso, a chave estrangeira derruba a edição inteira, e o `catch` genérico devolve 409 com o texto do banco; sem uso, os Ids mudam e somem ficha e dimensões que a tela não manda.
+- A lista enviada passa a ser reconciliada com a atual (mesmo SKU; sem SKU, mesmo nome, cor e tamanho): atualiza, inclui e só apaga a que saiu, com a recusa que a rota avulsa já dá para variação em uso. O `catch` genérico sai.
+- O método se divide em validação, aplicação dos campos, variações e auditoria, na própria pasta de `Comandos`.
+- Guarda: o teto de linhas por método da Application só diminui.
+- Aceite: teste no Postgres com variação ligada a lote, que hoje falha.
+
+### S9. Toda escrita de dinheiro e de estoque declara como resiste à repetição (#917, fix com guarda, tier baixo)
+
+- O `IdempotencyMiddleware` só age nos prefixos de `ConfigurarRotasIdempotentes`, e só quando o cliente manda `Idempotency-Key`. As rotas de conta a pagar, conta a receber, reposição, estorno e lote ficaram fora.
+- Entram na lista as rotas cuja repetição refaz o efeito. O console passa a mandar a chave onde ela falta, pelo `chaveDeEnvio.js` que já existe.
+- Guarda: teste de arquitetura que percorre os POST dos controllers de dinheiro e de estoque e exige uma das duas coisas: prefixo coberto, ou entrada numa lista declarada com o motivo (estado atrás de trava, índice único).
+- Fora: índice único novo sem contar antes as duplicatas em produção, e as tabelas do espelho do aparelho.
+- Aceite: dois POST iguais com a mesma chave gravam uma conta só e devolvem a mesma resposta, com teste.
+
+## 5. Depois desta rodada
+
+A5 (total dentro do agregado), A7 (ADR que substitui o 0013 e guarda de CancellationToken), o resto da M3 (`UtcNow` no Domain), M8 (um formato de erro e remoção dos catches repetidos), A6 (dividir a Comanda por grupo de operação, #2298).
