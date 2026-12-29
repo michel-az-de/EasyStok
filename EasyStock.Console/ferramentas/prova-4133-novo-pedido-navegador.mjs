@@ -14,7 +14,12 @@ const FICHA = /A ficha do cliente não carregou/
 const SEM_ESCOLHA = 'Escolha o cliente para preencher o cadastro e o endereço.'
 const CARLA = { id: 'cli-1', revisao: 1, nome: 'Carla Souza', telefone: '', email: '', ativo: true, orderCount: 0, ehCliente: false }
 
+// Cada parte roda num processo próprio; a prova-4133-novo-pedido-cliente-navegador.mjs só escolhe a outra.
+const PARTES = { resposta: /^(segue: )?(N1|R11) /, cliente: /^(segue: )?N[234] / }
+const PARTE = process.env.PARTE_4133 ?? 'resposta'
 async function caso(nome, fn) {
+  assert.equal(Object.values(PARTES).filter((parte) => parte.test(nome)).length, 1, `${nome}: cada caso roda em uma parte, e só uma`)
+  if (!PARTES[PARTE].test(nome)) return
   const cenas = []
   const usar = async (feita) => {
     const a = await feita
@@ -329,6 +334,7 @@ const n4 = [
   }),
 ]
 
-// Três filas para caber no tempo do CI; o navegador é um só.
-await Promise.all([n1, n2n3, n4].map(async (fila) => { for (const rodar of fila) await rodar() }))
+// Três por vez para caber no tempo do CI; o navegador é um só.
+const fila = [...n1, ...n2n3, ...n4]
+await Promise.all([1, 2, 3].map(async () => { while (fila.length) await fila.shift()() }))
 await encerrar('ok prova-4133-novo-pedido-navegador: resposta perdida, aviso da ficha, celular sem cliente e nome no que não abriu')

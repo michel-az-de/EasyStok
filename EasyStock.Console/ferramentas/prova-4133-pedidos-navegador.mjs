@@ -72,8 +72,8 @@ async function abrirCena(largura) {
   page.on('pageerror', (e) => erros.push(e.message))
   return { contexto, page, mock, tocar: (alvo) => (toque ? alvo.tap() : alvo.click()) }
 }
-// Cada parte roda num processo próprio; a prova-4133-pedidos-telas-navegador.mjs só escolhe a outra.
-const PARTES = { pagamento: /^(P2|P4|P8|R\d)/, telas: /^P(1|3|5|6|7|9|10) / }
+// Cada parte roda num processo próprio; as prova-4133-pedidos-{conferencia,telas}-navegador.mjs só escolhem a sua.
+const PARTES = { pagamento: /^P(2|4|8)/, conferencia: /^R\d/, telas: /^P(1|3|5|6|7|9|10) / }
 const PARTE = process.env.PARTE_4133 ?? 'pagamento'
 const caso = async (nome, largura, fn) => {
   assert.equal(Object.values(PARTES).filter((parte) => parte.test(nome)).length, 1, `${nome}: cada caso roda em uma parte, e só uma`)
@@ -471,7 +471,8 @@ const C = [
 ]
 
 try {
-  await Promise.all([A, B, C, D].map(async (grupo) => { for (const rodar of grupo) await rodar() }))
+  const fila = [...D, ...A, ...B, ...C]
+  await Promise.all([1, 2, 3, 4].map(async () => { while (fila.length) await fila.shift()() }))
 } finally { await browser.close() }
 if (erros.length) console.log(`ERROS DE PÁGINA: ${[...new Set(erros)].join(' | ').slice(0, 400)}`)
 console.log(falhas.length ? `${falhas.length} falha(s)` : 'ok    4133 pedidos: navegador')

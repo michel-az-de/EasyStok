@@ -320,22 +320,23 @@ const desenho = async () => {
       await page.getByText('Ritmo do dia').first().waitFor()
     }
   }, { largura: 390, semGerencia: true, preso: true })
-  // A dica de cada hora abre para dentro: nas pontas do gráfico estreito ela não sai da tela nem alarga a página.
-  const horaAHora = Array.from({ length: 12 }, (_, i) => ({ ...linha(1234.56, 'pix'), hora: `${hoje}T${String(8 + i).padStart(2, '0')}:10:00-03:00` }))
-  for (const largura of [1440, 390]) await caso('Ritmo do dia: a dica de cada hora cabe na tela', async ({ page }) => {
+  // A dica de cada hora anda com a coluna, dentro do gráfico: não sai da tela nem alarga a página, sejam poucas ou muitas horas.
+  const porHora = (de, quantas) => Array.from({ length: quantas }, (_, i) => ({ ...linha(1234.56, 'pix'), hora: `${hoje}T${String(de + i).padStart(2, '0')}:10:00-03:00` }))
+  for (const [largura, de, quantas] of [[1440, 8, 12], [390, 8, 12], [390, 13, 5], [360, 8, 10]]) await caso(`Ritmo do dia com ${quantas} horas: a dica de cada uma cabe na tela`, async ({ page }) => {
     const horas = page.getByRole('group', { name: /^Entradas por hora/ }).getByRole('button')
     await horas.first().waitFor()
     await page.getByText(/Média de \d+ dias anteriores/).waitFor()
-    assert.ok(await horas.count() >= 12, 'uma barra por hora')
+    assert.equal(await horas.count(), quantas, 'uma barra por hora')
     const fora = []
     for (const hora of await horas.all()) {
       await hora.focus()
       await page.waitForTimeout(250)
-      const r = await hora.locator('[class*="dica"]').boundingBox()
-      if (r.x < 0 || r.x + r.width > largura) fora.push(`${await hora.getAttribute('aria-label')}: de ${Math.round(r.x)} a ${Math.round(r.x + r.width)}`)
+      const r = await hora.locator('[class*="dica"]').boundingBox(), coluna = await hora.boundingBox(), meio = coluna.x + coluna.width / 2
+      if (r.x < 0 || r.x + r.width > largura || r.x > meio || r.x + r.width < meio) fora.push(`${await hora.getAttribute('aria-label')}: de ${Math.round(r.x)} a ${Math.round(r.x + r.width)}`)
     }
-    assert.deepEqual(fora, [])
-  }, { largura, dia: { ...aberto({ vendas: true }), linhasExtras: horaAHora }, comMedia: true })
+    assert.deepEqual(fora, [], 'dentro da tela e por cima da própria coluna')
+    assert.equal(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth), 0, 'a tela não corre para o lado')
+  }, { largura, dia: { ...aberto({ vendas: true }), linhasExtras: porHora(de, quantas) }, comMedia: true })
 }
 
 try {

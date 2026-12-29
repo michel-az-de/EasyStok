@@ -82,8 +82,8 @@ async function abrir(largura) {
 const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })
 const casos = []
 const caso = (nome, largura, fn) => casos.push({ nome, largura, fn })
-// Duas partes para caber em 60 s cada; `SO` escolhe o caso em qualquer uma.
-const PARTES = { cadastro: /^(segue: )?(C[123]|R8) /, ficha: /^(segue: )?(C[45678]|R7|R9|R10|R12) / }
+// Cada parte roda num processo próprio, para caber no tempo do CI; `SO` escolhe o caso em qualquer uma.
+const PARTES = { cadastro: /^(segue: )?C[123] /, conferencia: /^(segue: )?R(8|9|10|12) /, ficha: /^(segue: )?(C[45678]|R7) / }
 const PARTE = process.env.PARTE_4133 ?? 'cadastro'
 async function rodar({ nome, largura, fn }, ordem) {
   assert.equal(Object.values(PARTES).filter((parte) => parte.test(nome)).length, 1, `${nome}: cada caso roda em uma parte, e só uma`)
@@ -448,6 +448,25 @@ for (const quando of ['longe da tela', 'com ela de volta']) caso(`R8 endereço q
   await botao(d, 'Salvar cadastro').click()
   await talvezSejaEste(d).waitFor()
   assert.equal(await perguntou(d).count(), 0, '"Nada foi salvo." não aparece')
+})
+// Na edição, o que já foi salvo também aparece na lista quando só o endereço é recusado.
+caso('R8 endereço recusado na edição, com ela de volta: a lista relê', 1440, async ({ page, mock }) => {
+  let soltar
+  mock.escrita = (path) => (path.endsWith('/enderecos') ? recusa(400) : { json: { data: { ...ANA, revisao: 2 } } })
+  mock.segura.escrita = new Promise((r) => { soltar = r })
+  const d = await editar(page)
+  await d.getByLabel(/^Endereço/).first().fill('Rua das Flores, 100, Pinheiros, 05422-010')
+  await botao(d, 'Salvar cadastro').click()
+  await ate(page, () => mock.gravacoes.length === 1, 'enviou')
+  await irPara(page, 'fornecedores')
+  await d.waitFor({ state: 'detached' })
+  await irPara(page, 'clientes')
+  await d.waitFor()
+  await page.waitForTimeout(400)
+  const lidas = mock.lidos.clientes
+  soltar()
+  await ate(page, () => mock.gravacoes.some((g) => g.endsWith('/enderecos')), 'enviou o endereço')
+  await ate(page, () => mock.lidos.clientes > lidas, 'releu a lista atrás do rascunho')
 })
 caso('R8 recusa 400 no primeiro envio: o segundo pergunta de novo', 1440, async (cena) => {
   const d = await falhaDoPrimeiroEnvio(cena, recusa(400))

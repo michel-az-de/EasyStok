@@ -223,7 +223,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       // #4133: vale também para quem saiu da tela antes da resposta: o que já foi salvo não fica como se faltasse salvar.
       // A pendência do endereço só aparece na lista: fora dela, o rascunho fica, e a pergunta do repetido não diz que nada foi salvo.
       if (montado.current || !aviso) aoSalvo({ anterior: inicial, atual, aviso })
-      else if (!id) { aoMudar({ ...editor, envioSemResposta: true }); relerListas(tela) }
+      else { if (!id) aoMudar({ ...editor, envioSemResposta: true }); relerListas(tela) }
     } catch (e) {
       // O cadastro novo pode ter sido gravado sem a resposta chegar: daí em diante o repetido achado pode ser ele mesmo, e
       // "Nada foi salvo." seria mentira. Repetir o envio leva a mesma chave e não grava duas vezes. Mora no rascunho,
