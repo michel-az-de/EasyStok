@@ -18,13 +18,17 @@ namespace EasyStock.Infra.Postgre.Notifications.Dispatcher;
 /// Implementa <see cref="INotificacoesDispatcherOrchestrator"/> e <see cref="INotificationDispatcher"/> com a mesma
 /// rodada. Padrão da S39 (<c>MensagensProgramadasBackgroundService</c>):
 /// <list type="number">
-/// <item>escopo A, com o bypass de RLS ligado pela porta <see cref="IRowLevelSecurityBypass"/> ANTES de qualquer
-/// conexão (o interceptor lê a flag na abertura), numa transação curta: reserva as <c>Pendente</c> elegíveis com
-/// <c>FOR UPDATE SKIP LOCKED</c>, passa-as para <c>EmEnvio</c> com lease e devolve só <c>(Id, EmpresaId, Canal)</c>;</item>
-/// <item>por mensagem, um escopo de DI novo com o tenant da empresa fixado antes da primeira conexão e um
+/// <item>uma vez por rodada, com o bypass de RLS ligado pela porta <see cref="IRowLevelSecurityBypass"/> ANTES de
+/// qualquer conexão (o interceptor lê a flag na abertura), numa transação curta: expira as <c>Pendente</c> vencidas e
+/// reclama os leases vencidos;</item>
+/// <item>por mensagem, noutro escopo com bypass e transação curta: reserva UMA <c>Pendente</c> elegível com
+/// <c>FOR UPDATE SKIP LOCKED</c>, passa-a para <c>EmEnvio</c> com lease e devolve só <c>(Id, EmpresaId, Canal)</c>;</item>
+/// <item>em seguida, um escopo de DI novo com o tenant da empresa fixado antes da primeira conexão e um
 /// <c>try/catch</c> próprio: a falha de uma mensagem vira <c>Falhado</c> com motivo (ou <c>Indeterminado</c>) e nunca
-/// para o lote.</item>
+/// para a rodada.</item>
 /// </list>
+/// Reservar uma por vez e terminá-la mesmo na parada do processo é o que não deixa mensagem presa em <c>EmEnvio</c> num
+/// reinício (#4144): o token do host só é olhado entre uma mensagem e outra.
 /// Sem advisory lock: <c>SKIP LOCKED</c> mais o lease dão a exclusão entre réplicas. <c>ShardKey</c> e o parâmetro de
 /// shards ficam só por compatibilidade e são ignorados. Métricas via <see cref="Meter"/> (OTel-compatível).
 /// </summary>
@@ -36,28 +40,22 @@ public sealed class NotificacoesDispatcherOrchestrator(
     private static readonly Meter NotifMeter = new("EasyStock.Notifications", "1.0");
     private static readonly Counter<long> SentCounter = NotifMeter.CreateCounter<long>("notifications.sent", "notifications", "Total de notificações enviadas com sucesso");
     private static readonly Counter<long> FailedCounter = NotifMeter.CreateCounter<long>("notifications.failed", "notifications", "Total de notificações com falha");
-    private static readonly Histogram<long> BatchSizeHistogram = NotifMeter.CreateHistogram<long>("dispatcher.batch.size", "notifications", "Tamanho do batch processado por rodada");
+    private static readonly Histogram<long> BatchSizeHistogram = NotifMeter.CreateHistogram<long>("dispatcher.batch.size", "notifications", "Mensagens processadas por rodada");
     private static readonly Histogram<double> OutboxLagHistogram = NotifMeter.CreateHistogram<double>("outbox.lag.seconds", "s", "Atraso entre criação e envio da mensagem outbox");
     private static readonly Histogram<double> RunDuration = NotifMeter.CreateHistogram<double>(
         "notifications.dispatcher.run.duration", "ms", "Duração de 1 rodada completa do dispatcher");
 
-    /// <summary>Teto de lotes por rodada: o loop do host precisa voltar a respirar (cancelamento, heartbeat).</summary>
+    /// <summary>Teto de lotes por rodada (em mensagens, vezes o batch): o loop do host precisa voltar a respirar.</summary>
     private const int MaxLotesPorRodada = 20;
 
-    /// <summary>Teto de mensagens expiradas por grupo de prazo em cada reserva; a rodada seguinte continua o resto.</summary>
+    /// <summary>Teto de mensagens expiradas por grupo de prazo por passada.</summary>
     private const int LimiteExpiracaoPorPrazo = 500;
 
-    /// <summary>Teto de leases vencidos reclamados em cada reserva.</summary>
-    private const int LimiteLeasesPorReserva = 500;
+    /// <summary>Teto de leases vencidos reclamados em cada rodada.</summary>
+    private const int LimiteLeasesPorRodada = 500;
 
     /// <summary>Mensagem reservada pelo claim: o mínimo para abrir o escopo da empresa e reler a linha.</summary>
     private sealed record MensagemReservada(Guid EmpresaId, Guid Id, CanalNotificacao Canal);
-
-    /// <summary>O que a reserva devolve: as mensagens a enviar e as que expiraram por prazo nela (#2875).</summary>
-    private sealed record Reserva(IReadOnlyList<MensagemReservada> Mensagens, IReadOnlyList<NotificacaoExpirada> Expiradas)
-    {
-        public static readonly Reserva Vazia = new([], []);
-    }
 
     /// <summary>O que o escopo da mensagem já fez, para a falha saber se o canal chegou a ser chamado.</summary>
     private sealed class EstadoDoItem
@@ -82,22 +80,20 @@ public sealed class NotificacoesDispatcherOrchestrator(
         var total = 0;
         try
         {
-            for (var lote = 0; lote < MaxLotesPorRodada && !ct.IsCancellationRequested; lote++)
+            if (ct.IsCancellationRequested || !await PrepararRodadaAsync(ct)) return 0;
+
+            while (total < MaxLotesPorRodada * batchSize && !ct.IsCancellationRequested)
             {
-                var reserva = await ReservarAsync(batchSize, ct);
-                var reservadas = reserva.Mensagens;
-                if (reservadas.Count == 0) break;
+                // Sem o token do host: parar entre reservar e enviar deixaria a mensagem presa em EmEnvio (#4144).
+                if (await ReservarProximaAsync() is not { } reservada) break;
+                await ProcessarItemAsync(reservada, CancellationToken.None);
+                total++;
+            }
 
-                foreach (var reservada in reservadas)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    await ProcessarItemAsync(reservada, ct);
-                }
-
-                total += reservadas.Count;
-                BatchSizeHistogram.Record(reservadas.Count);
-                logger.LogInformation("Dispatcher: processadas {Count} mensagens.", reservadas.Count);
-                if (reservadas.Count < batchSize) break;
+            if (total > 0)
+            {
+                BatchSizeHistogram.Record(total);
+                logger.LogInformation("Dispatcher: processadas {Count} mensagens.", total);
             }
 
             return total;
@@ -110,15 +106,14 @@ public sealed class NotificacoesDispatcherOrchestrator(
     }
 
     /// <summary>
-    /// Passo 1 (cross-tenant): o bypass entra pela porta antes de qualquer conexão. Sem mensagem aberta no outbox
-    /// (<see cref="IOutboxNotificacaoRepository.ExisteMensagemAbertaAsync"/>) devolve vazio sem abrir transação (#1566).
-    /// Havendo, tudo roda numa transação curta, sem retentativa (o bloco não é idempotente):
-    /// (a) expira o outbox <c>Pendente</c> além do prazo do tipo, para o
-    /// backlog velho nunca ficar elegível; (b) reclama o <c>EmEnvio</c> com lease vencido (e-mail volta a <c>Pendente</c>,
-    /// WhatsApp e SMS viram <c>Indeterminado</c>); (c) reserva as elegíveis. Devolve só ids: as linhas são relidas no
-    /// escopo da empresa.
+    /// Passo 1 (cross-tenant), uma vez por rodada: o bypass entra pela porta antes de qualquer conexão. Sem mensagem
+    /// aberta no outbox (<see cref="IOutboxNotificacaoRepository.ExisteMensagemAbertaAsync"/>) devolve <c>false</c> sem
+    /// abrir transação (#1566). Havendo, numa transação curta, sem retentativa (o bloco não é idempotente):
+    /// (a) expira o outbox <c>Pendente</c> além do prazo do tipo, para o backlog velho nunca ficar elegível;
+    /// (b) reclama o <c>EmEnvio</c> com lease vencido (e-mail volta a <c>Pendente</c>, WhatsApp e SMS viram
+    /// <c>Indeterminado</c>).
     /// </summary>
-    private async Task<Reserva> ReservarAsync(int batchSize, CancellationToken ct)
+    private async Task<bool> PrepararRodadaAsync(CancellationToken ct)
     {
         using var scope = serviceProvider.CreateScope();
         var sp = scope.ServiceProvider;
@@ -127,40 +122,58 @@ public sealed class NotificacoesDispatcherOrchestrator(
         var unitOfWork = sp.GetRequiredService<IUnitOfWork>();
         var politica = sp.GetRequiredService<PoliticaValidadeNotificacao>();
 
-        // #1566: o loop acorda a cada 10 s. Sem nenhuma Pendente ou EmEnvio os três passos abaixo não têm o que fazer
-        // (expiração e reserva só leem Pendente; a reclamação de lease, só EmEnvio): uma consulta e o wakeup acaba.
-        if (!await outboxRepo.ExisteMensagemAbertaAsync(ct)) return Reserva.Vazia;
+        // #1566: o loop acorda a cada 10 s. Sem nenhuma Pendente ou EmEnvio não há o que expirar, reclamar nem
+        // reservar: uma consulta e o wakeup acaba.
+        if (!await outboxRepo.ExisteMensagemAbertaAsync(ct)) return false;
 
         return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
         {
-            var expiradas = await outboxRepo.ExpirarPendentesAsync(politica, LimiteExpiracaoPorPrazo, token);
-            var reclamadas = await outboxRepo.ReclamarLeasesVencidosAsync(LimiteLeasesPorReserva, token);
-            if (expiradas.Count + reclamadas > 0)
+            var expiradas = 0;
+            int nestaPassada;
+            // Até esgotar: a reserva vem depois e não pode alcançar o backlog vencido que passou do teto.
+            do
             {
-                // Grava antes de reservar: a reserva lê o banco e as mensagens devolvidas à fila precisam estar lá.
-                await unitOfWork.CommitAsync();
-                logger.LogWarning("Dispatcher: {Expiradas} mensagens expiradas por prazo e {Reclamadas} reclamadas por lease vencido.",
-                    expiradas.Count, reclamadas);
-            }
+                nestaPassada = (await outboxRepo.ExpirarPendentesAsync(politica, LimiteExpiracaoPorPrazo, token)).Count;
+                if (nestaPassada > 0) await unitOfWork.CommitAsync();
+                expiradas += nestaPassada;
+            } while (nestaPassada >= LimiteExpiracaoPorPrazo);
 
-            var mensagens = await outboxRepo.ReservarParaEnvioAsync(batchSize, token);
+            var reclamadas = await outboxRepo.ReclamarLeasesVencidosAsync(LimiteLeasesPorRodada, token);
             await unitOfWork.CommitAsync();
-            return new Reserva(mensagens.Select(m => new MensagemReservada(m.EmpresaId, m.Id, m.Canal)).ToList(), expiradas);
+            if (expiradas + reclamadas > 0)
+                logger.LogWarning("Dispatcher: {Expiradas} mensagens expiradas por prazo e {Reclamadas} reclamadas por lease vencido.",
+                    expiradas, reclamadas);
+            return true;
         }, ct);
     }
 
-    /// <summary>Passo 2: escopo da empresa com <c>try/catch</c> próprio. Nunca lança, salvo cancelamento do host.</summary>
+    /// <summary>
+    /// Passo 2: reserva a próxima mensagem elegível, também com bypass e transação curta. Devolve só ids: a linha é
+    /// relida no escopo da empresa.
+    /// </summary>
+    private async Task<MensagemReservada?> ReservarProximaAsync()
+    {
+        using var scope = serviceProvider.CreateScope();
+        var sp = scope.ServiceProvider;
+        using var _ = sp.GetRequiredService<IRowLevelSecurityBypass>().Begin();
+        var outboxRepo = sp.GetRequiredService<IOutboxNotificacaoRepository>();
+        var unitOfWork = sp.GetRequiredService<IUnitOfWork>();
+
+        return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            var mensagens = await outboxRepo.ReservarParaEnvioAsync(1, token);
+            await unitOfWork.CommitAsync();
+            return mensagens.Select(m => new MensagemReservada(m.EmpresaId, m.Id, m.Canal)).SingleOrDefault();
+        }, CancellationToken.None);
+    }
+
+    /// <summary>Passo 3: escopo da empresa com <c>try/catch</c> próprio. Nunca lança.</summary>
     private async Task ProcessarItemAsync(MensagemReservada reservada, CancellationToken ct)
     {
         var estado = new EstadoDoItem();
         try
         {
             await ProcessarNoEscopoDaEmpresaAsync(reservada, estado, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // Shutdown: a mensagem segue EmEnvio e o lease devolve (ou fecha) na rodada seguinte.
-            throw;
         }
         catch (Exception ex)
         {

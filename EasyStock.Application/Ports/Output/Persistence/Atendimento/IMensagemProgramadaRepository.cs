@@ -23,4 +23,10 @@ public interface IMensagemProgramadaRepository
     /// dois disparadores de mandarem a mesma mensagem.
     /// </summary>
     Task<IReadOnlyList<MensagemProgramada>> ListarVencidasComLockAsync(DateTime agoraUtc, int limite, CancellationToken ct = default);
+
+    /// <summary>
+    /// #4144 (cross-tenant, com bypass de RLS): em <see cref="SituacaoMensagemProgramada.Enviando"/> desde
+    /// <paramref name="reservadasAte"/> ou antes, travadas com <c>FOR UPDATE SKIP LOCKED</c>. Tem que rodar em transação.
+    /// </summary>
+    Task<IReadOnlyList<MensagemProgramada>> ListarEnviandoSemDesfechoComLockAsync(DateTime reservadasAte, int limite, CancellationToken ct = default);
 }

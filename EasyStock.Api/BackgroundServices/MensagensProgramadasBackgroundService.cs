@@ -49,6 +49,16 @@ public sealed class MensagensProgramadasBackgroundService(
     /// </summary>
     private async Task RodadaAsync(CancellationToken ct)
     {
+        // #4144: o que o processo anterior deixou em Enviando vira falha; nunca é reenviado.
+        using (var scope = serviceProvider.CreateScope())
+        {
+            using var _ = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().UseRowLevelSecurityBypass();
+            var encerradas = await scope.ServiceProvider.GetRequiredService<EncerrarProgramadasSemDesfechoUseCase>()
+                .ExecuteAsync(LotePorRodada, ct);
+            if (encerradas > 0)
+                logger.LogWarning("Mensagens programadas sem desfecho encerradas como falha: {Quantidade}.", encerradas);
+        }
+
         for (var i = 0; i < LotePorRodada; i++)
         {
             MensagemReservada? reservada;
