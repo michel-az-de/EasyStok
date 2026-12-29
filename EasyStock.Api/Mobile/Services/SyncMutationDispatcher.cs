@@ -513,9 +513,9 @@ public class SyncMutationDispatcher(
     /// movimento e o manda em "stock.delta" (ou no saldo absoluto, se for aparelho antigo);
     /// descontar aqui de novo deixava o servidor uma venda abaixo do aparelho.
     /// </summary>
-    /// <summary>Status do Order mobile em que o estoque já foi descontado (espelha StatusPedido.ComEstoqueDescontado).</summary>
+    /// <summary>Status do Order mobile em que o estoque já foi descontado. Quem decide é o domínio (#2373).</summary>
     public static bool StatusDescontaEstoque(string status)
-        => status is "pronto" or "saiu_para_entrega" or "entregue";
+        => StatusPedidoMapper.TryParse(status, out var s) && PedidoStateMachine.DescontaEstoque(s);
 
     /// <param name="oldStatus">Status que o servidor tinha; null quando o pedido nasce neste envio.</param>
     /// <param name="lojaDoPedido">Loja do pedido (a do aparelho que o criou): é do estoque dela que a venda sai.</param>

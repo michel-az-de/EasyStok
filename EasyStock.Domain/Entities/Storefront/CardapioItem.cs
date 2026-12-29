@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EasyStock.Domain.Enums.Storefront;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Domain.Entities.Storefront;
 
@@ -308,7 +309,7 @@ public class CardapioItem
 
         // BUG-010: moeda com no máximo 2 casas (a coluna decimal(10,2) arredonda; tornamos explícito).
         // #3477: arredonda antes de validar; senão 0,001 passava e era gravado como R$ 0,00.
-        precoEmReais = Math.Round(precoEmReais, 2, MidpointRounding.AwayFromZero);
+        precoEmReais = Dinheiro.Arredondar(precoEmReais);
 
         if (precoEmReais <= 0m)
             throw new RegraDeDominioVioladaException(
@@ -539,7 +540,7 @@ public class CardapioItem
                     $"Preço do storefront não pode ser negativo (recebido: R$ {precoStorefront.Value:0.00}).");
             // #2002 comanda-05: como no cadastro (CriarAvulso), o preço gravado vale mais que zero.
             // #3477: o que vale é o arredondado, o que a coluna grava.
-            var preco = Math.Round(precoStorefront.Value, 2, MidpointRounding.AwayFromZero);
+            var preco = Dinheiro.Arredondar(precoStorefront.Value);
             if (preco == 0m)
                 throw new RegraDeDominioVioladaException("Preço do storefront deve ser maior que zero.");
             if (preco > 999_999.99m)

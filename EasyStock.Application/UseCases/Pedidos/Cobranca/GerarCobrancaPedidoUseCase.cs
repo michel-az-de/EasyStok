@@ -8,6 +8,7 @@ using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Exceptions.Storefront;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Domain.ValueObjects.Pix;
 
 namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
@@ -357,7 +358,7 @@ public sealed class GerarCobrancaPedidoUseCase(
         if (item.Quantidade == decimal.Truncate(item.Quantidade))
             return new PreferenceItemCommand(titulo, (int)item.Quantidade, item.PrecoUnitario);
 
-        var subtotal = Math.Round(item.Quantidade * item.PrecoUnitario, 2, MidpointRounding.AwayFromZero);
+        var subtotal = Dinheiro.Arredondar(item.Quantidade * item.PrecoUnitario);
         return new PreferenceItemCommand(titulo, 1, subtotal);
     }
 

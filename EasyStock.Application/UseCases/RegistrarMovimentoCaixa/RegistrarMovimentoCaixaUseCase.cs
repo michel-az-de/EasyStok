@@ -2,6 +2,7 @@ using EasyStock.Application.UseCases.AbrirCaixa;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.ObterCaixaDia;
 using EasyStock.Domain.Financeiro;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.RegistrarMovimentoCaixa;
 
@@ -68,7 +69,7 @@ public class RegistrarMovimentoCaixaUseCase(
         if (origem != "mobile" && MetodosPagamentoCaixa.EhIfood(cmd.Metodo))
             throw new UseCaseValidationException("O pagamento do iFood não é lançamento de caixa: o iFood repassa o valor à loja.");
         // O mobile envia fato já gravado no aparelho: arredonda em vez de recusar, para a mutação não virar rejeição permanente.
-        if (origem == "mobile") cmd = cmd with { Valor = decimal.Round(cmd.Valor, 2, MidpointRounding.AwayFromZero) };
+        if (origem == "mobile") cmd = cmd with { Valor = Dinheiro.Arredondar(cmd.Valor) };
         // #1776 (item 12): texto maior que a coluna estourava no banco (500). Quem digita recebe 400 claro; o app corta,
         // como arredonda o valor, para o fato já gravado no aparelho não virar rejeição permanente.
         cmd = origem == "mobile"

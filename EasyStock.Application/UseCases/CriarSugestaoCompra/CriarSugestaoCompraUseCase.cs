@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Integration;
+using EasyStock.Domain.ValueObjects;
 using FornecedorEntity = EasyStock.Domain.Entities.Fornecedor;
 using PedidoFornecedorEntity = EasyStock.Domain.Entities.PedidoFornecedor;
 using PedidoFornecedorItemEntity = EasyStock.Domain.Entities.PedidoFornecedorItem;
@@ -81,8 +82,7 @@ public class CriarSugestaoCompraUseCase(
             {
                 // Arredonda como a coluna numeric(18,2): sem isso a resposta e o aviso ao fornecedor
                 // mostravam 15,28125 enquanto o banco guardava 15,28.
-                decimal valorEstimado = Math.Round(
-                    grupo.Itens.Sum(i => i.Quantidade * i.CustoUnitario), 2, MidpointRounding.AwayFromZero);
+                decimal valorEstimado = Dinheiro.Arredondar(grupo.Itens.Sum(i => i.Quantidade * i.CustoUnitario));
 
                 var pf = new PedidoFornecedorEntity
                 {

@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Domain.ValueObjects;
 using DomainPedido = EasyStock.Domain.Entities.Pedido;
 using StorefrontEntity = EasyStock.Domain.Entities.Storefront.Storefront;
 
@@ -51,7 +52,7 @@ public static class DescontoPrimeiroPedido
             || !await NumeroElegivelAsync(pedidos, storefront.EmpresaId, chave, ct))
             throw new DescontoPrimeiroPedidoIndisponivelException();
         var desconto = DomainPedido.DescontoDe(subtotalDosPratos, percentual);
-        if (descontoVisto is { } visto && decimal.Round(visto, 2) != desconto)
+        if (descontoVisto is { } visto && Dinheiro.Arredondar(visto) != desconto)
             throw new DescontoPrimeiroPedidoIndisponivelException(desconto);
         return percentual;
     }
