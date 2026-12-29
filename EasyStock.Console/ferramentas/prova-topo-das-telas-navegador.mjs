@@ -57,6 +57,8 @@ const contextos = new Map()
 for (const [aparelho, [[largura, altura]]] of Object.entries(LARGURAS)) {
   const movel = largura <= 640
   const contexto = await browser.newContext({ viewport: { width: largura, height: altura }, isMobile: movel, hasTouch: movel, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', serviceWorkers: 'block' })
+  // #4131: seis páginas abrem juntas; na máquina lenta do CI uma delas passou dos 30 s do padrão.
+  contexto.setDefaultNavigationTimeout(60000)
   await contexto.addInitScript((s) => sessionStorage.setItem('easystok.sessao', s), sessao(movel))
   await contexto.route('**/api/**', (route) => {
     const caminho = new URL(route.request().url()).pathname
