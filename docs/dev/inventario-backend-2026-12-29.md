@@ -47,7 +47,7 @@ Linha de base antes de mexer: build Release sem erro; 12.652 testes sem banco ve
 | Bloco | Alvo | Princípio | Achados | Issue | Tier |
 |---|---|---|---|---|---|
 | 1 | Toda gravação no Caixa atrás da trava do dia; estorno de parcela com um ajudante só para os dois lados; releitura da conta a pagar | Idempotência, DRY | `solid-2`, parte de `http-1`, `manutencao-testes-5` e `-10` | #378 | baixo |
-| 2 | Conta e baixa com chave de repetição; baixa repetida devolve o mesmo pagamento; segunda abertura do dia recusada; todo POST de dinheiro e estoque declara a própria proteção | Idempotência | `http-1`, `http-2`, `http-3` | #917 (S9) | baixo |
+| 2 | Conta e baixa com chave de repetição; baixa repetida devolve o mesmo pagamento; todo POST de dinheiro e estoque declara a própria proteção | Idempotência | `http-1`, `http-2`, `http-3` | #917 (S9) | baixo |
 | 3 | `Dinheiro.Arredondar` e status que baixa estoque com um dono só | DRY | `manutencao-testes-3` e `-4` | #2373 (S5) | baixo |
 | 4 | Relógio injetado onde ele já chega | Testabilidade, DIP | `manutencao-testes-7` | #4141 (S6) | baixo |
 | 5 | `SaldoFinanceiroPedido` obrigatório | DIP, uma regra só | A6 | #4142 (S7) | baixo |
@@ -102,7 +102,7 @@ São 329 rotas POST. O middleware de `Idempotency-Key` cobre 113, por prefixo, e
 | `.../parcelas/{id}/pagamentos` | Referência única; baixa parcial sem referência entra duas vezes | Console, Web | bloco 2 |
 | `contas-*`: emitir, cancelar, nova parcela, estornar | Estado e controle de versão; estorno atrás de trava (bloco 1) | Console, Web | coberto |
 | `contas-a-receber/.../pix` | Devolve a cobrança válida; duas ao mesmo tempo não | Web | #2110, antes de ligar o provedor |
-| `caixa/abrir` | Nada: a segunda abertura do dia soma no saldo inicial | Web | bloco 2 |
+| `caixa/abrir` | Índice único por loja e dia: a segunda abertura é recusada | Web | coberto |
 | `caixa/fechar` | Estado, trava e índice único | Console, Web | coberto |
 | `estoque/reposicao`, `lotes` (criar) e `lotes/{id}/itens` | Nada | Web | #917: precisa de chave gerada no formulário do Web |
 | `estoque/estorno/{id}` | Estado, com a linha travada | Console, Web | coberto |
