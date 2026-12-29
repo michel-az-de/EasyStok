@@ -227,7 +227,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       // O cadastro novo pode ter sido gravado sem a resposta chegar: daí em diante o repetido achado pode ser ele mesmo, e
       // "Nada foi salvo." seria mentira. Repetir o envio leva a mesma chave e não grava duas vezes. Mora no rascunho,
       // que continua aqui quando ela sai da tela e volta.
-      if (!id && semResposta(e)) aoMudar(atual => atual && { ...atual, envioSemResposta: true })
+      if (!id && semResposta(e)) aoMudar({ ...editor, envioSemResposta: true })
       if (!montado.current) return
       const semConfirmacao = bloqueiaRepeticaoDoCadastro(tela, dados, e)
       const conflitoCliente = e.status === 409 && tela === 'clientes' && id
