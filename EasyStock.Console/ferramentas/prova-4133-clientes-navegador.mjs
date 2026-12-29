@@ -41,7 +41,8 @@ async function abrir(largura) {
       mock.gravacoes.push(`${metodo} ${path}`)
       mock.chaves.push(req.headers()['idempotency-key'])
       await mock.segura.escrita
-      return mock.escrita === 'queda' ? route.abort() : route.fulfill(mock.escrita)
+      const resposta = typeof mock.escrita === 'function' ? mock.escrita(path) : mock.escrita
+      return resposta === 'queda' ? route.abort() : route.fulfill(resposta)
     }
     if (path === '/api/clientes' && url.searchParams.get('pageSize') === '10' && url.searchParams.get('search')) {
       const { atraso, modo } = mock.busca
@@ -106,6 +107,8 @@ const ate = async (page, condicao, mensagem) => {
   assert.ok(condicao(), mensagem)
 }
 const focado = (alvo) => alvo.evaluate((el) => el === document.activeElement)
+const irPara = (page, tela) => page.evaluate((h) => { window.location.hash = h }, `#/m/cadastros/${tela}`)
+const CRIADA = { json: { data: { id: 'carla', nome: 'Carla Teste', revisao: 1 } } }
 const novo = async (page, nome = 'Carla Teste') => {
   await botao(page, 'Novo cliente').click()
   const d = page.getByRole('dialog', { name: 'Novo cliente', exact: true }); await d.waitFor()
@@ -328,7 +331,7 @@ const falhaDoPrimeiroEnvio = async ({ page, mock }, resposta) => {
   await d.getByRole('alert').filter({ hasText: /salvo/ }).waitFor()
   assert.equal(posts(mock), 1)
   // Agora a busca acha o número (o registro que o primeiro envio pode ter gravado): redigitar refaz a busca.
-  mock.busca.modo = undefined; mock.escrita = { json: { data: { id: 'carla', nome: 'Carla Teste', revisao: 1 } } }
+  mock.busca.modo = undefined; mock.escrita = CRIADA
   await campo(d, 'Telefone').fill('')
   await campo(d, 'Telefone').fill(DA_ANA)
   await d.getByText(EXISTE, { exact: true }).waitFor()
@@ -356,7 +359,6 @@ caso('R8 uma recusa no meio não apaga a dúvida do primeiro envio', 1440, async
 })
 // O envio cai antes ou depois de ela sair da tela; nos dois, voltar ao rascunho não pode dizer que nada foi salvo.
 for (const quando of ['antes', 'depois']) caso(`R8 o envio que cai ${quando} de sair da tela não é esquecido na volta`, 1440, async ({ page, mock }) => {
-  const irPara = (tela) => page.evaluate((h) => { window.location.hash = h }, `#/m/cadastros/${tela}`)
   let soltar
   mock.busca.modo = 'ninguem'; mock.escrita = 'queda'
   if (quando === 'depois') mock.segura.escrita = new Promise((r) => { soltar = r })
@@ -365,16 +367,55 @@ for (const quando of ['antes', 'depois']) caso(`R8 o envio que cai ${quando} de 
   await botao(d, 'Salvar cadastro').click()
   await ate(page, () => posts(mock) === 1, 'enviou')
   if (quando === 'antes') await d.getByRole('alert').filter({ hasText: /salvo/ }).waitFor()
-  await irPara('fornecedores')
+  await irPara(page, 'fornecedores')
   await d.waitFor({ state: 'detached' })
   soltar?.()
   await page.waitForTimeout(400)
   mock.busca.modo = undefined
-  await irPara('clientes')
+  await irPara(page, 'clientes')
   await botao(d, 'Salvar cadastro').click()
   await talvezSejaEste(d).waitFor()
   assert.equal(await perguntou(d).count(), 0, '"Nada foi salvo." não aparece')
   assert.equal(posts(mock), 1, 'nada enviado antes da resposta')
+})
+for (const quando of ['longe da tela', 'com ela de volta']) caso(`R8 o envio que dá certo ${quando} avisa e não fica por salvar`, 1440, async ({ page, mock }) => {
+  let soltar
+  mock.busca.modo = 'ninguem'; mock.escrita = CRIADA
+  mock.segura.escrita = new Promise((r) => { soltar = r })
+  const d = await novo(page)
+  await campo(d, 'Telefone').fill(DA_ANA)
+  await botao(d, 'Salvar cadastro').click()
+  await ate(page, () => posts(mock) === 1, 'enviou')
+  await irPara(page, 'fornecedores')
+  await d.waitFor({ state: 'detached' })
+  if (quando === 'com ela de volta') {
+    await irPara(page, 'clientes')
+    await d.waitFor()
+    assert.equal(await campo(d, 'Nome').isDisabled(), true, 'ainda enviando')
+  }
+  soltar()
+  await page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Cadastro salvo.' }).waitFor()
+  await irPara(page, 'clientes')
+  await page.getByRole('button', { name: 'Novo cliente' }).first().waitFor()
+  await page.waitForTimeout(400)
+  assert.equal(await page.getByRole('dialog').count(), 0, 'o cadastro já foi salvo: nada fica por salvar')
+  assert.equal(posts(mock), 1)
+})
+caso('R8 endereço que não entrou com ela longe da tela: o rascunho fica', 1440, async ({ page, mock }) => {
+  let soltar
+  mock.busca.modo = 'ninguem'; mock.escrita = (path) => (path.endsWith('/enderecos') ? recusa(400) : CRIADA)
+  mock.segura.escrita = new Promise((r) => { soltar = r })
+  const d = await novo(page)
+  await d.getByLabel(/^Endereço/).first().fill('Rua das Flores, 100, Pinheiros, 05422-010')
+  await botao(d, 'Salvar cadastro').click()
+  await ate(page, () => posts(mock) === 1, 'enviou')
+  await irPara(page, 'fornecedores')
+  await d.waitFor({ state: 'detached' })
+  soltar()
+  await ate(page, () => mock.gravacoes.some((g) => g.endsWith('/enderecos')), 'enviou o endereço')
+  await page.waitForTimeout(400)
+  await irPara(page, 'clientes')
+  await d.waitFor()
 })
 caso('R8 recusa 400 no primeiro envio: o segundo pergunta de novo', 1440, async (cena) => {
   const d = await falhaDoPrimeiroEnvio(cena, recusa(400))

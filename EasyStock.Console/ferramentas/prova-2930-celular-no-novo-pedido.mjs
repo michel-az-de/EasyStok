@@ -13,12 +13,15 @@ const { abrirConversaDoCliente } = await import('../src/infra/api/conversasApi.j
 // 1. Só celular BR com DDD passa; o fixo e o número curto dizem o que falta.
 assert.equal(erroDoCelular('(11) 98888-7777'), null)
 assert.equal(erroDoCelular('+55 11 98888-7777'), null)
+assert.equal(erroDoCelular('(+55) 11 98888-7777'), null)
 // #4133: o zero antes do DDD passa e não segue para a API, que o gravaria como veio.
 assert.equal(erroDoCelular('011 98888-7777'), null)
 for (const digitado of ['011 98888-7777', '+55 11 98888-7777', '(11) 98888-7777']) assert.equal(celularParaEnviar(digitado), '(11) 98888-7777', digitado)
 assert.match(erroDoCelular(''), /celular com DDD/i)
 // #4133: o DDI de outro país não vira DDD: sem o "+", este número seria de um desconhecido de Porto Alegre.
-for (const digitado of ['+51 987 654 321', '+56 9 6123 4567', '+1 555 123 4567']) assert.match(erroDoCelular(digitado) ?? '', /não é do Brasil/, digitado)
+// Colado de outro lugar, o "+" pode vir depois de um parêntese ou de um caractere que não aparece.
+const INVISIVEL = String.fromCharCode(0x202a)
+for (const digitado of ['+51 987 654 321', '+56 9 6123 4567', '+1 555 123 4567', '(+51) 987 654 321', `${INVISIVEL}+51 987 654 321`]) assert.match(erroDoCelular(digitado) ?? '', /não é do Brasil/, digitado)
 assert.match(erroDoCelular('98888-7777'), /DDD/)
 assert.match(erroDoCelular('(11) 3333-4444'), /celular/i)
 

@@ -76,16 +76,18 @@ export function corpoProduto(dados, empresaId) {
 // Número de outro país (DDI que não é 55) fica como foi digitado; o que não parece telefone vai cru e a API diz o motivo.
 const BRASIL_COM_DDI = /^55\d{10,11}$/
 // #2734: a máscara e a validação leem o telefone do mesmo jeito, para a tela não recusar o que ela mesma deixou
-// digitar. `deFora`: começa com "+" e o DDI não é 55. `nacional`: os dígitos do Brasil, já sem o DDI.
+// digitar. `deFora`: tem "+" antes do número e o DDI não é 55. `nacional`: os dígitos do Brasil, já sem o DDI.
+// #4133: o "+" vale também depois de um parêntese ou de um caractere invisível colado junto: "(+51) 987 654 321".
 // O zero antes do DDD ("011 ...") e o 55 não fazem parte do número: a mesma leitura da API (`TelefoneE164.NacionalBr`).
 export const semZeroNemDdi = (digitos) => digitos.replace(/^0/, '').replace(/^55(?=\d{10,11}$)/, '')
 export function partesDoTelefone(valor) {
   const bruto = String(valor ?? '').trim()
   const digitos = bruto.replace(/\D/g, '')
-  const deFora = bruto.startsWith('+') && !digitos.startsWith('55')
+  const comMais = /^\D*\+/.test(bruto)
+  const deFora = comMais && !digitos.startsWith('55')
   // O texto que já está na máscara "(DD)" não tem DDI. Sem isto, um dígito a mais num telefone de DDD 55
   // parecia "55 + número" e a tela trocava o DDD de quem estava digitando.
-  const comDdi = !deFora && (bruto.startsWith('+') || (!bruto.startsWith('(') && BRASIL_COM_DDI.test(digitos)))
+  const comDdi = !deFora && (comMais || (!bruto.startsWith('(') && BRASIL_COM_DDI.test(digitos)))
   return { bruto, digitos, deFora, nacional: comDdi ? digitos.slice(2) : digitos }
 }
 export function telefoneNaTela(valor) {
