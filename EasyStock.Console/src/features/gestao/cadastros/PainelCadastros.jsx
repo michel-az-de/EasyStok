@@ -228,7 +228,8 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
   // #3303: o contador da faixa filtra a lista; a busca de texto vai por outra rota, então um tira o outro.
   const filtrarAtencao = (valor) => definir({ atencao: valor, filtro: '', pagina: 1, posicao: 0, ...(valor ? { busca: '' } : {}) })
   const ordenar = (valor) => definir({ ordem: valor, pagina: 1, posicao: 0 })
-  useEffect(() => () => pedido.current?.abort(), [])
+  const naTela = useRef(true)
+  useEffect(() => { naTela.current = true; return () => { naTela.current = false; pedido.current?.abort() } }, [])
   // A última pessoa da última página saiu da lista: volta para a página que ainda existe.
   const paginas = Math.max(1, Math.ceil(consulta.total / TAMANHO_PAGINA_CADASTRO))
   useEffect(() => { if (!soLeads && !consulta.carregando && !consulta.erro && pagina > paginas) guardarVisual({ ...memoria, pagina: paginas, posicao: 0 }) }, [consulta.carregando])
@@ -269,7 +270,9 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
     prepararReversao(tela === 'bancos' && anterior?.id && atual?.id === anterior.id && Number.isInteger(atual.revisao)
       ? { ...anterior, revisao: atual.revisao, requestId: crypto.randomUUID() } : null)
     definir({ editor: null }); aoFixarContexto(false); const volta = editor?.origemConversa ? ' Volte à conversa e confira o vínculo com a pessoa.' : ''
-    anotarPendencia(aviso ? aviso + volta : null); if (!aviso) avisar(`Cadastro salvo.${volta}`, { orienta: Boolean(volta) }); consulta.recarregar()
+    // #4133: com ela em outra tela, o aviso diz de quem é, para não parecer o cadastro que ela preenche agora.
+    const quem = naTela.current ? '' : atual?.nome?.trim()
+    anotarPendencia(aviso ? aviso + volta : null); if (!aviso) avisar(`${quem ? `Cadastro de ${quem} salvo.` : 'Cadastro salvo.'}${volta}`, { orienta: Boolean(volta) }); consulta.recarregar()
     relerConversasDoCliente(editor?.dados.id)
   }
   // #2495 (S2): inativar ou reativar fecha o editor, avisa e relê a lista (e as conversas desse cliente).

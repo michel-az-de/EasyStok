@@ -392,20 +392,24 @@ for (const quando of ['longe da tela', 'com ela de volta']) caso(`R8 o envio que
     await irPara(page, 'clientes')
     await d.waitFor()
     assert.equal(await campo(d, 'Nome').isDisabled(), true, 'ainda enviando')
+    await page.waitForTimeout(400)
   }
+  const lidas = mock.lidos.clientes
   soltar()
-  await page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Cadastro salvo.' }).waitFor()
+  await page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Cadastro de Carla Teste salvo.' }).waitFor()
+  if (quando === 'com ela de volta') await ate(page, () => mock.lidos.clientes > lidas, 'releu a lista que está na tela')
   await irPara(page, 'clientes')
   await page.getByRole('button', { name: 'Novo cliente' }).first().waitFor()
   await page.waitForTimeout(400)
   assert.equal(await page.getByRole('dialog').count(), 0, 'o cadastro já foi salvo: nada fica por salvar')
   assert.equal(posts(mock), 1)
 })
-caso('R8 endereço que não entrou com ela longe da tela: o rascunho fica', 1440, async ({ page, mock }) => {
+caso('R8 endereço que não entrou com ela longe da tela: o rascunho fica e a pergunta não diz que nada foi salvo', 1440, async ({ page, mock }) => {
   let soltar
   mock.busca.modo = 'ninguem'; mock.escrita = (path) => (path.endsWith('/enderecos') ? recusa(400) : CRIADA)
   mock.segura.escrita = new Promise((r) => { soltar = r })
   const d = await novo(page)
+  await campo(d, 'Telefone').fill(DA_ANA)
   await d.getByLabel(/^Endereço/).first().fill('Rua das Flores, 100, Pinheiros, 05422-010')
   await botao(d, 'Salvar cadastro').click()
   await ate(page, () => posts(mock) === 1, 'enviou')
@@ -414,8 +418,11 @@ caso('R8 endereço que não entrou com ela longe da tela: o rascunho fica', 1440
   soltar()
   await ate(page, () => mock.gravacoes.some((g) => g.endsWith('/enderecos')), 'enviou o endereço')
   await page.waitForTimeout(400)
+  mock.busca.modo = undefined
   await irPara(page, 'clientes')
-  await d.waitFor()
+  await botao(d, 'Salvar cadastro').click()
+  await talvezSejaEste(d).waitFor()
+  assert.equal(await perguntou(d).count(), 0, '"Nada foi salvo." não aparece')
 })
 caso('R8 recusa 400 no primeiro envio: o segundo pergunta de novo', 1440, async (cena) => {
   const d = await falhaDoPrimeiroEnvio(cena, recusa(400))
