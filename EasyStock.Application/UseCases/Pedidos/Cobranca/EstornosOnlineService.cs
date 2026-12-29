@@ -89,7 +89,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             };
             await repo.AdicionarAsync(nova, token);
             return nova;
-        }, ct, input.UsuarioId);
+        }, ct, input.UsuarioId, gravaNoCaixa: false);
         }
         // #3764 (banco-modelo-2): o indice unico parcial barrou a segunda solicitacao pendente do mesmo recebimento.
         catch (Exception ex) when (uow.EhViolacaoDeUnicidade(ex))
@@ -131,7 +131,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 Tipo = "devolucao_online_descartada", OcorridoEm = Agora, UsuarioId = usuarioId, UsuarioNome = usuarioNome,
                 Origem = "web", Detalhes = $"Solicitação de devolução descartada antes do envio: {atual.Valor.ToString("C", Cultura.PtBr)}. Motivo original: {atual.Motivo}. Operação: {atual.Id}" });
             return atual;
-        }, ct, usuarioId);
+        }, ct, usuarioId, gravaNoCaixa: false);
     }
 
     private async Task<PedidoEstornoOnline> ProcessarAsync(PedidoEstornoOnline operacao, CancellationToken ct)
@@ -174,7 +174,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 else atual.EnviadoEm ??= Agora;
                 await repo.AtualizarAsync(atual, token);
                 return atual;
-            }, ct, operacao.UsuarioId);
+            }, ct, operacao.UsuarioId, gravaNoCaixa: false);
             if (operacao.Situacao != PedidoEstornoOnline.Pendente) return operacao;
 
             var resposta = operacao.EstornoExternoId is { } id
@@ -231,7 +231,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             if (recusado) atual.Situacao = PedidoEstornoOnline.Recusado;
             await repo.AtualizarAsync(atual, token);
             return atual;
-        }, ct, operacao.UsuarioId);
+        }, ct, operacao.UsuarioId, gravaNoCaixa: false);
         await AvisarAtualizacaoAsync(resultado.EmpresaId, resultado.PedidoId, ct);
         return resultado;
     }
@@ -270,7 +270,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 else if (restante != 0)
                     throw new InvalidOperationException("A lista de estornos ainda não confirma o total devolvido; repetir o webhook.");
                 return true;
-            }, ct, gravaNoCaixa: true);
+            }, ct, usuarioId: null, gravaNoCaixa: true);
         await AvisarAtualizacaoAsync(empresaId.Value, pedidoId, ct);
         return true;
     }
@@ -303,7 +303,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 estornos.Add(externo);
             }
             return true;
-        }, ct, gravaNoCaixa: true);
+        }, ct, usuarioId: null, gravaNoCaixa: true);
 
     private async Task ConfirmarAsync(PedidoEstornoOnline estorno, RecebimentoOnline pagamento, List<PedidoEstornoOnline> estornos, CancellationToken ct)
     {
@@ -341,7 +341,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
     // pedido (#4032). A reserva fica de fora: ela não grava no Caixa e roda em transações que já travaram o pedido.
     private async Task<T> ComPedidoTravadoAsync<T>(Guid empresaId, Guid pedidoId,
         Func<IReadOnlyList<RecebimentoOnline>, List<PedidoEstornoOnline>, CancellationToken, Task<T>> acao, CancellationToken ct,
-        Guid? usuarioId = null, bool gravaNoCaixa = false)
+        Guid? usuarioId, bool gravaNoCaixa)
     {
         var pixARemover = new List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta>();
         var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
