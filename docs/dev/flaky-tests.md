@@ -10,6 +10,21 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#4131): a prova-topo-das-telas dava só 30 s para abrir a página na máquina lenta
+
+Caiu no job `qualidade` do master logo depois do merge da PR #4130, que tinha passado inteira com o mesmo código. O produto não mudou.
+
+| Execução | Onde | Prova | Erro |
+|---|---|---|---|
+| run 52410648128, 1ª tentativa | master `14029aa0e`, 28/12/2026 | `prova-topo-das-telas-navegador.mjs`, `cadastros/clientes (toque)` | `page.goto: Timeout 30000ms exceeded` |
+
+- **Causa:** a prova abre seis páginas ao mesmo tempo, cada uma carrega o Console inteiro do Vite, e a abertura usava o
+  limite padrão do Playwright. Nessa rodada as provas levaram 2587 s, contra 1816 s na da PR.
+- **Correção:** a abertura espera até 60 s. Os limites das medidas não mudaram.
+- **Prova:** com a primeira abertura atrasada em 32 s, a prova antiga cai com o mesmo erro e a nova passa.
+
+---
+
 ## ✅ CORRIGIDO (#4119): a prova-3470 voltava à conversa antes de a outra tela abrir, e a prova-4070 teclava antes de a nota solta pegar o foco
 
 As duas caíram no job `qualidade` da PR #4120, em 28/12/2026. O produto não mudou.
