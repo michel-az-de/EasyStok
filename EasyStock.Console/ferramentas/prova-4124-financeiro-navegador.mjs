@@ -94,6 +94,11 @@ async function leitura(page, mock, chave, texto) {
   await botao(aviso.locator('xpath=ancestor-or-self::div[1]'), 'Tentar de novo').click()
   await aviso.waitFor({ state: 'detached' })
 }
+// #917: a chave que a gravação levou.
+const chaveDoEnvio = async (page, fim, acao) => {
+  const [pedido] = await Promise.all([page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith(fim)), acao()])
+  return pedido.headers()['idempotency-key']
+}
 async function novaConta(page, { jaPaga = false } = {}) {
   await botao(page, 'Nova conta a pagar').click()
   const modal = page.getByRole('dialog', { name: 'Nova conta a pagar' })
@@ -194,9 +199,24 @@ try {
     await novaConta(page, { jaPaga: true })
     await alerta(page, 'A conta foi salva, mas o pagamento não foi registrado. Informe um valor maior que zero.')
   })
-  await caso('F03 conta sem confirmação manda conferir na lista, e fechar relê a lista', 1440, 'pagar', { falha: { 'POST /contas-a-pagar': INTERNO } }, async ({ page }) => {
-    const modal = await novaConta(page)
-    await alerta(page, 'Não deu para saber se a conta foi salva. Confira na lista antes de repetir.')
+  await caso('F03 conta sem confirmação pode repetir sem duplicar, e fechar relê a lista', 1440, 'pagar', { falha: { 'POST /contas-a-pagar': INTERNO } }, async ({ page, mock }) => {
+    let modal
+    const primeira = await chaveDoEnvio(page, '/contas-a-pagar', async () => { modal = await novaConta(page) })
+    await alerta(page, 'Não deu para saber se a conta foi salva. Pode tentar de novo: não vai duplicar.')
+    assert.ok(primeira, 'a criação leva Idempotency-Key')
+    const salvar = () => botao(modal, 'Salvar').click()
+    assert.equal(await chaveDoEnvio(page, '/contas-a-pagar', salvar), primeira, 'mesmo corpo, mesma chave')
+    await modal.getByRole('textbox', { name: 'Descrição' }).fill('Gás de cozinha')
+    const outra = await chaveDoEnvio(page, '/contas-a-pagar', salvar)
+    assert.ok(outra && outra !== primeira, 'mudou um campo, chave nova')
+    mock.falha['POST /contas-a-pagar'] = null
+    assert.equal(await chaveDoEnvio(page, '/contas-a-pagar', salvar), outra)
+    await modal.waitFor({ state: 'detached' })
+    await page.goto(`${URL_CONSOLE}/#/m/financeiro/pagar`)
+    await page.keyboard.press('Escape')
+    mock.falha['POST /contas-a-pagar'] = INTERNO
+    const depois = await chaveDoEnvio(page, '/contas-a-pagar', async () => { modal = await novaConta(page) })
+    assert.ok(depois && depois !== primeira && depois !== outra, 'envio confirmado encerra a chave')
     const lista = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/contas-a-pagar')
     await botao(modal, 'Cancelar').click()
     await botao(page, 'Sair').click()
@@ -237,11 +257,16 @@ try {
     await botao(modal, 'Salvar').click()
     await alerta(page, `A parcela não foi salva. Já existe a parcela 2. ${AQUI}`)
     mock.falha['POST /parcelas'] = INTERNO
-    await botao(modal, 'Salvar').click()
-    await alerta(page, 'Não deu para saber se a parcela foi salva. Confira nas parcelas da conta antes de repetir.')
+    const salvar = () => botao(modal, 'Salvar').click()
+    const primeira = await chaveDoEnvio(page, '/parcelas', salvar)
+    await alerta(page, 'Não deu para saber se a parcela foi salva. Pode tentar de novo: não vai duplicar.')
+    assert.ok(primeira, 'a parcela leva Idempotency-Key')
+    await modal.getByRole('textbox', { name: 'Valor da parcela' }).fill('20')
+    const outra = await chaveDoEnvio(page, '/parcelas', salvar)
+    assert.ok(outra && outra !== primeira, 'mudou o valor, chave nova')
     // A recusa que vem depois da dúvida não prova que nada foi gravado: fechar relê a conta mesmo assim.
     mock.falha['POST /parcelas'] = recusa('Ja existe parcela com numero 2.', 409)
-    await botao(modal, 'Salvar').click()
+    assert.equal(await chaveDoEnvio(page, '/parcelas', salvar), outra, 'mesmo corpo, mesma chave')
     await alerta(page, `A parcela não foi salva. Já existe a parcela 2. ${AQUI}`)
     const relida = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/contas-a-pagar/conta')
     await botao(modal, 'Cancelar').click()

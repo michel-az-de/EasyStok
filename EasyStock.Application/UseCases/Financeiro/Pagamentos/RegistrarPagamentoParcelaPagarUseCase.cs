@@ -51,19 +51,12 @@ public class RegistrarPagamentoParcelaPagarUseCase(
         var conta = parcela.ContaPagar
                     ?? throw new UseCaseValidationException("Parcela orfa (sem conta).");
 
-        // Idempotencia gateway: se ja existe pagamento confirmado com mesmo gateway+tx, retorna
-        if (!string.IsNullOrWhiteSpace(cmd.GatewayTransactionId))
-        {
-            var existente = parcela.Pagamentos.FirstOrDefault(p =>
-                p.GatewayProvedor == cmd.GatewayProvedor &&
-                p.GatewayTransactionId == cmd.GatewayTransactionId &&
-                p.Status == StatusPagamentoParcela.Confirmado);
-            if (existente is not null)
-                return new RegistrarPagamentoResult(
-                    existente.Id, parcela.Id, conta.Id,
-                    parcela.Status.ToString(), conta.Status.ToString(),
-                    parcela.ValorPago, parcela.Saldo, existente.MovimentoCaixaId);
-        }
+        PagamentoParcela? JaRegistrada() => parcela.Pagamentos.ComReferencia(cmd.GatewayProvedor, cmd.GatewayTransactionId);
+        RegistrarPagamentoResult Resultado(PagamentoParcela p) => new(
+            p.Id, parcela.Id, conta.Id, parcela.Status.ToString(), conta.Status.ToString(),
+            parcela.ValorPago, parcela.Saldo, p.MovimentoCaixaId);
+
+        if (JaRegistrada() is { } registrada) return Resultado(registrada);
 
         try
         {
@@ -78,6 +71,7 @@ public class RegistrarPagamentoParcelaPagarUseCase(
                 // #3759 (checkout-pedido-1): a parcela foi lida antes da trava; outro clique pode ter pago enquanto
                 // esta chamada esperava. Relê atrás da trava e valida de novo, senão a saída entra duas vezes.
                 await contaRepo.RecarregarContaAsync(conta, tx);
+                if (JaRegistrada() is { } repetida) return Resultado(repetida);
                 conta.GarantirAceitaPagamento();
                 if (GavetaCaixa.EhDinheiro(metodo))
                 {
@@ -126,10 +120,7 @@ public class RegistrarPagamentoParcelaPagarUseCase(
                 logger.LogInformation("Pagamento {PagId} registrado em parcela {ParcId} (CP={ContaId}). Caixa={MovId}",
                     pagamento.Id, parcela.Id, conta.Id, mov.Id);
 
-                return new RegistrarPagamentoResult(
-                    pagamento.Id, parcela.Id, conta.Id,
-                    parcela.Status.ToString(), conta.Status.ToString(),
-                    parcela.ValorPago, parcela.Saldo, mov.Id);
+                return Resultado(pagamento);
             }, ct);
         }
         catch (RegraDeDominioVioladaException ex)

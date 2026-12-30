@@ -75,6 +75,7 @@ class Elemento extends No {
   hasAttribute(nome) { return this.atributos.has(nome) }
   closest() { return null }
   querySelectorAll() { return [] }
+  get options() { return this.childNodes.filter((n) => n.localName === 'option') }
   focus() { documento.activeElement = this }
   blur() { documento.activeElement = documento.body }
   scrollIntoView() {}
@@ -366,6 +367,42 @@ for (const [caso, corrida] of [
 api = novaApi({ corridas: [corridaApi('Solicitando', { pedidosCancelados: 1, conferirNoProvedor: true })] })
 await confere('9h. corrida que a Lalamove não confirmou: cancelar no painel dela', {}, async (t) =>
   assert.match(t.texto(), /O pedido foi cancelado\. Se a corrida estiver no painel da Lalamove, cancele por lá\./))
+
+// #917: sem resposta, repetir a corrida anotada à mão leva a mesma chave.
+let perdidas = 0
+api = novaApi({ respostas: { registrarCorrida: () => { perdidas += 1; if (perdidas < 4) throw erroDaApi(0, 'Sem conexão com o EasyStok.'); return {} } } })
+await confere('10. corrida sem resposta pode ser repetida sem duplicar: mesma chave para o mesmo corpo', {}, async (t) => {
+  const chave = () => api.chamadas.filter((c) => c.rota === 'registrarCorrida').at(-1).args[2]
+  const custo = async (valor) => {
+    const campo = todos(documento.body, (n) => n.localName === 'input' && propsDe(n).inputMode !== undefined).at(0)
+    flushSync(() => propsDe(campo).onChange({ target: { value: valor, selectionStart: valor.length, setSelectionRange() {} }, currentTarget: { value: valor } }))
+    await assentar()
+  }
+  const salvar = async () => {
+    const formulario = todos(documento.body, (n) => n.localName === 'form').at(0)
+    flushSync(() => propsDe(formulario).onSubmit({ preventDefault() {} }))
+    await assentar()
+  }
+  await t.clicar('Registrar corrida')
+  await custo('18,90')
+  await salvar()
+  const primeira = chave()
+  assert.ok(primeira, 'a corrida leva chave')
+  assert.match(t.texto(), /Não deu para saber se a corrida foi registrada\. Pode tentar de novo: não vai duplicar\./)
+  assert.doesNotMatch(t.texto(), /Confira/)
+  await salvar()
+  assert.equal(chave(), primeira, 'mesmo corpo, mesma chave')
+  await custo('21,50')
+  await salvar()
+  const outra = chave()
+  assert.notEqual(outra, primeira, 'mudou o custo, chave nova')
+  await salvar()
+  assert.equal(chave(), outra)
+  await t.clicar('Registrar corrida')
+  await custo('21,50')
+  await salvar()
+  assert.notEqual(chave(), outra, 'envio confirmado encerra a chave')
+})
 
 console.log(`\n${passou} verificações passaram.`)
 assert.deepEqual(falhas, [], `falharam: ${falhas.join('; ')}`)

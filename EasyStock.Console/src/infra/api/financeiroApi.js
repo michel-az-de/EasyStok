@@ -11,7 +11,7 @@ const corpoDaEmpresa = (corpo) => {
   if (!empresaId) throw new Error('Entre novamente na empresa para continuar.')
   return { ...corpo, empresaId }
 }
-const escrever = (url, corpo, metodo = 'POST') => chamarApi(url, { metodo, corpo: corpoDaEmpresa(corpo) })
+const escrever = (url, corpo, metodo = 'POST', chave = null) => chamarApi(url, { metodo, corpo: corpoDaEmpresa(corpo), chave })
 const query = (filtros) => new URLSearchParams(Object.entries(filtros).filter(([, valor]) => valor !== '' && valor != null)).toString()
 
 async function pagina(url, filtros) {
@@ -56,12 +56,12 @@ export async function listarContasEmAberto(lado, filtros = {}) {
   return [...new Map(listas.flat().map((conta) => [conta.id, conta])).values()]
 }
 export const obterContaFinanceira = (lado, id) => chamarApi(`${baseConta(lado)}/${id}`)
-export const salvarContaFinanceira = (lado, corpo, id = null) => escrever(`${baseConta(lado)}${id ? '/' + id : ''}`, id ? { ...corpo, id } : corpo, id ? 'PATCH' : 'POST')
+export const salvarContaFinanceira = (lado, corpo, id = null, chave = null) => escrever(`${baseConta(lado)}${id ? '/' + id : ''}`, id ? { ...corpo, id } : corpo, id ? 'PATCH' : 'POST', chave)
 export const emitirContaFinanceira = (lado, id) => chamarApi(`${baseConta(lado)}/${id}/emitir`, { metodo: 'POST' })
 export const cancelarContaFinanceira = (lado, id, motivo) => escrever(`${baseConta(lado)}/${id}/cancelar`, { motivo })
 export const registrarParcelaFinanceira = (lado, contaId, parcelaId, corpo) => escrever(`${baseConta(lado)}/${contaId}/parcelas/${parcelaId}/pagamentos`, corpo)
 export const estornarParcelaFinanceira = (lado, parcelaId, pagamentoId, motivo) => escrever(`${baseConta(lado)}/parcelas/${parcelaId}/pagamentos/${pagamentoId}/estornar`, { motivo })
-export const adicionarParcelaFinanceira = (lado, id, corpo) => escrever(`${baseConta(lado)}/${id}/parcelas`, { ...corpo, [lado === 'pagar' ? 'contaPagarId' : 'contaReceberId']: id })
+export const adicionarParcelaFinanceira = (lado, id, corpo, chave = null) => escrever(`${baseConta(lado)}/${id}/parcelas`, { ...corpo, [lado === 'pagar' ? 'contaPagarId' : 'contaReceberId']: id }, 'POST', chave)
 export const removerParcelaFinanceira = (lado, id, parcelaId) => chamarApi(`${baseConta(lado)}/${id}/parcelas/${parcelaId}`, { metodo: 'DELETE' })
 export const obterResumoFinanceiro = () => chamarApi('/api/financeiro/dashboard')
 export const obterRelatorioFinanceiro = ({ inicio, fim, periodicidade, categoriaId, centroCustoId }) => chamarApi(`/api/financeiro/fluxo-caixa?${query({ inicio: instanteFinanceiro(inicio), fim: instanteFinanceiro(fim, true), periodicidade, categoriaId, centroCustoId })}`)
