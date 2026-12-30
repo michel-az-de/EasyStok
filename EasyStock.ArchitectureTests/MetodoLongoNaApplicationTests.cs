@@ -33,7 +33,6 @@ public class MetodoLongoNaApplicationTests
         "EasyStock.Application/UseCases/Etiquetas/Folha/GerarFolhaEtiquetasPdfUseCase.cs::Planejar",
         "EasyStock.Application/UseCases/FinalizarVendaBalcao/FinalizarVendaBalcaoUseCase.cs::ExecutarNaTransacaoAsync",
         "EasyStock.Application/UseCases/Financeiro/Pagamentos/ReconciliarPixParcelaReceberUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Financeiro/Pagamentos/RegistrarPagamentoParcelaPagarUseCase.cs::ExecuteAsync",
         "EasyStock.Application/UseCases/GerenciarComposicao/GerenciarComposicaoUseCase.cs::SubstituirAsync",
         "EasyStock.Application/UseCases/GerenciarProduto/Queries/ObterDetalheProdutoUseCase.cs::ExecuteAsync",
         "EasyStock.Application/UseCases/Pedido/ProcessarRecebimentoPedidoFornecedorUseCase.cs::ExecutarDentroDaTransacaoAsync",
