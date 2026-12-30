@@ -64,7 +64,8 @@ public class ProdutoControllerTests
                 _produtoVariacaoRepository,
                 _produtoCaracteristicaRepository,
                 _produtoEmbalagemRepository,
-                _unitOfWork));
+                _unitOfWork,
+                _itemEstoqueRepository));
 
         var gerenciarVariacaoProdutoUseCase = new GerenciarVariacaoProdutoUseCase(
             _produtoRepository,

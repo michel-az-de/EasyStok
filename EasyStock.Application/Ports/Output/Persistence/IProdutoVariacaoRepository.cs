@@ -10,6 +10,5 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Task InsertAsync(ProdutoVariacao variacao);
         Task UpdateAsync(ProdutoVariacao variacao);
         Task DeleteAsync(Guid empresaId, Guid id);
-        Task DeleteByProdutoAsync(Guid empresaId, Guid produtoId);
     }
 }

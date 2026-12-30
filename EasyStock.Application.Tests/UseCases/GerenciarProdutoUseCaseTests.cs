@@ -23,7 +23,7 @@ public class GerenciarProdutoUseCaseTests
         new EasyStock.Application.UseCases.GerenciarProduto.Comandos.ReordenarFotosProdutoUseCase(_produtoRepository, _unitOfWork),
         new EasyStock.Application.UseCases.GerenciarProduto.Queries.ObterHistoricoProdutoUseCase(_produtoRepository, _movimentacaoRepository),
         new EasyStock.Application.UseCases.GerenciarProduto.Queries.ObterDetalheProdutoUseCase(_produtoRepository, _itemEstoqueRepository, _variacaoRepository),
-        new EasyStock.Application.UseCases.GerenciarProduto.Comandos.AtualizarProdutoUseCase(_produtoRepository, _categoriaRepository, _variacaoRepository, _caracteristicaRepository, _embalagemRepository, _unitOfWork));
+        new EasyStock.Application.UseCases.GerenciarProduto.Comandos.AtualizarProdutoUseCase(_produtoRepository, _categoriaRepository, _variacaoRepository, _caracteristicaRepository, _embalagemRepository, _unitOfWork, _itemEstoqueRepository));
 
     [Fact]
     public async Task Deve_falhar_ao_remover_produto_com_estoque()
@@ -470,7 +470,7 @@ public class GerenciarProdutoUseCaseTests
             ComandoDeAtualizacao(empresaId, produtoId, categoriaId, 10m, null, "ABC-1", "abc-1"));
 
         await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*mesmo SKU*");
-        await _variacaoRepository.DidNotReceive().DeleteByProdutoAsync(Arg.Any<Guid>(), Arg.Any<Guid>());
+        await _variacaoRepository.DidNotReceive().InsertAsync(Arg.Any<ProdutoVariacao>());
     }
 
     [Fact]
@@ -482,7 +482,7 @@ public class GerenciarProdutoUseCaseTests
             ComandoDeAtualizacao(empresaId, produtoId, categoriaId, 10m, "BASE-1", "base-1"));
 
         await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*SKU base*variacao*");
-        await _variacaoRepository.DidNotReceive().DeleteByProdutoAsync(Arg.Any<Guid>(), Arg.Any<Guid>());
+        await _variacaoRepository.DidNotReceive().InsertAsync(Arg.Any<ProdutoVariacao>());
     }
 
     [Fact]
@@ -495,7 +495,7 @@ public class GerenciarProdutoUseCaseTests
             ComandoDeAtualizacao(empresaId, produtoId, categoriaId, 10m, null, "VAR-1"));
 
         await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("SKU duplicado para esta empresa.");
-        await _variacaoRepository.DidNotReceive().DeleteByProdutoAsync(Arg.Any<Guid>(), Arg.Any<Guid>());
+        await _variacaoRepository.DidNotReceive().InsertAsync(Arg.Any<ProdutoVariacao>());
     }
 
     [Fact]
@@ -508,7 +508,7 @@ public class GerenciarProdutoUseCaseTests
             ComandoDeAtualizacao(empresaId, produtoId, categoriaId, 10m, null, "VAR-1"));
 
         await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("SKU duplicado para esta empresa.");
-        await _variacaoRepository.DidNotReceive().DeleteByProdutoAsync(Arg.Any<Guid>(), Arg.Any<Guid>());
+        await _variacaoRepository.DidNotReceive().InsertAsync(Arg.Any<ProdutoVariacao>());
     }
 
     [Fact]

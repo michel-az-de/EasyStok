@@ -120,11 +120,10 @@ public sealed class GerenciarVariacaoProdutoUseCase(
         var variacao = await produtoVariacaoRepository.GetByIdAsync(empresaId, produtoId, variacaoId)
             ?? throw new UseCaseValidationException("Variacao nao encontrada.");
 
-        if (await itemEstoqueRepository.ExisteEstoqueDaVariacaoAsync(empresaId, produtoId, variacaoId))
-            throw new UseCaseValidationException("Nao e permitido inativar variacao com estoque disponivel.");
+        await InativacaoDeVariacao.EnsurePodeInativarAsync(itemEstoqueRepository, empresaId, produtoId, variacaoId,
+            "Nao e permitido inativar variacao com estoque disponivel.");
 
-        variacao.Ativa = false;
-        variacao.AlteradoEm = DateTime.UtcNow;
+        InativacaoDeVariacao.Inativar(variacao, DateTime.UtcNow);
         await produtoVariacaoRepository.UpdateAsync(variacao);
         await unitOfWork.CommitAsync();
 
