@@ -280,7 +280,7 @@ public sealed class CheckoutCoreService(
         // M1.4b (#1531): soma o que foi gravado em cada linha (preço da porção quando há).
         pedido.Total = Pedido.TotalLiquidoDe(itens.Sum(i => i.Subtotal), itemFrete.Subtotal, pedido.Desconto);
         var total = pedido.Total.Valor;
-        pedido.AlteradoEm = DateTime.UtcNow;
+        pedido.AlteradoEm = timeProvider.GetUtcNow().UtcDateTime;
         await pedidoRepository.UpdateAsync(pedido, ct);
 
         logger.LogInformation(
@@ -644,7 +644,7 @@ public sealed class CheckoutCoreService(
                 PrecoUnitario = precoUnit,
                 Subtotal = SubtotalDaLinha(inputItem.Qtd, precoUnit),
                 Observacao = string.IsNullOrWhiteSpace(inputItem.Observacao) ? null : inputItem.Observacao.Trim(),
-                CriadoEm = DateTime.UtcNow,
+                CriadoEm = timeProvider.GetUtcNow().UtcDateTime,
             };
             await pedidoRepository.AddItemAsync(item, ct);
             criados.Add(item);
@@ -669,7 +669,7 @@ public sealed class CheckoutCoreService(
             Quantidade = 1,
             PrecoUnitario = valor,
             Subtotal = valor,
-            CriadoEm = DateTime.UtcNow,
+            CriadoEm = timeProvider.GetUtcNow().UtcDateTime,
         };
         await pedidoRepository.AddItemAsync(itemFrete, ct);
         return itemFrete;

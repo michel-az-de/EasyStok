@@ -116,6 +116,8 @@ public class IniciarCheckoutGuestUseCaseTests
                 .Returns(new PreferenceCriadaResult("pref-123", "https://mp.com/checkout/pref-123"));
         }
 
+        public TimeProvider RelogioDoCheckout { get; set; } = TimeProvider.System;
+
         public IniciarCheckoutGuestUseCase UseCase()
         {
             var config = new ConfigurationBuilder()
@@ -133,7 +135,7 @@ public class IniciarCheckoutGuestUseCaseTests
                 MpClient, core, Uow, TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance);
             return new IniciarCheckoutGuestUseCase(StorefrontRepo, core, cobranca, ClienteRepo, PedidoRepo, Uow,
                 new AcompanhamentoTokenService(config, TimeProvider.System),
-                new AtribuicaoPedidoCampanha(CampanhaRepo, TimeProvider.System), Tenant, TimeProvider.System,
+                new AtribuicaoPedidoCampanha(CampanhaRepo, TimeProvider.System), Tenant, RelogioDoCheckout,
                 NullLogger<IniciarCheckoutGuestUseCase>.Instance, EnderecoEntregaPedidoTeste.Criar());
         }
     }
@@ -166,6 +168,20 @@ public class IniciarCheckoutGuestUseCaseTests
         r.FreteEstimado.Should().Be(5m);
         r.AcompanhamentoToken.Should().NotBeNullOrWhiteSpace();
         r.NumeroCurto.Should().Be(r.PedidoId.ToString("N")[..8].ToUpperInvariant());
+    }
+
+    [Fact]
+    public async Task HoraDeAlteracaoDoPedido_SaiDoRelogioInjetado()
+    {
+        var agora = new DateTimeOffset(2026, 6, 1, 16, 30, 0, TimeSpan.Zero);
+        var f = new Fixture { RelogioDoCheckout = new EasyStock.TestHelpers.FakeTimeProvider(agora) };
+        DateTime? alteradoEm = null;
+        f.PedidoRepo.When(r => r.UpdateAsync(Arg.Any<DomainPedido>(), Arg.Any<CancellationToken>()))
+            .Do(c => alteradoEm = c.Arg<DomainPedido>().AlteradoEm);
+
+        await f.UseCase().ExecuteAsync(Input() with { JanelaId = null, DataEntrega = null });
+
+        alteradoEm.Should().Be(agora.UtcDateTime);
     }
 
     [Fact]

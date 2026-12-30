@@ -127,7 +127,7 @@ public sealed class IdempotencyMiddleware(
                     return;
 
                 case StatusIdempotencyKey.Pendente:
-                    var agora = DateTime.UtcNow;
+                    var agora = _relogio.GetUtcNow().UtcDateTime;
                     if (!entrada.LeaseExpirado(agora))
                     {
                         // Outra transacao com a MESMA chave ainda esta processando. 409 em
@@ -149,7 +149,7 @@ public sealed class IdempotencyMiddleware(
 
                 case StatusIdempotencyKey.Falhou:
                     // Cliente corrigiu o payload e tenta de novo com a MESMA chave — reabre.
-                    var reabriu = await repo.TryReabrirAsync(entrada.Id, payloadHash, DateTime.UtcNow, context.RequestAborted);
+                    var reabriu = await repo.TryReabrirAsync(entrada.Id, payloadHash, _relogio.GetUtcNow().UtcDateTime, context.RequestAborted);
                     if (!reabriu)
                     {
                         await WriteInFlightAsync(context);
