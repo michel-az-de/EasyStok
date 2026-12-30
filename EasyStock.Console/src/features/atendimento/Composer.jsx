@@ -106,7 +106,7 @@ export function Composer({
   }
   function inserirEmoji(emoji) {
     const campo = textareaDoCampo()
-    const { texto, cursor } = inserirNoCursor(lerTexto(), campo?.selectionStart, campo?.selectionEnd, emoji)
+    const { texto, cursor } = inserirNoCursor(textoDoRascunho(lerTexto()), campo?.selectionStart, campo?.selectionEnd, emoji)
     aoMudarRascunho(texto)
     requestAnimationFrame(() => textareaDoCampo()?.setSelectionRange(cursor, cursor))
   }
@@ -364,7 +364,7 @@ export function Composer({
               só agrupa; a .acoes some do layout no CSS. */}
           {/* #3900: o que a conversa pede acima do campo (rascunho da assistente); recebe como ler e escrever no campo. */}
           <div className={css.caixa} data-antes-de-assumir={enviaAssumindo || undefined}>
-            {podeEscrever && acima?.({ ler: lerTexto, escrever: aoMudarRascunho })}
+            {podeEscrever && acima?.({ ler: () => textoDoRascunho(lerTexto()), escrever: aoMudarRascunho })}
             {sugestaoNaTela && <CartaoSugestaoDaClaude sugestao={sugestaoNaTela} aoUsar={usarSugestao} aoDescartar={descartarSugestao} />}
             <div ref={campoRef}>
               <CampoArea

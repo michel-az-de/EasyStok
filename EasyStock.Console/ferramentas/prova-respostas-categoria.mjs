@@ -497,8 +497,8 @@ try {
           await f.getByText('Sair sem salvar?').waitFor(T)
         })
       }
-      // #4163: a "/" recolhida pela nota é busca, não texto: a pergunta do "+" e a mensagem programada partem do vazio.
-      await cenario(`s-barra-recolhida-nao-entra-no-texto-${tela}`, async () => {
+      // #4163: a "/" recolhida pela nota é busca, não texto: a pergunta do "+", a mensagem programada e o emoji partem do vazio.
+      const comBarraRecolhida = async () => {
         const p = await abrir(tela)
         const campo = p.getByLabel('Mensagem para o cliente', { exact: true })
         await campo.fill('/pix')
@@ -506,6 +506,10 @@ try {
         await p.getByRole('button', { name: 'Nota interna' }).click()
         await painel(p).waitFor({ state: 'hidden', ...T })
         assert.equal(await campo.inputValue(), '/pix')
+        return { p, campo }
+      }
+      await cenario(`s-barra-recolhida-nao-entra-no-texto-${tela}`, async () => {
+        const { p, campo } = await comBarraRecolhida()
         const doMenu = async (nome) => {
           await p.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
           await p.getByRole('menuitem', { name: nome, exact: true }).click()
@@ -517,6 +521,12 @@ try {
         await janela.waitFor({ state: 'hidden', ...T })
         await doMenu('Endereço')
         assert.equal(await campo.inputValue(), 'Qual é o endereço da entrega? Rua, número e bairro, por favor.')
+      })
+      await cenario(`s2-barra-recolhida-nao-soma-ao-emoji-${tela}`, async () => {
+        const { p, campo } = await comBarraRecolhida()
+        await p.getByRole('button', { name: 'Emoji', exact: true }).click()
+        await p.getByRole('button', { name: 'sorriso', exact: true }).click()
+        assert.equal(await campo.inputValue(), '😊', 'o emoji somou à busca')
       })
       await cenario(`p-sem-permissao-nao-edita-${tela}`, async () => {
         const p = await abrir(tela, 'semedicao=1')
