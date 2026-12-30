@@ -6,7 +6,7 @@ import { lerSessao } from './sessao'
 // Com a `chave` (Idempotency-Key), repetir logo depois de uma queda não lança duas vezes.
 // `keepalive` (#2379): o "Recebi" pendente sai ao esconder ou fechar a aba (`enviarPendentesAoSair`); sem
 // ele o POST era cancelado e o dinheiro recebido ficava sem registro.
-export const registrarPagamentoManual = (pedidoId, valor, metodo, chave = null) =>
+export const registrarPagamentoManual = (pedidoId, valor, metodo, chave = null, { prazoMs = null, aoRepetir = null } = {}) =>
   chamarApi(`/api/pedidos/${pedidoId}/pagamentos`, {
-    metodo: 'POST', chave, keepalive: true, corpo: { empresaId: lerSessao()?.empresa?.id, pedidoId, valor, metodo },
+    metodo: 'POST', chave, keepalive: true, prazoMs, aoRepetir, corpo: { empresaId: lerSessao()?.empresa?.id, pedidoId, valor, metodo },
   })

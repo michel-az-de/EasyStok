@@ -8,10 +8,11 @@ import { lerSessao } from '../../infra/api/sessao'
 import { mudarStatusKds } from '../../infra/api/kdsApi'
 import { aprovarPedido as aprovarPedidoApi } from '../../infra/api/entregasApi'
 import { MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, baixaEsperaAprovacao, situacaoDaCobranca } from '../../dominio/cobranca'
-import { pedeConfirmacaoDoSaldo, ultimoPagamentoApi } from '../../dominio/pagamento'
+import { moeda } from '../../dominio/formato'
+import { pedeConfirmacaoDoSaldo, saldoApi, ultimoPagamentoApi } from '../../dominio/pagamento'
 import { motivoDoPedidoNaoCriado, pedidoEncerrado } from '../../dominio/pedido'
-import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido } from '../../dominio/pedidosCadastro'
-import { criarPagamentoConferido } from '../pagamentoConferido'
+import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido, rotuloDoMetodo } from '../../dominio/pedidosCadastro'
+import { registrarPagamentoDaConversa } from '../pagamentoDaConversa'
 import { SO_NO_EASYSTOK, textoNaoLigado } from './naoLigadas'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -51,8 +52,6 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   const limparAviso = () => despachar({ tipo: acao.FECHAR_AVISO_API })
   const pedidoDe = (id) => estadoRef.current.conversas.find((c) => c.id === id)?.pedido ?? null
   const pedidoCriado = (id) => pedidoDe(id)?.pedidoId ?? null
-  // Pagamento parcial repetido depois de "sem conexão" não pode entrar duas vezes, nem sumir (#4136).
-  const pagamentos = criarPagamentoConferido({ ler: (id) => recarregar(id) })
 
   // O meio escolhido na tela vai junto: a API devolve a forma, não o meio (F07, item 5).
   // #1683: o POST diz se o resumo saiu ao cliente; a leitura do pedido não diz. A marca fica
@@ -275,6 +274,18 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     return undefined
   }
 
+  // #4136: a pessoa repetiu um pagamento que já estava registrado. O formulário fecha, porque outro Enter cobraria de novo,
+  // e o aviso volta para a janela Pagamento, que cobre a faixa. Com o pedido quitado não sobra outro para registrar.
+  const dizerQueJaEstava = async (id, pedidoId, valor, metodo) => {
+    const atual = await recarregar(id).catch(() => null)
+    const mesmoPedido = !atual || atual.pedidoId === pedidoId
+    if (atual && mesmoPedido && saldoApi(atual) === 0) { limparAviso(); return { ok: true } }
+    const aviso = `O pagamento de ${moeda(valor)} (${rotuloDoMetodo(metodo)}) enviado antes já tinha sido registrado`
+      + (mesmoPedido ? '. Se este é outro, registre de novo.' : ' no pedido anterior.')
+    avisar(aviso)
+    return { ok: true, aviso }
+  }
+
   // #1474: com o link do Mercado Pago pendente o EasyStok recusa a baixa à mão (pedido ainda
   // pré-operacional). Primeiro a forma vira "na entrega" (cancela o link, o pedido entra na
   // fila), depois o recebido é registrado. A tela já avisou a dona antes de confirmar.
@@ -287,26 +298,31 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     if (!metodo) { avisar('Selecione como recebeu o pagamento.'); return undefined }
     // #1474 (R8): pedido que exige aprovação (fora da área liberado) é pré-operacional até a
     // dona aprovar; o EasyStok recusaria a baixa. Nada sai antes disso.
-    // #3076 (E4): a baixa em si é a mesma do detalhe de Pedidos (`aplicacao/pagamentoDoPedido.js`);
-    // `pagamentoConferido.js` lê o pedido antes e depois do envio.
+    // #3076 (E4): a baixa em si é a mesma do detalhe de Pedidos (`aplicacao/pagamentoDoPedido.js`).
     const pedido = pedidoDe(id)
     if (baixaEsperaAprovacao(pedido)) {
       avisar(MOTIVO_BAIXA_SEM_APROVACAO)
       return Promise.resolve({ erro: MOTIVO_BAIXA_SEM_APROVACAO })
     }
     // #4136: só o segundo toque no mesmo pagamento herda a promessa; outro valor ou outra forma no meio avisa e fica no formulário.
-    return umaPorConversa(id, `receber ${valor} ${metodo}`, async () => {
-      const { ok, erro, aviso, linkCancelado, pedido: relido } = await pagamentos.registrar({ id, pedidoId, naTela: pedido, valor, metodo, aoFicarSemResposta: avisar })
-      if (ok) {
-        if (aviso) avisar(aviso); else limparAviso()
-        return relido ?? recarregar(id).catch(() => avisar('Pagamento registrado. Atualizando a tela…'))
-      }
-      // Sem o `requerAprovacao` no pedido da conversa, só depois de cancelar o link se sabe que ele
-      // passou a esperar aprovação; o aviso diz o próximo passo em vez do erro cru.
-      const mensagem = linkCancelado && aguardaAprovacao(relido) ? LINK_CANCELADO_ESPERA_APROVACAO : erro
-      avisar(mensagem)
-      return { erro: mensagem }
-    })
+    return umaPorConversa(id, `receber ${valor} ${metodo}`, () => registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo })
+      .then((resultado) => {
+        if (resultado.jaRegistrado) return dizerQueJaEstava(id, pedidoId, valor, metodo)
+        if (resultado.ok) {
+          limparAviso()
+          return recarregar(id).catch(() => avisar('Pagamento registrado. Atualizando a tela…'))
+        }
+        const { erro: naoRegistrado, semConfirmacao: semRede, linkCancelado } = resultado
+        if (!linkCancelado && semRede) { avisar(naoRegistrado); return conferir(id).then(() => ({ erro: naoRegistrado })) }
+        const recusar = (mensagem) => { avisar(mensagem); return { erro: mensagem } }
+        if (!linkCancelado) return recusar(naoRegistrado)
+        // O link pode já ter sido cancelado: a tela mostra o pedido como o EasyStok ficou. Sem
+        // o `requerAprovacao` no pedido da conversa, só depois da troca se sabe que ele passou
+        // a esperar aprovação; o aviso diz o próximo passo em vez do erro cru.
+        return recarregar(id)
+          .then((atual) => recusar(aguardaAprovacao(atual) ? LINK_CANCELADO_ESPERA_APROVACAO : naoRegistrado))
+          .catch(() => recusar(naoRegistrado))
+      }))
   }
 
   // #1474 (R1): a esteira da Ficha anda pelo mesmo PATCH da Cozinha (máquina de estados da
@@ -340,10 +356,9 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   }
   const desfazer = (id, motivo) => {
     if (!pedidoCriado(id)) return soNoEasyStok('Desfazer pagamento')(id)
-    const pagamento = ultimoPagamentoApi(pedidoDe(id))
-    pagamentos.aoDesfazer(pedidoCriado(id), pagamento)
+    const pagamentoId = ultimoPagamentoApi(pedidoDe(id))?.pagamentoId ?? null
     // #1586: como na baixa, a recusa volta como `{ erro }` e o motivo digitado fica na tela.
-    return umaPorConversa(id, 'desfazer', () => desfazerPagamentoManual(pedidoCriado(id), motivo, pagamento?.pagamentoId ?? null).then(
+    return umaPorConversa(id, 'desfazer', () => desfazerPagamentoManual(pedidoCriado(id), motivo, pagamentoId).then(
       () => { limparAviso(); return recarregar(id).catch(() => avisar('Pagamento desfeito. Atualizando a tela…')) },
       (erro) => {
         if (semConfirmacao(erro)) {

@@ -294,9 +294,26 @@ function AlterarForma({ cobranca, nomeCliente, fonteApi = false, aoAlterar }) {
 // anel do Pix); maquininha e vale não têm link nenhum para emitir — o
 // Mercado Pago só aceita VR/VA na maquininha (estudo, decisão 18, seção
 // 3.2) — e a cobrança vira só um registro de "vai cobrar na entrega".
-export function BlocoCobranca({
+//
+// #4136: o aviso de pagamento repetido fica acima do bloco, que troca de desenho conforme a cobrança; a faixa da página
+// não serve aqui, porque a janela Pagamento a cobre.
+export function BlocoCobranca(props) {
+  const [aviso, setAviso] = useState(null)
+  return (
+    <>
+      {aviso && (
+        <div className={css.avisoDiferenca} role="alert">
+          <p className={css.corpoBloco}><Icone nome="alerta" /> {aviso}</p>
+        </div>
+      )}
+      <Cobranca {...props} aoAvisar={setAviso} />
+    </>
+  )
+}
+
+function Cobranca({
   pedido, agora, editavel, nomeCliente, conversaId, aoGerar, aoReenviar, aoMarcarComprovante,
-  aoAceitarDivergencia, aoAbrirCardapio, aoCancelarPedido, aoEncerrarAtendimento, aoAlterarMeio,
+  aoAceitarDivergencia, aoAbrirCardapio, aoCancelarPedido, aoEncerrarAtendimento, aoAlterarMeio, aoAvisar,
 }) {
   const { cardapio } = useCatalogo()
   const { fidelidade, fonteApi } = useAtendimento()
@@ -457,7 +474,7 @@ export function BlocoCobranca({
             aoConfirmar={async (valor, metodo) => {
               // #1586: a baixa só fecha no sucesso; a recusa volta para o formulário.
               const resultado = await confirmarPagamento(conversaId, valor, metodo)
-              if (!resultado?.erro) setRecebendo(false)
+              if (!resultado?.erro) { setRecebendo(false); aoAvisar(resultado?.aviso ?? null) }
               return resultado
             }} />
         )}

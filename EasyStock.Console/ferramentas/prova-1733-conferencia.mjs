@@ -67,24 +67,15 @@ for (const situacao of ['confirmado','ja_conferido']) {
   assert.ok((await t.api.conferirPagamento('conversa')).erro); assert.equal(t.chamadas.length,0); testes++
 }
 {
-  const t=montar(url=>url.endsWith('/forma')?new Response(JSON.stringify({error:{code:'pedido_ja_pago',message:'Pagamento online conferido. Atualize o pedido antes de receber outro valor.'}}),{status:409})
-    :ok({...dto,status:'aguardando_pagamento',totalPago:0,cobranca:{...dto.cobranca,status:'Pendente'}}))
+  const t=montar(url=>url.endsWith('/forma')?new Response(JSON.stringify({error:{code:'pedido_ja_pago',message:'Pagamento online conferido. Atualize o pedido antes de receber outro valor.'}}),{status:409}):ok(dto))
   assert.match((await t.api.confirmarPagamento('conversa',100,'pix')).erro,/Pagamento online conferido/)
   assert.equal(t.chamadas.some(x=>x.url.endsWith('/pagamentos')),false); testes++
 }
-const semLink={...pedido,cobranca:{id:'cb',valor:100,link:null},meio:'maquininha',statusApi:'aguardando'}
 {
-  const t=montar((_url,opcoes)=>{if(opcoes.method==='POST')throw new TypeError('Failed to fetch');return ok({...dto,totalPago:0,cobranca:null})},semLink)
+  const t=montar(()=>{throw new TypeError('Failed to fetch')},{...pedido,cobranca:{id:'cb',valor:100,link:null},meio:'maquininha',statusApi:'aguardando'})
   const resultado=await t.api.confirmarPagamento('conversa',10,'dinheiro')
   assert.match(resultado.erro,/Não foi possível confirmar o registro/)
   assert.doesNotMatch(resultado.erro,/Pagamento não registrado/); testes++
-}
-{
-  // #4136: sem conseguir ler o pedido, nada é enviado, e a frase diz isso.
-  const t=montar(()=>{throw new TypeError('Failed to fetch')},semLink)
-  const resultado=await t.api.confirmarPagamento('conversa',10,'dinheiro')
-  assert.equal(resultado.erro,'Não deu para conferir o pedido. O pagamento não foi registrado.')
-  assert.deepEqual(t.chamadas.map(x=>x.metodo),['GET']); testes++
 }
 {
   const t=montar((_url,opcoes)=>{if(opcoes.method==='POST')throw new TypeError('Failed to fetch');return ok(dto)},
