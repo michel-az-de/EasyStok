@@ -10,6 +10,7 @@ import { aprovarPedido as aprovarPedidoApi } from '../../infra/api/entregasApi'
 import { MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, baixaEsperaAprovacao, situacaoDaCobranca } from '../../dominio/cobranca'
 import { moeda } from '../../dominio/formato'
 import { pedeConfirmacaoDoSaldo, saldoApi, ultimoPagamentoApi } from '../../dominio/pagamento'
+import { apresentacaoDoNome, nomeDaConversa } from '../../dominio/nomeDoContato'
 import { motivoDoPedidoNaoCriado, pedidoEncerrado } from '../../dominio/pedido'
 import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido, rotuloDoMetodo } from '../../dominio/pedidosCadastro'
 import { registrarPagamentoDaConversa } from '../pagamentoDaConversa'
@@ -46,11 +47,12 @@ const RECUSA_DEFINITIVA = new Set(['LOJA_FECHADA', 'JANELA_ESGOTADA', 'JANELA_IN
 
 const EDITA_COMANDA = ['adicionarItem', 'removerItem', 'ajustarQuantidade', 'definirQuantidade', 'ajustarObservacao', 'forcarEncaixe']
 
-export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnviar = (_id, fazer) => fazer() }) {
+export function criarAcoesComandaApi(acoes, { despachar, estadoRef, naTelaRef = { current: true }, antesDeEnviar = (_id, fazer) => fazer() }) {
   const avisar = (mensagem) => despachar({ tipo: acao.AVISO_API, mensagem })
   // #1474: o aviso de uma tentativa que falhou some quando a ação seguinte dá certo.
   const limparAviso = () => despachar({ tipo: acao.FECHAR_AVISO_API })
-  const pedidoDe = (id) => estadoRef.current.conversas.find((c) => c.id === id)?.pedido ?? null
+  const conversaDe = (id) => estadoRef.current.conversas.find((c) => c.id === id)
+  const pedidoDe = (id) => conversaDe(id)?.pedido ?? null
   const pedidoCriado = (id) => pedidoDe(id)?.pedidoId ?? null
 
   // O meio escolhido na tela vai junto: a API devolve a forma, não o meio (F07, item 5).
@@ -75,11 +77,12 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   // #1510: só a MESMA ação herda a promessa; outra ação com a primeira em voo avisa e não
   // roda (antes recebia a promessa da primeira e sumia sem aviso).
   const AGUARDE = 'Aguarde a ação anterior terminar e tente de novo.'
+  const esperarAVez = () => { avisar(AGUARDE); return Promise.resolve({ erro: AGUARDE }) }
   const emVoo = new Map()
   const umaPorConversa = (id, nome, fazer) => {
     const atual = emVoo.get(id)
     if (atual?.nome === nome) return atual.promessa
-    if (atual) { avisar(AGUARDE); return Promise.resolve({ erro: AGUARDE }) }
+    if (atual) return esperarAVez()
     const promessa = fazer()
     // Recusa decidida na hora (`{ erro }`) não tem o que esperar: não segura a conversa.
     if (!promessa?.finally) return promessa
@@ -274,14 +277,25 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     return undefined
   }
 
-  // #4136: a pessoa repetiu um pagamento que já estava registrado. O formulário fecha, porque outro Enter cobraria de novo,
-  // e o aviso volta para a janela Pagamento, que cobre a faixa. Com o pedido quitado não sobra outro para registrar.
-  const dizerQueJaEstava = async (id, pedidoId, valor, metodo) => {
+  // #4136: o pagamento está registrado. O formulário fecha, porque outro Enter cobraria de novo, e o que o pedido na tela não
+  // mostra vira aviso, na faixa e na janela Pagamento, que a cobre. A chave só é esquecida (`visto`) aqui: antes de a tela
+  // mostrar ou a pessoa ouvir que ele já estava lá, repetir não pode cobrar em dobro.
+  const contarQueEntrou = async ({ id, pedidoId, valor, metodo, jaRegistrado, visto }) => {
+    limparAviso()
     const atual = await recarregar(id).catch(() => null)
-    const mesmoPedido = !atual || atual.pedidoId === pedidoId
-    if (atual && mesmoPedido && saldoApi(atual) === 0) { limparAviso(); return { ok: true } }
-    const aviso = `O pagamento de ${moeda(valor)} (${rotuloDoMetodo(metodo)}) enviado antes já tinha sido registrado`
-      + (mesmoPedido ? '. Se este é outro, registre de novo.' : ' no pedido anterior.')
+    if (!naTelaRef.current) return { ok: true }
+    if ((atual || jaRegistrado) && !emVoo.get(id).tentouOutro) visto()
+    const noAnterior = atual && atual.pedidoId !== pedidoId
+    // Com o pedido quitado não sobra outro igual para registrar.
+    const complemento = noAnterior ? ' no pedido anterior.'
+      : jaRegistrado ? !(atual && saldoApi(atual) === 0) && '. Se este é outro, registre de novo.'
+        : !atual && '. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.'
+    if (!complemento) return { ok: true }
+    // A faixa segue na tela ao trocar de conversa: o aviso diz de quem é.
+    const conversa = conversaDe(id)
+    const nome = apresentacaoDoNome(nomeDaConversa(conversa), { comanda: conversa?.numeroComanda }).titulo
+    const aviso = `${nome}: o pagamento de ${moeda(valor)} (${rotuloDoMetodo(metodo)}) `
+      + (jaRegistrado ? 'enviado antes já tinha sido registrado' : 'foi registrado') + complemento
     avisar(aviso)
     return { ok: true, aviso }
   }
@@ -304,14 +318,14 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       avisar(MOTIVO_BAIXA_SEM_APROVACAO)
       return Promise.resolve({ erro: MOTIVO_BAIXA_SEM_APROVACAO })
     }
-    // #4136: só o segundo toque no mesmo pagamento herda a promessa; outro valor ou outra forma no meio avisa e fica no formulário.
-    return umaPorConversa(id, `receber ${valor} ${metodo}`, () => registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo })
+    // #4136: pagamento não herda a promessa do que está no ar, nem sendo igual: com a janela fechada e reaberta, pode ser outro
+    // dinheiro. Espera a vez no formulário, e o igual marca o primeiro para a próxima tentativa ouvir que ele já entrou.
+    const nome = `receber ${valor} ${metodo}`
+    const noAr = emVoo.get(id)
+    if (noAr?.nome === nome) { noAr.tentouOutro = true; return esperarAVez() }
+    return umaPorConversa(id, nome, () => registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo })
       .then((resultado) => {
-        if (resultado.jaRegistrado) return dizerQueJaEstava(id, pedidoId, valor, metodo)
-        if (resultado.ok) {
-          limparAviso()
-          return recarregar(id).catch(() => avisar('Pagamento registrado. Atualizando a tela…'))
-        }
+        if (resultado.ok) return contarQueEntrou({ id, pedidoId, valor, metodo, ...resultado })
         const { erro: naoRegistrado, semConfirmacao: semRede, linkCancelado } = resultado
         if (!linkCancelado && semRede) { avisar(naoRegistrado); return conferir(id).then(() => ({ erro: naoRegistrado })) }
         const recusar = (mensagem) => { avisar(mensagem); return { erro: mensagem } }

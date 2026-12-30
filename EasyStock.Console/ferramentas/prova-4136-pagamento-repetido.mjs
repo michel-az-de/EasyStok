@@ -1,8 +1,8 @@
 // Prova da #4136: o segundo pagamento igual, registrado na conversa logo depois de uma resposta perdida, entra no caixa.
 //
 // A loja falsa faz o que a API faz com a Idempotency-Key: grava uma vez por chave e, na repetição, devolve a resposta
-// guardada com `X-Idempotent-Replay`. A regra provada: cada pagamento leva a sua chave até dar certo; sem resposta, sai um
-// reenvio com a mesma chave; se quem repetiu foi a pessoa e nada novo entrou, a tela diz. Nunca dois por um, nem um por dois calado.
+// guardada com `X-Idempotent-Replay`. A regra provada: cada pagamento leva a sua chave até a tela mostrar que ele entrou ou a
+// pessoa ser avisada; sem resposta, sai um reenvio com a mesma chave. Nunca dois por um, nem um por dois calado.
 //
 // Roda com: node ferramentas/prova-4136-pagamento-repetido.mjs
 import assert from 'node:assert/strict'
@@ -34,8 +34,10 @@ const { criarAcoesComandaApi } = await import('../src/aplicacao/api/comanda.js')
 const { pedidoDaApi } = await import('../src/infra/api/comandaApi.js')
 
 const NAO_CONFIRMOU = /^Não foi possível confirmar o registro do pagamento/
-const JA_ESTAVA = 'O pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado. Se este é outro, registre de novo.'
-const JA_ESTAVA_NO_ANTERIOR = 'O pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado no pedido anterior.'
+const JA_ESTAVA = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado. Se este é outro, registre de novo.'
+const JA_ESTAVA_NO_ANTERIOR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado no pedido anterior.'
+const ENTROU_SEM_MOSTRAR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) foi registrado. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.'
+const ENTROU_NO_ANTERIOR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) foi registrado no pedido anterior.'
 const semEspacoFixo = (texto) => texto?.replace(/\u00a0/g, ' ') ?? null
 const resposta = (data, { status = 200, repetida = false } = {}) => new Response(
   JSON.stringify(status < 300 ? { data } : { error: data }), { status, headers: repetida ? { 'X-Idempotent-Replay': 'true' } : {} })
@@ -44,14 +46,15 @@ const RECUSAS = {
   'em-andamento': [409, { code: 'IDEMPOTENCY_IN_FLIGHT', message: 'em andamento' }],
 }
 
-// Falhas das próximas chamadas, na ordem. `pagar`: nao-chegou, sem-resposta (gravou), tarde (grava em `chegar`) ou uma de RECUSAS.
-// `ler`: cai, outro e outro-quitado (a conversa passou a outro pedido), nulo. `desfazer`: nao-chegou, sem-resposta. `null` responde direito.
+// Falhas das próximas chamadas, na ordem. `pagar`: nao-chegou, sem-resposta (gravou), tarde (grava em `chegar`), preso (só grava e
+// responde em `soltar`) ou uma de RECUSAS. `ler`: cai, outro e outro-quitado (a conversa passou a outro pedido), nulo. `forma`: cai.
+// `desfazer`: nao-chegou, sem-resposta. `null` responde direito.
 // Cada loja tem os seus pedidos: a dúvida é guardada por pedido e não pode passar de um caso para o outro.
 let lojas = 0
-function loja({ conversas = ['a'], total = 100, link = false } = {}) {
-  const s = { pagar: [], ler: [], desfazer: [], chamadas: [], avisos: [], atrasados: [] }
+function loja({ conversas = ['a'], total = 100, link = false, nome = 'Marina Duarte' } = {}) {
+  const s = { pagar: [], ler: [], forma: [], desfazer: [], chamadas: [], avisos: [], atrasados: [], presos: [] }
   const n = lojas += 1
-  const guardadas = new Map(), pedidos = new Map()
+  const guardadas = new Map(), emProcesso = new Set(), pedidos = new Map()
   let serie = 0
   const cobrancaPorLink = () => ({ cobrancaId: 'c', provedor: 'mercadopago', status: 'Pendente', valor: total, valorPago: 0, linkPagamento: 'https://example.test/pagar' })
   const novo = (id) => ({ pedidoId: id, status: link ? 'aguardando_pagamento' : 'pronto', total, frete: 0, itens: [], pagamentos: [], requerAprovacao: false,
@@ -68,6 +71,7 @@ function loja({ conversas = ['a'], total = 100, link = false } = {}) {
   s.pedido = (c = 'a') => pedidos.get(daConversa.get(c))
   s.gravados = (qual = 'pedido-a') => pedidos.get(`${qual}-${n}`).pagamentos.map((x) => `${x.metodo} ${x.valor}`)
   s.chegar = () => { for (const f of s.atrasados.splice(0)) f() }
+  s.soltar = () => { for (const f of s.presos.splice(0)) f() }
   s.criarLink = () => Object.assign(s.pedido(), { status: 'aguardando_pagamento', cobranca: cobrancaPorLink() })
   s.passarAOutroPedido = (c = 'a') => { const id = `novo-${c}-${n}`; daConversa.set(c, id); pedidos.set(id, novo(id)) }
   globalThis.fetch = async (url, o = {}) => {
@@ -84,6 +88,7 @@ function loja({ conversas = ['a'], total = 100, link = false } = {}) {
     const p = [...pedidos.values()].find((x) => url.includes(`/${x.pedidoId}/`))
     if (url.includes('/cobranca/forma')) {
       s.chamadas.push({ tipo: 'forma' })
+      if (s.forma.shift() === 'cai') throw new TypeError('Failed to fetch')
       Object.assign(p, { status: s.depoisDoLink ?? 'pronto', cobranca: { cobrancaId: 'c2', provedor: 'na_entrega', status: 'Pendente', valor: p.total, valorPago: 0 } })
       return resposta({})
     }
@@ -101,24 +106,27 @@ function loja({ conversas = ['a'], total = 100, link = false } = {}) {
     if (falha === 'nao-chegou') throw new TypeError('Failed to fetch')
     if (falha === 'tarde') { s.atrasados.push(() => s.gravar(p, corpo, chave)); throw new TypeError('Failed to fetch') }
     if (guardadas.has(chave)) {
-      if (guardadas.get(chave) !== `${corpo.metodo} ${corpo.valor}`) return resposta({ code: 'IDEMPOTENCY_KEY_REUSED', message: 'Chave usada com outro corpo.' }, { status: 422 })
+      if (guardadas.get(chave) !== `${corpo.metodo} ${corpo.valor}`) return resposta({ code: 'IDEMPOTENCY_PAYLOAD_MISMATCH', message: 'Chave usada com outro corpo.' }, { status: 422 })
       if (falha === 'sem-resposta') throw new TypeError('Failed to fetch')
       return resposta({}, { repetida: true })
     }
+    if (emProcesso.has(chave)) return resposta(RECUSAS['em-andamento'][1], { status: RECUSAS['em-andamento'][0] })
     if (p.cobranca?.linkPagamento) return resposta({ message: 'O pedido aguarda o pagamento pelo link.' }, { status: 400 })
     if (corpo.valor > p.total - pago(p)) return resposta({ message: 'Valor do pagamento excede o pendente.' }, { status: 400 })
+    if (falha === 'preso') { emProcesso.add(chave); await new Promise((solta) => s.presos.push(solta)); emProcesso.delete(chave) }
     s.gravar(p, corpo, chave)
     if (falha === 'sem-resposta') throw new TypeError('Failed to fetch')
     return resposta({})
   }
-  const estadoRef = { current: { conversas: conversas.map((id) => ({ id, pedido: pedidoDaApi(lido(s.pedido(id))) })) } }
+  const estadoRef = { current: { conversas: conversas.map((id) => ({ id, nome, pedido: pedidoDaApi(lido(s.pedido(id))) })) } }
   const despachar = (a) => {
     if (a.tipo === 'aviso-api') s.avisos.push(a.mensagem)
     if (a.tipo === 'fechar-aviso-api') s.avisos.push(null)
     if (a.pedido) estadoRef.current.conversas.find((c) => c.id === a.id).pedido = a.pedido
   }
-  let acoes
-  s.montar = () => { acoes = criarAcoesComandaApi({}, { estadoRef, despachar }) }
+  let acoes, montagem
+  s.sair = () => { montagem.current = false }
+  s.montar = () => { montagem = { current: true }; acoes = criarAcoesComandaApi({}, { estadoRef, despachar, naTelaRef: montagem }) }
   s.montar()
   s.receber = (valor = 50, metodo = 'pix', c = 'a') => acoes.confirmarPagamento(c, valor, metodo)
   s.desfazerUltimo = (c = 'a') => acoes.desfazerPagamento(c, 'Lançamento incorreto')
@@ -139,14 +147,15 @@ async function comDuvida(opcoes, falhas = ['sem-resposta', 'sem-resposta']) {
   return s
 }
 const entrou = (resultado) => { assert.equal(resultado?.erro, undefined, 'o formulário fecha'); assert.equal(resultado?.aviso, undefined, 'sem aviso: entrou agora') }
-// Repetiu o que já estava registrado: o formulário fecha (um Enter a mais cobraria de novo), nada entra e a janela recebe o aviso.
+// O formulário fecha (um Enter a mais cobraria de novo) e a pessoa é avisada na janela e na faixa. Sem outra conta, nada novo entrou.
 async function fechaDizendo(s, texto = JA_ESTAVA, quais = s.gravados()) {
-  const repetido = await s.receber()
-  assert.equal(repetido?.erro, undefined, 'o formulário fecha')
-  assert.equal(semEspacoFixo(repetido?.aviso), texto, 'o aviso volta para a janela aberta')
+  const resultado = await s.receber()
+  assert.equal(resultado?.erro, undefined, 'o formulário fecha')
+  assert.equal(semEspacoFixo(resultado?.aviso), texto, 'o aviso volta para a janela aberta')
   assert.equal(s.aviso(), texto, 'e sai na faixa')
-  assert.deepEqual(s.gravados(), quais, 'nada novo entrou')
+  assert.deepEqual(s.gravados(), quais)
 }
+const esperaNaVez = (resultado) => assert.match(resultado?.erro ?? '', /^Aguarde a ação anterior terminar/)
 
 let passou = 0
 const falhas = []
@@ -225,10 +234,15 @@ await confere('o que entrou quitou o pedido: repetir fecha sem aviso', async () 
 })
 
 for (const [nome, falha] of [['cai', 'cai'], ['vem sem pedido', 'nulo']]) {
-  await confere(`a leitura depois da repetição ${nome}: o aviso sai do mesmo jeito`, async () => {
-    const s = await comDuvida({ total: 50 })
+  await confere(`a leitura depois da repetição ${nome}: o aviso sai do mesmo jeito, e quem ouviu registra o outro`, async () => {
+    const quitado = await comDuvida({ total: 50 })
+    quitado.ler = [falha]
+    await fechaDizendo(quitado)
+    const s = await comDuvida()
     s.ler = [falha]
     await fechaDizendo(s)
+    entrou(await s.receber())
+    assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
   })
 }
 
@@ -267,8 +281,49 @@ await confere('três minutos sem internet com o formulário aberto: na volta a r
 
 await confere('foi à Cozinha e voltou, com a conversa montada de novo: a dúvida continua', async () => {
   const s = await comDuvida()
-  s.montar()
+  s.sair(); s.montar()
   await fechaDizendo(s)
+})
+
+await confere('foi à Cozinha com o pagamento ainda no ar e voltou: repetir não cobra em dobro, nem antes nem depois de ele entrar', async () => {
+  const s = loja()
+  s.pagar = ['preso']
+  const primeiro = s.receber()
+  await new Promise((seguir) => setTimeout(seguir))
+  s.sair(); s.montar()
+  assert.match((await s.receber()).erro, NAO_CONFIRMOU, 'a API ainda processa o primeiro')
+  s.soltar(); await primeiro
+  await fechaDizendo(s, JA_ESTAVA, ['pix 50'])
+  assert.equal(new Set(s.chaves()).size, 1)
+  entrou(await s.receber())
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+// O formulário não pode fechar calado com o saldo antigo na tela: a pessoa acharia que não entrou e registraria de novo.
+for (const [nome, falha] of [['cai', 'cai'], ['vem sem pedido', 'nulo']]) {
+  for (const [como, pagar] of [['', []], [' com a resposta perdida e o reenvio certo', ['sem-resposta']]]) {
+    await confere(`entrou${como}, mas a leitura do pedido ${nome}: fecha dizendo que entrou, e repetir não cobra em dobro`, async () => {
+      const s = loja()
+      s.pagar = [...pagar]; s.ler = [falha]
+      await fechaDizendo(s, ENTROU_SEM_MOSTRAR, ['pix 50'])
+      await fechaDizendo(s)
+      entrou(await s.receber())
+      assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+    })
+  }
+}
+
+await confere('contato sem nome: o aviso diz de quem é pelo telefone, como na lista', async () => {
+  const s = await comDuvida({ nome: '5511990000001' })
+  await fechaDizendo(s, JA_ESTAVA.replace('Marina Duarte', '+55 (11) 99000-0001'))
+})
+
+await confere('entrou no pedido que a conversa tinha, e ela passou a outro durante o envio: diz em qual entrou', async () => {
+  const s = loja()
+  s.ler = ['outro']
+  assert.equal(semEspacoFixo((await s.receber()).aviso), ENTROU_NO_ANTERIOR)
+  assert.equal(s.aviso(), ENTROU_NO_ANTERIOR)
+  assert.deepEqual([s.gravados(), s.gravados('novo-a')], [['pix 50'], []])
 })
 
 for (const falha of ['500', 'em-andamento']) {
@@ -333,14 +388,25 @@ await confere('pagamento em outra conversa no meio não troca a chave do que fic
   assert.deepEqual([s.gravados(), s.gravados('pedido-b')], [['pix 50'], ['pix 50']])
 })
 
-await confere('outro valor ou outra forma com o primeiro ainda no ar não herda a resposta dele; o segundo toque herda', async () => {
-  const s = loja()
-  const [um, outroValor, outraForma, toqueDuplo] = await Promise.all([s.receber(), s.receber(30), s.receber(50, 'debito'), s.receber()])
-  entrou(um); entrou(toqueDuplo)
-  for (const outro of [outroValor, outraForma]) assert.match(outro?.erro ?? '', /^Aguarde a ação anterior terminar/)
+await confere('outro valor ou outra forma com o primeiro ainda no ar não herda a resposta dele: espera no formulário e depois entra', async () => {
+  const s = loja({ total: 150 })
+  const [um, ...outros] = await Promise.all([s.receber(), s.receber(30), s.receber(50, 'debito')])
+  entrou(um); outros.forEach(esperaNaVez)
   assert.equal(s.envios().length, 1)
-  entrou(await s.receber(30, 'debito'))
-  assert.deepEqual(s.gravados(), ['pix 50', 'debito 30'])
+  entrou(await s.receber(30)); entrou(await s.receber())
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 30', 'pix 50'], 'sem um igual no meio, o próximo igual é outro pagamento')
+})
+
+// Janela fechada e reaberta com o primeiro no ar: quem registra o mesmo pode querer o mesmo dinheiro ou outro, e o formulário aberto
+// não muda quando o primeiro entra. Fechar como sucesso perderia o outro; cobrar calado cobraria o mesmo duas vezes.
+await confere('um igual com o primeiro ainda no ar: espera no formulário, depois avisa que já entrou, e só então entra outro', async () => {
+  const s = loja({ total: 150 })
+  const [um, igual] = await Promise.all([s.receber(), s.receber()])
+  entrou(um); esperaNaVez(igual)
+  assert.equal(s.envios().length, 1)
+  await fechaDizendo(s, JA_ESTAVA, ['pix 50'])
+  entrou(await s.receber()); entrou(await s.receber())
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50', 'pix 50'])
 })
 
 for (const doDesfazer of [null, 'sem-resposta']) {
@@ -363,6 +429,16 @@ await confere('com link do Mercado Pago na tela: cancela o link, e a resposta pe
   assert.deepEqual(s.chamadas.map((c) => c.tipo), ['forma', 'pagamento', 'pagamento', 'leitura'])
   entrou(await s.receber())
   assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+await confere('o link não pôde ser cancelado: nada foi enviado, e a tentativa seguinte é a primeira, mesmo com a resposta perdida', async () => {
+  const s = loja({ link: true })
+  s.forma = ['cai']
+  assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+  assert.equal(s.envios().length, 0)
+  s.pagar = ['sem-resposta']
+  entrou(await s.receber())
+  assert.deepEqual(s.gravados(), ['pix 50'])
 })
 
 await confere('link criado em outro aparelho, que a tela não mostra: a API recusa e o link segue valendo', async () => {

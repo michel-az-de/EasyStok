@@ -4,7 +4,8 @@
 //      própria origem do console; `javascript:` e host de fora ficam texto;
 //   5. colar "R$ 1.500" no campo de moeda é mil e quinhentos, não R$ 1,50;
 //  10. com uma ação da comanda em voo, outra ação na mesma conversa avisa em vez de
-//      receber a promessa da primeira e nunca rodar; a MESMA ação segue sem 2º POST.
+//      receber a promessa da primeira e nunca rodar; a MESMA ação segue sem 2º POST. Desde a #4136 um segundo
+//      pagamento, mesmo igual, também avisa: pode ser outro dinheiro (o toque duplo para no botão do formulário).
 //
 //   node ferramentas/prova-1510-banca-console.mjs
 
@@ -118,21 +119,25 @@ const acoesComanda = criarAcoesComandaApi({}, {
 const primeira = acoesComanda.confirmarPagamento('cv', 25, 'dinheiro')
 const repetida = acoesComanda.confirmarPagamento('cv', 25, 'dinheiro')
 const outra = acoesComanda.desfazerPagamento('cv', 'Lançamento incorreto')
-confere('mesma ação em voo: a repetição recebe a mesma promessa (sem 2º POST)', () => {
-  assert.equal(repetida, primeira)
-})
 confere('outra ação com a primeira em voo não herda a promessa dela e avisa', () => {
   assert.notEqual(outra, primeira)
-  assert.ok(despachados.some((a) => /Aguarde a ação anterior/.test(a.mensagem ?? '')), 'aviso na faixa')
+  assert.equal(despachados.filter((a) => /Aguarde a ação anterior/.test(a.mensagem ?? '')).length, 2, 'um aviso na faixa por recusa')
+})
+const recusas = await Promise.all([repetida, outra])
+confere('o segundo pagamento em voo, mesmo igual, é recusado como a outra ação', () => {
+  for (const recusa of recusas) assert.match(recusa.erro, /^Aguarde a ação anterior/)
 })
 liberar()
-await Promise.all([primeira, repetida, outra])
+await primeira
 confere('um só POST de pagamento e nenhum desfazer escondido', () => {
   assert.equal(chamadas.filter((c) => c.method === 'POST' && !c.url.includes('desfazer')).length, 1)
   assert.equal(chamadas.filter((c) => c.url.includes('desfazer')).length, 0)
 })
-await acoesComanda.desfazerPagamento('cv', 'Lançamento incorreto')
-confere('terminada a primeira, a outra ação roda normalmente', () => {
+const desfeito = acoesComanda.desfazerPagamento('cv', 'Lançamento incorreto')
+const desfeitoDeNovo = acoesComanda.desfazerPagamento('cv', 'Lançamento incorreto')
+await desfeito
+confere('terminada a primeira, a outra ação roda normalmente; repetida em voo, recebe a mesma promessa (sem 2º POST)', () => {
+  assert.equal(desfeitoDeNovo, desfeito)
   assert.equal(chamadas.filter((c) => c.url.includes('desfazer')).length, 1)
 })
 

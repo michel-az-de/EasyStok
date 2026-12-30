@@ -35,9 +35,11 @@ confere('1  a faixa ocupa espaço só com aviso, falha, integração parada ou s
   assert.match(faixa, /if \(!fonteApi\) return null/)
   assert.match(faixa, /if \(!falhou && !aviso && !integracaoParada && !vencimento\) return null/)
   assert.match(faixa, /sincronizacao\?\.estado === 'erro'/)
-  assert.match(faixa, /avisoDeAcao \?\? avisoFixo/)
+  assert.match(faixa, /avisoDeAcao \?\? \(falhou \? null : avisoFixo\)/, 'o aviso de ação vem na frente; o persistente espera a lista voltar')
   assert.match(faixa, /\$\{falhou \? css\.falha : aviso \? css\.aviso : ''\}/)
-  assert.match(faixa, /\{\(falhou \|\| aviso\) && <span className=\{css\.texto\}>\s*\{texto\}/)
+  // #4136: a falha e o aviso de ação saem juntos, cada um no seu texto.
+  assert.match(faixa, /\{falhou && <span className=\{css\.texto\}>\s*\{`Conversas sem atualização: /)
+  assert.match(faixa, /\{aviso && <span className=\{css\.texto\}>\s*\{aviso\}/)
   assert.match(faixa, /fecharAvisoApi\(\{ fixo: !avisoDeAcao \}\)/, 'fechar aviso de ação não apaga o persistente')
   assert.match(faixa, /\{integracaoParada && <span className=\{css\.texto\}>\{integracaoParada\}/)
   assert.match(faixa, /Ver integrações<\/a>/)

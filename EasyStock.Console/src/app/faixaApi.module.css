@@ -26,6 +26,9 @@
 .falha {
   color: var(--erro);
   background: var(--erro-pastel);
+  /* #4136: a falha e o aviso de ação saem juntos; sem lugar para os dois lado a lado, um por linha. */
+  flex-wrap: wrap;
+  gap: var(--e-1) var(--e-3);
 }
 
 .avisoModal {

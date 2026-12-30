@@ -1,8 +1,9 @@
-// #4136: a pessoa vê o aviso de pagamento repetido, no Console real (modo API, HTTP controlado).
+// #4136: a pessoa vê o que houve com o pagamento, no Console real (modo API, HTTP controlado).
 //
 // O dinheiro é provado em `prova-4136-pagamento-repetido.mjs`; aqui a pergunta é onde o aviso aparece. A janela Pagamento é
-// modal: a faixa da página fica atrás dela, desfocada, e um aviso só ali some para quem está registrando. A cena: a primeira
-// metade entra e a resposta se perde; a pessoa fecha o formulário e, meia hora depois, registra a segunda metade, igual.
+// modal: a faixa da página fica atrás dela, desfocada, e um aviso só ali some para quem está registrando. A barra da Ficha
+// só tem a faixa, que divide o lugar com a falha de atualização. As cenas são as que a pessoa faz com a rede ruim: registrar de
+// novo, fechar e reabrir a janela, ir ao Início e voltar.
 //
 // PLAYWRIGHT_MODULE e CONSOLE_URL vêm do runner (rodar-provas.mjs). FOTOS=<pasta> guarda as telas.
 import assert from 'node:assert/strict'
@@ -10,7 +11,9 @@ import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790'
 const empresa = '11111111-1111-4111-8111-111111111111', usuario = '22222222-2222-4222-8222-222222222222', cliente = '33333333-3333-4333-8333-333333333301'
-const AVISO = 'O pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado. Se este é outro, registre de novo.'
+const JA_ESTAVA = 'Cliente Um: o pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado. Se este é outro, registre de novo.'
+const ENTROU = 'Cliente Um: o pagamento de R$ 50,00 (Pix) foi registrado. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.'
+const NAO_CONFIRMOU = /^Não foi possível confirmar o registro do pagamento/
 const DUAS_DA_TARDE = Date.parse('2026-12-30T14:00:00-03:00'), MEIA_HORA = 30 * 60000
 const erros = [], falhas = []
 const browser = await chromium.launch({ headless: true })
@@ -20,8 +23,8 @@ async function abrir(largura, altura) {
   await contexto.clock.setFixedTime(DUAS_DA_TARDE)
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 36000000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
-  const loja = { semRede: false, pagamentos: [], chaves: [] }
-  const guardadas = new Set()
+  const loja = { semRede: false, semLeitura: false, semLista: false, segurar: false, pagamentos: [], chaves: [] }
+  const guardadas = new Set(), emProcesso = new Set()
   const pago = () => loja.pagamentos.reduce((soma, p) => soma + p.valor, 0)
   await contexto.route('**/api/**', async (route) => {
     const pedido = route.request(), path = new URL(pedido.url()).pathname
@@ -30,6 +33,8 @@ async function abrir(largura, altura) {
     if (path === '/api/pedidos/p1/pagamentos' && pedido.method() === 'POST') {
       const chave = pedido.headers()['idempotency-key'], repetida = guardadas.has(chave)
       loja.chaves.push(chave)
+      if (emProcesso.has(chave)) return route.fulfill({ status: 409, json: { error: { code: 'IDEMPOTENCY_IN_FLIGHT', message: 'Em andamento.' } } })
+      if (loja.segurar) { emProcesso.add(chave); await new Promise((soltar) => { loja.soltar = soltar }); emProcesso.delete(chave) }
       if (!repetida) {
         const { valor, metodo } = pedido.postDataJSON()
         guardadas.add(chave)
@@ -39,6 +44,7 @@ async function abrir(largura, altura) {
     }
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
     if (path === '/api/atendimento/conversas') {
+      if (loja.semLista) return route.fulfill({ status: 503, json: { error: { message: 'Serviço indisponível.' } } })
       return ok([{ id: 'c1', contatoNome: 'Cliente Um', contatoIdExterno: '5511990000001', clienteId: cliente, canal: 'WhatsApp', situacao: 'Assumida', assumidaPorUsuarioId: usuario,
         assumidaPorNome: 'Dona de teste', iniciadaEm: '2026-12-30T16:00:00Z', ultimaMensagemEm: '2026-12-30T16:50:00Z', naoLidas: 0, dentroDaJanela: true, temPedido: true, pedidoEmAndamentoId: 'p1', pedidoStatus: 'entregue' }])
     }
@@ -46,7 +52,7 @@ async function abrir(largura, altura) {
       return ok([{ id: 'm1', direcao: 'Saida', texto: 'Pedido entregue.', enviadaEm: '2026-12-30T16:50:00Z', tipoConteudo: 'Texto', autor: 'Humano', status: 'Entregue', enviadaPorUsuarioId: usuario }])
     }
     if (path.endsWith('/pedido')) {
-      if (loja.semRede) return route.abort()
+      if (loja.semRede || loja.semLeitura) return route.abort()
       return ok({ pedidoId: 'p1', numeroComanda: 72, status: 'entregue', total: 100, totalPago: pago(), aReceber: 100 - pago(), frete: 0, requerAprovacao: false,
         itens: [{ cardapioItemId: 'i1', quantidade: 1, nome: 'Prato 1', precoUnitario: 100 }], pagamentos: loja.pagamentos,
         cobranca: { cobrancaId: 'cob', provedor: 'na_entrega', status: 'Pendente', valor: 100, valorPago: 0, linkPagamento: null } })
@@ -73,20 +79,24 @@ const abrirFicha = async (page, largura) => {
   if (largura < 760) await page.getByRole('tab', { name: 'Cliente', exact: true }).click()
   else if (largura < 1180) await page.getByRole('button', { name: 'Ficha de Cliente Um', exact: true }).click()
 }
-const lugares = {
-  janela: { abrir: async (page) => {
+const abrirLugar = {
+  janela: async (page) => {
     await page.getByRole('button', { name: /^Pagamento\b/ }).click()
     return page.getByRole('dialog', { name: 'Pagamento · Cliente Um' })
-  } },
-  barra: { abrir: async (page) => page.locator('body') },
+  },
+  barra: async (page) => page.locator('body'),
 }
+const marcarPago = (formulario) => formulario.getByRole('button', { name: 'Marcar pago', exact: true }).click()
 async function registrar(lugar) {
   await lugar.getByRole('button', { name: /^Marcar pago/ }).first().click()
   const formulario = lugar.locator('form', { has: lugar.page().getByLabel('Como recebeu', { exact: true }) })
   await formulario.getByRole('textbox').first().fill('50')
   await formulario.getByLabel('Como recebeu', { exact: true }).selectOption('pix')
-  await formulario.getByRole('button', { name: 'Marcar pago', exact: true }).click()
+  await marcarPago(formulario)
   return formulario
+}
+async function ate(condicao, oQue) {
+  for (const fim = performance.now() + 15000; !condicao(); await new Promise((seguir) => { setTimeout(seguir, 50) })) assert.ok(performance.now() < fim, oQue)
 }
 // À vista: dentro da tela e por cima. O que está atrás da janela modal devolve a janela, e não o aviso.
 const aVista = (alvo) => alvo.evaluateAll((els) => els.some((el) => {
@@ -94,42 +104,102 @@ const aVista = (alvo) => alvo.evaluateAll((els) => els.some((el) => {
   return r.width > 1 && r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(x, y))
 }))
 
-async function caso(onde, largura, altura) {
-  const nome = `${onde} a ${largura} px`
+const cenas = []
+const cena = (nome, onde, largura, altura, fn) => cenas.push(async () => {
   try {
     const { page, loja } = await abrir(largura, altura)
-    const foto = async (qual) => { if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/${onde}-${largura}-${qual}.png` }) }
+    const foto = async (qual) => { if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/${nome.replace(/[^\p{L}\d]+/gu, '-')}-${qual}.png` }) }
     await abrirFicha(page, largura)
-    const lugar = await lugares[onde].abrir(page)
-    const aviso = page.getByText(AVISO)
+    const lugar = await abrirLugar[onde](page)
+    const diz = async (texto) => {
+      await page.getByText(texto).first().waitFor()
+      assert.ok(await aVista(page.getByText(texto)), `coberto ou fora da tela: ${texto}`)
+    }
+    // O formulário fecha, o aviso está à vista e o caixa tem o que deveria.
+    const fechou = async (formulario, texto, quantos) => {
+      await formulario.waitFor({ state: 'detached' })
+      if (texto) await diz(texto)
+      else for (const aviso of [JA_ESTAVA, ENTROU]) await page.getByText(aviso).first().waitFor({ state: 'detached' })
+      await foto(`${quantos}-${texto ? 'aviso' : 'sem-aviso'}`)
+      assert.equal(loja.pagamentos.length, quantos, 'pagamentos no caixa')
+    }
+    await fn({ page, loja, lugar, diz, fechou })
+    console.log(`ok    ${nome}`)
+  } catch (erro) { falhas.push(nome); console.log(`FALHA ${nome}\n      ${String(erro.message).split('\n')[0]}`) }
+})
 
+// A primeira metade entra e a resposta se perde; a pessoa fecha o formulário e, meia hora depois, registra a segunda metade, igual.
+for (const [onde, largura, altura] of [['janela', 1280, 800], ['janela', 390, 844], ['barra', 1280, 800], ['barra', 1024, 768], ['barra', 390, 844]]) {
+  cena(`${onde} a ${largura} px: o aviso está à vista, e o segundo pagamento entra`, onde, largura, altura, async ({ page, loja, lugar, fechou }) => {
     loja.semRede = true
     const formulario = await registrar(lugar)
-    await formulario.getByText(/^Não foi possível confirmar o registro do pagamento/).waitFor()
+    await formulario.getByText(NAO_CONFIRMOU).waitFor()
     assert.equal(loja.chaves.length, 2, 'o envio e um reenvio')
     await formulario.getByRole('button', { name: 'Cancelar', exact: true }).click()
 
     loja.semRede = false
     await page.context().clock.setFixedTime(DUAS_DA_TARDE + MEIA_HORA)
-    await registrar(lugar)
-    await formulario.waitFor({ state: 'detached' })
-    await aviso.first().waitFor()
-    await foto('aviso')
-    assert.deepEqual([new Set(loja.chaves).size, loja.pagamentos.length], [1, 1], 'a repetição leva a mesma chave e nada novo entra')
-    assert.ok(await aVista(aviso), 'o aviso está coberto ou fora da tela')
-
-    await registrar(lugar)
-    await formulario.waitFor({ state: 'detached' })
-    await aviso.first().waitFor({ state: 'detached' })
-    await foto('depois')
-    assert.equal(loja.pagamentos.length, 2, 'registrado de novo, o segundo pagamento entra')
-    console.log(`ok    ${nome}: o aviso está à vista, e o segundo pagamento entra`)
-  } catch (erro) { falhas.push(nome); console.log(`FALHA ${nome}\n      ${String(erro.message).split('\n')[0]}`) }
+    await fechou(await registrar(lugar), JA_ESTAVA, 1)
+    assert.equal(new Set(loja.chaves).size, 1, 'a repetição leva a mesma chave')
+    await fechou(await registrar(lugar), null, 2)
+  })
 }
 
+// O pagamento entra e a leitura do pedido cai: o saldo antigo na tela não pode fazer a pessoa cobrar de novo.
+cena('janela a 1280 px, pedido sem leitura: diz que entrou, e repetir não cobra em dobro', 'janela', 1280, 800, async ({ loja, lugar, fechou }) => {
+  loja.semLeitura = true
+  await fechou(await registrar(lugar), ENTROU, 1)
+  loja.semLeitura = false
+  await fechou(await registrar(lugar), JA_ESTAVA, 1)
+  await fechou(await registrar(lugar), null, 2)
+})
+for (const [largura, altura] of [[1280, 800], [1024, 768], [390, 844]]) {
+  cena(`barra a ${largura} px, lista e pedido sem leitura: a faixa mostra a falha e o que houve com o pagamento`, 'barra', largura, altura, async ({ loja, lugar, diz, fechou }) => {
+    loja.semLista = loja.semLeitura = true
+    await diz(/^Conversas sem atualização/)
+    await fechou(await registrar(lugar), ENTROU, 1)
+    await diz(/^Conversas sem atualização/)
+  })
+}
+
+cena('janela fechada e reaberta com o primeiro no ar: o igual espera no formulário, e nada some', 'janela', 1280, 800, async ({ page, loja, lugar, fechou }) => {
+  loja.segurar = true
+  await registrar(lugar)
+  await ate(() => loja.soltar, 'o primeiro saiu')
+  await lugar.getByRole('button', { name: 'Fechar janela', exact: true }).click()
+  await abrirLugar.janela(page)
+  const formulario = await registrar(lugar)
+  await formulario.getByText(/^Aguarde a ação anterior terminar/).waitFor()
+  assert.equal(loja.chaves.length, 1, 'o igual não sai enquanto o primeiro está no ar')
+  loja.segurar = false; loja.soltar()
+  await ate(() => loja.pagamentos.length === 1, 'o primeiro entrou')
+  await marcarPago(formulario)
+  await fechou(formulario, JA_ESTAVA, 1)
+  await fechou(await registrar(lugar), null, 2)
+})
+
+cena('foi ao Início com o pagamento no ar e voltou: repetir não cobra em dobro', 'janela', 1280, 800, async ({ page, loja, lugar, fechou }) => {
+  loja.segurar = true
+  await registrar(lugar)
+  await ate(() => loja.soltar, 'o primeiro saiu')
+  await lugar.getByRole('button', { name: 'Fechar janela', exact: true }).click()
+  await page.getByRole('link', { name: 'Ir para o Início' }).click()
+  await page.locator('button[data-conversa-id]').first().waitFor({ state: 'detached' })
+  await page.goBack()
+  await abrirLugar.janela(page)
+  const formulario = await registrar(lugar)
+  await formulario.getByText(NAO_CONFIRMOU).waitFor()
+  loja.segurar = false; loja.soltar()
+  await ate(() => loja.pagamentos.length === 1, 'o primeiro entrou')
+  await marcarPago(formulario)
+  await fechou(formulario, JA_ESTAVA, 1)
+  assert.equal(new Set(loja.chaves).size, 1, 'uma chave só')
+})
+
+const total = cenas.length
 try {
-  await Promise.all([caso('janela', 1280, 800), caso('janela', 390, 844), caso('barra', 1280, 800), caso('barra', 1024, 768), caso('barra', 390, 844)])
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let proxima = cenas.shift(); proxima; proxima = cenas.shift()) await proxima() }))
 } finally { await browser.close() }
 if (erros.length) console.log(`FALHA erro na página: ${[...new Set(erros)].join(' | ')}`)
-console.log(`\nprova-4136-pagamento-navegador: ${5 - falhas.length} ok, ${falhas.length + (erros.length ? 1 : 0)} falha(s)`)
+console.log(`\nprova-4136-pagamento-navegador: ${total - falhas.length} ok, ${falhas.length + (erros.length ? 1 : 0)} falha(s)`)
 process.exit(falhas.length || erros.length ? 1 : 0)
