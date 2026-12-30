@@ -87,17 +87,25 @@ const abrirLugar = {
   barra: async (page) => page.locator('body'),
 }
 const marcarPago = (formulario) => formulario.getByRole('button', { name: 'Marcar pago', exact: true }).click()
-async function registrar(lugar) {
+async function registrar(lugar, valor = '50', metodo = 'pix') {
   await lugar.getByRole('button', { name: /^Marcar pago/ }).first().click()
   const formulario = lugar.locator('form', { has: lugar.page().getByLabel('Como recebeu', { exact: true }) })
-  await formulario.getByRole('textbox').first().fill('50')
-  await formulario.getByLabel('Como recebeu', { exact: true }).selectOption('pix')
+  await formulario.getByRole('textbox').first().fill(valor)
+  await formulario.getByLabel('Como recebeu', { exact: true }).selectOption(metodo)
   await marcarPago(formulario)
   return formulario
 }
 async function ate(condicao, oQue) {
   for (const fim = performance.now() + 15000; !condicao(); await new Promise((seguir) => { setTimeout(seguir, 50) })) assert.ok(performance.now() < fim, oQue)
 }
+// Solta o envio e espera a tela mostrar o saldo novo: a resposta já chegou, com ou sem alguém na frente do formulário.
+async function entrar(onde, loja) {
+  const metade = onde.getByText(/R\$\s50,00/).filter({ visible: true })
+  assert.equal(await metade.count(), 0, 'o saldo ainda é o cheio')
+  loja.segurar = false; loja.soltar()
+  await metade.first().waitFor()
+}
+const fecharJanela = (lugar) => lugar.getByRole('button', { name: 'Fechar janela', exact: true }).click()
 // À vista: dentro da tela e por cima. O que está atrás da janela modal devolve a janela, e não o aviso.
 const aVista = (alvo) => alvo.evaluateAll((els) => els.some((el) => {
   const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2
@@ -123,10 +131,19 @@ const cena = (nome, onde, largura, altura, fn) => cenas.push(async () => {
       await foto(`${quantos}-${texto ? 'aviso' : 'sem-aviso'}`)
       assert.equal(loja.pagamentos.length, quantos, 'pagamentos no caixa')
     }
-    await fn({ page, loja, lugar, diz, fechou })
+    await fn({ page, loja, lugar, diz, fechou, foto })
     console.log(`ok    ${nome}`)
   } catch (erro) { falhas.push(nome); console.log(`FALHA ${nome}\n      ${String(erro.message).split('\n')[0]}`) }
 })
+
+// Metade e metade, com a rede boa: é o de todo dia, e nada pode pedir um toque a mais.
+for (const [onde, largura, altura] of [['janela', 1280, 800], ['janela', 390, 844], ['barra', 1280, 800], ['barra', 390, 844]]) {
+  cena(`${onde} a ${largura} px, dois iguais sem falha: entram os dois, sem aviso`, onde, largura, altura, async ({ page, lugar, fechou }) => {
+    if (onde === 'barra') await fecharJanela(await abrirLugar.janela(page)) // quem olhou a janela antes volta a registrar pela barra
+    await fechou(await registrar(lugar), null, 1)
+    await fechou(await registrar(lugar), null, 2)
+  })
+}
 
 // A primeira metade entra e a resposta se perde; a pessoa fecha o formulário e, meia hora depois, registra a segunda metade, igual.
 for (const [onde, largura, altura] of [['janela', 1280, 800], ['janela', 390, 844], ['barra', 1280, 800], ['barra', 1024, 768], ['barra', 390, 844]]) {
@@ -166,7 +183,7 @@ cena('janela fechada e reaberta com o primeiro no ar: o igual espera no formulá
   loja.segurar = true
   await registrar(lugar)
   await ate(() => loja.soltar, 'o primeiro saiu')
-  await lugar.getByRole('button', { name: 'Fechar janela', exact: true }).click()
+  await fecharJanela(lugar)
   await abrirLugar.janela(page)
   const formulario = await registrar(lugar)
   await formulario.getByText(/^Aguarde a ação anterior terminar/).waitFor()
@@ -178,11 +195,55 @@ cena('janela fechada e reaberta com o primeiro no ar: o igual espera no formulá
   await fechou(await registrar(lugar), null, 2)
 })
 
+cena('janela fechada com o envio no ar, e ele entra antes de ela reabrir: o igual avisa antes de entrar outro', 'janela', 1280, 800, async ({ page, loja, lugar, fechou }) => {
+  loja.segurar = true
+  await registrar(lugar)
+  await ate(() => loja.soltar, 'o envio saiu')
+  await fecharJanela(lugar)
+  await entrar(page, loja)
+  await abrirLugar.janela(page)
+  await fechou(await registrar(lugar), JA_ESTAVA, 1)
+  await fechou(await registrar(lugar), null, 2)
+})
+
+cena('a barra envia, e a janela Pagamento abre por cima antes da resposta: o igual registrado nela avisa', 'barra', 1280, 800, async ({ page, loja, lugar, fechou }) => {
+  loja.segurar = true
+  await registrar(lugar)
+  await ate(() => loja.soltar, 'o envio saiu')
+  const janela = await abrirLugar.janela(page)
+  await entrar(janela, loja)
+  await fechou(await registrar(janela), JA_ESTAVA, 1)
+  await fechou(await registrar(janela), null, 2)
+})
+
+for (const [largura, altura] of [[1280, 800], [390, 844]]) {
+  cena(`janela a ${largura} px fechada com o envio no ar, e ele falha: a faixa diz de quem é, e o próximo registro conta antes de enviar`, 'janela', largura, altura, async ({ page, loja, lugar, diz, foto }) => {
+    loja.segurar = loja.semRede = true
+    await registrar(lugar)
+    await ate(() => loja.soltar, 'o envio saiu')
+    await fecharJanela(lugar)
+    loja.segurar = false; loja.soltar()
+    await diz(/^Cliente Um, R\$\s50,00 \(Pix\)\. Não foi possível confirmar o registro do pagamento/)
+    await foto('faixa')
+    loja.semRede = false
+    await abrirLugar.janela(page)
+    const formulario = await registrar(lugar, '30', 'dinheiro')
+    const recado = /^Este ainda não foi registrado\. Cliente Um, R\$\s50,00 \(Pix\)\. Não foi possível confirmar/
+    await formulario.getByText(recado).waitFor()
+    assert.ok(await aVista(formulario.getByText(recado)), 'o recado está à vista')
+    await foto('recado')
+    assert.equal(loja.pagamentos.length, 1, 'os R$ 30 ainda não saíram')
+    await marcarPago(formulario)
+    await formulario.waitFor({ state: 'detached' })
+    assert.equal(loja.pagamentos.length, 2)
+  })
+}
+
 cena('foi ao Início com o pagamento no ar e voltou: repetir não cobra em dobro', 'janela', 1280, 800, async ({ page, loja, lugar, fechou }) => {
   loja.segurar = true
   await registrar(lugar)
   await ate(() => loja.soltar, 'o primeiro saiu')
-  await lugar.getByRole('button', { name: 'Fechar janela', exact: true }).click()
+  await fecharJanela(lugar)
   await page.getByRole('link', { name: 'Ir para o Início' }).click()
   await page.locator('button[data-conversa-id]').first().waitFor({ state: 'detached' })
   await page.goBack()

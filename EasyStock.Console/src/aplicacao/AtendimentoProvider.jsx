@@ -109,9 +109,6 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
 
   const pendentes = useRef([])
   useEffect(() => () => pendentes.current.forEach(clearTimeout), [])
-  // #4136: a ação que termina com a conversa já desmontada (Cozinha, Entregas, Início) não mostrou nada a ninguém.
-  const naTelaRef = useRef(false)
-  useEffect(() => { naTelaRef.current = true; return () => { naTelaRef.current = false } }, [])
 
   // O estado mais recente fica num ref para os criadores de ação assíncronos
   // não precisarem de dependência e não recriarem o objeto de ações.
@@ -268,7 +265,7 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
   }, [conversasAgora, agora, estado.catalogo.janelas])
 
   const acoesAtivas = useMemo(
-    () => (FONTE_API ? comApi(acoes, { despachar, agoraRef, estadoRef, naTelaRef, comItensForaRef, memoria: memoriaDoLaco }) : acoes),
+    () => (FONTE_API ? comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef, memoria: memoriaDoLaco }) : acoes),
     [acoes, memoriaDoLaco],
   )
   useEffect(() => { acoesAtivasRef.current = acoesAtivas }, [acoesAtivas])

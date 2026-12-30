@@ -13,7 +13,7 @@ import { pedeConfirmacaoDoSaldo, saldoApi, ultimoPagamentoApi } from '../../domi
 import { apresentacaoDoNome, nomeDaConversa } from '../../dominio/nomeDoContato'
 import { motivoDoPedidoNaoCriado, pedidoEncerrado } from '../../dominio/pedido'
 import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido, rotuloDoMetodo } from '../../dominio/pedidosCadastro'
-import { registrarPagamentoDaConversa } from '../pagamentoDaConversa'
+import { guardarRecado, proximoRecado, registrarPagamentoDaConversa } from '../pagamentoDaConversa'
 import { SO_NO_EASYSTOK, textoNaoLigado } from './naoLigadas'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -47,11 +47,16 @@ const RECUSA_DEFINITIVA = new Set(['LOJA_FECHADA', 'JANELA_ESGOTADA', 'JANELA_IN
 
 const EDITA_COMANDA = ['adicionarItem', 'removerItem', 'ajustarQuantidade', 'definirQuantidade', 'ajustarObservacao', 'forcarEncaixe']
 
-export function criarAcoesComandaApi(acoes, { despachar, estadoRef, naTelaRef = { current: true }, antesDeEnviar = (_id, fazer) => fazer() }) {
+export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnviar = (_id, fazer) => fazer() }) {
   const avisar = (mensagem) => despachar({ tipo: acao.AVISO_API, mensagem })
   // #1474: o aviso de uma tentativa que falhou some quando a ação seguinte dá certo.
   const limparAviso = () => despachar({ tipo: acao.FECHAR_AVISO_API })
   const conversaDe = (id) => estadoRef.current.conversas.find((c) => c.id === id)
+  // #4136: a faixa segue na tela ao trocar de conversa; o aviso do pagamento diz de quem é.
+  const nomeDe = (id) => {
+    const conversa = conversaDe(id)
+    return apresentacaoDoNome(nomeDaConversa(conversa), { comanda: conversa?.numeroComanda }).titulo
+  }
   const pedidoDe = (id) => conversaDe(id)?.pedido ?? null
   const pedidoCriado = (id) => pedidoDe(id)?.pedidoId ?? null
 
@@ -278,33 +283,31 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, naTelaRef = 
   }
 
   // #4136: o pagamento está registrado. O formulário fecha, porque outro Enter cobraria de novo, e o que o pedido na tela não
-  // mostra vira aviso, na faixa e na janela Pagamento, que a cobre. A chave só é esquecida (`visto`) aqui: antes de a tela
-  // mostrar ou a pessoa ouvir que ele já estava lá, repetir não pode cobrar em dobro.
-  const contarQueEntrou = async ({ id, pedidoId, valor, metodo, jaRegistrado, visto }) => {
+  // mostra vira aviso, na faixa e na janela Pagamento, que a cobre. A chave só é esquecida (`visto`) aqui, com quem enviou
+  // ainda na frente: antes de a pessoa ver que ele entrou, ou ouvir que já estava lá, repetir não pode cobrar em dobro.
+  const contarQueEntrou = async ({ id, pedidoId, valor, metodo, naFrente, jaRegistrado, visto }) => {
     limparAviso()
     const atual = await recarregar(id).catch(() => null)
-    if (!naTelaRef.current) return { ok: true }
-    if ((atual || jaRegistrado) && !emVoo.get(id).tentouOutro) visto()
+    const aoVer = atual || jaRegistrado ? visto : undefined
+    if (naFrente()) aoVer?.()
     const noAnterior = atual && atual.pedidoId !== pedidoId
     // Com o pedido quitado não sobra outro igual para registrar.
     const complemento = noAnterior ? ' no pedido anterior.'
       : jaRegistrado ? !(atual && saldoApi(atual) === 0) && '. Se este é outro, registre de novo.'
         : !atual && '. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.'
     if (!complemento) return { ok: true }
-    // A faixa segue na tela ao trocar de conversa: o aviso diz de quem é.
-    const conversa = conversaDe(id)
-    const nome = apresentacaoDoNome(nomeDaConversa(conversa), { comanda: conversa?.numeroComanda }).titulo
-    const aviso = `${nome}: o pagamento de ${moeda(valor)} (${rotuloDoMetodo(metodo)}) `
+    const aviso = `${nomeDe(id)}: o pagamento de ${moeda(valor)} (${rotuloDoMetodo(metodo)}) `
       + (jaRegistrado ? 'enviado antes já tinha sido registrado' : 'foi registrado') + complemento
     avisar(aviso)
-    return { ok: true, aviso }
+    return { ok: true, aviso, aoVer }
   }
 
   // #1474: com o link do Mercado Pago pendente o EasyStok recusa a baixa à mão (pedido ainda
   // pré-operacional). Primeiro a forma vira "na entrega" (cancela o link, o pedido entra na
   // fila), depois o recebido é registrado. A tela já avisou a dona antes de confirmar.
   // #1586: a recusa volta como `{ erro }`; o formulário só fecha no sucesso, com valor e método.
-  const receber = (id, valor, metodo) => {
+  // #4136: `naFrente` diz, quando o resultado chega, se a janela ou a barra que enviou continua na frente da pessoa.
+  const receber = (id, valor, metodo, naFrente = () => true) => {
     const pedidoId = pedidoCriado(id)
     if (!pedidoId) return soNoEasyStok('Receber pagamento')(id)
     const recusado = recusaPorStatusDesconhecido(id)
@@ -318,24 +321,33 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, naTelaRef = 
       avisar(MOTIVO_BAIXA_SEM_APROVACAO)
       return Promise.resolve({ erro: MOTIVO_BAIXA_SEM_APROVACAO })
     }
-    // #4136: pagamento não herda a promessa do que está no ar, nem sendo igual: com a janela fechada e reaberta, pode ser outro
-    // dinheiro. Espera a vez no formulário, e o igual marca o primeiro para a próxima tentativa ouvir que ele já entrou.
-    const nome = `receber ${valor} ${metodo}`
-    const noAr = emVoo.get(id)
-    if (noAr?.nome === nome) { noAr.tentouOutro = true; return esperarAVez() }
-    return umaPorConversa(id, nome, () => registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo })
+    // #4136: o resultado que chegou com a janela fechada só ficou na faixa, que a próxima ação apaga. Antes de sair outro
+    // pagamento desta conversa, igual ou não, ele é dito no formulário.
+    const recado = proximoRecado(id)
+    if (recado) return Promise.resolve({ erro: `Este ainda não foi registrado. ${recado}` })
+    const dequem = `${nomeDe(id)}, ${moeda(valor)} (${rotuloDoMetodo(metodo)}). `
+    const recusar = (erro) => { avisar(dequem + erro); return { erro } }
+    // Pagamento não herda a promessa do que está no ar, nem sendo igual: com a janela fechada e reaberta, pode ser outro
+    // dinheiro. O nome é só dele, e ele espera a vez no formulário.
+    return umaPorConversa(id, Symbol('receber'), () => registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo })
       .then((resultado) => {
-        if (resultado.ok) return contarQueEntrou({ id, pedidoId, valor, metodo, ...resultado })
+        if (resultado.ok) return contarQueEntrou({ id, pedidoId, valor, metodo, naFrente, ...resultado })
         const { erro: naoRegistrado, semConfirmacao: semRede, linkCancelado } = resultado
-        if (!linkCancelado && semRede) { avisar(naoRegistrado); return conferir(id).then(() => ({ erro: naoRegistrado })) }
-        const recusar = (mensagem) => { avisar(mensagem); return { erro: mensagem } }
-        if (!linkCancelado) return recusar(naoRegistrado)
+        if (!linkCancelado) {
+          const recusa = recusar(naoRegistrado)
+          return semRede ? conferir(id).then(() => recusa) : recusa
+        }
         // O link pode já ter sido cancelado: a tela mostra o pedido como o EasyStok ficou. Sem
         // o `requerAprovacao` no pedido da conversa, só depois da troca se sabe que ele passou
         // a esperar aprovação; o aviso diz o próximo passo em vez do erro cru.
         return recarregar(id)
           .then((atual) => recusar(aguardaAprovacao(atual) ? LINK_CANCELADO_ESPERA_APROVACAO : naoRegistrado))
           .catch(() => recusar(naoRegistrado))
+      })
+      .then((resultado) => {
+        const texto = resultado.erro ? dequem + resultado.erro : resultado.aviso
+        if (texto && !naFrente()) guardarRecado({ conversaId: id, texto, visto: resultado.aoVer })
+        return resultado
       }))
   }
 

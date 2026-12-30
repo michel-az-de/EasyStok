@@ -465,7 +465,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
           aoGerarPix={(meio) => { escolherMeioPagamento(selecionada.id, meio); return gerarCobranca(selecionada.id, pedido, meio) }}
           aoReenviarPix={(valorForcado) => reenviarCobranca(selecionada.id, pedido, valorForcado ?? null)}
           aoAprovarPedido={aprovarPedido ? () => aprovarPedido(selecionada.id) : null}
-          aoConfirmarPagamento={(valorPago, metodo) => confirmarPagamento(selecionada.id, valorPago ?? null, metodo)}
+          aoConfirmarPagamento={(valorPago, metodo, naFrente) => confirmarPagamento(selecionada.id, valorPago ?? null, metodo, naFrente)}
           aoAceitarDivergencia={() => aceitarDivergencia(selecionada.id)}
           aoCobrarDiferenca={() => reenviarCobranca(selecionada.id, pedido, faltaDaCobranca(pedido.cobranca))}
           aoVoltarEtapa={() => corrigirPasso(selecionada.id)}

@@ -4,11 +4,22 @@ import { criarRegistroDePagamento, envioSemConfirmacao } from './pagamentoDoPedi
 // #4136: o pagamento da conversa. A chave de cada envio fica guardada, sem prazo, até quem chama dizer que a pessoa viu
 // (`visto`): o formulário que ficou aberto não muda quando o pagamento entra, e repetir nele com chave nova gravaria o
 // mesmo dinheiro duas vezes. Quem sabe se entrou é a API, que devolve a resposta guardada da chave; `jaRegistrado` diz que
-// a pessoa repetiu o que já estava lá, e quem chama avisa, porque pode ser outro pagamento igual. A lista é do módulo: ir à
-// Cozinha e voltar desmonta a conversa, com o envio no ar ou não, e a dúvida continua.
+// a pessoa repetiu o que já estava lá, e quem chama avisa, porque pode ser outro pagamento igual. As duas listas são do
+// módulo: ir à Cozinha e voltar desmonta a conversa, com o envio no ar ou não, e a dúvida continua.
 const ESPERA_DO_REENVIO_MS = 2000
 const PRAZO_DO_REENVIO_MS = 10_000
 const naoVistos = new Map() // pedido, valor e forma → chave do envio
+let recados = [] // { conversaId, texto, visto }: o resultado que chegou sem ninguém na frente dele
+
+export const guardarRecado = (recado) => { recados.push(recado) }
+
+// O recado mais antigo da conversa, que com isso fica dito.
+export function proximoRecado(conversaId) {
+  const recado = recados.find((r) => r.conversaId === conversaId)
+  recados = recados.filter((r) => r !== recado)
+  recado?.visto?.()
+  return recado?.texto
+}
 
 export async function registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo }) {
   const qual = JSON.stringify([pedidoId, valor, metodo])

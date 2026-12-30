@@ -26,6 +26,7 @@ import { BaixaAMao } from './BlocoCobranca'
 import { EscolhaDeMeio } from './EscolhaDeMeio'
 import { acaoDoPix } from './acaoDoPix'
 import { criarExecucaoDaEtapa, houveAvancoConfirmado, marcoDaComanda } from './progressoDaComanda'
+import { useRegistroNaTela } from './useRegistroNaTela'
 import css from './ficha.module.css'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -81,6 +82,7 @@ export function BarraProximoPasso({
     if (pedidoDeCancelar) { setMotivoCancelar(''); setErroCancelar(null); setConfirmando('cancelar') }
   }
   const [abrindoBaixa, setAbrindoBaixa] = useState(false)
+  const registrarPagamento = useRegistroNaTela(aoConfirmarPagamento)
   const [pedindoMeio, setPedindoMeio] = useState(false)
   // #1875: o meio tocado na pergunta só fica marcado; criar o pedido e cobrar é o botão de confirmação.
   const [meioNaBarra, setMeioNaBarra] = useState(null)
@@ -494,7 +496,7 @@ export function BarraProximoPasso({
   const confirmarBaixa = async (valor, metodo) => {
     setMarcoEmVoo(marco)
     try {
-      const resultado = await aoConfirmarPagamento(valor, metodo)
+      const resultado = await registrarPagamento(valor, metodo)
       if (!resultado?.erro) setAbrindoBaixa(false)
       return resultado
     } finally { setMarcoEmVoo(null) }

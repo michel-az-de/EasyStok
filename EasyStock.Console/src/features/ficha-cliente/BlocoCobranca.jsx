@@ -28,6 +28,7 @@ import { EscolhaDeMeio } from './EscolhaDeMeio'
 import { RelogioPix } from './RelogioPix'
 import { cobrancaRepeteExtrato, perguntaDaBaixa } from './apresentacaoDaFicha'
 import { ConferirPagamento } from './ConferirPagamento'
+import { useRegistroNaTela } from './useRegistroNaTela'
 import css from './ficha.module.css'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -295,7 +296,7 @@ function AlterarForma({ cobranca, nomeCliente, fonteApi = false, aoAlterar }) {
 // Mercado Pago só aceita VR/VA na maquininha (estudo, decisão 18, seção
 // 3.2) — e a cobrança vira só um registro de "vai cobrar na entrega".
 //
-// #4136: o aviso de pagamento repetido fica acima do bloco, que troca de desenho conforme a cobrança; a faixa da página
+// #4136: o aviso do pagamento que entrou fica acima do bloco, que troca de desenho conforme a cobrança; a faixa da página
 // não serve aqui, porque a janela Pagamento a cobre.
 export function BlocoCobranca(props) {
   const [aviso, setAviso] = useState(null)
@@ -321,6 +322,7 @@ function Cobranca({
     confirmarPagamento, marcarRecebidoEntrega, refazerCobranca, escolherMeioPagamento, aplicarCupom, removerCupomDoPedido,
     aprovarPedido,
   } = useAcoes()
+  const registrarPagamento = useRegistroNaTela(confirmarPagamento)
   // #1474 (R2): botão de ação que no modo API só avisaria não aparece.
   const disponivel = useAcaoDisponivel()
   // Ponta (a): o chip marcado mora no pedido, para "Enviar comanda" e a
@@ -473,7 +475,7 @@ function Cobranca({
             aoCancelar={() => setRecebendo(false)}
             aoConfirmar={async (valor, metodo) => {
               // #1586: a baixa só fecha no sucesso; a recusa volta para o formulário.
-              const resultado = await confirmarPagamento(conversaId, valor, metodo)
+              const resultado = await registrarPagamento(conversaId, valor, metodo)
               if (!resultado?.erro) { setRecebendo(false); aoAvisar(resultado?.aviso ?? null) }
               return resultado
             }} />

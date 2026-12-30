@@ -67,7 +67,7 @@ const falhaDoEnvio = (id, mensagemId, erro) => ({
 // O despacho local vem antes, para a tela responder na hora; a próxima sincronização
 // traz o estado do servidor. As ações ainda não ligadas (lista única em
 // `api/naoLigadas.js`) não mexem na memória do navegador: só avisam na faixa.
-export function comApi(acoes, { despachar, agoraRef, estadoRef, naTelaRef, comItensForaRef = null, memoria = null }) {
+export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef = null, memoria = null }) {
   const avisar = (erro) => despachar({ tipo: acao.AVISO_API, mensagem: erro.message })
   // #2833: a resposta é a mensagem inteira; devolve a traduzida, ou null quando a API recusou. Ela entra também
   // na lista do laço, senão a volta seguinte desfaz a mudança na tela (`guardarMensagemNaMemoria`).
@@ -125,7 +125,7 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, naTelaRef, comIt
     ...criarAcoesConfiguracaoApi(),
     ...criarAcoesConsentimentosApi(),
     ...criarAcoesOcorrenciasApi(),
-    ...criarAcoesComandaApi(acoes, { despachar, estadoRef, naTelaRef, antesDeEnviar: assumirDaConversa.antesDeEnviar }),
+    ...criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnviar: assumirDaConversa.antesDeEnviar }),
     ...clienteApi,
     // #1441: respostas prontas e tags do cliente.
     ...criarAcoesRespostasApi({ despachar, estadoRef }),

@@ -1,8 +1,8 @@
 // Prova da #4136: o segundo pagamento igual, registrado na conversa logo depois de uma resposta perdida, entra no caixa.
 //
 // A loja falsa faz o que a API faz com a Idempotency-Key: grava uma vez por chave e, na repetição, devolve a resposta
-// guardada com `X-Idempotent-Replay`. A regra provada: cada pagamento leva a sua chave até a tela mostrar que ele entrou ou a
-// pessoa ser avisada; sem resposta, sai um reenvio com a mesma chave. Nunca dois por um, nem um por dois calado.
+// guardada com `X-Idempotent-Replay`. A regra provada: cada pagamento leva a sua chave até quem o enviou ver o resultado; sem
+// resposta, sai um reenvio com a mesma chave. Nunca dois por um, nem um por dois calado.
 //
 // Roda com: node ferramentas/prova-4136-pagamento-repetido.mjs
 import assert from 'node:assert/strict'
@@ -37,6 +37,8 @@ const NAO_CONFIRMOU = /^Não foi possível confirmar o registro do pagamento/
 const JA_ESTAVA = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado. Se este é outro, registre de novo.'
 const JA_ESTAVA_NO_ANTERIOR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado no pedido anterior.'
 const ENTROU_SEM_MOSTRAR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) foi registrado. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.'
+const DE_QUEM = 'Marina Duarte, R$ 50,00 (Pix). '
+const AINDA_NAO = 'Este ainda não foi registrado. '
 const ENTROU_NO_ANTERIOR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) foi registrado no pedido anterior.'
 const semEspacoFixo = (texto) => texto?.replace(/\u00a0/g, ' ') ?? null
 const resposta = (data, { status = 200, repetida = false } = {}) => new Response(
@@ -49,11 +51,12 @@ const RECUSAS = {
 // Falhas das próximas chamadas, na ordem. `pagar`: nao-chegou, sem-resposta (gravou), tarde (grava em `chegar`), preso (só grava e
 // responde em `soltar`) ou uma de RECUSAS. `ler`: cai, outro e outro-quitado (a conversa passou a outro pedido), nulo. `forma`: cai.
 // `desfazer`: nao-chegou, sem-resposta. `null` responde direito.
-// Cada loja tem os seus pedidos: a dúvida é guardada por pedido e não pode passar de um caso para o outro.
+// Cada loja tem as suas conversas e os seus pedidos: a dúvida e o recado são guardados por eles e não passam de um caso para o outro.
 let lojas = 0
 function loja({ conversas = ['a'], total = 100, link = false, nome = 'Marina Duarte' } = {}) {
   const s = { pagar: [], ler: [], forma: [], desfazer: [], chamadas: [], avisos: [], atrasados: [], presos: [] }
   const n = lojas += 1
+  const naLoja = (c) => `${c}-${n}`
   const guardadas = new Map(), emProcesso = new Set(), pedidos = new Map()
   let serie = 0
   const cobrancaPorLink = () => ({ cobrancaId: 'c', provedor: 'mercadopago', status: 'Pendente', valor: total, valorPago: 0, linkPagamento: 'https://example.test/pagar' })
@@ -83,7 +86,7 @@ function loja({ conversas = ['a'], total = 100, link = false, nome = 'Marina Dua
       if (falha === 'nulo') return resposta(null)
       if (falha?.startsWith('outro')) s.passarAOutroPedido()
       if (falha === 'outro-quitado') s.gravar(s.pedido(), { valor: total, metodo: 'dinheiro' })
-      return resposta(lido(s.pedido(conversas.find((c) => url.includes(`/conversas/${c}/`)))))
+      return resposta(lido(s.pedido(conversas.find((c) => url.includes(`/conversas/${naLoja(c)}/`)))))
     }
     const p = [...pedidos.values()].find((x) => url.includes(`/${x.pedidoId}/`))
     if (url.includes('/cobranca/forma')) {
@@ -118,20 +121,23 @@ function loja({ conversas = ['a'], total = 100, link = false, nome = 'Marina Dua
     if (falha === 'sem-resposta') throw new TypeError('Failed to fetch')
     return resposta({})
   }
-  const estadoRef = { current: { conversas: conversas.map((id) => ({ id, nome, pedido: pedidoDaApi(lido(s.pedido(id))) })) } }
+  const estadoRef = { current: { conversas: conversas.map((c) => ({ id: naLoja(c), nome, pedido: pedidoDaApi(lido(s.pedido(c))) })) } }
   const despachar = (a) => {
     if (a.tipo === 'aviso-api') s.avisos.push(a.mensagem)
     if (a.tipo === 'fechar-aviso-api') s.avisos.push(null)
     if (a.pedido) estadoRef.current.conversas.find((c) => c.id === a.id).pedido = a.pedido
   }
-  let acoes, montagem
-  s.sair = () => { montagem.current = false }
-  s.montar = () => { montagem = { current: true }; acoes = criarAcoesComandaApi({}, { estadoRef, despachar, naTelaRef: montagem }) }
+  // O lugar que registra: a janela Pagamento ou a barra da Ficha. `sair` fecha; `abrirLugar` reabre, ou abre um por cima do outro;
+  // `montar` volta da Cozinha, com as ações novas.
+  let acoes, lugar
+  s.sair = () => { lugar = null }
+  s.abrirLugar = () => { lugar = {} }
+  s.montar = () => { s.abrirLugar(); acoes = criarAcoesComandaApi({}, { estadoRef, despachar }) }
   s.montar()
-  s.receber = (valor = 50, metodo = 'pix', c = 'a') => acoes.confirmarPagamento(c, valor, metodo)
-  s.desfazerUltimo = (c = 'a') => acoes.desfazerPagamento(c, 'Lançamento incorreto')
-  s.sincronizar = (c = 'a') => { estadoRef.current.conversas.find((x) => x.id === c).pedido = pedidoDaApi(lido(s.pedido(c))) }
-  s.naTela = (c = 'a') => estadoRef.current.conversas.find((x) => x.id === c).pedido
+  s.receber = (valor = 50, metodo = 'pix', c = 'a') => { const este = lugar; return acoes.confirmarPagamento(naLoja(c), valor, metodo, () => lugar === este) }
+  s.desfazerUltimo = (c = 'a') => acoes.desfazerPagamento(naLoja(c), 'Lançamento incorreto')
+  s.sincronizar = (c = 'a') => { estadoRef.current.conversas.find((x) => x.id === naLoja(c)).pedido = pedidoDaApi(lido(s.pedido(c))) }
+  s.naTela = (c = 'a') => estadoRef.current.conversas.find((x) => x.id === naLoja(c)).pedido
   s.mostraOPedido = (qual, c = 'a') => s.naTela(c).pedidoId === `${qual}-${n}`
   s.envios = () => s.chamadas.filter((x) => x.tipo === 'pagamento')
   s.chaves = () => s.envios().map((x) => x.chave)
@@ -201,7 +207,7 @@ await confere('não chegou e o reenvio chega: um lançamento, e o próximo igual
 
 await confere('não chegou nenhuma das duas: a repetição leva a mesma chave, grava uma vez e não inventa aviso', async () => {
   const s = await comDuvida({}, ['nao-chegou', 'nao-chegou'])
-  assert.match(s.aviso(), NAO_CONFIRMOU, 'o aviso fica na tela'); assert.deepEqual(s.gravados(), [])
+  assert.ok(s.aviso().startsWith(DE_QUEM + 'Não foi possível confirmar'), 'o aviso fica na tela e diz de quem é'); assert.deepEqual(s.gravados(), [])
   entrou(await s.receber())
   assert.equal(s.aviso(), null); assert.deepEqual(s.gravados(), ['pix 50'])
   const [um, reenvio, repeticao] = s.chaves()
@@ -397,16 +403,109 @@ await confere('outro valor ou outra forma com o primeiro ainda no ar não herda 
   assert.deepEqual(s.gravados(), ['pix 50', 'pix 30', 'pix 50'], 'sem um igual no meio, o próximo igual é outro pagamento')
 })
 
-// Janela fechada e reaberta com o primeiro no ar: quem registra o mesmo pode querer o mesmo dinheiro ou outro, e o formulário aberto
-// não muda quando o primeiro entra. Fechar como sucesso perderia o outro; cobrar calado cobraria o mesmo duas vezes.
+// Janela fechada com o primeiro no ar: a resposta chega sem ninguém na frente. Quem registra o mesmo na janela reaberta pode querer
+// o mesmo dinheiro ou outro: fechar como sucesso perderia o outro; cobrar calado cobraria o mesmo duas vezes.
 await confere('um igual com o primeiro ainda no ar: espera no formulário, depois avisa que já entrou, e só então entra outro', async () => {
   const s = loja({ total: 150 })
-  const [um, igual] = await Promise.all([s.receber(), s.receber()])
-  entrou(um); esperaNaVez(igual)
+  const primeiro = s.receber()
+  s.abrirLugar()
+  esperaNaVez(await s.receber()); entrou(await primeiro)
   assert.equal(s.envios().length, 1)
   await fechaDizendo(s, JA_ESTAVA, ['pix 50'])
   entrou(await s.receber()); entrou(await s.receber())
   assert.deepEqual(s.gravados(), ['pix 50', 'pix 50', 'pix 50'])
+})
+
+for (const [como, trocar] of [['fechada', 'sair'], ['fechada e reaberta', 'abrirLugar']]) {
+  await confere(`janela ${como} com o primeiro no ar, e ele entra antes de novo toque: o igual avisa, e só então entra outro`, async () => {
+    const s = loja({ total: 150 })
+    s.pagar = ['preso']
+    const primeiro = s.receber()
+    await new Promise((seguir) => setTimeout(seguir))
+    s[trocar](); s.soltar()
+    entrou(await primeiro)
+    assert.equal(s.aviso(), null, 'o saldo já mostra')
+    s.abrirLugar()
+    await fechaDizendo(s, JA_ESTAVA, ['pix 50'])
+    entrou(await s.receber())
+    assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+  })
+}
+
+// A falha que chega com a janela fechada só está na faixa, que a próxima ação apaga: o próximo registro da conversa a diz antes de enviar.
+async function semNinguemVer(s, ...pagamento) {
+  const envio = s.receber(...pagamento)
+  s.sair()
+  const resultado = await envio
+  s.abrirLugar()
+  return resultado
+}
+async function contaAntesDeEnviar(s, recado, valor = 30, metodo = 'dinheiro') {
+  const enviados = s.envios().length
+  assert.equal(semEspacoFixo((await s.receber(valor, metodo)).erro), AINDA_NAO + recado)
+  assert.equal(s.envios().length, enviados, 'nada saiu')
+  entrou(await s.receber(valor, metodo))
+}
+for (const [como, pagar, gravou] of [['sem resposta, sem ter entrado', ['nao-chegou', 'nao-chegou'], []], ['sem resposta, tendo entrado', ['sem-resposta', 'sem-resposta'], ['pix 50']],
+  ['recusado', ['429'], []]]) {
+  await confere(`janela fechada e o pagamento ${como}: o próximo registro conta antes de enviar, uma vez só`, async () => {
+    const s = loja({ total: 200 })
+    s.pagar = [...pagar]
+    const { erro } = await semNinguemVer(s)
+    assert.equal(s.aviso(), DE_QUEM + erro, 'a faixa diz de quem e quanto')
+    await contaAntesDeEnviar(s, DE_QUEM + erro)
+    assert.deepEqual(s.gravados(), [...gravou, 'dinheiro 30'])
+    if (gravou.length) await fechaDizendo(s); else entrou(await s.receber())
+    assert.deepEqual(s.gravados().sort(), ['dinheiro 30', 'pix 50'])
+  })
+}
+
+// Quem registra outro igual sem saber que o primeiro não entrou acharia que são dois.
+await confere('janela fechada e o pagamento não entrou: o igual também conta antes, e entra com a mesma chave', async () => {
+  const s = loja({ total: 200 })
+  s.pagar = ['nao-chegou', 'nao-chegou']
+  const { erro } = await semNinguemVer(s)
+  await contaAntesDeEnviar(s, DE_QUEM + erro, 50, 'pix')
+  assert.deepEqual(s.gravados(), ['pix 50']); assert.equal(new Set(s.chaves()).size, 1)
+})
+
+for (const [qual, valor, metodo] of [['outro', 30, 'dinheiro'], ['igual', 50, 'pix']]) {
+  await confere(`janela fechada na repetição do que já tinha entrado: o ${qual} conta, e depois disso o igual é outro pagamento`, async () => {
+    const s = await comDuvida({ total: 200 })
+    await semNinguemVer(s)
+    await contaAntesDeEnviar(s, JA_ESTAVA, valor, metodo)
+    entrou(await s.receber())
+    assert.deepEqual(s.gravados(), ['pix 50', `${metodo} ${valor}`, 'pix 50'])
+  })
+}
+
+await confere('janela fechada, entrou e a leitura do pedido caiu: o próximo registro conta que entrou', async () => {
+  const s = loja({ total: 200 })
+  s.ler = ['cai']
+  await semNinguemVer(s)
+  await contaAntesDeEnviar(s, ENTROU_SEM_MOSTRAR)
+  await fechaDizendo(s, JA_ESTAVA, ['pix 50', 'dinheiro 30'])
+})
+
+await confere('o recado é da conversa dele: a outra registra direto, e ir à Cozinha e voltar não o perde', async () => {
+  const s = loja({ conversas: ['a', 'b'], total: 200 })
+  s.pagar = ['429']
+  const { erro } = await semNinguemVer(s)
+  s.montar()
+  entrou(await s.receber(30, 'dinheiro', 'b'))
+  await contaAntesDeEnviar(s, DE_QUEM + erro)
+})
+
+await confere('dois sem ninguém ver, o segundo depois de ir à Cozinha e voltar: um recado por toque, na ordem', async () => {
+  const s = loja({ total: 200 })
+  s.pagar = ['429', '429']
+  const envios = [s.receber()]
+  s.montar(); envios.push(s.receber(20, 'debito')); s.sair()
+  await Promise.all(envios)
+  s.abrirLugar()
+  assert.match((await s.receber(30, 'dinheiro')).erro, /R\$\s50,00 \(Pix\)/)
+  assert.match((await s.receber(30, 'dinheiro')).erro, /R\$\s20,00 \(Débito\)/)
+  entrou(await s.receber(30, 'dinheiro'))
 })
 
 for (const doDesfazer of [null, 'sem-resposta']) {
