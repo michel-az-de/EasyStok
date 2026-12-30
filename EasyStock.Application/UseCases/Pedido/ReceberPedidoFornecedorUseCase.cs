@@ -20,17 +20,7 @@ public class ReceberPedidoFornecedorUseCase(
         if (pedido.EmpresaId != command.EmpresaId)
             throw new RegraDeDominioVioladaException("Pedido não pertence a esta empresa.");
 
-        if (pedido.Status == StatusPedidoFornecedor.Cancelado)
-            throw new RegraDeDominioVioladaException("Pedido cancelado não pode ser recebido.");
-
-        if (pedido.Status == StatusPedidoFornecedor.Recebido)
-            throw new RegraDeDominioVioladaException("Pedido já foi recebido.");
-
-        // RecebidoParcial: este UseCase nao processa entrada de estoque por item.
-        // Forcar uso de ProcessarRecebimentoPedidoFornecedorUseCase para fechar.
-        if (pedido.Status == StatusPedidoFornecedor.RecebidoParcial)
-            throw new RegraDeDominioVioladaException(
-                "Pedido com recebimento parcial — use ProcessarRecebimento com itens para concluir.");
+        RecusarSeNaoPodeReceber(pedido);
 
         // Pedido com itens: só mudar o status deixava o estoque de fora e, como já constava
         // Recebido, o receber-tudo respondia "já recebido" e a entrada nunca acontecia.
@@ -41,19 +31,21 @@ public class ReceberPedidoFornecedorUseCase(
             await receberCompletoUseCase.ExecuteAsync(
                 new ReceberPedidoCompletoCommand(pedido.Id, pedido.EmpresaId, command.DataRecebimento));
             pedido = await pedidoRepository.GetByIdAsync(command.PedidoId) ?? pedido;
+            await GravarAsync();
         }
         else
         {
-            pedido.Status = StatusPedidoFornecedor.Recebido;
-            pedido.DataRecebimento = command.DataRecebimento ?? DateTime.UtcNow;
+            // #4145: sem itens não há recebimento completo para travar; a trava recarrega o pedido e o status é reconferido.
+            await unitOfWork.ExecuteInTransactionSemRetryAsync(async ct =>
+            {
+                await pedidoRepository.TravarAsync(command.EmpresaId, command.PedidoId, ct);
+                RecusarSeNaoPodeReceber(pedido);
+                pedido.Status = StatusPedidoFornecedor.Recebido;
+                pedido.DataRecebimento = command.DataRecebimento ?? DateTime.UtcNow;
+                await GravarAsync();
+                return true;
+            });
         }
-
-        if (!string.IsNullOrWhiteSpace(command.Tracking))
-            pedido.Tracking = command.Tracking;
-        pedido.AlteradoEm = DateTime.UtcNow;
-
-        await pedidoRepository.UpdateAsync(pedido);
-        await unitOfWork.CommitAsync();
 
         logger.LogInformation("Pedido {PedidoId} marcado como recebido.", pedido.Id);
 
@@ -70,5 +62,30 @@ public class ReceberPedidoFornecedorUseCase(
                 "Falha ao gerar ContaPagar automatica pra PedidoFornecedor {PedidoId} — recebimento mantido.",
                 pedido.Id);
         }
+
+        async Task GravarAsync()
+        {
+            if (!string.IsNullOrWhiteSpace(command.Tracking))
+                pedido.Tracking = command.Tracking;
+            pedido.AlteradoEm = DateTime.UtcNow;
+
+            await pedidoRepository.UpdateAsync(pedido);
+            await unitOfWork.CommitAsync();
+        }
+    }
+
+    private static void RecusarSeNaoPodeReceber(PedidoFornecedor pedido)
+    {
+        if (pedido.Status == StatusPedidoFornecedor.Cancelado)
+            throw new RegraDeDominioVioladaException("Pedido cancelado não pode ser recebido.");
+
+        if (pedido.Status == StatusPedidoFornecedor.Recebido)
+            throw new RegraDeDominioVioladaException("Pedido já foi recebido.");
+
+        // RecebidoParcial: este UseCase nao processa entrada de estoque por item.
+        // Forcar uso de ProcessarRecebimentoPedidoFornecedorUseCase para fechar.
+        if (pedido.Status == StatusPedidoFornecedor.RecebidoParcial)
+            throw new RegraDeDominioVioladaException(
+                "Pedido com recebimento parcial — use ProcessarRecebimento com itens para concluir.");
     }
 }

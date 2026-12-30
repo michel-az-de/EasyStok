@@ -80,6 +80,9 @@ public class ProcessarRecebimentoPedidoFornecedorUseCase(
         UseCaseGuards.EnsureNotEmpty(command.PedidoId, nameof(command.PedidoId));
         UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
 
+        // #4145: trava o pedido antes de ler; a ordem é sempre pedido de compra, depois estoque.
+        await pedidoRepository.TravarAsync(command.EmpresaId, command.PedidoId, ct);
+
         var pedido = await pedidoRepository.GetByIdWithItensAsync(command.PedidoId, ct)
             ?? throw new UseCaseValidationException("Pedido não encontrado.");
 

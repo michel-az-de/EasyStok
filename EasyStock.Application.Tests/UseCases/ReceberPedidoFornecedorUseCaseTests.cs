@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
 using EasyStock.Application.UseCases.Pedido;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,7 @@ public class ReceberPedidoFornecedorUseCaseTests
 
     public ReceberPedidoFornecedorUseCaseTests()
     {
+        _uow.SetupExecuteInTransactionSemRetry<bool>();
         _receberCompleto = Substitute.For<ReceberPedidoCompletoUseCase>(
             Substitute.For<IPedidoFornecedorItemRepository>(), null!);
     }

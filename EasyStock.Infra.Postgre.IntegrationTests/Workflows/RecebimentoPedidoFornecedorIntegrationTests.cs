@@ -1,8 +1,10 @@
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.Pedido;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
+using EasyStock.Domain.Exceptions;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.DependencyInjection;
@@ -32,84 +34,9 @@ public class RecebimentoPedidoFornecedorIntegrationTests(PostgreSqlDatabaseFixtu
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         await fixture.ResetDatabaseAsync();
 
-        var empresaId = Guid.NewGuid();
-        var lojaId = Guid.NewGuid();
-        var categoriaId = Guid.NewGuid();
-        var produtoId1 = Guid.NewGuid();
-        var produtoId2 = Guid.NewGuid();
-        var fornecedorId = Guid.NewGuid();
-        var pedidoId = Guid.NewGuid();
-        var itemId1 = Guid.NewGuid();
-        var itemId2 = Guid.NewGuid();
-        var dataPedido = new DateTime(2026, 8, 1, 10, 0, 0, DateTimeKind.Utc);
+        var (empresaId, produtoId1, produtoId2, pedidoId, itemId1, itemId2) = await SemearPedidoDeDoisItensAsync();
         var dataRecebimento1 = new DateTime(2026, 8, 5, 14, 0, 0, DateTimeKind.Utc);
         var dataRecebimento2 = new DateTime(2026, 8, 10, 9, 0, 0, DateTimeKind.Utc);
-
-        // ── 1. Seed: empresa + loja + categoria + produtos + fornecedor ────
-        await using (var seed = fixture.CreateDbContext())
-        {
-            seed.Set<Empresa>().Add(new Empresa
-            {
-                Id = empresaId, Nome = "Empresa E2E",
-                Documento = $"{Random.Shared.Next(100000, 999999)}",
-                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
-            });
-            seed.Set<Loja>().Add(new Loja
-            {
-                Id = lojaId, EmpresaId = empresaId, Nome = "Loja E2E", Ativa = true,
-                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
-            });
-            seed.Set<Categoria>().Add(new Categoria
-            {
-                Id = categoriaId, EmpresaId = empresaId, Nome = "Geral",
-                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
-            });
-            seed.Set<Produto>().AddRange(
-                new Produto
-                {
-                    Id = produtoId1, EmpresaId = empresaId, CategoriaId = categoriaId,
-                    Nome = "Produto A", Tipo = TipoProduto.Fisico, Status = StatusProduto.Ativo,
-                    PrecoReferencia = Dinheiro.FromDecimal(100m),
-                    CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
-                },
-                new Produto
-                {
-                    Id = produtoId2, EmpresaId = empresaId, CategoriaId = categoriaId,
-                    Nome = "Produto B", Tipo = TipoProduto.Fisico, Status = StatusProduto.Ativo,
-                    PrecoReferencia = Dinheiro.FromDecimal(200m),
-                    CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
-                });
-            seed.Set<Fornecedor>().Add(new Fornecedor
-            {
-                Id = fornecedorId, EmpresaId = empresaId, Nome = "Fornecedor E2E",
-                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
-            });
-
-            // Pedido de compra com 2 itens (10 unidades do produto A a R$50, 5 unidades do produto B a R$80)
-            seed.Set<PedidoFornecedor>().Add(new PedidoFornecedor
-            {
-                Id = pedidoId, EmpresaId = empresaId, FornecedorId = fornecedorId,
-                LojaId = lojaId, DataPedido = dataPedido, Status = StatusPedidoFornecedor.Aberto,
-                ValorEstimado = 900m, CriadoEm = dataPedido, AlteradoEm = dataPedido,
-                Itens =
-                {
-                    new PedidoFornecedorItem
-                    {
-                        Id = itemId1, PedidoFornecedorId = pedidoId, ProdutoId = produtoId1,
-                        Nome = "Produto A", Quantidade = 10, QuantidadeRecebida = 0,
-                        CustoUnitario = 50m, CriadoEm = dataPedido
-                    },
-                    new PedidoFornecedorItem
-                    {
-                        Id = itemId2, PedidoFornecedorId = pedidoId, ProdutoId = produtoId2,
-                        Nome = "Produto B", Quantidade = 5, QuantidadeRecebida = 0,
-                        CustoUnitario = 80m, CriadoEm = dataPedido
-                    }
-                }
-            });
-
-            await seed.SaveChangesAsync();
-        }
 
         // ── 2. Orquestrador via DI de producao ─────────────────────────────
         await using var provider = BuildProductionProvider();
@@ -307,6 +234,254 @@ public class RecebimentoPedidoFornecedorIntegrationTests(PostgreSqlDatabaseFixtu
             var movs = await assert.MovimentacoesEstoque.ToListAsync();
             movs.Should().HaveCount(1, "idempotencia deve evitar movimentacao duplicada");
         }
+    }
+
+    // #4145: recebimentos e cancelamento do mesmo pedido entram em fila na linha do pedido.
+    [SkippableFact]
+    public async Task Dois_recebimentos_ao_mesmo_tempo_de_itens_diferentes_mantem_as_duas_quantidades()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var (empresaId, produtoId1, produtoId2, pedidoId, itemId1, itemId2) = await SemearPedidoDeDoisItensAsync();
+        await using var provider = BuildProductionProvider();
+        Task Receber(Guid itemId, decimal quantidade) => NoEscopoAsync(provider, empresaId, sp =>
+            sp.GetRequiredService<ProcessarRecebimentoPedidoFornecedorUseCase>().ExecuteAsync(
+                new ProcessarRecebimentoPedidoFornecedorCommand(
+                    pedidoId, empresaId, null, new Dictionary<Guid, decimal> { { itemId, quantidade } })));
+
+        await ComOPedidoPresoAsync(pedidoId, () => Receber(itemId1, 10m), () => Receber(itemId2, 5m));
+
+        var (status, recebidas, estoque) = await LerAsync(empresaId, pedidoId);
+        recebidas.Should().BeEquivalentTo(new Dictionary<Guid, decimal> { { itemId1, 10m }, { itemId2, 5m } });
+        status.Should().Be(StatusPedidoFornecedor.Recebido);
+        estoque.Should().BeEquivalentTo(new Dictionary<Guid, decimal> { { produtoId1, 10m }, { produtoId2, 5m } });
+    }
+
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancelar_e_receber_ao_mesmo_tempo_so_um_vale(bool comItens)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var (empresaId, _, _, pedidoId, _, _) = await SemearPedidoDeDoisItensAsync();
+        if (!comItens)
+        {
+            await using var db = fixture.CreateDbContext();
+            await db.Set<PedidoFornecedorItem>().Where(i => i.PedidoFornecedorId == pedidoId).ExecuteDeleteAsync();
+        }
+        await using var provider = BuildProductionProvider();
+        Task? cancelamento = null, recebimento = null;
+
+        await FluentActions.Invoking(() => ComOPedidoPresoAsync(pedidoId,
+            () => cancelamento = NoEscopoAsync(provider, empresaId, async sp =>
+            {
+                await sp.GetRequiredService<CancelarPedidoFornecedorUseCase>()
+                    .ExecuteAsync(new CancelarPedidoFornecedorCommand(pedidoId, empresaId));
+                return true;
+            }),
+            () => recebimento = NoEscopoAsync(provider, empresaId, async sp =>
+            {
+                // Sem itens, quem recebe é o caminho simples; o completo recusa pedido vazio.
+                if (comItens)
+                    await sp.GetRequiredService<ReceberPedidoCompletoUseCase>()
+                        .ExecuteAsync(new ReceberPedidoCompletoCommand(pedidoId, empresaId, null));
+                else
+                    await sp.GetRequiredService<ReceberPedidoFornecedorUseCase>()
+                        .ExecuteAsync(new ReceberPedidoFornecedorCommand(pedidoId, empresaId, null, null));
+                return true;
+            })))
+            .Should().ThrowAsync<RegraDeDominioVioladaException>("um dos dois tem que ser recusado");
+
+        var (status, _, estoque) = await LerAsync(empresaId, pedidoId);
+        if (cancelamento!.IsCompletedSuccessfully)
+        {
+            recebimento!.Exception!.InnerException!.Message.Should().Be("Pedido cancelado não pode ser recebido.");
+            status.Should().Be(StatusPedidoFornecedor.Cancelado);
+            estoque.Should().BeEmpty();
+        }
+        else
+        {
+            cancelamento.Exception!.InnerException!.Message.Should().Be("Pedido já recebido não pode ser cancelado.");
+            recebimento!.IsCompletedSuccessfully.Should().BeTrue();
+            status.Should().Be(StatusPedidoFornecedor.Recebido);
+            estoque.Should().HaveCount(comItens ? 2 : 0);
+        }
+    }
+
+    [SkippableFact]
+    public async Task Receber_pelo_caminho_simples_depois_de_esperar_a_trava_nao_reabre_o_pedido()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var (empresaId, produtoId1, produtoId2, pedidoId, itemId1, itemId2) = await SemearPedidoDeDoisItensAsync();
+        await using var provider = BuildProductionProvider();
+        var gravou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liberarCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // O primeiro grava e segura o commit (e a trava) até o caminho simples entrar na fila.
+        var naFrente = Task.Run(() => NoEscopoAsync(provider, empresaId, sp =>
+            sp.GetRequiredService<IUnitOfWork>().ExecuteInTransactionSemRetryAsync(async _ =>
+            {
+                await sp.GetRequiredService<ProcessarRecebimentoPedidoFornecedorUseCase>().ExecuteAsync(
+                    new ProcessarRecebimentoPedidoFornecedorCommand(pedidoId, empresaId, null,
+                        new Dictionary<Guid, decimal> { { itemId1, 10m }, { itemId2, 5m } }));
+                gravou.SetResult();
+                await liberarCommit.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                return true;
+            })));
+        await await Task.WhenAny(gravou.Task, naFrente);
+        var simples = Task.Run(() => NoEscopoAsync(provider, empresaId, async sp =>
+        {
+            await sp.GetRequiredService<ReceberPedidoFornecedorUseCase>()
+                .ExecuteAsync(new ReceberPedidoFornecedorCommand(pedidoId, empresaId, null, "BR1"));
+            return true;
+        }));
+        bool naFila;
+        try { naFila = await EsperamNaFilaAsync(1, simples); }
+        finally { liberarCommit.TrySetResult(); }
+        await naFrente;
+        await simples;
+
+        naFila.Should().BeTrue("o caminho simples leu o pedido em aberto e esperou o primeiro");
+        var (status, recebidas, estoque) = await LerAsync(empresaId, pedidoId);
+        status.Should().Be(StatusPedidoFornecedor.Recebido);
+        recebidas.Should().BeEquivalentTo(new Dictionary<Guid, decimal> { { itemId1, 10m }, { itemId2, 5m } });
+        estoque.Should().BeEquivalentTo(new Dictionary<Guid, decimal> { { produtoId1, 10m }, { produtoId2, 5m } });
+        await using var conferir = fixture.CreateDbContext();
+        conferir.SetMobileTenantContext(empresaId);
+        (await conferir.MovimentacoesEstoque.CountAsync()).Should().Be(2, "o estoque entra uma vez só");
+    }
+
+    /// <summary>Segura a linha do pedido por outra conexão até as duas operações entrarem na fila.</summary>
+    private async Task ComOPedidoPresoAsync(Guid pedidoId, Func<Task> primeira, Func<Task> segunda)
+    {
+        await using var dono = fixture.CreateDbContext();
+        await using var trava = await dono.Database.BeginTransactionAsync();
+        await dono.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM pedidos_fornecedor WHERE \"Id\" = {pedidoId} FOR UPDATE");
+        var operacoes = new[] { Task.Run(primeira), Task.Run(segunda) };
+        bool naFila;
+        try { naFila = await EsperamNaFilaAsync(2, operacoes); }
+        finally { await trava.RollbackAsync(); }
+        await Task.WhenAll(operacoes).ContinueWith(_ => { });
+        naFila.Should().BeTrue("as duas operações esperaram a linha do pedido");
+        await Task.WhenAll(operacoes);
+    }
+
+    private async Task<bool> EsperamNaFilaAsync(int quantas, params Task[] vigiadas)
+    {
+        await using var db = fixture.CreateDbContext();
+        var limite = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < limite)
+        {
+            var esperando = await db.Database.SqlQuery<int>($@"SELECT count(*)::int AS ""Value"" FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'").SingleAsync();
+            if (esperando >= quantas) return true;
+            if (vigiadas.Any(t => t.IsCompleted)) return false;
+            await Task.Delay(50); // respiro da sonda, não é a sincronização
+        }
+        return false;
+    }
+
+    private async Task<(StatusPedidoFornecedor Status, Dictionary<Guid, decimal> Recebidas, Dictionary<Guid, decimal> Estoque)>
+        LerAsync(Guid empresaId, Guid pedidoId)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresaId);
+        var pedido = await db.PedidosFornecedor.Include(p => p.Itens).SingleAsync(p => p.Id == pedidoId);
+        var estoque = await db.ItensEstoque.ToListAsync();
+        return (pedido.Status, pedido.Itens.ToDictionary(i => i.Id, i => i.QuantidadeRecebida),
+            estoque.GroupBy(i => i.ProdutoId).ToDictionary(g => g.Key, g => g.Sum(i => i.QuantidadeAtual!.Value)));
+    }
+
+    private static async Task<T> NoEscopoAsync<T>(ServiceProvider provider, Guid empresaId, Func<IServiceProvider, Task<T>> acao)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(empresaId);
+        return await acao(scope.ServiceProvider);
+    }
+
+    private async Task<(Guid EmpresaId, Guid ProdutoId1, Guid ProdutoId2, Guid PedidoId, Guid ItemId1, Guid ItemId2)>
+        SemearPedidoDeDoisItensAsync()
+    {
+        var empresaId = Guid.NewGuid();
+        var lojaId = Guid.NewGuid();
+        var categoriaId = Guid.NewGuid();
+        var produtoId1 = Guid.NewGuid();
+        var produtoId2 = Guid.NewGuid();
+        var fornecedorId = Guid.NewGuid();
+        var pedidoId = Guid.NewGuid();
+        var itemId1 = Guid.NewGuid();
+        var itemId2 = Guid.NewGuid();
+        var dataPedido = new DateTime(2026, 8, 1, 10, 0, 0, DateTimeKind.Utc);
+
+        await using (var seed = fixture.CreateDbContext())
+        {
+            seed.Set<Empresa>().Add(new Empresa
+            {
+                Id = empresaId, Nome = "Empresa E2E",
+                Documento = $"{Random.Shared.Next(100000, 999999)}",
+                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
+            });
+            seed.Set<Loja>().Add(new Loja
+            {
+                Id = lojaId, EmpresaId = empresaId, Nome = "Loja E2E", Ativa = true,
+                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
+            });
+            seed.Set<Categoria>().Add(new Categoria
+            {
+                Id = categoriaId, EmpresaId = empresaId, Nome = "Geral",
+                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
+            });
+            seed.Set<Produto>().AddRange(
+                new Produto
+                {
+                    Id = produtoId1, EmpresaId = empresaId, CategoriaId = categoriaId,
+                    Nome = "Produto A", Tipo = TipoProduto.Fisico, Status = StatusProduto.Ativo,
+                    PrecoReferencia = Dinheiro.FromDecimal(100m),
+                    CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
+                },
+                new Produto
+                {
+                    Id = produtoId2, EmpresaId = empresaId, CategoriaId = categoriaId,
+                    Nome = "Produto B", Tipo = TipoProduto.Fisico, Status = StatusProduto.Ativo,
+                    PrecoReferencia = Dinheiro.FromDecimal(200m),
+                    CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
+                });
+            seed.Set<Fornecedor>().Add(new Fornecedor
+            {
+                Id = fornecedorId, EmpresaId = empresaId, Nome = "Fornecedor E2E",
+                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
+            });
+
+            // Pedido de compra com 2 itens (10 unidades do produto A a R$50, 5 unidades do produto B a R$80)
+            seed.Set<PedidoFornecedor>().Add(new PedidoFornecedor
+            {
+                Id = pedidoId, EmpresaId = empresaId, FornecedorId = fornecedorId,
+                LojaId = lojaId, DataPedido = dataPedido, Status = StatusPedidoFornecedor.Aberto,
+                ValorEstimado = 900m, CriadoEm = dataPedido, AlteradoEm = dataPedido,
+                Itens =
+                {
+                    new PedidoFornecedorItem
+                    {
+                        Id = itemId1, PedidoFornecedorId = pedidoId, ProdutoId = produtoId1,
+                        Nome = "Produto A", Quantidade = 10, QuantidadeRecebida = 0,
+                        CustoUnitario = 50m, CriadoEm = dataPedido
+                    },
+                    new PedidoFornecedorItem
+                    {
+                        Id = itemId2, PedidoFornecedorId = pedidoId, ProdutoId = produtoId2,
+                        Nome = "Produto B", Quantidade = 5, QuantidadeRecebida = 0,
+                        CustoUnitario = 80m, CriadoEm = dataPedido
+                    }
+                }
+            });
+
+            await seed.SaveChangesAsync();
+        }
+
+        return (empresaId, produtoId1, produtoId2, pedidoId, itemId1, itemId2);
     }
 
     private ServiceProvider BuildProductionProvider()
