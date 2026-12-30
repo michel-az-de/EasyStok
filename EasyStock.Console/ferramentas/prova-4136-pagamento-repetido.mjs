@@ -1,0 +1,362 @@
+// Prova da #4136: o segundo pagamento igual, registrado na conversa logo depois de uma resposta perdida, entra no caixa.
+//
+// A loja falsa guarda a resposta por Idempotency-Key e recusa acima do saldo, como a API. A regra provada: o pedido é
+// lido antes de cada envio; sem resposta, só a releitura diz se o dinheiro entrou; o envio sem confirmação fica
+// guardado por pedido e é resolvido antes do próximo, de qualquer valor ou forma.
+//
+// Roda com: node ferramentas/prova-4136-pagamento-repetido.mjs
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+
+registerHooks({
+  resolve(spec, contexto, proximo) {
+    if (spec.startsWith('.') && !/\.[a-z]+$/i.test(spec)) {
+      try { return proximo(spec + '.js', contexto) } catch { /* resolução normal */ }
+    }
+    return proximo(spec, contexto)
+  },
+  load(url, contexto, proximo) {
+    if (url.endsWith('/infra/fonteDados.js')) return { format: 'module', shortCircuit: true, source: "export const FONTE_API = true; export const API_BASE = ''" }
+    return proximo(url, contexto)
+  },
+})
+const relogio = Date.now
+let adiantado = 0
+Date.now = () => relogio() + adiantado
+globalThis.sessionStorage = { getItem: () => JSON.stringify({ token: 'teste', expiraEm: Date.now() + 60000, empresa: { id: 'empresa' } }) }
+
+const { criarAcoesComandaApi } = await import('../src/aplicacao/api/comanda.js')
+const { pedidoDaApi } = await import('../src/infra/api/comandaApi.js')
+
+const NAO_CONFIRMOU = /Não foi possível confirmar o registro do pagamento/
+const JA_ESTA = /^O pagamento de R\$\s50,00 \(Pix\) enviado antes já está registrado\./
+const OUTRO = / Se este é outro, registre de novo\.$/
+const SEM_CONFERIR = 'Não deu para conferir o pedido. O pagamento não foi registrado.'
+const SEM_CONFERIR_COM_DUVIDA = 'Não deu para conferir o pedido. Nada foi enviado agora; o anterior segue sem confirmação.'
+const resposta = (data, status = 200) => new Response(JSON.stringify(status < 300 ? { data } : { error: data }), { status })
+
+// `pagar` e `ler` são as falhas das próximas chamadas, na ordem: nao-chegou, sem-resposta (gravou), tarde, 500, em-andamento;
+// cai, outro, nulo. `null` responde direito.
+function loja({ conversas = ['a'], total = 100, link = false } = {}) {
+  const s = { pagar: [], ler: [], desfazer: [], chamadas: [], avisos: [], atrasados: [] }
+  const guardadas = new Map(), pedidos = new Map()
+  let serie = 0
+  const novo = (conversa) => ({ pedidoId: `pedido-${conversa}`, status: link ? 'aguardando_pagamento' : 'pronto', total, frete: 0, itens: [], pagamentos: [], requerAprovacao: false,
+    cobranca: link ? { cobrancaId: 'c', provedor: 'mercadopago', status: 'Pendente', valor: total, valorPago: 0, linkPagamento: 'https://example.test/pagar' } : null })
+  for (const c of conversas) pedidos.set(c, novo(c))
+  const pago = (p) => p.pagamentos.reduce((soma, x) => soma + x.valor, 0)
+  const lido = (p) => ({ ...p, pagamentos: [...p.pagamentos], totalPago: pago(p), aReceber: p.total - pago(p) })
+  s.gravar = (p, { valor, metodo }, chave = null) => {
+    if (chave && guardadas.has(chave)) return
+    p.pagamentos.push({ id: `pg-${serie += 1}`, valor, metodo, pagoEm: new Date(Date.now()).toISOString() })
+    if (chave) guardadas.set(chave, true)
+  }
+  s.pedido = (c = 'a') => pedidos.get(c)
+  s.gravados = (c = 'a') => pedidos.get(c).pagamentos.map((x) => `${x.metodo} ${x.valor}`)
+  s.chegar = () => { for (const f of s.atrasados.splice(0)) f() }
+  const conversaDoPedido = (url) => conversas.find((c) => url.includes(`/pedido-${c}/`))
+  globalThis.fetch = async (url, o = {}) => {
+    const metodo = o.method ?? 'GET', corpo = o.body ? JSON.parse(o.body) : null, chave = o.headers?.['Idempotency-Key'] ?? null
+    if (metodo === 'GET') {
+      if (s.envios().length) s.antesDaReleitura?.()
+      s.antesDaReleitura = s.envios().length ? null : s.antesDaReleitura
+      s.chamadas.push({ tipo: 'leitura' })
+      const falha = s.ler.shift()
+      if (falha === 'cai') throw new TypeError('Failed to fetch')
+      if (falha === 'nulo') return resposta(null)
+      const p = pedidos.get(conversas.find((c) => url.includes(`/conversas/${c}/`)))
+      return resposta(falha === 'outro' ? { ...lido(p), pedidoId: 'pedido-novo' } : lido(p))
+    }
+    const p = pedidos.get(conversaDoPedido(url))
+    if (url.includes('/cobranca/forma')) {
+      s.chamadas.push({ tipo: 'forma' })
+      Object.assign(p, { status: s.depoisDoLink ?? 'pronto', cobranca: { cobrancaId: 'c2', provedor: 'na_entrega', status: 'Pendente', valor: p.total, valorPago: 0 } })
+      return resposta({})
+    }
+    if (url.includes('/pagamento-manual/desfazer')) {
+      s.chamadas.push({ tipo: 'desfazer', id: corpo.pagamentoId })
+      p.pagamentos = p.pagamentos.filter((x) => x.id !== corpo.pagamentoId)
+      if (s.desfazer.shift() === 'sem-resposta') throw new TypeError('Failed to fetch')
+      return resposta({})
+    }
+    s.chamadas.push({ tipo: 'pagamento', chave, valor: corpo.valor, metodo: corpo.metodo })
+    const falha = s.pagar.shift()
+    if (falha === '500') return resposta({ message: 'Falha' }, 500)
+    if (falha === 'em-andamento') return resposta({ code: 'IDEMPOTENCY_IN_FLIGHT', message: 'em andamento' }, 409)
+    if (falha === 'nao-chegou') throw new TypeError('Failed to fetch')
+    if (falha === 'tarde') { s.atrasados.push(() => s.gravar(p, corpo, chave)); throw new TypeError('Failed to fetch') }
+    if (!guardadas.has(chave) && corpo.valor > p.total - pago(p)) return resposta({ message: 'Valor do pagamento excede o pendente.' }, 400)
+    s.gravar(p, corpo, chave)
+    if (falha === 'sem-resposta') throw new TypeError('Failed to fetch')
+    return resposta({})
+  }
+  const estadoRef = { current: { conversas: conversas.map((id) => ({ id, pedido: pedidoDaApi(lido(pedidos.get(id))) })) } }
+  s.despachar = (a) => {
+    if (a.tipo === 'aviso-api') s.avisos.push(a.mensagem)
+    if (a.tipo === 'fechar-aviso-api') s.avisos.push(null)
+    if (a.pedido) estadoRef.current.conversas.find((c) => c.id === a.id).pedido = a.pedido
+  }
+  const acoes = criarAcoesComandaApi({}, { estadoRef, despachar: s.despachar })
+  s.receber = (valor = 50, metodo = 'pix', c = 'a') => acoes.confirmarPagamento(c, valor, metodo)
+  s.desfazerUltimo = (c = 'a') => acoes.desfazerPagamento(c, 'Lançamento incorreto')
+  s.sincronizar = (c = 'a') => { estadoRef.current.conversas.find((x) => x.id === c).pedido = pedidoDaApi(lido(pedidos.get(c))) }
+  s.naTela = (c = 'a') => estadoRef.current.conversas.find((x) => x.id === c).pedido
+  s.envios = () => s.chamadas.filter((x) => x.tipo === 'pagamento')
+  s.aviso = () => s.avisos.at(-1) ?? null
+  return s
+}
+
+let passou = 0
+const falhas = []
+const confere = async (descricao, fn) => {
+  adiantado = 0
+  try { await fn(); passou += 1; console.log('ok    ' + descricao) } catch (erro) {
+    falhas.push(descricao)
+    console.log('FALHA ' + descricao + '\n      ' + String(erro.message).split('\n').filter(Boolean).slice(0, 4).join(' | '))
+  }
+}
+
+await confere('resposta perdida e depois outro pagamento igual: os dois entram', async () => {
+  const s = loja()
+  s.pagar = ['sem-resposta']
+  const primeiro = await s.receber()
+  assert.ok(!primeiro?.erro, 'a releitura mostrou o pagamento: o formulário fecha')
+  assert.equal(s.aviso(), null, 'o aviso de conferência sai da tela')
+  assert.equal(s.naTela().totalPagoApi, 50, 'a tela mostra o que entrou')
+  const segundo = await s.receber()
+  assert.ok(!segundo?.erro)
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+  const [um, dois] = s.envios()
+  assert.ok(um.chave && dois.chave); assert.notEqual(um.chave, dois.chave, 'é outro recebimento: chave nova')
+})
+
+await confere('repetir o pagamento que não chegou usa a mesma chave e registra uma vez', async () => {
+  const s = loja()
+  s.pagar = ['nao-chegou']
+  const primeiro = await s.receber()
+  assert.match(primeiro.erro, NAO_CONFIRMOU)
+  assert.match(s.aviso(), NAO_CONFIRMOU, 'o aviso fica na tela')
+  assert.deepEqual(s.gravados(), [])
+  const segundo = await s.receber()
+  assert.ok(!segundo?.erro); assert.equal(s.aviso(), null)
+  const [um, dois] = s.envios()
+  assert.equal(dois.chave, um.chave); assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+await confere('não chegou, repetiu e entrou: o próximo igual é outro recebimento e também entra', async () => {
+  const s = loja({ total: 150 })
+  s.pagar = ['nao-chegou']
+  await s.receber()
+  for (let i = 0; i < 2; i += 1) assert.ok(!(await s.receber())?.erro)
+  const [um, dois, tres] = s.envios()
+  assert.equal(dois.chave, um.chave); assert.notEqual(tres.chave, um.chave)
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+await confere('o que entrou no meio com outro valor ou outra forma não é o meu', async () => {
+  for (const alheio of [{ valor: 30, metodo: 'pix' }, { valor: 50, metodo: 'dinheiro' }]) {
+    const s = loja({ total: 150 })
+    s.pagar = ['tarde']
+    s.antesDaReleitura = () => s.gravar(s.pedido(), alheio)
+    assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+    s.atrasados = []
+    assert.ok(!(await s.receber())?.erro)
+    assert.deepEqual(s.gravados(), [`${alheio.metodo} ${alheio.valor}`, 'pix 50'])
+  }
+})
+
+await confere('Pix que não chegou e troca para débito, que entra sem resposta: o débito fecha sem erro', async () => {
+  const s = loja()
+  s.pagar = ['nao-chegou', 'sem-resposta']
+  await s.receber()
+  assert.ok(!(await s.receber(20, 'debito'))?.erro)
+  assert.deepEqual(s.gravados(), ['debito 20'])
+})
+
+for (const falha of ['500', 'em-andamento']) {
+  await confere(`resposta ${falha}: não é recusa, a repetição segue com a mesma chave`, async () => {
+    const s = loja()
+    s.pagar = [falha]
+    assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+    assert.ok(!(await s.receber())?.erro)
+    const [um, dois] = s.envios()
+    assert.equal(dois.chave, um.chave); assert.deepEqual(s.gravados(), ['pix 50'])
+  })
+}
+
+await confere('o envio grava depois da releitura: a repetição não cobra em dobro e diz o que houve', async () => {
+  const s = loja()
+  s.pagar = ['tarde']
+  assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+  s.chegar(); s.sincronizar()
+  const repetido = await s.receber()
+  assert.match(repetido.erro, JA_ESTA); assert.match(repetido.erro, OUTRO)
+  assert.match(s.aviso(), JA_ESTA)
+  assert.equal(s.envios().length, 1, 'nada novo foi enviado'); assert.deepEqual(s.gravados(), ['pix 50'])
+  assert.ok(!(await s.receber())?.erro, 'era outro: registra de novo e entra')
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+await confere('o mesmo, dez minutos depois: a chave venceu, e mesmo assim não cobra em dobro', async () => {
+  const s = loja()
+  s.pagar = ['tarde']
+  await s.receber()
+  s.chegar(); adiantado = 10 * 60 * 1000
+  assert.match((await s.receber()).erro, JA_ESTA)
+  assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+await confere('entrou sem resposta e sem releitura, com o pedido quitado: a repetição fecha sem enviar', async () => {
+  const s = loja({ total: 50 })
+  s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
+  assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+  const repetido = await s.receber()
+  assert.ok(!repetido?.erro); assert.equal(s.aviso(), null)
+  assert.equal(s.envios().length, 1); assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+await confere('com o anterior sem confirmação, a leitura que falha não deixa enviar e não esquece a dúvida', async () => {
+  const s = loja()
+  s.pagar = ['sem-resposta']; s.ler = [null, 'cai', 'cai']
+  await s.receber()
+  assert.equal((await s.receber()).erro, SEM_CONFERIR_COM_DUVIDA)
+  assert.equal(s.envios().length, 1)
+  assert.match((await s.receber()).erro, JA_ESTA, 'com a rede de volta, a releitura resolve')
+  assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+for (const [nome, falha] of [['cai', 'cai'], ['traz outro pedido', 'outro'], ['vem sem pedido', 'nulo']]) {
+  await confere(`a leitura antes do envio ${nome}: nada é enviado`, async () => {
+    const s = loja()
+    s.ler = [falha]
+    assert.equal((await s.receber()).erro, SEM_CONFERIR)
+    assert.equal(s.aviso(), SEM_CONFERIR)
+    assert.equal(s.envios().length, 0)
+    s.sincronizar()
+    assert.ok(!(await s.receber())?.erro, 'a tentativa seguinte entra')
+    assert.deepEqual(s.gravados(), ['pix 50'])
+  })
+  await confere(`a releitura depois da queda ${nome}: o pagamento segue sem confirmação`, async () => {
+    const s = loja()
+    s.pagar = ['nao-chegou']; s.ler = [null, falha]
+    assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+    s.sincronizar()
+    assert.ok(!(await s.receber())?.erro)
+    const [um, dois] = s.envios()
+    assert.equal(dois.chave, um.chave); assert.deepEqual(s.gravados(), ['pix 50'])
+  })
+}
+
+await confere('um igual registrado em outro aparelho não confirma o meu, que não chegou', async () => {
+  const s = loja({ total: 150 })
+  s.gravar(s.pedido(), { valor: 50, metodo: 'pix' })
+  s.pagar = ['nao-chegou']
+  assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+  assert.deepEqual(s.gravados(), ['pix 50'])
+  assert.ok(!(await s.receber())?.erro)
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+await confere('o primeiro entrou e a tela não atualizou: o segundo, que não chegou, continua como não confirmado', async () => {
+  const s = loja()
+  s.ler = [null, 'cai']
+  await s.receber()
+  s.pagar = ['nao-chegou']
+  assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+  assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+await confere('o igual de antes foi desfeito em outro aparelho: o meu, que entrou, é reconhecido', async () => {
+  const s = loja()
+  s.gravar(s.pedido(), { valor: 50, metodo: 'pix' }); s.sincronizar()
+  s.pagar = ['tarde']
+  await s.receber()
+  s.chegar(); s.pedido().pagamentos.shift()
+  assert.match((await s.receber()).erro, JA_ESTA)
+  assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+for (const respostaDoDesfazer of [null, 'sem-resposta']) {
+  await confere(`desfazer${respostaDoDesfazer ? ' sem resposta' : ''} e registrar de novo em seguida: entra`, async () => {
+    const s = loja()
+    s.pagar = ['tarde']
+    await s.receber()
+    s.chegar(); s.sincronizar()
+    s.desfazer = [respostaDoDesfazer]
+    await s.desfazerUltimo()
+    assert.deepEqual(s.gravados(), [])
+    assert.ok(!(await s.receber())?.erro)
+    assert.deepEqual(s.gravados(), ['pix 50'], 'a resposta guardada do desfeito não vale para este')
+  })
+}
+
+await confere('desfazer outro pagamento não esquece o que está sem confirmação', async () => {
+  const s = loja({ total: 150 })
+  s.gravar(s.pedido(), { valor: 50, metodo: 'dinheiro' }); s.sincronizar()
+  s.pagar = ['tarde']
+  await s.receber()
+  await s.desfazerUltimo()
+  s.chegar()
+  assert.match((await s.receber()).erro, JA_ESTA)
+  assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+await confere('Pix sem confirmação e troca para débito: avisa que o Pix entrou antes de aceitar outro', async () => {
+  const s = loja()
+  s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
+  await s.receber()
+  const trocado = await s.receber(50, 'debito')
+  assert.match(trocado.erro, JA_ESTA); assert.match(trocado.erro, OUTRO)
+  assert.deepEqual(s.gravados(), ['pix 50'])
+  assert.ok(!(await s.receber(50, 'debito'))?.erro)
+  assert.deepEqual(s.gravados(), ['pix 50', 'debito 50'])
+})
+
+await confere('a troca para débito com o pedido já quitado pelo Pix também avisa, sem oferecer outro', async () => {
+  const s = loja({ total: 50 })
+  s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
+  await s.receber()
+  const trocado = await s.receber(50, 'debito')
+  assert.match(trocado.erro, JA_ESTA); assert.doesNotMatch(trocado.erro, OUTRO)
+  assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+await confere('pagamento em outra conversa no meio não troca a chave do que ficou sem resposta', async () => {
+  const s = loja({ conversas: ['a', 'b'] })
+  s.pagar = ['nao-chegou']
+  await s.receber()
+  assert.ok(!(await s.receber(30, 'dinheiro', 'b'))?.erro)
+  assert.ok(!(await s.receber())?.erro)
+  const [um, , tres] = s.envios()
+  assert.equal(tres.chave, um.chave)
+  assert.deepEqual([s.gravados(), s.gravados('b')], [['pix 50'], ['dinheiro 30']])
+})
+
+await confere('recusa da API não vira dúvida: a frase é a dela e a próxima tentativa sai', async () => {
+  const s = loja({ total: 40 })
+  assert.match((await s.receber()).erro, /^Pagamento não registrado: Valor do pagamento excede o pendente\.$/)
+  assert.ok(!(await s.receber(40))?.erro)
+  assert.deepEqual(s.gravados(), ['pix 40'])
+})
+
+await confere('com link do Mercado Pago: cancela o link, e o pagamento que entrou sem resposta fecha sem erro', async () => {
+  const s = loja({ link: true })
+  s.pagar = ['sem-resposta']
+  assert.ok(!(await s.receber())?.erro)
+  assert.deepEqual(s.chamadas.map((c) => c.tipo), ['leitura', 'forma', 'pagamento', 'leitura'])
+  assert.ok(!(await s.receber())?.erro)
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+await confere('com link cancelado e pedido que passou a esperar aprovação: o aviso diz o próximo passo', async () => {
+  for (const falha of ['nao-chegou', '500']) {
+    const s = loja({ link: true })
+    s.depoisDoLink = 'aguardando_aprovacao_baba'; s.pagar = [falha]
+    const r = await s.receber()
+    assert.match(r.erro, /O link foi cancelado e o pedido agora espera aprovação/)
+    assert.match(s.aviso(), /O link foi cancelado e o pedido agora espera aprovação/)
+  }
+})
+
+console.log(`\nprova-4136-pagamento-repetido: ${passou} ok, ${falhas.length} falha(s)`)
+if (falhas.length) process.exit(1)

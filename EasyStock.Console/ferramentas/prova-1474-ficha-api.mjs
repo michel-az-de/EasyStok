@@ -287,9 +287,11 @@ await confere('R8 "Aprovar pedido" chama /api/storefront/pedidos/{id}/aprovar e 
 })
 await confere('R8 link cancelado e pedido passou a esperar aprovação: o aviso diz o que fazer', async () => {
   const pendente = { ...PEDIDO_PAGO, status: 'aguardando_pagamento', totalPago: 0, cobranca: { ...PEDIDO_PAGO.cobranca, status: 'Pendente', pagaEm: null, valorPago: null } }
+  let linkCancelado = false
   respostaFetch = (c) => {
     if (c.url.endsWith('/pagamentos')) return { status: 400, corpo: { error: { message: 'Não é possível registrar pagamento: o pedido ainda não foi confirmado/aprovado.' } } }
-    if (c.metodo === 'POST') return { data: {} }
+    if (c.metodo === 'POST') { linkCancelado = true; return { data: {} } }
+    if (!linkCancelado) return { data: pendente }
     return { data: { ...pendente, status: 'aguardando_aprovacao_baba', cobranca: { ...pendente.cobranca, provedor: 'na_entrega', status: 'Pendente', linkPagamento: null } } }
   }
   const { api, despachos } = montarComanda(pendente)

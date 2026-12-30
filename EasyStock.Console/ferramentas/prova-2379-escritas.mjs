@@ -133,51 +133,61 @@ function cenario(falhaDoPost) {
   const acoes = criarAcoesComandaApi({}, { despachar: (a) => despachados.push(a), estadoRef: { current: { conversas: [{ id: 'conversa', pedido }] } } })
   return { acoes, chamadas, despachados }
 }
-// Timeout do POST real (keepalive) não confirma nem gera retry automático. A leitura mostra
-// o saldo do servidor; se a pessoa repetir explicitamente a mesma intenção, a chave é mantida.
-await confere('recebimento keepalive: timeout, GET do saldo e retry explícito conservam a mesma Idempotency-Key', async () => {
-  const original = AbortSignal.timeout
-  const prazos = [], chamadas = [], despachados = []
-  const inicial = { ...dados, totalPago: 0, pagamentos: [], cobranca: { ...dados.cobranca, status: 'Pendente', valorPago: 0, pagaEm: null } }
-  const estadoRef = { current: { conversas: [{ id: 'conversa', pedido: pedidoDaApi(inicial) }] } }
-  const acoes = criarAcoesComandaApi({}, { estadoRef, despachar: (a) => {
-    despachados.push(a)
-    if (a.pedido) estadoRef.current.conversas[0].pedido = a.pedido
-  } })
-  let postagens = 0, protecao
-  AbortSignal.timeout = (ms) => { prazos.push(ms); return original.call(AbortSignal, 5) }
-  globalThis.fetch = (url, o = {}) => {
-    chamadas.push({ url, metodo: o.method ?? 'GET', keepalive: o.keepalive, chave: o.headers?.['Idempotency-Key'], corpo: o.body })
-    if ((o.method ?? 'GET') === 'GET') return Promise.resolve(new Response(JSON.stringify({ data: dados })))
-    postagens++
-    if (postagens > 1) return Promise.resolve(new Response(JSON.stringify({ data: {} })))
-    return new Promise((_, rejeitar) => o.signal.addEventListener('abort', () => rejeitar(new DOMException('ACK perdido', 'TimeoutError')), { once: true }))
-  }
-  try {
-    const resultado = await Promise.race([
-      acoes.confirmarPagamento('conversa', 25, 'dinheiro'),
-      new Promise((_, rejeitar) => { protecao = setTimeout(() => rejeitar(new Error('Recebimento permaneceu pendurado')), 500) }),
-    ])
-    assert.match(resultado.erro, /Não foi possível confirmar.*Conferindo o pedido/)
-    assert.deepEqual(chamadas.map(c => c.metodo), ['POST', 'GET'], 'só uma escrita e a reconciliação')
-    assert.equal(chamadas[0].keepalive, true)
-    assert.ok(chamadas[0].chave)
-    assert.deepEqual(prazos, [30000, 20000])
-    const confirmado = estadoRef.current.conversas[0].pedido
-    assert.equal(confirmado.totalPagoApi, 25)
-    assert.equal(confirmado.totalApi - confirmado.totalPagoApi, 0, 'saldo confirmado antes de repetir')
-    assert.equal(confirmado.pagamentosApi.length, 1)
-    assert.ok(despachados.some(a => /veja o saldo antes de tentar de novo/.test(a.mensagem ?? '')))
-    const repeticao = await acoes.confirmarPagamento('conversa', 25, 'dinheiro')
-    assert.ok(!repeticao?.erro)
-    assert.deepEqual(chamadas.map(c => c.metodo), ['POST', 'GET', 'POST', 'GET'])
-    assert.equal(chamadas[2].keepalive, true)
-    assert.equal(chamadas[2].chave, chamadas[0].chave, 'retry explícito mantém a intenção após timeout')
-    assert.equal(chamadas[2].corpo, chamadas[0].corpo)
-    assert.equal(estadoRef.current.conversas[0].pedido.pagamentosApi.length, 1)
-    assert.equal(estadoRef.current.conversas[0].pedido.totalPagoApi, 25)
-  } finally { clearTimeout(protecao); AbortSignal.timeout = original }
-})
+// Timeout do POST real (keepalive) não confirma nem gera retry automático: quem decide é a releitura (#4136).
+// Com o saldo já no servidor, o recebimento fecha sem outro envio; sem ele, repetir a mesma intenção mantém a chave.
+for (const gravou of [true, false]) {
+  await confere(`recebimento keepalive: timeout ${gravou ? 'com o valor gravado fecha pela releitura' : 'sem gravar mantém a Idempotency-Key no retry explícito'}`, async () => {
+    const original = AbortSignal.timeout
+    const prazos = [], chamadas = [], despachados = []
+    const inicial = { ...dados, totalPago: 0, pagamentos: [], cobranca: { ...dados.cobranca, status: 'Pendente', valorPago: 0, pagaEm: null } }
+    const estadoRef = { current: { conversas: [{ id: 'conversa', pedido: pedidoDaApi(inicial) }] } }
+    const acoes = criarAcoesComandaApi({}, { estadoRef, despachar: (a) => {
+      despachados.push(a)
+      if (a.pedido) estadoRef.current.conversas[0].pedido = a.pedido
+    } })
+    let noServidor = inicial, postagens = 0, protecao
+    AbortSignal.timeout = (ms) => { prazos.push(ms); return original.call(AbortSignal, 5) }
+    globalThis.fetch = (url, o = {}) => {
+      chamadas.push({ url, metodo: o.method ?? 'GET', keepalive: o.keepalive, chave: o.headers?.['Idempotency-Key'], corpo: o.body })
+      if ((o.method ?? 'GET') === 'GET') return Promise.resolve(new Response(JSON.stringify({ data: noServidor })))
+      postagens++
+      if (gravou || postagens > 1) noServidor = dados
+      if (postagens > 1) return Promise.resolve(new Response(JSON.stringify({ data: {} })))
+      return new Promise((_, rejeitar) => o.signal.addEventListener('abort', () => rejeitar(new DOMException('ACK perdido', 'TimeoutError')), { once: true }))
+    }
+    const saldoNaTela = () => { const p = estadoRef.current.conversas[0].pedido; return p.totalApi - p.totalPagoApi }
+    try {
+      const resultado = await Promise.race([
+        acoes.confirmarPagamento('conversa', 25, 'dinheiro'),
+        new Promise((_, rejeitar) => { protecao = setTimeout(() => rejeitar(new Error('Recebimento permaneceu pendurado')), 500) }),
+      ])
+      assert.deepEqual(chamadas.map(c => c.metodo), ['GET', 'POST', 'GET'], 'só uma escrita, entre duas leituras')
+      const envio = chamadas[1]
+      assert.equal(envio.keepalive, true)
+      assert.ok(envio.chave)
+      assert.deepEqual(prazos, [20000, 30000, 20000])
+      assert.ok(despachados.some(a => /veja o saldo antes de tentar de novo/.test(a.mensagem ?? '')))
+      if (gravou) {
+        assert.ok(!resultado?.erro, 'o saldo confirmado fecha o recebimento')
+        assert.equal(saldoNaTela(), 0)
+        assert.equal(estadoRef.current.conversas[0].pedido.pagamentosApi.length, 1)
+        assert.equal(despachados.at(-1).tipo, 'fechar-aviso-api', 'o aviso da dúvida sai da tela')
+        return
+      }
+      assert.match(resultado.erro, /Não foi possível confirmar.*Conferindo o pedido/)
+      assert.equal(saldoNaTela(), 25, 'a tela mostra que nada entrou antes de repetir')
+      const repeticao = await acoes.confirmarPagamento('conversa', 25, 'dinheiro')
+      assert.ok(!repeticao?.erro)
+      assert.deepEqual(chamadas.map(c => c.metodo), ['GET', 'POST', 'GET', 'GET', 'POST', 'GET'])
+      const retry = chamadas[4]
+      assert.equal(retry.keepalive, true)
+      assert.equal(retry.chave, envio.chave, 'retry explícito mantém a intenção após timeout')
+      assert.equal(retry.corpo, envio.corpo)
+      assert.equal(saldoNaTela(), 0)
+      assert.equal(estadoRef.current.conversas[0].pedido.pagamentosApi.length, 1)
+    } finally { clearTimeout(protecao); AbortSignal.timeout = original }
+  })
+}
 
 const semConexao = () => { throw new TypeError('rede caiu') }
 const erro500 = () => new Response(JSON.stringify({ error: { message: 'Falha ao gravar' } }), { status: 500 })

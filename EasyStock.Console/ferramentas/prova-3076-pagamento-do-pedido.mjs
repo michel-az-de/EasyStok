@@ -95,9 +95,13 @@ let testes = 0
 {
   const raiz = new URL('../src/', import.meta.url)
   const ler = (caminho) => readFileSync(new URL(caminho, raiz), 'utf8')
-  for (const arquivo of ['aplicacao/api/comanda.js', 'aplicacao/pedidosCadastro.js']) {
+  // A conversa chega à função por `pagamentoConferido.js`, que lê o pedido antes e depois do envio (#4136).
+  for (const [arquivo, funcao] of [
+    ['aplicacao/api/comanda.js', /criarPagamentoConferido\(/], ['aplicacao/pagamentoConferido.js', /criarRegistroDePagamento\(/],
+    ['aplicacao/pedidosCadastro.js', /criarRegistroDePagamento\(/],
+  ]) {
     const fonte = ler(arquivo)
-    assert.match(fonte, /criarRegistroDePagamento\(/, `${arquivo} usa a função compartilhada`)
+    assert.match(fonte, funcao, `${arquivo} usa a função compartilhada`)
     assert.doesNotMatch(fonte, /registrarPagamentoManual\(/, `${arquivo} não chama o POST de pagamento por fora`)
   }
   testes++

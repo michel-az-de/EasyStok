@@ -11,7 +11,7 @@ import { MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, baixaEsperaAprovacao, sit
 import { pedeConfirmacaoDoSaldo, ultimoPagamentoApi } from '../../dominio/pagamento'
 import { motivoDoPedidoNaoCriado, pedidoEncerrado } from '../../dominio/pedido'
 import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido } from '../../dominio/pedidosCadastro'
-import { criarRegistroDePagamento } from '../pagamentoDoPedido'
+import { criarPagamentoConferido } from '../pagamentoConferido'
 import { SO_NO_EASYSTOK, textoNaoLigado } from './naoLigadas'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -51,8 +51,8 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   const limparAviso = () => despachar({ tipo: acao.FECHAR_AVISO_API })
   const pedidoDe = (id) => estadoRef.current.conversas.find((c) => c.id === id)?.pedido ?? null
   const pedidoCriado = (id) => pedidoDe(id)?.pedidoId ?? null
-  // Pagamento parcial repetido depois de "sem conexão" não pode entrar duas vezes: a chave vive no registro.
-  const registrarPagamentoDoPedido = criarRegistroDePagamento()
+  // Pagamento parcial repetido depois de "sem conexão" não pode entrar duas vezes, nem sumir (#4136).
+  const pagamentos = criarPagamentoConferido({ ler: (id) => recarregar(id) })
 
   // O meio escolhido na tela vai junto: a API devolve a forma, não o meio (F07, item 5).
   // #1683: o POST diz se o resumo saiu ao cliente; a leitura do pedido não diz. A marca fica
@@ -287,29 +287,25 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     if (!metodo) { avisar('Selecione como recebeu o pagamento.'); return undefined }
     // #1474 (R8): pedido que exige aprovação (fora da área liberado) é pré-operacional até a
     // dona aprovar; o EasyStok recusaria a baixa. Nada sai antes disso.
-    // #3076 (E4): a baixa em si é a mesma do detalhe de Pedidos (`aplicacao/pagamentoDoPedido.js`).
+    // #3076 (E4): a baixa em si é a mesma do detalhe de Pedidos (`aplicacao/pagamentoDoPedido.js`);
+    // `pagamentoConferido.js` lê o pedido antes e depois do envio.
     const pedido = pedidoDe(id)
     if (baixaEsperaAprovacao(pedido)) {
       avisar(MOTIVO_BAIXA_SEM_APROVACAO)
       return Promise.resolve({ erro: MOTIVO_BAIXA_SEM_APROVACAO })
     }
-    return umaPorConversa(id, 'receber', () => registrarPagamentoDoPedido({ pedidoId, pedido, valor, metodo })
-      .then((resultado) => {
-        if (resultado.ok) {
-          limparAviso()
-          return recarregar(id).catch(() => avisar('Pagamento registrado. Atualizando a tela…'))
-        }
-        const { erro: naoRegistrado, semConfirmacao: semRede, linkCancelado } = resultado
-        if (!linkCancelado && semRede) { avisar(naoRegistrado); return conferir(id).then(() => ({ erro: naoRegistrado })) }
-        const recusar = (mensagem) => { avisar(mensagem); return { erro: mensagem } }
-        if (!linkCancelado) return recusar(naoRegistrado)
-        // O link pode já ter sido cancelado: a tela mostra o pedido como o EasyStok ficou. Sem
-        // o `requerAprovacao` no pedido da conversa, só depois da troca se sabe que ele passou
-        // a esperar aprovação; o aviso diz o próximo passo em vez do erro cru.
-        return recarregar(id)
-          .then((atual) => recusar(aguardaAprovacao(atual) ? LINK_CANCELADO_ESPERA_APROVACAO : naoRegistrado))
-          .catch(() => recusar(naoRegistrado))
-      }))
+    return umaPorConversa(id, 'receber', async () => {
+      const { ok, erro, linkCancelado, pedido: relido } = await pagamentos.registrar({ id, pedidoId, valor, metodo, aoFicarSemResposta: avisar })
+      if (ok) {
+        limparAviso()
+        return relido ?? recarregar(id).catch(() => avisar('Pagamento registrado. Atualizando a tela…'))
+      }
+      // Sem o `requerAprovacao` no pedido da conversa, só depois de cancelar o link se sabe que ele
+      // passou a esperar aprovação; o aviso diz o próximo passo em vez do erro cru.
+      const mensagem = linkCancelado && aguardaAprovacao(relido) ? LINK_CANCELADO_ESPERA_APROVACAO : erro
+      avisar(mensagem)
+      return { erro: mensagem }
+    })
   }
 
   // #1474 (R1): a esteira da Ficha anda pelo mesmo PATCH da Cozinha (máquina de estados da
@@ -343,9 +339,10 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   }
   const desfazer = (id, motivo) => {
     if (!pedidoCriado(id)) return soNoEasyStok('Desfazer pagamento')(id)
-    const pagamentoId = ultimoPagamentoApi(pedidoDe(id))?.pagamentoId ?? null
+    const pagamento = ultimoPagamentoApi(pedidoDe(id))
+    pagamentos.aoDesfazer(pedidoCriado(id), pagamento)
     // #1586: como na baixa, a recusa volta como `{ erro }` e o motivo digitado fica na tela.
-    return umaPorConversa(id, 'desfazer', () => desfazerPagamentoManual(pedidoCriado(id), motivo, pagamentoId).then(
+    return umaPorConversa(id, 'desfazer', () => desfazerPagamentoManual(pedidoCriado(id), motivo, pagamento?.pagamentoId ?? null).then(
       () => { limparAviso(); return recarregar(id).catch(() => avisar('Pagamento desfeito. Atualizando a tela…')) },
       (erro) => {
         if (semConfirmacao(erro)) {
