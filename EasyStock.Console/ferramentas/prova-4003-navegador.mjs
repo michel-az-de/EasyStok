@@ -189,7 +189,7 @@ try {
     const r = await page.evaluate(() => {
       const cab = document.querySelector('[data-cabecalho-conversa]'), small = cab.querySelector('h2 small'), veio = small.querySelector('[data-veio-de]'), apoio = small.firstElementChild
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, altura: b.height } }
-      const [ident, espera, prazo] = [...apoio.children].map((el) => ({ ...caixa(el), sobra: el.scrollWidth - el.clientWidth, texto: el.innerText }))
+      const [ident, espera, prazo] = [apoio.firstElementChild, ...apoio.lastElementChild.children].map((el) => ({ ...caixa(el), sobra: el.scrollWidth - el.clientWidth, texto: el.innerText }))
       const linha = parseFloat(getComputedStyle(small).lineHeight) || parseFloat(getComputedStyle(small).fontSize) * 1.2, jan = window.innerWidth
       return { texto: small.innerText, linha, jan, cab: caixa(cab), apoio: { ...caixa(apoio), texto: apoio.innerText }, ident, espera, prazo, veio: veio && { ...caixa(veio), sobra: veio.scrollWidth - veio.clientWidth, texto: veio.innerText },
         estouro: [...cab.querySelectorAll('*')].filter((el) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().right > jan + 1).map((el) => el.tagName + '.' + el.className) }
@@ -210,7 +210,7 @@ try {
     await abrirConversa(page, 'c-atraso')
     const r = await page.evaluate(() => {
       const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
-      const [ident, espera] = [...apoio.children]
+      const [ident, espera] = [apoio.firstElementChild, ...apoio.lastElementChild.children]
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
       return { apoio: caixa(apoio), ident: caixa(ident), espera: espera && { ...caixa(espera), texto: espera.innerText } }
     })
@@ -220,7 +220,7 @@ try {
     // Espera longa e prazo juntos: os dois ficam inteiros, cada um na sua linha (#4158).
     const l = await page.evaluate(() => {
       const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
-      const [, espera, prazo] = [...apoio.children]
+      const [espera, prazo] = apoio.lastElementChild.children
       espera.lastChild.textContent = 'Cliente espera há 12 h 40 min'
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
       return { apoio: caixa(apoio), espera: caixa(espera), prazo: caixa(prazo) }

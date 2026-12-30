@@ -309,8 +309,12 @@ function PainelDaConversa({
                     {identificacao && <><span className={css.palavraDoAtendimento}>Atendimento </span>{identificacao.replace('Atendimento ', '')}</>}
                     {origem && `${identificacao ? ' · ' : ''}${origem}`}
                   </span>
-                  {esperaDoCabecalho && <span><span className={css.pontoDoCabecalho}> · </span>{esperaDoCabecalho}</span>}
-                  {prazo && <span><span className={css.pontoDoCabecalho}> · </span><Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
+                  {(esperaDoCabecalho || prazo) && (
+                    <span className={css.apoioUrgente}>
+                      {esperaDoCabecalho && <span><span className={css.pontoDoCabecalho}> · </span>{esperaDoCabecalho}</span>}
+                      {prazo && <span><span className={css.pontoDoCabecalho}> · </span><Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
+                    </span>
+                  )}
                 </span>
                 {variosCanais && (
                   <span className={css.caminhoNaLinha} data-veio-de>

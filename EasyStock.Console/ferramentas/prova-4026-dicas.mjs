@@ -66,6 +66,6 @@ await caso('T5  celular: a espera atrasada do cabeçalho não cede às reticênc
   const celular = css.match(/@media \(max-width: 759px\) \{[\s\S]*?\n\}/)[0]
   assert.match(celular, /\.apoioPrincipal \{[^}]*display:\s*flex/, 'a linha principal reparte o espaço')
   assert.match(celular, /\.identificacaoDoCabecalho \{[^}]*text-overflow:\s*ellipsis/, 'só a identificação leva as reticências')
-  assert.match(celular, /\.apoioPrincipal > :not\(\.identificacaoDoCabecalho\) \{[^}]*flex:\s*none/, 'a espera e o prazo não encolhem')
+  assert.match(celular, /\.apoioUrgente > \* \{[^}]*flex:\s*none/, 'a espera e o prazo não encolhem')
   assert.match(ler('features/atendimento/PainelAtendimento.jsx'), /className=\{css\.identificacaoDoCabecalho\}/)
 })
