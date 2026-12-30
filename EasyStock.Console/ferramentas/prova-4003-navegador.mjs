@@ -267,7 +267,7 @@ try {
     const page = await abrir(1440)
     await abrirConversa(page, 'c-atraso') // tem espera, prazo e, depois, o caminho
     const linha = page.locator('[data-cabecalho-conversa] h2 small')
-    const prazo = linha.locator('[aria-describedby]').first()
+    const prazo = linha.locator('[aria-describedby]').filter({ visible: true }).first() // #3437: o nome de quem atende tem dica e, aqui, fica fora da linha
     await prazo.waitFor()
     const abertas = () => page.locator('[role="tooltip"]:popover-open').allInnerTexts()
     await prazo.hover({ position: { x: 4, y: 4 } })
@@ -278,7 +278,7 @@ try {
     await page.mouse.move(700, 500)
     await page.waitForTimeout(250)
     // Corta a linha logo antes do fim do prazo: a dica de fora (a linha inteira) passaria a abrir junto com a de dentro.
-    await linha.evaluate((el) => { const p = el.querySelector('[aria-describedby]'); el.style.maxWidth = `${Math.round(p.getBoundingClientRect().right - el.getBoundingClientRect().left - 6)}px` })
+    await prazo.evaluate((p) => { const el = p.closest('small'); el.style.maxWidth = `${Math.round(p.getBoundingClientRect().right - el.getBoundingClientRect().left - 6)}px` })
     assert.ok(await linha.evaluate((el) => el.scrollWidth > el.clientWidth), 'a linha de apoio precisa estar cortada neste passo')
     await prazo.hover({ position: { x: 4, y: 4 } })
     await page.waitForTimeout(900)

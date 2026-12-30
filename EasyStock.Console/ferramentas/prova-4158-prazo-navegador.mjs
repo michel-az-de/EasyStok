@@ -21,9 +21,10 @@ const LARGURAS = [320, 360, 390, 430, 560, 740]
 // O que conta é o que sobra dentro do cabeçalho: abaixo de 640 px sai a palavra "Atendimento"; abaixo de 590, quem atende desce se há
 // Assumir; abaixo de 400, desce sempre e o avatar sai. A 890 e a 1280 sobram 590 e 592, o aperto maior com quem atende ainda ao lado
 // do Assumir; a 870 sobram 570, e ele já desceu.
-// Com a lista e a ficha alargadas a conversa fica do tamanho de quando o cardápio está aberto: a 1180 px passa dos 400; a 1280, não.
-const APERTOS = { '1180 apertada': { janela: 1180, balcao: 430, ficha: 390, dentro: 296 }, '1280 apertada': { janela: 1280, balcao: 360, ficha: 380, dentro: 404 } }
-const LARGAS = [768, 870, 890, 1024, 1180, 1280, 1440, ...Object.keys(APERTOS)]
+// Com a lista e a ficha alargadas a conversa fica do tamanho de quando o cardápio está aberto: a 1180 px sobra menos de 400; a 1280, um pouco mais.
+const APERTOS = { '1180 apertada': { janela: 1180, balcao: 430, ficha: 390 }, '1280 apertada': { janela: 1280, balcao: 360, ficha: 380 } }
+// Largura da janela e o que sobra nela. Se a lista ou a ficha mudar de tamanho, escolha de novo as janelas que ficam junto dos limites.
+const LARGAS = { 768: 468, 870: 570, 890: 590, 1024: 724, 1180: 492, 1280: 592, 1440: 712, '1180 apertada': 296, '1280 apertada': 404 }
 // Do topo do cabeçalho até o avatar, o nome e os botões: o que está no ar desde antes da linha da espera.
 const PARADOS = { mouse: { avatar: 6, nome: 4, botoes: 6 }, toque: { avatar: 14, nome: 12, botoes: 8 } }
 const COLEGA = '99999999-9999-4999-8999-999999999999'
@@ -225,7 +226,7 @@ async function conferirCelular(page, hora, c) {
 // Entre 759 e 760 px a tela é montada de novo: a medida espera dois quadros.
 async function redimensionar(page, largura) {
   const aperto = APERTOS[largura]
-  await page.setViewportSize({ width: aperto?.janela ?? largura, height: 900 })
+  await page.setViewportSize({ width: aperto?.janela ?? Number(largura), height: 900 })
   await page.evaluate(async (aperto) => {
     const palco = document.querySelector('[class*="palcoTres"]')?.style
     for (const coluna of ['balcao', 'ficha']) {
@@ -241,13 +242,13 @@ async function redimensionar(page, largura) {
 async function conferirLargas(page, cena, hora, c) {
   await redimensionar(page, 1440)
   await abrirConversa(page, c)
-  for (const largura of LARGAS) {
+  for (const [largura, dentro] of Object.entries(LARGAS)) {
     await redimensionar(page, largura)
     await page.locator('[data-cabecalho-conversa]').waitFor()
-    const rotulo = c.quem ?? 'Você respondendo', r = { ...await medir(page, rotulo), ...await textosDoCabecalho(page) }
+    const rotulo = c.quem ?? 'Você respondendo', r = { ...await medir(page, rotulo), ...await textosDoCabecalho(page), lido: await page.locator('[data-cabecalho-conversa]').ariaSnapshot() }
     caso(`${c.id} ${cena} ${largura}`, r, () => {
       const estreito = r.dentro < 590
-      assert.equal(r.dentro, APERTOS[largura]?.dentro ?? r.dentro, 'coluna da conversa com outra largura:')
+      assert.equal(r.dentro, dentro, 'coluna da conversa com outra largura:')
       assert.deepEqual(r.cruza, [], 'texto por cima de texto ou de botão:')
       assert.ok(inteiro(r.numero, { esq: r.cabecalho.esq, dir: Math.min(r.i.vista.dir, r.cabecalho.dir) - (inteiro(r.i, r.cabecalho) ? 0 : r.reticencias) }), 'número do atendimento cortado:')
       assert.deepEqual(r.fora, [], 'botão do cabeçalho fora da tela:')
@@ -258,6 +259,7 @@ async function conferirLargas(page, cena, hora, c) {
       const quem = r.vistos.filter((v) => v.texto === rotulo)
       const semRotulo = estreito && rotulo === 'Aguardando equipe'
       assert.equal(quem.length, semRotulo ? 0 : 1, 'quem atende à vista:')
+      assert.equal(r.lido.split(rotulo).length - 1, 1, 'o leitor de tela diz quem atende uma vez:')
       // Só o nome comprido de uma colega leva a reticência, ao lado do botão no cabeçalho apertado: inteiro, cobria o nome do cliente.
       if (!semRotulo) assert.ok(quem[0].inteiro || c === LONGO && !estreito && r.dentro < 640 && quem[0].largura >= 100, 'quem atende cortado:')
       const naLinha = !semRotulo && (r.dentro < 400 || estreito && !!c.quem)
@@ -291,15 +293,21 @@ async function conferirLargas(page, cena, hora, c) {
   }
 }
 // A dica da linha de apoio repete a linha inteira: abre quando algo está nas reticências e fica calada quando tudo está à vista,
-// mesmo com a linha da espera passando por baixo dos botões, mais larga que a coluna do nome. A de quem atende diz o nome inteiro.
+// mesmo com a linha da espera passando por baixo dos botões, mais larga que a coluna do nome. A de quem atende é a mesma ao lado dos
+// botões e na linha: o nome inteiro da colega, ou o próximo passo da conversa que é minha.
 async function conferirDica(page) {
   const dica = page.locator('[role="tooltip"]:popover-open')
-  for (const [c, largura, esperada, rotulo] of [[DE_COLEGA[0], 1180, null], [LONGO, 768, LONGO.quem], [LONGO, 1280, LONGO.donoNome, true]]) {
+  const linha = page.locator('[data-linha-apoio]'), botoes = page.locator('[data-controle-conversa]'), DO_NOME = `antes de responder\\. ${LONGO.donoNome} cuida desta conversa\\.$`
+  for (const [c, largura, alvo, esperada] of [
+    [DE_COLEGA[0], 1180, linha.getByText('nº 1065'), null], [LONGO, 768, linha.getByText('nº 1066'), LONGO.quem],
+    [LONGO, 1280, botoes.getByText(LONGO.quem), DO_NOME], [LONGO, 768, linha.getByText(LONGO.quem, { exact: true }), DO_NOME],
+    [LIMPA, 1440, botoes.getByText('Você respondendo'), 'Próximo passo sugerido'], [LIMPA, '1180 apertada', linha.getByText('Você respondendo', { exact: true }), 'Próximo passo sugerido'],
+  ]) {
     await redimensionar(page, 1440)
     await abrirConversa(page, c)
     await redimensionar(page, largura)
     await page.mouse.move(5, 5)
-    await (rotulo ? page.locator('[data-controle-conversa]').getByText(c.quem) : page.locator('[data-linha-apoio]').getByText(`nº ${c.numero}`)).hover()
+    await alvo.hover()
     await page.waitForTimeout(800)
     const texto = await dica.count() ? await dica.first().innerText() : null
     caso(`dica de ${c.id} a ${largura}`, { texto }, () => esperada ? assert.match(texto ?? '', new RegExp(esperada)) : assert.equal(texto, null, 'a dica repete o que está inteiro na tela:'))

@@ -315,7 +315,7 @@ function PainelDaConversa({
                   </span>
                   {(quemNaLinha || esperaDoCabecalho || prazo) && (
                     <span className={css.apoioUrgente}>
-                      {quemNaLinha && <span className={css.quemNaLinha} aria-hidden="true">{quemNaLinha}</span>}
+                      {quemNaLinha && <Tooltip texto={resumo.detalhe}><span className={css.quemNaLinha} aria-hidden="true">{quemNaLinha}</span></Tooltip>}
                       {esperaDoCabecalho && <span><span className={css.pontoDoCabecalho}> · </span>{esperaDoCabecalho}</span>}
                       {prazo && <span><span className={css.pontoDoCabecalho}> · </span><Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
                     </span>

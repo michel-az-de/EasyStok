@@ -32,9 +32,10 @@ const LINHA_DO_PROXIMO = {
   'aguardar-venda': 'Respondido. Venda em andamento: monte o pedido ou aguarde o cliente.',
 }
 
+const nomeDoOutro = (conversa) => (conversa?.responsavel === 'Outro atendente' ? null : conversa?.responsavel)
+
 // #2185: "Aguardando equipe" vale para a barra e o cartão (`modo.rotulo`), e quem é o outro atendente
 // aparece pelo nome. Sem responsável, a conversa nunca diz "Você respondendo".
-const nomeDoOutro = (conversa) => (conversa?.responsavel === 'Outro atendente' ? null : conversa?.responsavel)
 function rotuloDoModo(modo, conversa, outro) {
   if (outro) return nomeDoOutro(conversa) ? `Com ${nomeDoOutro(conversa)}` : 'Outro atendente'
   if (modo.chave === MODOS.COM_VOCE) return modo.rotulo === AGUARDANDO_EQUIPE ? AGUARDANDO_EQUIPE : ROTULO[modo.chave]
@@ -61,8 +62,9 @@ export function resumoDoModo(conversa, pausado = false, bloqueada = false, { pod
     : null
   const semReabrir = modo.chave === MODOS.ENCERRADO && !podeReabrir
   // #3437: a barra corta o nome comprido de uma colega; a dica o diz inteiro.
-  const deQuem = outro && nomeDoOutro(conversa) ? `${nomeDoOutro(conversa)} cuida desta conversa.` : modo.detalhe
-  const detalhe = [modo.rotulo + '.', semReabrir ? LINHA_ENCERRADA_SEM_PERMISSAO : deQuem, proximo?.texto].filter(Boolean).join(' ')
+  const colega = outro ? nomeDoOutro(conversa) : null
+  const estado = colega ? [`${colega} cuida desta conversa.`] : [modo.rotulo + '.', semReabrir ? LINHA_ENCERRADA_SEM_PERMISSAO : modo.detalhe]
+  const detalhe = [...estado, proximo?.texto].filter(Boolean).join(' ')
   const motivo = conversa?.passagem?.motivo ?? null
 
   let linha = semReabrir ? LINHA_ENCERRADA_SEM_PERMISSAO : LINHA[modo.chave]
