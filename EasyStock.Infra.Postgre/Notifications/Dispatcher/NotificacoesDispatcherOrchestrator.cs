@@ -18,8 +18,8 @@ namespace EasyStock.Infra.Postgre.Notifications.Dispatcher;
 /// Implementa <see cref="INotificacoesDispatcherOrchestrator"/> e <see cref="INotificationDispatcher"/> com a mesma
 /// rodada. Padrão da S39 (<c>MensagensProgramadasBackgroundService</c>):
 /// <list type="number">
-/// <item>uma vez por rodada, com o bypass de RLS ligado pela porta <see cref="IRowLevelSecurityBypass"/> ANTES de
-/// qualquer conexão (o interceptor lê a flag na abertura), numa transação curta: expira as <c>Pendente</c> vencidas e
+/// <item>a cada <c>batchSize</c> mensagens, com o bypass de RLS ligado pela porta <see cref="IRowLevelSecurityBypass"/> ANTES de
+/// qualquer conexão (o interceptor lê a flag na abertura), em transações curtas: expira as <c>Pendente</c> vencidas e
 /// reclama os leases vencidos;</item>
 /// <item>por mensagem, noutro escopo com bypass e transação curta: reserva UMA <c>Pendente</c> elegível com
 /// <c>FOR UPDATE SKIP LOCKED</c>, passa-a para <c>EmEnvio</c> com lease e devolve só <c>(Id, EmpresaId, Canal)</c>;</item>
@@ -61,9 +61,6 @@ public sealed class NotificacoesDispatcherOrchestrator(
     private sealed class EstadoDoItem
     {
         public bool CanalChamado { get; set; }
-
-        /// <summary>O resultado do canal, quando ele foi chamado: o motivo do aviso não entregue sai dele (#2875).</summary>
-        public ResultadoEnvio? Resultado { get; set; }
     }
 
     /// <summary>O parâmetro de shards é ignorado (N1): o claim não depende de <c>ShardKey</c>.</summary>
@@ -80,10 +77,11 @@ public sealed class NotificacoesDispatcherOrchestrator(
         var total = 0;
         try
         {
-            if (ct.IsCancellationRequested || !await PrepararRodadaAsync(ct)) return 0;
-
             while (total < MaxLotesPorRodada * batchSize && !ct.IsCancellationRequested)
             {
+                // De novo a cada lote: numa rodada longa, aviso que venceu no caminho não pode sair (#4144).
+                if (total % batchSize == 0 && !await PrepararAteAParadaAsync(ct)) break;
+
                 // Sem o token do host: parar entre reservar e enviar deixaria a mensagem presa em EmEnvio (#4144).
                 if (await ReservarProximaAsync() is not { } reservada) break;
                 await ProcessarItemAsync(reservada, CancellationToken.None);
@@ -105,66 +103,88 @@ public sealed class NotificacoesDispatcherOrchestrator(
         }
     }
 
-    /// <summary>
-    /// Passo 1 (cross-tenant), uma vez por rodada: o bypass entra pela porta antes de qualquer conexão. Sem mensagem
-    /// aberta no outbox (<see cref="IOutboxNotificacaoRepository.ExisteMensagemAbertaAsync"/>) devolve <c>false</c> sem
-    /// abrir transação (#1566). Havendo, numa transação curta, sem retentativa (o bloco não é idempotente):
-    /// (a) expira o outbox <c>Pendente</c> além do prazo do tipo, para o backlog velho nunca ficar elegível;
-    /// (b) reclama o <c>EmEnvio</c> com lease vencido (e-mail volta a <c>Pendente</c>, WhatsApp e SMS viram
-    /// <c>Indeterminado</c>).
-    /// </summary>
-    private async Task<bool> PrepararRodadaAsync(CancellationToken ct)
+    /// <summary>A parada do processo durante a preparação só encerra a rodada: o que já saiu segue contado.</summary>
+    private async Task<bool> PrepararAteAParadaAsync(CancellationToken ct)
     {
-        using var scope = serviceProvider.CreateScope();
-        var sp = scope.ServiceProvider;
-        using var _ = sp.GetRequiredService<IRowLevelSecurityBypass>().Begin();
-        var outboxRepo = sp.GetRequiredService<IOutboxNotificacaoRepository>();
-        var unitOfWork = sp.GetRequiredService<IUnitOfWork>();
-        var politica = sp.GetRequiredService<PoliticaValidadeNotificacao>();
-
-        // #1566: o loop acorda a cada 10 s. Sem nenhuma Pendente ou EmEnvio não há o que expirar, reclamar nem
-        // reservar: uma consulta e o wakeup acaba.
-        if (!await outboxRepo.ExisteMensagemAbertaAsync(ct)) return false;
-
-        return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+        try
         {
-            var expiradas = 0;
-            int nestaPassada;
-            // Até esgotar: a reserva vem depois e não pode alcançar o backlog vencido que passou do teto.
-            do
-            {
-                nestaPassada = (await outboxRepo.ExpirarPendentesAsync(politica, LimiteExpiracaoPorPrazo, token)).Count;
-                if (nestaPassada > 0) await unitOfWork.CommitAsync();
-                expiradas += nestaPassada;
-            } while (nestaPassada >= LimiteExpiracaoPorPrazo);
-
-            var reclamadas = await outboxRepo.ReclamarLeasesVencidosAsync(LimiteLeasesPorRodada, token);
-            await unitOfWork.CommitAsync();
-            if (expiradas + reclamadas > 0)
-                logger.LogWarning("Dispatcher: {Expiradas} mensagens expiradas por prazo e {Reclamadas} reclamadas por lease vencido.",
-                    expiradas, reclamadas);
-            return true;
-        }, ct);
+            return await PrepararRodadaAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     /// <summary>
-    /// Passo 2: reserva a próxima mensagem elegível, também com bypass e transação curta. Devolve só ids: a linha é
-    /// relida no escopo da empresa.
+    /// Passo 1 (cross-tenant), antes de cada lote. Sem mensagem aberta no outbox
+    /// (<see cref="IOutboxNotificacaoRepository.ExisteMensagemAbertaAsync"/>) devolve <c>false</c> sem abrir transação
+    /// (#1566). Havendo: (a) expira o outbox <c>Pendente</c> além do prazo do tipo, uma transação por passada até esgotar,
+    /// para o backlog velho nunca ficar elegível; (b) reclama o <c>EmEnvio</c> com lease vencido (e-mail volta a
+    /// <c>Pendente</c>, WhatsApp e SMS viram <c>Indeterminado</c>).
     /// </summary>
-    private async Task<MensagemReservada?> ReservarProximaAsync()
+    private async Task<bool> PrepararRodadaAsync(CancellationToken ct)
+    {
+        // #1566: o loop acorda a cada 10 s. Sem nenhuma Pendente ou EmEnvio não há o que expirar, reclamar nem
+        // reservar: uma consulta e o wakeup acaba.
+        using (var scope = serviceProvider.CreateScope())
+        {
+            using var _ = scope.ServiceProvider.GetRequiredService<IRowLevelSecurityBypass>().Begin();
+            if (!await scope.ServiceProvider.GetRequiredService<IOutboxNotificacaoRepository>().ExisteMensagemAbertaAsync(ct))
+                return false;
+        }
+
+        var expiradas = 0;
+        int nestaPassada;
+        do
+        {
+            nestaPassada = await EmTransacaoComBypassAsync(async (sp, unitOfWork, token) =>
+            {
+                var vencidas = await sp.GetRequiredService<IOutboxNotificacaoRepository>().ExpirarPendentesAsync(
+                    sp.GetRequiredService<PoliticaValidadeNotificacao>(), LimiteExpiracaoPorPrazo, token);
+                if (vencidas.Count > 0) await unitOfWork.CommitAsync();
+                return vencidas.Count;
+            }, ct);
+            expiradas += nestaPassada;
+        } while (nestaPassada >= LimiteExpiracaoPorPrazo);
+
+        var reclamadas = await EmTransacaoComBypassAsync(async (sp, unitOfWork, token) =>
+        {
+            var vencidos = await sp.GetRequiredService<IOutboxNotificacaoRepository>()
+                .ReclamarLeasesVencidosAsync(LimiteLeasesPorRodada, token);
+            await unitOfWork.CommitAsync();
+            return vencidos;
+        }, ct);
+
+        if (expiradas + reclamadas > 0)
+            logger.LogWarning("Dispatcher: {Expiradas} mensagens expiradas por prazo e {Reclamadas} reclamadas por lease vencido.",
+                expiradas, reclamadas);
+        return true;
+    }
+
+    /// <summary>
+    /// Passo 2: reserva a próxima mensagem elegível. Devolve só ids: a linha é relida no escopo da empresa.
+    /// </summary>
+    private Task<MensagemReservada?> ReservarProximaAsync() =>
+        EmTransacaoComBypassAsync(async (sp, unitOfWork, token) =>
+        {
+            var mensagens = await sp.GetRequiredService<IOutboxNotificacaoRepository>().ReservarParaEnvioAsync(1, token);
+            await unitOfWork.CommitAsync();
+            return mensagens.Select(m => new MensagemReservada(m.EmpresaId, m.Id, m.Canal)).SingleOrDefault();
+        }, CancellationToken.None);
+
+    /// <summary>
+    /// Escopo cross-tenant com transação curta, sem retentativa (o passo não é idempotente). O bypass entra pela porta
+    /// antes de qualquer conexão.
+    /// </summary>
+    private async Task<T> EmTransacaoComBypassAsync<T>(
+        Func<IServiceProvider, IUnitOfWork, CancellationToken, Task<T>> passo, CancellationToken ct)
     {
         using var scope = serviceProvider.CreateScope();
         var sp = scope.ServiceProvider;
         using var _ = sp.GetRequiredService<IRowLevelSecurityBypass>().Begin();
-        var outboxRepo = sp.GetRequiredService<IOutboxNotificacaoRepository>();
         var unitOfWork = sp.GetRequiredService<IUnitOfWork>();
-
-        return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
-        {
-            var mensagens = await outboxRepo.ReservarParaEnvioAsync(1, token);
-            await unitOfWork.CommitAsync();
-            return mensagens.Select(m => new MensagemReservada(m.EmpresaId, m.Id, m.Canal)).SingleOrDefault();
-        }, CancellationToken.None);
+        return await unitOfWork.ExecuteInTransactionSemRetryAsync(token => passo(sp, unitOfWork, token), ct);
     }
 
     /// <summary>Passo 3: escopo da empresa com <c>try/catch</c> próprio. Nunca lança.</summary>
@@ -233,7 +253,7 @@ public sealed class NotificacoesDispatcherOrchestrator(
 
             await sp.GetRequiredService<IUnitOfWork>().CommitAsync();
         }
-        catch (Exception salvarEx) when (!ct.IsCancellationRequested)
+        catch (Exception salvarEx)
         {
             logger.LogError(salvarEx,
                 "Dispatcher: nem o estado de falha da mensagem {OutboxId} foi gravado; o lease a reclama.", reservada.Id);
@@ -335,7 +355,6 @@ public sealed class NotificacoesDispatcherOrchestrator(
         var sw = Stopwatch.StartNew();
         estado.CanalChamado = true;
         var resultado = await canal.EnviarAsync(mensagemPronta, ct);
-        estado.Resultado = resultado;
         sw.Stop();
         // O id do provider (wamid da Meta) vai no mesmo commit do resultado, qualquer que seja o desfecho: a N6 casa o
         // webhook de status por ele, inclusive o de uma entrega Indeterminada.
