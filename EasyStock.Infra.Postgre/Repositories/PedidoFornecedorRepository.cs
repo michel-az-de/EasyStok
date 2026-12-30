@@ -14,6 +14,22 @@ public sealed class PedidoFornecedorRepository(EasyStockDbContext dbContext) : I
             .Include(x => x.Fornecedor)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
 
+    public async Task TravarAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
+    {
+        if (dbContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Lock do pedido de compra exige transação ativa.");
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM pedidos_fornecedor WHERE \"Id\" = {pedidoId} AND \"EmpresaId\" = {empresaId} FOR UPDATE", ct);
+
+        // #4145: o rastreio guarda o valor lido antes da trava; só o banco diz o que o outro caminho já fez.
+        var rastreadas = dbContext.ChangeTracker.Entries()
+            .Where(e => e.Entity is PedidoFornecedor p && p.Id == pedidoId
+                        || e.Entity is PedidoFornecedorItem i && i.PedidoFornecedorId == pedidoId)
+            .ToList();
+        foreach (var rastreada in rastreadas)
+            await rastreada.ReloadAsync(ct);
+    }
+
     public Task AddAsync(PedidoFornecedor pedido) =>
         dbContext.PedidosFornecedor.AddAsync(pedido).AsTask();
 
