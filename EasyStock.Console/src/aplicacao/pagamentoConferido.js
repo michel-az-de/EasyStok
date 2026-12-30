@@ -2,12 +2,13 @@ import { baixaCancelaCobrancaOnline } from '../dominio/cobranca'
 import { moeda } from '../dominio/formato'
 import { saldoApi } from '../dominio/pagamento'
 import { lancamentosIguais, rotuloDoMetodo } from '../dominio/pedidosCadastro'
-import { VALIDADE_DA_CHAVE_MS } from './chaveDeEnvio'
 import { criarRegistroDePagamento } from './pagamentoDoPedido'
 
 // #4136: a baixa à mão da conversa, com a regra do detalhe de Pedidos (#4133): sem resposta, só a releitura diz se o
 // dinheiro entrou. Aqui o formulário segue aberto e aceita nova tentativa; por isso cada envio sem resposta fica
-// guardado, com a chave dele, e é conferido antes do próximo do mesmo pedido, de qualquer valor ou forma.
+// guardado, com a chave dele, e é conferido antes do próximo do mesmo pedido, de qualquer valor ou forma. Só essa
+// conferência encerra a dúvida: nem o tempo nem o pagamento já no pedido servem, porque o formulário aberto não mostra
+// que ele entrou.
 const SEM_CONFERIR = 'Não deu para conferir o pedido. O pagamento não foi registrado.'
 const SEM_CONFERIR_COM_DUVIDA = 'Não deu para conferir o pedido. Nada foi enviado agora; o anterior segue sem confirmação.'
 const LINK_NOVO = 'O pedido tem um link de pagamento em aberto. Nada foi registrado. Marque pago de novo para cancelar o link e registrar o pagamento.'
@@ -30,8 +31,6 @@ export function criarPagamentoConferido({ ler }) {
     // `naTela` é o pedido que a pessoa via ao confirmar. Devolve `{ ok, aviso?, pedido }` ou `{ erro, linkCancelado?, pedido? }`;
     // `pedido` é o relido, `null` quando não releu.
     async registrar({ id, pedidoId, naTela, valor, metodo, aoFicarSemResposta }) {
-      // Vencida a chave, um segundo toque não é mais provável: quem já via o pagamento na tela está registrando outro.
-      for (const envio of doPedido(pedidoId)) if (Date.now() - envio.em > VALIDADE_DA_CHAVE_MS && entrou(envio, naTela)) semResposta.delete(envio)
       const pedido = await reler(id, pedidoId)
       const duvidas = doPedido(pedidoId)
       if (!pedido) return { erro: duvidas.length ? SEM_CONFERIR_COM_DUVIDA : SEM_CONFERIR }
@@ -50,7 +49,6 @@ export function criarPagamentoConferido({ ler }) {
       const resultado = await envio.registrar({ pedidoId, pedido, valor, metodo })
       if (resultado.ok) semResposta.delete(envio)
       if (resultado.semConfirmacao) {
-        envio.em = Date.now()
         semResposta.add(envio)
         aoFicarSemResposta(resultado.erro)
       }

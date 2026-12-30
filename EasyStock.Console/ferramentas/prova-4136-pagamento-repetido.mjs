@@ -79,7 +79,7 @@ function loja({ conversas = ['a'], total = 100, link = false } = {}) {
       s.chamadas.push({ tipo: 'desfazer', id: corpo.pagamentoId })
       const falha = s.desfazer.shift()
       if (falha === 'nao-chegou') throw new TypeError('Failed to fetch')
-      p.pagamentos = p.pagamentos.filter((x) => x.id !== corpo.pagamentoId)
+      p.pagamentos = p.pagamentos.filter((x) => x.id !== (corpo.pagamentoId ?? p.pagamentos.at(-1)?.id))
       if (falha === 'sem-resposta') throw new TypeError('Failed to fetch')
       return resposta({})
     }
@@ -198,22 +198,30 @@ for (const falha of ['500', 'em-andamento']) {
   })
 }
 
-await confere('o envio grava depois da releitura: a repetição não cobra em dobro e diz o que houve', async () => {
-  const s = loja()
-  s.pagar = ['tarde']
-  assert.match((await s.receber()).erro, NAO_CONFIRMOU)
-  s.chegar()
-  await fechaDizendoQueJaEsta(s)
-  assert.equal(s.naTela().totalPagoApi, 50, 'a tela mostra o que entrou')
-  assert.ok(!(await s.receber())?.erro, 'era outro: registra de novo e entra')
-  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
-})
+// Nem o tempo nem a tela dizem se a pessoa viu o pagamento entrar: o formulário aberto não muda quando ele aparece no pedido.
+for (const [quando, depois] of [['na mesma hora', 0], ['vencida a chave', 121 * 1000], ['dez minutos depois', 10 * 60 * 1000]]) {
+  for (const mostra of [false, true]) {
+    await confere(`entrou depois da releitura${mostra ? ' e a tela já mostra' : ''}, e a pessoa repete ${quando}: não cobra em dobro e diz o que houve`, async () => {
+      const s = loja()
+      s.pagar = ['tarde']
+      assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+      s.chegar(); if (mostra) s.sincronizar()
+      adiantado = depois
+      await fechaDizendoQueJaEsta(s)
+      assert.equal(s.naTela().totalPagoApi, 50, 'a tela mostra o que entrou')
+      assert.ok(!(await s.receber())?.erro, 'era outro: registra de novo e entra')
+      assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+    })
+  }
+}
 
-await confere('o mesmo, dez minutos depois: a chave venceu, e mesmo assim não cobra em dobro', async () => {
+await confere('três minutos sem internet com o formulário aberto: na volta a repetição não cobra em dobro', async () => {
   const s = loja()
-  s.pagar = ['tarde']
-  await s.receber()
-  s.chegar(); adiantado = 10 * 60 * 1000
+  s.pagar = ['sem-resposta']; s.ler = [null, 'cai', 'cai']
+  assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+  adiantado = 3 * 60 * 1000
+  assert.match((await s.receber()).erro, /o anterior segue sem confirmação/)
+  s.sincronizar()
   await fechaDizendoQueJaEsta(s)
 })
 
@@ -229,53 +237,24 @@ for (const [total, avisa] of [[50, false], [80, true]]) {
   })
 }
 
-// A chave vale dois minutos. Dentro deles, o mesmo pagamento de novo ainda pode ser um segundo toque; depois, quem já via o
-// primeiro na tela está registrando outro.
-const DENTRO_DA_CHAVE = 119 * 1000, FORA_DA_CHAVE = 121 * 1000
-
-await confere('a tela já mostra o que entrou e a chave venceu: o segundo igual entra de primeira', async () => {
-  const s = loja()
-  s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
-  await s.receber()
-  s.sincronizar(); adiantado = FORA_DA_CHAVE
-  assert.ok(!(await s.receber())?.erro); assert.equal(s.aviso(), null)
-  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
-})
-
-await confere('a tela já mostra o que entrou, ainda dentro da chave: avisa e não envia', async () => {
-  const s = loja()
-  s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
-  await s.receber()
-  s.sincronizar(); adiantado = DENTRO_DA_CHAVE
-  await fechaDizendoQueJaEsta(s)
-})
-
-await confere('repetiu sem resposta: os dois minutos contam do último envio', async () => {
-  const s = loja()
-  s.pagar = ['nao-chegou', 'tarde']
-  await s.receber()
-  adiantado = DENTRO_DA_CHAVE
-  await s.receber()
-  s.chegar(); s.sincronizar(); adiantado = FORA_DA_CHAVE
-  await fechaDizendoQueJaEsta(s)
-})
-
-await confere('o igual de outra pessoa, já na tela, não é tomado pelo meu que não chegou', async () => {
+await confere('o igual de outra pessoa é tomado pelo meu que não chegou: avisa uma vez, e o próximo entra', async () => {
   const s = loja({ total: 150 })
   s.pagar = ['nao-chegou']
   await s.receber()
-  s.gravar(s.pedido(), { valor: 50, metodo: 'pix' }); s.sincronizar(); adiantado = FORA_DA_CHAVE
-  assert.ok(!(await s.receber())?.erro); assert.equal(s.aviso(), null)
+  s.gravar(s.pedido(), { valor: 50, metodo: 'pix' }); s.sincronizar()
+  await fechaDizendoQueJaEsta(s)
+  assert.ok(!(await s.receber())?.erro)
   assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
 })
 
-await confere('desfeito o que entrou, o igual de outra pessoa na tela não segura o próximo pagamento', async () => {
+await confere('desfeito o que entrou, o igual de outra pessoa avisa uma vez, e o próximo entra', async () => {
   const s = loja({ total: 150 })
   s.pagar = ['tarde']
   await s.receber()
   s.chegar(); s.sincronizar()
   await s.desfazerUltimo()
-  s.gravar(s.pedido(), { valor: 50, metodo: 'pix' }); s.sincronizar(); adiantado = FORA_DA_CHAVE
+  s.gravar(s.pedido(), { valor: 50, metodo: 'pix' }); s.sincronizar()
+  assert.match((await s.receber(30, 'debito')).erro, JA_ESTA)
   assert.ok(!(await s.receber(30, 'debito'))?.erro)
   assert.deepEqual(s.gravados(), ['pix 50', 'debito 30'])
 })
@@ -416,6 +395,7 @@ await confere('desfazer com a tela ainda sem o pagamento não quebra nem esquece
   s.pagar = ['tarde']
   await s.receber()
   s.chegar()
+  s.desfazer = ['nao-chegou']
   await s.desfazerUltimo()
   await fechaDizendoQueJaEsta(s)
 })
