@@ -188,7 +188,7 @@ await emTrios([
     await duasLinhas(c)
     await semRolagem(c.page)
   }),
-  ...[360, 390].map((largura) => caso('P4 valores grandes e filtrado, duas linhas', largura, async (c) => {
+  ...[360, 381, 390].map((largura) => caso('P4 valores grandes e filtrado, duas linhas', largura, async (c) => {
     await verAtrasados(c)
     await c.faixa.getByText('13 de 114 pedidos').waitFor()
     await duasLinhas(c)

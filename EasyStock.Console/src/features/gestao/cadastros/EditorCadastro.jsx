@@ -262,7 +262,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
         : e.status === 409 && id ? conflitoCliente ? 'Este cadastro mudou. O que você digitou continua aqui. Confira a versão atual antes de salvar novamente.' : 'Este cadastro mudou. Feche e abra novamente para conferir a versão atual. O que você digitou continua aqui.'
         : falhaDeEscrita('O cadastro não foi salvo.', { status: e.status, codigo: e.codigo, message: motivo }, { fica: CONTINUA_AQUI, comChave: true })
       falhar(frase)
-      marcarRepetivel(semResposta(e) ? { frase, mesmoAssim, dados } : null)
+      marcarRepetivel(semResposta(e) ? { frase, mesmoAssim, dados: e.enviados ?? dados } : null)
       if (conflitoCliente) { aoMudar({ ...editor, conflito: true, reconferido: false }); definirVersaoAtual(null) }
       if (semConfirmacao) aoMudar({ ...editor, semConfirmacao: true })
     } finally { concluir() }

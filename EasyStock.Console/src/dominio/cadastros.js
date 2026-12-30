@@ -50,6 +50,14 @@ export function corpoCliente(dados, empresaId) {
   return { ...campos(dados, ['nome', 'apt', 'endereco', 'telefone', 'email', 'documento', 'observacoes', 'nomeFantasia', 'inscricaoEstadual']), telefone: telefoneParaApi(dados.telefone), documento: documentoParaApi(dados.documento), empresaId,
     ...(dados.id ? { id: dados.id, revisao: dados.revisao } : {}), pessoaJuridica: dados.tipoPessoa === 'juridica', origem: 'console' }
 }
+// #4168: o que o envio grava. A API apaga os dados de empresa de quem não é empresa.
+function comoGrava(dados) {
+  const corpo = corpoCliente(dados)
+  delete corpo.revisao
+  if (!corpo.pessoaJuridica) { delete corpo.nomeFantasia; delete corpo.inscricaoEstadual }
+  return JSON.stringify(corpo)
+}
+export const mesmoCadastroGravado = (um, outro) => comoGrava(um) === comoGrava(outro)
 export const CAMPOS_CLIENTE = { nome: 'Nome', tipoPessoa: 'Tipo de pessoa', telefone: 'Telefone', email: 'E-mail', documento: 'Documento', nomeFantasia: 'Nome fantasia', inscricaoEstadual: 'Inscrição estadual', endereco: 'Endereço', apt: 'Complemento', observacoes: 'Observações' }
 export function reconferirCadastroCliente(editor, atual) {
   if (!editor.dados.id || atual?.id !== editor.dados.id || !Number.isInteger(atual.revisao) || atual.revisao < 0)

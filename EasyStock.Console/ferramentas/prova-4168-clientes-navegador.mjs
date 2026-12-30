@@ -46,7 +46,7 @@ async function abrir(largura, { acoes = ACOES, favorito, toque = largura < 700 }
     if (path === '/api/clientes') return url.searchParams.get('pageSize') === '10' ? ok(mock.parecidos) : ok(CLIENTES, { meta: { total: 3, totalCount: 3, page: 1, limit: 20, gastoTotalDaCarteira: 360 } })
     const c = CLIENTES.find((p) => path.startsWith(`/api/clientes/${p.id}`))
     if (c && path.endsWith('/dossie')) return ler('compras', { cliente: { id: c.id, nome: c.nome, telefone: c.telefone, email: null, observacoes: null, motivoBloqueio: null, fotoUrl: null }, enderecos: [], tags: [], notas: [], ultimosPedidos: [], itemFavorito: favorito ?? null, ultimaCompraEm: c.ultimaCompraEm ?? null, totalPedidos: c.compras, totalGasto: c.gastoTotal, bloqueado: false, conversasRecentes: [], pedidoEmAndamento: null, contatoInformado: null })
-    if (c) return ok({ cliente: c.id === ID.marina ? mock.salvo ?? c : c, enderecos: [], telefones: [], documentos: [], alteracoes: [] })
+    if (c) return mock.falha.ficha ? route.fulfill(mock.falha.ficha) : ok({ cliente: c.id === ID.marina ? mock.salvo ?? c : c, enderecos: [], telefones: [], documentos: [], alteracoes: [] })
     if (path === '/api/pedidos') return ler('pedidos', url.search.includes(ID.marina) ? PEDIDOS : [], { meta: { total: 3, totalCount: 3 } })
     if (path.startsWith('/api/pedidos/')) return ok({ pedido: PEDIDOS[0], itens: [], eventos: [], pagamentos: [] })
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
@@ -402,6 +402,61 @@ caso('C4 mudou mais um campo depois da queda: salva por cima com a revisão nova
   assert.equal(mock.gravacoes, 3)
   assert.equal(mock.corpos[2].revisao, 2)
   assert.equal(mock.corpos[2].nome, 'Marina Exemplo Souza')
+})
+// #4168: o servidor não grava como foi digitado: apaga os dados de empresa de quem não é e tira o espaço do telefone.
+const fechaComoSalvo = async (page, mock, d) => {
+  await repetir(d).click()
+  await d.waitFor({ state: 'detached', timeout: 3000 })
+  assert.equal(mock.gravacoes, 2)
+}
+caso('C4 pessoa jurídica que vira física: repetir fecha como salvo', 1440, async ({ page, mock }) => {
+  mock.salvo = { ...MARINA, tipoPessoa: 'juridica', nomeFantasia: 'Loja Exemplo', inscricaoEstadual: '123456' }
+  const d = await ficha(page)
+  await botao(d, 'Editar dados').click()
+  await d.getByLabel('Tipo de pessoa').click()
+  await page.getByRole('option', { name: /f.sica/i }).click()
+  mock.escrita = 'queda'
+  await salvar(d)
+  await repetir(d).waitFor()
+  mock.salvo = { ...MARINA, nomeFantasia: null, inscricaoEstadual: null, revisao: 2 }
+  mock.escrita = ALTERADO
+  await fechaComoSalvo(page, mock, d)
+})
+caso('C4 telefone de outro país com espaço: repetir fecha como salvo', 1440, async ({ page, mock }) => {
+  const d = await ficha(page)
+  await botao(d, 'Editar dados').click()
+  await d.getByLabel(/^Telefone/).first().fill('+51 987 654 321')
+  mock.escrita = 'queda'
+  await salvar(d)
+  await repetir(d).waitFor()
+  mock.salvo = { ...MARINA, telefone: '+51987654321', revisao: 2 }
+  mock.escrita = ALTERADO
+  await fechaComoSalvo(page, mock, d)
+})
+for (const mudou of [false, true]) {
+  caso(`C4 releitura que cai mantém o botão${mudou ? ', mesmo com outro campo mudado depois da queda' : ''}`, 1440, async ({ page, mock }) => {
+    const d = await caiuDepoisDeGravar(page, mock, SALVA)
+    if (mudou) await d.getByLabel(/^Nome/).first().fill('Marina Exemplo Souza')
+    mock.falha.ficha = INTERNO
+    await repetir(d).click()
+    await ate(page, async () => mock.gravacoes === 2, 'tentou gravar')
+    await repetir(d).waitFor({ timeout: 3000 })
+    assert.equal(await alertas(d).filter({ hasText: 'Este cadastro mudou.' }).count(), 0, 'a releitura caída não é conflito')
+    delete mock.falha.ficha
+    if (mudou) {
+      mock.escritas = [ALTERADO]
+      mock.escrita = { json: { data: { ...SALVA, nome: 'Marina Exemplo Souza', revisao: 3 } } }
+    }
+    await repetir(d).click()
+    await d.waitFor({ state: 'detached', timeout: 3000 })
+    assert.equal(mock.gravacoes, mudou ? 4 : 3)
+  })
+}
+caso('C4 outra pessoa mudou outro campo: o conflito aparece e nada é gravado por cima', 1440, async ({ page, mock }) => {
+  const d = await caiuDepoisDeGravar(page, mock, { ...SALVA, email: 'outra@exemplo.com', revisao: 3 })
+  await repetir(d).click()
+  await alertas(d).filter({ hasText: 'Este cadastro mudou.' }).waitFor()
+  assert.equal(mock.gravacoes, 2)
 })
 
 async function rodar({ nome, largura, fn, opcoes }) {
