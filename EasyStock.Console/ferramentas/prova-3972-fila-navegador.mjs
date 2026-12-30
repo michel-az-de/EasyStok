@@ -12,7 +12,8 @@ const pasta = resolve(process.env.EVIDENCIAS_3972 ?? join(import.meta.dirname, '
 mkdirSync(pasta, { recursive: true })
 const empresa = '11111111-1111-4111-8111-111111111111', usuario = '22222222-2222-4222-8222-222222222222'
 
-const agora = Date.now()
+// Hora fixa: na virada do dia a primeira mensagem do caso cai na véspera e a linha de apoio mostra a data.
+const agora = Date.parse('2026-12-29T14:00:00-03:00')
 const antes = (min) => new Date(agora - min * 60000).toISOString()
 const base = { situacao: 'Assumida', assumidaPorUsuarioId: usuario, assumidaPorNome: 'Dona de teste', naoLidas: 0, slaRespostaMinutos: 5, dentroDaJanela: true, origem: null }
 const resumo = (id, c) => ({ ...base, id, ultimaMensagemEntradaEm: c.espera != null ? antes(c.espera) : null, aguardaResposta: c.espera != null,
@@ -41,6 +42,7 @@ const browser = await chromium.launch({ headless: true })
 const erros = [], falhas = []
 async function abrir(largura = 1440, { movimento = false } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: movimento ? 'no-preference' : 'reduce' })
+  await contexto.clock.setFixedTime(agora)
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
   // O servidor de mentira guarda o estado de leitura: o POST marcar-lida zera o naoLidas daquela conversa no que o GET devolve.

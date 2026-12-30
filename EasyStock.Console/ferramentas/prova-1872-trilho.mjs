@@ -5,14 +5,14 @@
 //   2  a largura do trilho tem fonte única (`TRILHO` em paineis.js) e o item deriva dela;
 //   3  a camada da conta sai do bloco de contenção do ancestral (popover), com o `fixed` de reserva.
 //
-// Leitura do fonte onde só existe composição. Com CONSOLE_URL (console em modo API contra o
-// laboratório) e PLAYWRIGHT_MODULE a prova também mede na tela real: trilho 76, item 72 e 54 px
-// de altura mínima nos dois trilhos em 1280/1440/1920, e a camada da conta colada ao avatar dentro
-// do menu do tablet (1024 px), com a animação do Modal correndo e depois dela. Sem as variáveis,
-// essa parte é pulada e dita.
+// Leitura do fonte onde só existe composição. Na tela (console em modo API, o que o rodar-provas
+// sobe) mede trilho 76, item 72 e 54 px de altura mínima nos dois trilhos em 1280/1440/1920, e a
+// camada da conta colada ao avatar dentro do menu do tablet (1024 px), com a animação do Modal
+// correndo e depois dela. A sessão e a API são simuladas; com CONSOLE_USUARIO e CONSOLE_SENHA a
+// mesma medida roda contra o laboratório, com login de verdade.
 //
-//   node ferramentas/prova-1872-trilho.mjs
-//   CONSOLE_URL=http://localhost:5731 CONSOLE_USUARIO=<e-mail> CONSOLE_SENHA=<senha> PLAYWRIGHT_MODULE=<pasta do playwright> node ferramentas/prova-1872-trilho.mjs
+//   node ferramentas/rodar-provas.mjs 1872-trilho
+//   CONSOLE_URL=http://localhost:5731 CONSOLE_USUARIO=<e-mail> CONSOLE_SENHA=<senha> node ferramentas/prova-1872-trilho.mjs
 //
 // O usuário e a senha são os de demonstração do laboratório (EasyStock.Api/Data/Tenants/CasaDaBabaSeed.cs).
 
@@ -100,32 +100,48 @@ await confere('3  a camada da conta é popover (camada de topo) quando o navegad
   assert.match(css, /inset: auto; margin: 0; overflow: auto; overscroll-behavior: contain;/, 'o popover não centraliza a camada, que só rola quando passa da altura da tela')
 })
 
-// --- 4. Na tela real (opcional) ----------------------------------------------------------------
+// --- 4. Na tela ----------------------------------------------------------------
 
-const { CONSOLE_URL: origem, CONSOLE_USUARIO: usuario, CONSOLE_SENHA: senha } = process.env
-if (!origem || !usuario || !senha || !process.env.PLAYWRIGHT_MODULE) {
-  console.log('--  medida na tela real pulada: defina CONSOLE_URL, CONSOLE_USUARIO, CONSOLE_SENHA e PLAYWRIGHT_MODULE')
-} else {
-  const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE)
+const { CONSOLE_URL: origem = 'http://127.0.0.1:5790', CONSOLE_USUARIO: usuario, CONSOLE_SENHA: senha } = process.env
+const MODULOS = ['atendimento', 'cozinha', 'entregas', 'cardapio', 'producao', 'financeiro', 'cadastros', 'configuracoes', 'campanhas']
+// Sem laboratório: sessão gravada no navegador e API respondida pela própria prova.
+const simularSessao = async (contexto) => {
+  await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada',
+    expiraEm: Date.now() + 3600000, empresa: { id: '11111111-1111-4111-8111-111111111111', nome: 'Empresa de teste' },
+    usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })))
+  await contexto.route('**/api/**', (rota) => {
+    const caminho = new URL(rota.request().url()).pathname
+    if (!caminho.startsWith('/api/')) return rota.continue()
+    if (caminho.includes('/eventos')) return rota.abort()
+    const data = caminho === '/api/auth/me/modulos' ? { modulos: MODULOS.map((id) => ({ id, liberado: true })), acoes: {} } : []
+    return rota.fulfill({ json: { data, meta: {} } })
+  })
+}
+{
+  const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
   const navegador = await chromium.launch()
   const abrir = async (largura, altura) => {
     const contexto = await navegador.newContext({ viewport: { width: largura, height: altura }, serviceWorkers: 'block', locale: 'pt-BR' })
+    const real = Boolean(usuario && senha)
+    if (!real) await simularSessao(contexto)
     const pagina = await contexto.newPage()
     await pagina.goto(origem + '/', { waitUntil: 'networkidle' })
-    await pagina.fill('input[type=email]', usuario)
-    await pagina.fill('input[type=password]', senha)
-    await pagina.keyboard.press('Enter')
-    await pagina.getByText(/Bo(a|m) (tarde|noite|dia)/).waitFor({ timeout: 20000 })
+    if (real) {
+      await pagina.fill('input[type=email]', usuario)
+      await pagina.fill('input[type=password]', senha)
+      await pagina.keyboard.press('Enter')
+      await pagina.getByText(/Bo(a|m) (tarde|noite|dia)/).waitFor({ timeout: 20000 })
+    } else await pagina.locator('nav[aria-label]').first().waitFor({ state: 'attached', timeout: 20000 })
     return { contexto, pagina }
   }
   const medirTrilho = (pagina, rotulo) => pagina.evaluate((nome) => {
     const nav = document.querySelector(`nav[aria-label="${nome}"]`)
-    const itens = [...nav.children].filter((e) => e.matches('a, button, span') && e.getAttribute('aria-label') !== 'Ir para os módulos' && e.getBoundingClientRect().width > 60)
+    const itens = [...nav.firstElementChild.children].filter((e) => e.matches('a, button, span') && e.getAttribute('aria-label') !== 'Ir para o Início' && e.getBoundingClientRect().width > 60)
     return { trilho: nav.getBoundingClientRect().width, itens: itens.map((e) => ({ w: Math.round(e.getBoundingClientRect().width), h: e.getBoundingClientRect().height })) }
   }, rotulo)
   try {
     for (const [largura, altura] of [[1280, 720], [1440, 900], [1920, 1080]]) {
-      await confere(`4  ${largura}: trilho 76, item 72 e altura mínima 54 px no Balcão e nos módulos`, async () => {
+      await confere(`4  ${largura}: trilho 76, item 72 e altura mínima 54 px (--toque até 920 px de altura) no Balcão e nos módulos`, async () => {
         const { contexto, pagina } = await abrir(largura, altura)
         try {
           await pagina.goto(origem + '/#/m/atendimento', { waitUntil: 'networkidle' })
@@ -134,12 +150,14 @@ if (!origem || !usuario || !senha || !process.env.PLAYWRIGHT_MODULE) {
           await pagina.goto(origem + '/#/m/cardapio', { waitUntil: 'networkidle' })
           await pagina.waitForSelector('nav[aria-label="Módulos da loja"]')
           const modulos = await medirTrilho(pagina, 'Módulos da loja')
+          // #3386 (r7, H4): até 920 px de altura o item perde a folga e o piso é o alvo de toque.
+          const piso = altura > 920 ? 54 : await pagina.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toque')))
           for (const [nome, medida] of [['Balcão', balcao], ['módulos', modulos]]) {
             assert.equal(medida.trilho, 76, `${nome}: trilho ${medida.trilho}`)
             assert.ok(medida.itens.length >= 5, `${nome}: itens ${medida.itens.length}`)
             for (const item of medida.itens) {
               assert.equal(item.w, 72, `${nome}: item ${item.w} px`)
-              assert.ok(item.h >= 54, `${nome}: item com ${item.h} px de altura`)
+              assert.ok(item.h >= piso, `${nome}: item com ${item.h} px de altura`)
             }
           }
         } finally { await contexto.close() }
@@ -155,7 +173,7 @@ if (!origem || !usuario || !senha || !process.env.PLAYWRIGHT_MODULE) {
           await pagina.locator('dialog').getByRole('button', { name: /^Conta de / }).click()
           await pagina.waitForTimeout(40)
           const m = await pagina.evaluate(() => {
-            const gatilho = [...document.querySelectorAll('dialog button')].find((b) => /^Conta de /.test(b.textContent.trim())).getBoundingClientRect()
+            const gatilho = [...document.querySelectorAll('dialog button')].find((b) => b.querySelector('.sr')?.textContent.startsWith('Conta de ')).getBoundingClientRect()
             const camada = document.querySelector('dialog [aria-label="Conta"]').getBoundingClientRect()
             return { avatarDireita: gatilho.right, avatarBaixo: gatilho.bottom, camadaEsquerda: camada.left, camadaBaixo: camada.bottom }
           })

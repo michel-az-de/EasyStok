@@ -142,17 +142,27 @@ confere('o anel de foco do trilho nasce para dentro do item (offset <= 0), sem s
   assert.ok(deslocamento && /^(0|-|calc\(-)/.test(deslocamento[1].trim()), `outline-offset do trilho deve ser <= 0, está ${deslocamento?.[1]}`)
 })
 
-// Medida na tela real (demonstração, sem login): CONSOLE_URL=http://localhost:5731 PLAYWRIGHT_MODULE=<pasta do playwright>.
-if (!process.env.CONSOLE_URL || !process.env.PLAYWRIGHT_MODULE) {
-  console.log('--  medida do foco na tela real pulada: defina CONSOLE_URL e PLAYWRIGHT_MODULE')
-} else {
+// Medida na tela real (console em modo API, o que o rodar-provas sobe), com a sessão e a API simuladas.
+{
   const { createRequire } = await import('node:module')
-  const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE)
+  const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+  const origem = (process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790').replace(/\/$/, '')
   const navegador = await chromium.launch()
   try {
     const pagina = await navegador.newPage({ viewport: { width: 1440, height: 900 } })
+    await pagina.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada',
+      expiraEm: Date.now() + 3600000, empresa: { id: '11111111-1111-4111-8111-111111111111', nome: 'Empresa de teste' },
+      usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })))
+    const modulos = ['atendimento', 'cozinha', 'entregas', 'cardapio', 'producao', 'financeiro', 'cadastros', 'configuracoes', 'campanhas']
+    await pagina.route('**/api/**', (pedido) => {
+      const caminho = new URL(pedido.request().url()).pathname
+      if (!caminho.startsWith('/api/')) return pedido.continue()
+      if (caminho.includes('/eventos')) return pedido.abort()
+      const data = caminho === '/api/auth/me/modulos' ? { modulos: modulos.map((id) => ({ id, liberado: true })), acoes: {} } : []
+      return pedido.fulfill({ json: { data, meta: {} } })
+    })
     for (const rota of ['#/', '#/m/atendimento/balcao']) {
-      await pagina.goto(process.env.CONSOLE_URL.replace(/\/$/, '') + '/' + rota)
+      await pagina.goto(origem + '/' + rota)
       await pagina.waitForSelector('nav[aria-label="Navegação"] a')
       const links = await pagina.locator('nav[aria-label="Navegação"] a').count()
       for (const indice of [0, Math.min(2, links - 1)]) {

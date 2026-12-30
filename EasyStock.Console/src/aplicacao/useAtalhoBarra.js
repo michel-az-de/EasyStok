@@ -29,7 +29,11 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
   const busca = aberturaPeloBotao?.conversaId === conversa?.id ? aberturaPeloBotao.texto : null
   const setBusca = (texto) => setAberturaPeloBotao(texto === null ? null : { conversaId: conversa?.id, texto })
 
-  const aberto = pelaBarra || busca !== null
+  // #4163: com a nota por cima, a lista da "/" sai da tela e o texto fica. Ela volta com o foco no campo, no Enviar ou em
+  // "Mensagens": a "/" nunca sai como mensagem.
+  const [recolhida, setRecolhida] = useState(false)
+  const mostrar = () => setRecolhida(false)
+  const aberto = (pelaBarra && !recolhida) || busca !== null
   const termo = termoBarra ?? busca ?? ''
   const [escolha, setEscolha] = useState({ termo: '', indice: 0 })
   const destaque = escolha.termo === termo ? escolha.indice : 0
@@ -50,6 +54,12 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
     if (travada.current) { setPedidoDescarte((n) => n + 1); return false }
     setBusca(null)
     if (pelaBarra) aoInserir('')
+    return true
+  }
+
+  function recolher() {
+    if (!pelaBarra || travada.current) return fechar()
+    setRecolhida(true)
     return true
   }
 
@@ -98,8 +108,10 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
     temRespostas,
     destaque,
     destacar: setDestaque,
-    abrir: () => setBusca(''),
+    abrir: () => (pelaBarra ? mostrar() : setBusca('')),
     fechar,
+    recolher,
+    mostrar,
     travar,
     pedidoDescarte,
     inserir,

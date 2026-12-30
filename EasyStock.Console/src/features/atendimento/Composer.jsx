@@ -77,7 +77,7 @@ export function Composer({
   const respostas = useSaida(visivel && barra.aberto)
   function abrirNotaInterna() {
     // Recolhe as respostas sem apagar um rascunho iniciado por "/".
-    if (!barra.pelaBarra && barra.fechar() === false) return
+    if (barra.recolher() === false) return
     aoAbrirNota?.()
   }
 
@@ -198,6 +198,8 @@ export function Composer({
     // #1474: {pedido} sem valor sairia literal para o cliente (texto ou legenda); o aviso está
     // acima do campo e o Enviar fica desligado até ela trocar.
     if (variavelSobrando || excedeLimite || assumindoRef.current) return false
+    // #4163: a "/" recolhida pela nota não é mensagem; o Enviar traz a lista de volta.
+    if (barra.pelaBarra) { barra.mostrar(); return false }
     // Mídia em voo: um segundo Enter não manda a mesma mídia duas vezes.
     if (enviandoMidia.current) return false
     if (confirmandoEnvio && !jaPerguntou) return false
@@ -366,6 +368,7 @@ export function Composer({
                 rotuloOculto
                 value={rascunho}
                 disabled={!podeEscrever}
+                onFocus={barra.mostrar}
                 aria-autocomplete={barra.pelaBarra ? 'list' : undefined}
                 aria-controls={sugestoesNoCampo ? idListaRespostas : undefined}
                 aria-activedescendant={sugestoesNoCampo && barra.itens[barra.destaque] ? `${idListaRespostas}-${barra.destaque}` : undefined}
@@ -471,7 +474,8 @@ export function Composer({
                 <Botao
                   aria-label={notaEmRascunho ? 'Retomar nota interna' : 'Nota interna'} className={css.botaoNota}
                   // #4071: um gesto pede o descarte uma vez só; o clique fora somado ao fechar() descartava o formulário.
-                  onPointerDown={(evento) => evento.stopPropagation()}
+                  // #4163: sem a lista aberta o toque segue, senão o menu do "+" fica aberto ao lado da nota.
+                  onPointerDown={(evento) => { if (barra.aberto) evento.stopPropagation() }}
                   onClick={abrirNotaInterna}
                 >
                   <Icone nome="nota" /><span className={css.rotuloBotao}>{notaEmRascunho ? 'Retomar nota' : 'Nota'}</span>

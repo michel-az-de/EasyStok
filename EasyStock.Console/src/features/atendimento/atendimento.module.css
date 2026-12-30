@@ -27,7 +27,7 @@
   /* #4026: a coluna de 190 px cortava o atraso da espera atrás das reticências. Quem encolhe e leva a reticência é a identificação; o atraso e o prazo ficam inteiros.
      #4158: o que não cabe ao lado desce inteiro para a linha de baixo. O ponto mora no vão entre os pedaços: no começo da linha não há vão, e ele cai fora do recorte. */
   .apoioPrincipal { display: flex; flex-wrap: wrap; column-gap: var(--e-2); overflow: hidden; }
-  .identificacaoDoCabecalho { flex: 1 1 6ch; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .identificacaoDoCabecalho { flex: 1 1 7ch; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .apoioPrincipal > :not(.identificacaoDoCabecalho) { flex: none; max-width: 100%; }
   .pontoDoCabecalho { display: inline-block; width: var(--e-2); margin-left: calc(-1 * var(--e-2)); text-align: center; }
   .separadorDoCaminho { display: none; }

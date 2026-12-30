@@ -5,23 +5,22 @@
 //      a sincronização da API nunca escolhe a primeira do servidor, que pode estar fora da fila;
 //   2  abrir uma conversa pelo cartão leva o foco ao campo de mensagem no desktop (clique e teclado)
 //      e não no celular, para não abrir o teclado sem pedido;
-//   3  "Precisa de você" tem UMA decisão (`dominio/atencao.js`): o chip conta o que o cartão
-//      destaca, o modo API segue a pausa que o servidor manda e conversa encerrada ou bloqueada não
+//   3  "Precisa de você" tem UMA decisão (`dominio/atencao.js`): o grupo "Aguardando
+//      atendimento" conta os cartões dele, o modo API segue a pausa que o servidor manda e conversa encerrada ou bloqueada não
 //      conta (a lista de cima nunca a mostra);
-//   4  o controle da loja no topo do celular tem alvo de 44 x 44 px e rótulo visível.
+//   4  o controle da loja no celular (dentro de "Mais opções") tem alvo de 44 x 44 px e rótulo visível.
 //
-// Domínio e reducer rodam no node. As partes de tela precisam de Chromium: com PLAYWRIGHT_MODULE
-// (a pasta do pacote playwright) a prova compila a demonstração em uma pasta temporária e a serve
-// pelo próprio roteiro, sem servidor de pé. Sem a variável, essa parte é pulada e dita.
+// Domínio e reducer rodam no node. As partes de tela precisam de Chromium: a prova compila a
+// demonstração em uma pasta temporária e a serve pelo próprio roteiro, sem servidor de pé.
 //
 //   node ferramentas/prova-2135-balcao-abre-certo.mjs
-//   PLAYWRIGHT_MODULE=<pasta do playwright> node ferramentas/prova-2135-balcao-abre-certo.mjs
 
 import { registerHooks, createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, statSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { abrirFilaInteira } from './apoio-fila.mjs'
 
 registerHooks({
   resolve(especificador, contexto, proximo) {
@@ -157,15 +156,12 @@ await confere('3. nenhum chamador de "Precisa de você" inventa a pausa com um `
 })
 
 // --- 2 e 4, e o contador na tela real --------------------------------------------------------
-const pastaDoPlaywright = process.env.PLAYWRIGHT_MODULE
-if (!pastaDoPlaywright) {
-  console.log('\npulado: sem PLAYWRIGHT_MODULE não há Chromium; foco, contador na tela e loja do celular ficam sem conferência neste roteiro.')
-} else {
-  const { chromium } = createRequire(import.meta.url)(pastaDoPlaywright)
+{
+  const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
   const { build } = await import('vite')
   const pasta = mkdtempSync(join(tmpdir(), 'prova-2135-'))
   const raiz = resolve(import.meta.dirname, '..')
-  await build({ root: raiz, logLevel: 'silent', build: { outDir: pasta, emptyOutDir: true } })
+  await build({ root: raiz, logLevel: 'silent', define: { 'import.meta.env.VITE_FONTE_DADOS': JSON.stringify('demo') }, build: { outDir: pasta, emptyOutDir: true } })
   const html = readFileSync(join(pasta, 'index.html'), 'utf8')
   const ORIGEM = 'http://localhost:5199'
   const navegador = await chromium.launch({ headless: true })
@@ -178,24 +174,34 @@ if (!pastaDoPlaywright) {
     await contexto.route(`${ORIGEM}/**`, (rota) => {
       const url = new URL(rota.request().url())
       if (url.pathname.startsWith('/api/')) return rota.fulfill({ json: { data: [] } })
+      // #2254: o build publica JS/CSS separados; servir HTML para assets impede o React de montar.
+      if (url.pathname.startsWith('/assets/')) {
+        const contentType = url.pathname.endsWith('.js') ? 'text/javascript' : url.pathname.endsWith('.css') ? 'text/css' : undefined
+        return rota.fulfill({ body: readFileSync(join(pasta, url.pathname.slice(1))), contentType })
+      }
       return rota.fulfill({ body: html, contentType: 'text/html' })
     })
     const pagina = await contexto.newPage()
     const erros = []
     pagina.on('pageerror', (erro) => erros.push(erro.message))
     await pagina.goto(`${ORIGEM}/#/m/atendimento`)
-    await pagina.locator('button[aria-current]').first().waitFor()
+    await abrirFilaInteira(pagina)
     return { contexto, pagina, erros }
   }
 
   const cartoes = (pagina) => pagina.locator('button[aria-current]').filter({ has: pagina.locator('time') })
-  // Destacado é o que a atendente enxerga: o trilho lateral do cartão (box-shadow interno).
+  // #4068, #4093: o que a atendente enxerga como "precisa de você" é o grupo em que o cartão está.
   const medirCartoes = (pagina) => pagina.evaluate(() => {
     const itens = [...document.querySelectorAll('button[aria-current]')].filter((b) => b.querySelector('time'))
+    const grupoDe = (cartao) => {
+      let linha = cartao.closest('[role="listitem"]')
+      while (linha && !linha.querySelector('h3, button[aria-expanded]')) linha = linha.previousElementSibling
+      return linha?.querySelector('h3, button[aria-expanded]').textContent.replace(/\s+/g, ' ').trim() ?? ''
+    }
     return itens.map((b) => ({
       nome: b.querySelector('strong')?.textContent.trim() ?? '',
       selecionado: b.getAttribute('aria-current') === 'true',
-      destacado: getComputedStyle(b).boxShadow.includes('inset'),
+      grupo: grupoDe(b),
       topo: Math.round(b.getBoundingClientRect().top + scrollY),
     }))
   })
@@ -203,8 +209,8 @@ if (!pastaDoPlaywright) {
     const ativo = document.activeElement
     return Boolean(ativo) && ativo.tagName === 'TEXTAREA' && ativo.labels?.[0]?.textContent === 'Mensagem para o cliente'
   })
-  const numeroDoChip = async (pagina) => {
-    const texto = await pagina.getByRole('button', { name: /Precisa de você/ }).first().innerText()
+  const numeroDoGrupo = async (pagina) => {
+    const texto = await pagina.locator('h3').filter({ hasText: 'Aguardando atendimento' }).innerText()
     return Number(texto.match(/(\d+)\s*$/)?.[1])
   }
 
@@ -215,23 +221,18 @@ if (!pastaDoPlaywright) {
       assert.ok(medidos.length > 20, 'a massa da demonstração precisa ter lista longa')
       const escolhidos = medidos.filter((c) => c.selecionado)
       assert.deepEqual(escolhidos.map((c) => c.nome), [], 'a tela abriu numa conversa que ela não escolheu')
-      assert.equal(await pagina.getByText('Escolha uma conversa').count(), 1)
+      assert.equal(await pagina.getByText('Escolha uma conversa', { exact: true }).count(), 1)
       await contexto.close()
     })
 
-    await confere('3. desktop: o chip "Precisa de você" é igual aos cartões destacados', async () => {
+    await confere('3. desktop: o número de "Aguardando atendimento" é igual aos cartões do grupo', async () => {
       const { contexto, pagina } = await abrir({ largura: 1280, altura: 900 })
-      const chip = await numeroDoChip(pagina)
+      const numero = await numeroDoGrupo(pagina)
       const medidos = await medirCartoes(pagina)
-      const destacados = medidos.filter((c) => c.destacado)
-      assert.ok(chip > 0)
-      assert.ok(medidos.some((c) => !c.destacado), 'ao menos um cartão fica sem marca para a medida valer')
-      assert.equal(destacados.length, chip, `chip ${chip}, destacados ${destacados.length}: ${destacados.map((c) => c.nome).join(', ')}`)
-      // E o filtro mostra exatamente o que o chip contou, todos destacados.
-      await pagina.getByRole('button', { name: /Precisa de você/ }).first().click()
-      const filtrados = await medirCartoes(pagina)
-      assert.equal(filtrados.length, chip)
-      assert.ok(filtrados.every((c) => c.destacado))
+      const noGrupo = medidos.filter((c) => c.grupo.startsWith('Aguardando atendimento'))
+      assert.ok(numero > 0)
+      assert.ok(medidos.some((c) => !c.grupo.startsWith('Aguardando atendimento')), 'ao menos um cartão fica fora do grupo para a medida valer')
+      assert.equal(noGrupo.length, numero, `grupo ${numero}, cartões ${noGrupo.length}: ${noGrupo.map((c) => c.nome).join(', ')}`)
       await contexto.close()
     })
 
@@ -269,27 +270,30 @@ if (!pastaDoPlaywright) {
       await contexto.close()
     })
 
+    // #3282: no celular o controle da loja saiu do topo e mora no "Mais opções".
+    const abrirLojaDoMais = async (pagina) => {
+      await pagina.getByRole('button', { name: 'Mais opções', exact: true }).tap()
+      const loja = pagina.getByRole('menuitem', { name: /^Loja (aberta|fechada)$/ })
+      await loja.waitFor()
+      return loja
+    }
     for (const largura of [390, 375]) {
       await confere(`4. celular ${largura}: controle da loja com alvo de 44 x 44 px e sem estourar a linha`, async () => {
         const { contexto, pagina } = await abrir({ largura, altura: 844, celular: true })
-        const loja = pagina.locator('header label:has(input[role="switch"])') // #4069: interruptor
-        const caixa = await loja.boundingBox()
+        const mais = await pagina.getByRole('button', { name: 'Mais opções', exact: true }).boundingBox()
+        assert.ok(mais.x + mais.width <= largura, 'o botão Mais saiu da tela')
+        const caixa = await (await abrirLojaDoMais(pagina)).boundingBox()
         assert.ok(caixa.width >= 44 && caixa.height >= 44, `alvo de ${Math.round(caixa.width)} x ${Math.round(caixa.height)} px`)
         const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         assert.ok(sobra <= 0, `a página passou ${sobra} px da largura`)
-        const mais = await pagina.getByRole('button', { name: 'Mais', exact: true }).boundingBox()
-        assert.ok(mais.x + mais.width <= largura, 'o botão Mais saiu da tela')
         await contexto.close()
       })
     }
 
     await confere('4. celular 390: o controle da loja diz o estado por escrito, e o nome acessível não muda', async () => {
       const { contexto, pagina } = await abrir({ largura: 390, altura: 844, celular: true })
-      const loja = pagina.locator('header label:has(input[role="switch"])') // #4069: interruptor
-      const visivel = (await loja.evaluate((el) => el.innerText)).trim()
-      assert.match(visivel, /^(Aberta|Fechada)$/)
-      assert.ok(await loja.getAttribute('title'), 'sem dica')
-      assert.equal(await loja.getByRole('switch').isChecked(), true)
+      const loja = await abrirLojaDoMais(pagina)
+      assert.equal((await loja.innerText()).trim(), 'Loja aberta')
       await contexto.close()
     })
 

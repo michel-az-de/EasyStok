@@ -472,8 +472,9 @@ try {
       async function escutarF2NaJanela(p) {
         await p.evaluate(() => { window.__f2NaJanela = 0; window.addEventListener('keydown', (e) => { if (e.key === 'F2') window.__f2NaJanela += 1 }) })
       }
-      const sujar = async (p) => {
-        await abrirPainel(p)
+      const abrirPelaBarra = async (p) => { await p.getByLabel('Mensagem para o cliente', { exact: true }).fill('/'); await painel(p).waitFor(T) }
+      const sujar = async (p, abrirLista = abrirPainel) => {
+        await abrirLista(p)
         await p.getByRole('button', { name: 'Nova resposta' }).click()
         await painel(p).getByLabel('Título').fill('Rascunho importante')
         return painel(p)
@@ -486,14 +487,16 @@ try {
         assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
         await f.getByText('Sair sem salvar?').waitFor(T)
       })
-      await cenario(`r-nota-interna-nao-apaga-formulario-sujo-${tela}`, async () => {
-        const p = await abrir(tela)
-        const f = await sujar(p)
-        await p.getByRole('button', { name: 'Nota interna' }).click()
-        assert.equal(await painel(p).count(), 1, 'a Nota interna fechou o painel com formulário sujo')
-        assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
-        await f.getByText('Sair sem salvar?').waitFor(T)
-      })
+      for (const [id, abrirLista] of [['r', abrirPainel], ['r2-pela-barra', abrirPelaBarra]]) {
+        await cenario(`${id}-nota-interna-nao-apaga-formulario-sujo-${tela}`, async () => {
+          const p = await abrir(tela)
+          const f = await sujar(p, abrirLista)
+          await p.getByRole('button', { name: 'Nota interna' }).click()
+          assert.equal(await painel(p).count(), 1, 'a Nota interna fechou o painel com formulário sujo')
+          assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
+          await f.getByText('Sair sem salvar?').waitFor(T)
+        })
+      }
       await cenario(`p-sem-permissao-nao-edita-${tela}`, async () => {
         const p = await abrir(tela, 'semedicao=1')
         await abrirPainel(p)

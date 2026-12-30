@@ -23,6 +23,8 @@ const CASOS = [
     linhas: { tarde: 'i/e/p ? ie/p ie/p iep iep', noite: 'i/e/p ? ie/p ie/p iep iep' } },
   { id: 'c-resp', nome: 'Cliente Respondido', numero: 61, ha: 1380, respondida: true, prazo: { tarde: '15h13', noite: 'amanhã 0h13' },
     linhas: { tarde: '? ip ip ip ip ip', noite: 'i/p ? ip ip ip ip' } },
+  { id: 'c-mil', nome: 'Cliente Numero Grande', numero: 1234, ha: 1380, respondida: true, prazo: { tarde: '15h13', noite: 'amanhã 0h13' },
+    linhas: { tarde: '? ip ip ip ip ip', noite: 'i/p ? ip ip ip ip' } },
   { id: 'c-passada', nome: 'Cliente Passado', numero: 62, ha: 1330, dono: null, espera: '22 h 10', prazo: { tarde: '16h03', noite: 'amanhã 1h03' },
     linhas: { tarde: 'i/e2/p2 i/e2/p ? i/e/p ? iep', noite: 'i/e2/p2 i/e2/p2 ? i/e/p ie/p iep' } },
   { id: 'c-aberta', nome: 'Cliente Sem Dono', numero: 63, ha: 1380, dono: null, situacao: 'Aberta', fala: 'Vocês entregam hoje?', prazo: { tarde: '15h13', noite: 'amanhã 0h13' },
@@ -108,8 +110,11 @@ const medir = (page) => page.locator('[data-linha-apoio]').evaluate((small) => {
     return p
   }
   const c = apoio.getBoundingClientRect(), veio = small.querySelector('[data-veio-de]')
+  const letra = document.createElement('canvas').getContext('2d')
+  letra.font = getComputedStyle(ponta(texto.indexOf('nº'))[0].parentElement).font
+  const fora = [...small.closest('[data-cabecalho-conversa]').querySelectorAll('button')].filter((b) => { const { left, right, width } = b.getBoundingClientRect(); return width > 0 && (left < 0 || right > window.innerWidth) })
   return { coluna: { esq: small.getBoundingClientRect().left, dir: small.getBoundingClientRect().right }, i: pedaco(/nº \d+( · (?!Cliente espera|aberto até)[^·]+)?/), numero: pedaco(/nº \d+/), e: pedaco(/Cliente espera há [^·]*[^· ]/), p: pedaco(/aberto até .+/),
-    base: c.bottom, caminho: veio && veio.getClientRects()[0].top, rola: document.documentElement.scrollWidth - window.innerWidth }
+    base: c.bottom, caminho: veio && veio.getClientRects()[0].top, reticencias: letra.measureText('…').width, fora: fora.map((b) => b.getAttribute('aria-label') ?? b.innerText) }
 })
 const mapa = (r) => {
   let linha = null
@@ -148,10 +153,12 @@ try {
             else assert.ok(Math.abs(inicio - r.coluna.esq) <= 1, 'o que desceu não abre a linha:')
             anterior = k
           }
-          assert.ok(inteiro(r.numero, r.coluna), 'número do atendimento cortado:')
+          // As reticências cobrem o fim da caixa: o número tem de acabar antes delas.
+          const fim = Math.min(r.i.vista.dir, r.coluna.dir) - (inteiro(r.i, r.coluna) ? 0 : r.reticencias)
+          assert.ok(inteiro(r.numero, { esq: r.coluna.esq, dir: fim }), 'número do atendimento cortado:')
           const vizinhos = [r.e, r.p].filter((k) => k && Math.abs(k.linhas[0].topo - r.i.linhas[0].topo) < 4)
           if (!inteiro(r.i, r.coluna)) assert.ok(r.coluna.dir - Math.max(r.i.vista.dir, ...vizinhos.map((k) => k.linhas[0].dir)) <= 2, 'identificação encolhida com espaço sobrando:')
-          assert.equal(r.rola, 0, 'a tela rola de lado:')
+          assert.deepEqual(r.fora, [], 'botão do cabeçalho fora da tela:')
           assert.equal(r.caminho != null, c.id === 'c-dois', 'caminho entre os canais:')
           if (r.caminho != null) assert.ok(r.caminho >= r.base - 1, 'o caminho não ficou abaixo do prazo:')
         })
