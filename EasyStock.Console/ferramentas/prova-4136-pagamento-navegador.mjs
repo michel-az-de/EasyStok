@@ -117,14 +117,16 @@ async function entrar(onde, loja) {
   await metade.first().waitFor()
 }
 const fecharJanela = (lugar) => lugar.getByRole('button', { name: 'Fechar janela', exact: true }).click()
-// À vista: dentro da tela e por cima. O que está atrás da janela modal devolve a janela, e não o aviso.
-// Com a máquina cheia, um toque ao abrir a tela às vezes se perde (1 em 250): toca de novo se nada respondeu.
+// Com a máquina cheia, um toque ao abrir a tela às vezes se perde (1 em 250): toca de novo se nada respondeu, e diz que tocou.
 async function tocarAte(alvo, resposta) {
-  for (let vez = 0; vez < 3; vez += 1) {
+  for (let vez = 1; vez <= 3; vez += 1) {
     await alvo.click()
     if (await resposta.waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false)) return
+    console.log(`toque ${vez} sem resposta em 5 s: ${alvo}`)
   }
+  assert.fail(`a tela não respondeu a três toques: ${alvo}`)
 }
+// À vista: dentro da tela e por cima. O que está atrás da janela modal devolve a janela, e não o aviso.
 const aVista = (alvo) => alvo.evaluateAll((els) => els.some((el) => {
   const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2
   return r.width > 1 && r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(x, y))

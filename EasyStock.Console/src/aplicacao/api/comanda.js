@@ -284,7 +284,8 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
 
   // #4136: o pagamento está registrado. O formulário fecha, porque outro Enter cobraria de novo, e o que o pedido na tela não
   // mostra vira aviso, na faixa e na janela Pagamento, que a cobre. A chave só é esquecida (`visto`) aqui, com quem enviou
-  // ainda na frente: antes de a pessoa ver que ele entrou, ou ouvir que já estava lá, repetir não pode cobrar em dobro.
+  // ainda na frente: antes de a pessoa ver que ele entrou, ou ouvir que já estava lá, repetir não pode cobrar em dobro. Ou com
+  // o pedido quitado: não há o que repetir e, desfeito depois, a chave velha responderia "já registrado" sem nada no caixa.
   const contarQueEntrou = async ({ id, pedidoId, valor, metodo, naFrente, jaRegistrado, visto, lembrar }) => {
     limparAviso()
     const atual = await recarregar(id).catch(() => null)
