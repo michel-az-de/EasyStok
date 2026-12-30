@@ -497,6 +497,27 @@ try {
           await f.getByText('Sair sem salvar?').waitFor(T)
         })
       }
+      // #4163: a "/" recolhida pela nota é busca, não texto: a pergunta do "+" e a mensagem programada partem do vazio.
+      await cenario(`s-barra-recolhida-nao-entra-no-texto-${tela}`, async () => {
+        const p = await abrir(tela)
+        const campo = p.getByLabel('Mensagem para o cliente', { exact: true })
+        await campo.fill('/pix')
+        await painel(p).waitFor(T)
+        await p.getByRole('button', { name: 'Nota interna' }).click()
+        await painel(p).waitFor({ state: 'hidden', ...T })
+        assert.equal(await campo.inputValue(), '/pix')
+        const doMenu = async (nome) => {
+          await p.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
+          await p.getByRole('menuitem', { name: nome, exact: true }).click()
+        }
+        await doMenu('Programar mensagem')
+        const janela = p.getByRole('dialog', { name: 'Programar mensagem' })
+        assert.equal(await janela.getByLabel('Mensagem', { exact: true }).inputValue(), '', 'a mensagem programada abriu com a busca')
+        await p.keyboard.press('Escape')
+        await janela.waitFor({ state: 'hidden', ...T })
+        await doMenu('Endereço')
+        assert.equal(await campo.inputValue(), 'Qual é o endereço da entrega? Rua, número e bairro, por favor.')
+      })
       await cenario(`p-sem-permissao-nao-edita-${tela}`, async () => {
         const p = await abrir(tela, 'semedicao=1')
         await abrirPainel(p)

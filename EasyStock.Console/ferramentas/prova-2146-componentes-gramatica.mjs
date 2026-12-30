@@ -285,38 +285,59 @@ await confere('1. o Composer não tem `title` nativo em controle nem <button> cr
       await contexto.close()
     })
 
+    async function abrirNota(pagina) {
+      await pagina.getByRole('button', { name: 'Nota interna', exact: true }).click()
+      await pagina.getByRole('textbox', { name: /^Texto da nota de / }).waitFor({ timeout: 3000 })
+    }
+
     await confere('2178. nota preserva "Rascunho interrompido" e recolhe ferramentas', async () => {
       const { contexto, pagina, campo } = await abrir()
       await campo.fill('Rascunho interrompido')
       await abrirFerramentas(pagina)
-      await pagina.getByRole('button', { name: 'Nota interna', exact: true }).click()
+      await abrirNota(pagina)
       assert.equal(await campo.inputValue(), 'Rascunho interrompido')
       assert.equal(await pagina.getByRole('button', { name: 'Anexar ou programar', exact: true }).getAttribute('aria-expanded'), 'false')
       await contexto.close()
     })
 
-    // #4163: a "/" é busca, não mensagem. Recolhida pela nota, ela volta por três caminhos e não sai para o cliente.
+    // #4163: a "/" é busca, não mensagem. Recolhida pela nota, ela volta por três caminhos, com as setas e o Enter valendo, e
+    // não sai para o cliente.
+    async function abrirComBarraRecolhida(tela) {
+      const aberta = await abrir(tela)
+      const lista = aberta.pagina.getByRole('group', { name: 'Mensagens', exact: true })
+      await aberta.campo.fill('/cardapio')
+      await lista.waitFor()
+      await abrirNota(aberta.pagina)
+      await lista.waitFor({ state: 'hidden', timeout: 3000 })
+      assert.equal(await aberta.campo.inputValue(), '/cardapio')
+      return { ...aberta, lista }
+    }
     for (const [caminho, voltar] of [
       ['o campo', (p, campo) => campo.click()],
       ['"Mensagens"', (p) => p.getByRole('button', { name: 'Mensagens', exact: true }).click()],
       ['o Enviar', (p) => p.getByRole('button', { name: /^Enviar (mensagem|e assumir)/ }).click()],
     ]) {
       await confere(`2178. nota preserva "/cardapio" e recolhe a lista, que volta com ${caminho}`, async () => {
-        const { contexto, pagina, campo } = await abrir()
-        const lista = pagina.getByRole('group', { name: 'Mensagens', exact: true })
-        await campo.fill('/cardapio')
-        await lista.waitFor()
-        await pagina.getByRole('button', { name: 'Nota interna', exact: true }).click()
-        await lista.waitFor({ state: 'hidden', timeout: 3000 })
-        assert.equal(await campo.inputValue(), '/cardapio')
+        const { contexto, pagina, campo, lista } = await abrirComBarraRecolhida()
         await voltar(pagina, campo)
         await lista.waitFor({ timeout: 3000 })
         assert.equal(await campo.inputValue(), '/cardapio')
-        await campo.fill('Bom dia')
+        await pagina.keyboard.press('Enter')
         await lista.waitFor({ state: 'hidden', timeout: 3000 })
+        assert.match(await campo.inputValue(), /^[^/]/, 'o Enter não escolheu a mensagem destacada')
         await contexto.close()
       })
     }
+
+    await confere('2178. no tablet, "Mensagens" devolve a lista da "/" sem levar o foco ao campo (abriria o teclado)', async () => {
+      const { contexto, pagina, campo, lista } = await abrirComBarraRecolhida({ largura: 1024, altura: 768, celular: true })
+      await pagina.getByRole('button', { name: 'Mensagens', exact: true }).tap()
+      await lista.waitFor({ timeout: 3000 })
+      assert.equal(await campo.evaluate((el) => document.activeElement === el), false)
+      await campo.fill('Bom dia')
+      await lista.waitFor({ state: 'hidden', timeout: 3000 })
+      await contexto.close()
+    })
 
     await confere('3. toque (hasTouch, isMobile): nem hover nem foco mostram a dica', async () => {
       const { contexto, pagina, campo } = await abrir({ largura: 390, altura: 844, celular: true })

@@ -6,8 +6,8 @@
 //   3  a camada da conta sai do bloco de contenção do ancestral (popover), com o `fixed` de reserva.
 //
 // Leitura do fonte onde só existe composição. Na tela (console em modo API, o que o rodar-provas
-// sobe) mede trilho 76, item 72 e 54 px de altura mínima nos dois trilhos em 1280/1440/1920, e a
-// camada da conta colada ao avatar dentro do menu do tablet (1024 px), com a animação do Modal
+// sobe) mede trilho 76, item 72 e a altura mínima (54 px; até 920 px de altura de tela, o alvo de
+// toque) nos dois trilhos em 1280/1440/1920, e a camada da conta colada ao avatar dentro do menu do tablet (1024 px), com a animação do Modal
 // correndo e depois dela. A sessão e a API são simuladas; com CONSOLE_USUARIO e CONSOLE_SENHA a
 // mesma medida roda contra o laboratório, com login de verdade.
 //

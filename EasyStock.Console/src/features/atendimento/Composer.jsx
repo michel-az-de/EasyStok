@@ -15,7 +15,7 @@ import { useAtalhoBarra } from '../../aplicacao/useAtalhoBarra'
 import { useRascunhoLocal } from '../../aplicacao/useRascunhoLocal'
 import { aceitaFormato, motivoDeAnexo, motivoDeAudio, motivoDeFormato, restricoesDoCanal } from '../../dominio/canal'
 import { motivoDoCampoFechado } from '../../dominio/janela'
-import { anexoSaiu, restoDoEnvio } from '../../dominio/rascunho'
+import { anexoSaiu, juntarAoRascunho, restoDoEnvio, textoDoRascunho } from '../../dominio/rascunho'
 import { anexosEmEspera, chaveDoAnexo } from '../../aplicacao/anexosEmEspera'
 import {
   mensagemDeArquivoAnexado, mensagemDeAudio, mensagemDeImagemAnexada, tipoDeArquivo, validarArquivo,
@@ -99,6 +99,11 @@ export function Composer({
   const [emojiAberto, setEmojiAberto] = useState(false)
   const emoji = useSaida(emojiAberto)
   const textareaDoCampo = () => campoRef.current?.querySelector('textarea')
+  // #4163: a lista da "/" que a nota recolheu volta com o foco no campo, onde valem as setas e o Enter.
+  function abrirRespostas() {
+    if (barra.pelaBarra) devolverFocoAoCampoDeMensagem()
+    barra.abrir()
+  }
   function inserirEmoji(emoji) {
     const campo = textareaDoCampo()
     const { texto, cursor } = inserirNoCursor(lerTexto(), campo?.selectionStart, campo?.selectionEnd, emoji)
@@ -111,8 +116,7 @@ export function Composer({
   }
   // #4070: escreve no campo com o cursor no fim; nunca envia. Com texto já escrito, entra depois dele.
   function escreverNoCampo(novo) {
-    const antes = lerTexto().trimEnd()
-    const texto = antes ? `${antes} ${novo}` : novo
+    const texto = juntarAoRascunho(lerTexto(), novo)
     aoMudarRascunho(texto)
     requestAnimationFrame(() => { const campo = textareaDoCampo(); campo?.focus(); campo?.setSelectionRange(texto.length, texto.length) })
   }
@@ -466,7 +470,7 @@ export function Composer({
                 aria-expanded={podeEscrever ? barra.aberto : modeloAberto}
                 aria-controls={podeEscrever && barra.aberto && barra.itens.length > 0 ? idListaRespostas : undefined}
                 aria-label="Mensagens" className={css.botaoRespostas}
-                onClick={podeEscrever ? (barra.aberto ? barra.fechar : barra.abrir) : (modeloAberto ? aoFecharModelos : aoAbrirModelos)}
+                onClick={podeEscrever ? (barra.aberto ? barra.fechar : abrirRespostas) : (modeloAberto ? aoFecharModelos : aoAbrirModelos)}
               >
                 <Icone nome="conversa" /><span className={css.rotuloBotao}>Mensagens</span>
               </Botao></Tooltip>
@@ -512,7 +516,7 @@ export function Composer({
         <ModalProgramarMensagem
           conversa={conversa}
           canal={canal}
-          rascunho={rascunho}
+          rascunho={textoDoRascunho(rascunho)}
           // Texto programado a partir do rascunho sai do campo, para não ir de novo agora.
           aoAgendar={(texto) => { if (texto && texto.trim() === rascunho.trim()) aoMudarRascunho('') }}
           aoFechar={() => setProgramarEm(null)}

@@ -57,7 +57,7 @@ const { CANAIS } = await import('../src/infra/catalogo.js')
 const { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO, precisaDeVoce, motivoDePrecisar } = await import('../src/dominio/atencao.js')
 const { acoesDaConversa } = await import('../src/dominio/acoesDaConversa.js')
 const { resumoDoModo } = await import('../src/dominio/resumoDoModo.js')
-const { juntarAoRascunho, restoDoEnvio } = await import('../src/dominio/rascunho.js').catch(() => ({}))
+const { juntarAoRascunho, restoDoEnvio, textoDoRascunho } = await import('../src/dominio/rascunho.js').catch(() => ({}))
 const { marcaDoPedido } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
 const { pendenciaAntesDeCobrar } = await import('../src/dominio/resumoPedido.js')
 const { acaoDoPix } = await import('../src/features/ficha-cliente/acaoDoPix.js')
@@ -121,6 +121,13 @@ await confere('F13. juntarAoRascunho anexa depois do que já estava escrito, com
   assert.equal(juntarAoRascunho('', 'Resposta pronta'), 'Resposta pronta')
   assert.equal(juntarAoRascunho(undefined, 'Resposta pronta'), 'Resposta pronta')
   assert.equal(juntarAoRascunho('   ', 'Resposta pronta'), 'Resposta pronta')
+})
+
+await confere('F13. a "/" sozinha é busca, não texto: quem soma ou copia parte do vazio (#4163)', () => {
+  assert.equal(juntarAoRascunho('/cardapio', 'Qual é o endereço?'), 'Qual é o endereço?')
+  assert.equal(juntarAoRascunho('/cardapio de sábado', 'chega hoje?'), '/cardapio de sábado chega hoje?')
+  assert.deepEqual(['/cardapio', '/', undefined].map((r) => textoDoRascunho(r)), ['', '', ''])
+  assert.deepEqual(['/cardapio de sábado', 'Oi  '].map((r) => textoDoRascunho(r)), ['/cardapio de sábado', 'Oi  '])
 })
 
 // --- F12 / E09: assumir antes de qualquer envio humano, no caminho do envio ----------------------------

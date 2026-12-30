@@ -3,6 +3,7 @@ import { useCatalogo } from './contextos'
 import { faixaDoPedido, faixaParaCliente } from '../dominio/entrega'
 import { moverDestaque, normalizarBusca, resolverVariaveis, respostasDoSeletor, termoDaBarra } from '../dominio/respostas'
 import { perguntasQueFaltam } from '../dominio/perguntasSugeridas'
+import { juntarAoRascunho } from '../dominio/rascunho'
 
 // Seletor rápido de respostas do compositor (#1441, homologação de 07/10, comparando
 // com o Lumina: "uma resposta rápida e já bem direta do que tem que ser feito").
@@ -72,8 +73,7 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
     const faixa = faixaDoPedido(janelas ?? [], conversa?.pedido)
     const extras = faixa ? { faixa: faixaParaCliente(faixa, Date.now()) } : {}
     const texto = resolverVariaveis(item.texto, conversa, extras).texto
-    const antes = pelaBarra ? '' : (rascunho ?? '').trimEnd()
-    aoInserir(antes ? `${antes} ${texto}` : texto)
+    aoInserir(juntarAoRascunho(rascunho, texto))
     setBusca(null)
     aoInserido?.()
   }

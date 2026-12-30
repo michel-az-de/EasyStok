@@ -225,6 +225,7 @@ await confere('3. nenhum chamador de "Precisa de você" inventa a pausa com um `
       await contexto.close()
     })
 
+    // O número e os cartões saem da mesma lista: aqui cai o cartão que não foi desenhado. O cruzamento com o contador é o do domínio, acima.
     await confere('3. desktop: o número de "Aguardando atendimento" é igual aos cartões do grupo', async () => {
       const { contexto, pagina } = await abrir({ largura: 1280, altura: 900 })
       const numero = await numeroDoGrupo(pagina)
