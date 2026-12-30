@@ -41,8 +41,9 @@ function loja({ conversas = ['a'], total = 100, link = false } = {}) {
   const s = { pagar: [], ler: [], desfazer: [], chamadas: [], avisos: [], atrasados: [] }
   const guardadas = new Map(), pedidos = new Map()
   let serie = 0
+  const cobrancaPorLink = () => ({ cobrancaId: 'c', provedor: 'mercadopago', status: 'Pendente', valor: total, valorPago: 0, linkPagamento: 'https://example.test/pagar' })
   const novo = (conversa) => ({ pedidoId: `pedido-${conversa}`, status: link ? 'aguardando_pagamento' : 'pronto', total, frete: 0, itens: [], pagamentos: [], requerAprovacao: false,
-    cobranca: link ? { cobrancaId: 'c', provedor: 'mercadopago', status: 'Pendente', valor: total, valorPago: 0, linkPagamento: 'https://example.test/pagar' } : null })
+    cobranca: link ? cobrancaPorLink() : null })
   for (const c of conversas) pedidos.set(c, novo(c))
   const pago = (p) => p.pagamentos.reduce((soma, x) => soma + x.valor, 0)
   const lido = (p) => ({ ...p, pagamentos: [...p.pagamentos], totalPago: pago(p), aReceber: p.total - pago(p) })
@@ -54,6 +55,7 @@ function loja({ conversas = ['a'], total = 100, link = false } = {}) {
   s.pedido = (c = 'a') => pedidos.get(c)
   s.gravados = (c = 'a') => pedidos.get(c).pagamentos.map((x) => `${x.metodo} ${x.valor}`)
   s.chegar = () => { for (const f of s.atrasados.splice(0)) f() }
+  s.criarLink = () => Object.assign(s.pedido(), { status: 'aguardando_pagamento', cobranca: cobrancaPorLink() })
   const conversaDoPedido = (url) => conversas.find((c) => url.includes(`/pedido-${c}/`))
   globalThis.fetch = async (url, o = {}) => {
     const metodo = o.method ?? 'GET', corpo = o.body ? JSON.parse(o.body) : null, chave = o.headers?.['Idempotency-Key'] ?? null
@@ -215,16 +217,78 @@ await confere('o mesmo, dez minutos depois: a chave venceu, e mesmo assim não c
   await fechaDizendoQueJaEsta(s)
 })
 
-for (const total of [50, 80]) {
-  await confere(`entrou sem resposta e sem releitura, e outro de 50 não cabe em ${total}: a repetição fecha sem oferecer outro`, async () => {
+for (const [total, avisa] of [[50, false], [80, true]]) {
+  await confere(`entrou sem resposta e sem releitura, e outro de 50 não cabe em ${total}: a repetição fecha ${avisa ? 'dizendo o que já está, sem oferecer outro' : 'calada, o pedido está pago'}`, async () => {
     const s = loja({ total })
     s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
     assert.match((await s.receber()).erro, NAO_CONFIRMOU)
     const repetido = await s.receber()
-    assert.ok(!repetido?.erro); assert.equal(s.aviso(), null)
+    assert.ok(!repetido?.erro)
+    if (avisa) { assert.match(s.aviso(), JA_ESTA); assert.doesNotMatch(s.aviso(), OUTRO) } else assert.equal(s.aviso(), null)
     assert.equal(s.envios().length, 1); assert.deepEqual(s.gravados(), ['pix 50'])
   })
 }
+
+// A chave vale dois minutos. Dentro deles, o mesmo pagamento de novo ainda pode ser um segundo toque; depois, quem já via o
+// primeiro na tela está registrando outro.
+const DENTRO_DA_CHAVE = 119 * 1000, FORA_DA_CHAVE = 121 * 1000
+
+await confere('a tela já mostra o que entrou e a chave venceu: o segundo igual entra de primeira', async () => {
+  const s = loja()
+  s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
+  await s.receber()
+  s.sincronizar(); adiantado = FORA_DA_CHAVE
+  assert.ok(!(await s.receber())?.erro); assert.equal(s.aviso(), null)
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+await confere('a tela já mostra o que entrou, ainda dentro da chave: avisa e não envia', async () => {
+  const s = loja()
+  s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
+  await s.receber()
+  s.sincronizar(); adiantado = DENTRO_DA_CHAVE
+  await fechaDizendoQueJaEsta(s)
+})
+
+await confere('repetiu sem resposta: os dois minutos contam do último envio', async () => {
+  const s = loja()
+  s.pagar = ['nao-chegou', 'tarde']
+  await s.receber()
+  adiantado = DENTRO_DA_CHAVE
+  await s.receber()
+  s.chegar(); s.sincronizar(); adiantado = FORA_DA_CHAVE
+  await fechaDizendoQueJaEsta(s)
+})
+
+await confere('o igual de outra pessoa, já na tela, não é tomado pelo meu que não chegou', async () => {
+  const s = loja({ total: 150 })
+  s.pagar = ['nao-chegou']
+  await s.receber()
+  s.gravar(s.pedido(), { valor: 50, metodo: 'pix' }); s.sincronizar(); adiantado = FORA_DA_CHAVE
+  assert.ok(!(await s.receber())?.erro); assert.equal(s.aviso(), null)
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+await confere('desfeito o que entrou, o igual de outra pessoa na tela não segura o próximo pagamento', async () => {
+  const s = loja({ total: 150 })
+  s.pagar = ['tarde']
+  await s.receber()
+  s.chegar(); s.sincronizar()
+  await s.desfazerUltimo()
+  s.gravar(s.pedido(), { valor: 50, metodo: 'pix' }); s.sincronizar(); adiantado = FORA_DA_CHAVE
+  assert.ok(!(await s.receber(30, 'debito'))?.erro)
+  assert.deepEqual(s.gravados(), ['pix 50', 'debito 30'])
+})
+
+await confere('outro valor ou outra forma com o primeiro ainda no ar não herda a resposta dele; o segundo toque herda', async () => {
+  const s = loja()
+  const [um, outroValor, outraForma, toqueDuplo] = await Promise.all([s.receber(), s.receber(30), s.receber(50, 'debito'), s.receber()])
+  assert.ok(!um?.erro); assert.ok(!toqueDuplo?.erro)
+  for (const outro of [outroValor, outraForma]) assert.match(outro?.erro ?? '', /^Aguarde a ação anterior terminar/)
+  assert.equal(s.envios().length, 1)
+  assert.ok(!(await s.receber(30, 'debito'))?.erro)
+  assert.deepEqual(s.gravados(), ['pix 50', 'debito 30'])
+})
 
 await confere('outro pagamento no meio, que entra, não esquece o que está sem confirmação', async () => {
   const s = loja({ total: 200 })
@@ -412,6 +476,28 @@ await confere('com link do Mercado Pago: cancela o link, e o pagamento que entro
   assert.deepEqual(s.chamadas.map((c) => c.tipo), ['leitura', 'forma', 'pagamento', 'leitura'])
   assert.ok(!(await s.receber())?.erro)
   assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
+})
+
+await confere('link criado em outro aparelho, que a tela não mostrava: nada é enviado e o link fica até confirmar de novo', async () => {
+  const s = loja()
+  s.criarLink()
+  const primeiro = await s.receber()
+  assert.equal(primeiro?.erro, 'O pedido tem um link de pagamento em aberto. Nada foi registrado. Marque pago de novo para cancelar o link e registrar o pagamento.')
+  assert.equal(s.aviso(), primeiro.erro)
+  assert.deepEqual(s.chamadas.map((c) => c.tipo), ['leitura']); assert.deepEqual(s.gravados(), [])
+  assert.ok(s.pedido().cobranca.linkPagamento, 'o link segue valendo')
+  assert.ok(s.naTela().cobranca.link, 'a tela passa a mostrar o link, com o aviso do formulário')
+  assert.ok(!(await s.receber())?.erro)
+  assert.deepEqual(s.chamadas.map((c) => c.tipo), ['leitura', 'leitura', 'forma', 'pagamento', 'leitura'])
+  assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+await confere('link que a tela ainda mostra e outro aparelho já cancelou: registra sem cancelar de novo', async () => {
+  const s = loja({ link: true })
+  Object.assign(s.pedido(), { status: 'pronto', cobranca: null })
+  assert.ok(!(await s.receber())?.erro)
+  assert.deepEqual(s.chamadas.map((c) => c.tipo), ['leitura', 'pagamento', 'leitura'])
+  assert.deepEqual(s.gravados(), ['pix 50'])
 })
 
 await confere('com link cancelado e pedido que passou a esperar aprovação: o aviso diz o próximo passo', async () => {

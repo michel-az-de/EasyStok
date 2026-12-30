@@ -294,8 +294,9 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       avisar(MOTIVO_BAIXA_SEM_APROVACAO)
       return Promise.resolve({ erro: MOTIVO_BAIXA_SEM_APROVACAO })
     }
-    return umaPorConversa(id, 'receber', async () => {
-      const { ok, erro, aviso, linkCancelado, pedido: relido } = await pagamentos.registrar({ id, pedidoId, valor, metodo, aoFicarSemResposta: avisar })
+    // #4136: só o segundo toque no mesmo pagamento herda a promessa; outro valor ou outra forma no meio avisa e fica no formulário.
+    return umaPorConversa(id, `receber ${valor} ${metodo}`, async () => {
+      const { ok, erro, aviso, linkCancelado, pedido: relido } = await pagamentos.registrar({ id, pedidoId, naTela: pedido, valor, metodo, aoFicarSemResposta: avisar })
       if (ok) {
         if (aviso) avisar(aviso); else limparAviso()
         return relido ?? recarregar(id).catch(() => avisar('Pagamento registrado. Atualizando a tela…'))
