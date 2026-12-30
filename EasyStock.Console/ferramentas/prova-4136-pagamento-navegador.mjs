@@ -71,12 +71,13 @@ async function abrir(largura, altura) {
   page.setDefaultNavigationTimeout(60000)
   page.on('pageerror', (e) => erros.push(e.message))
   await page.goto(`${origem}/#/m/atendimento/balcao`)
-  await page.locator('button[data-conversa-id]').first().click()
+  const conversa = page.locator('button[data-conversa-id]').first()
+  await tocarAte(conversa, page.locator('button[data-conversa-id][aria-current="true"]'))
   return { page, loja }
 }
 
 const abrirFicha = async (page, largura) => {
-  if (largura < 760) await page.getByRole('tab', { name: 'Cliente', exact: true }).click()
+  if (largura < 760) await tocarAte(page.getByRole('tab', { name: 'Cliente', exact: true }), page.getByRole('button', { name: /^Pagamento\b/ }))
   else if (largura < 1180) await page.getByRole('button', { name: 'Ficha de Cliente Um', exact: true }).click()
 }
 const abrirLugar = {
@@ -102,7 +103,7 @@ async function registrar(lugar, valor, metodo) {
 async function marcarPagoAteSair(formulario) {
   for (const fim = performance.now() + 15000; await formulario.count() > 0; await formulario.page().waitForTimeout(100)) {
     assert.ok(performance.now() < fim, 'o formulário não saiu')
-    await formulario.getByRole('button', { name: 'Marcar pago', exact: true }).click({ timeout: 1000 }).catch(() => {})
+    if (await formulario.getByText(AGUARDE).count() > 0) await marcarPago(formulario)
   }
 }
 async function ate(condicao, oQue) {
@@ -117,6 +118,13 @@ async function entrar(onde, loja) {
 }
 const fecharJanela = (lugar) => lugar.getByRole('button', { name: 'Fechar janela', exact: true }).click()
 // À vista: dentro da tela e por cima. O que está atrás da janela modal devolve a janela, e não o aviso.
+// Com a máquina cheia, um toque ao abrir a tela às vezes se perde (1 em 250): toca de novo se nada respondeu.
+async function tocarAte(alvo, resposta) {
+  for (let vez = 0; vez < 3; vez += 1) {
+    await alvo.click()
+    if (await resposta.waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false)) return
+  }
+}
 const aVista = (alvo) => alvo.evaluateAll((els) => els.some((el) => {
   const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2
   return r.width > 1 && r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(x, y))

@@ -543,6 +543,21 @@ await confere('janela fechada, e o pagamento quita o pedido: desfeito em outro a
   entrou(await s.receber(30, 'dinheiro'))
 })
 
+// A chave do que foi desfeito traria a resposta guardada: "já tinha sido registrado", sem nada no caixa.
+for (const [onde, desfazer] of [
+  ['aqui', (s) => s.desfazerUltimo()],
+  ['em outro aparelho', (s) => { s.pedido().pagamentos = []; s.sincronizar() }],
+]) {
+  await confere(`janela fechada, e o pagamento quita o pedido: desfeito ${onde}, o igual registra direto`, async () => {
+    const s = loja({ total: 50 })
+    entrou(await semNinguemVer(s))
+    await desfazer(s)
+    assert.deepEqual(s.gravados(), [])
+    entrou(await s.receber())
+    assert.deepEqual(s.gravados(), ['pix 50'])
+  })
+}
+
 await confere('janela fechada, o pagamento entra, e a conversa passa a outro pedido: nele, nada pede um toque a mais', async () => {
   const s = loja({ total: 200 })
   entrou(await semNinguemVer(s))

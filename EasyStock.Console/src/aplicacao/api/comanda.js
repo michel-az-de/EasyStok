@@ -290,18 +290,18 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     const atual = await recarregar(id).catch(() => null)
     const viu = naFrente()
     const aoVer = atual || jaRegistrado ? visto : undefined
-    if (viu) aoVer?.()
+    const quitado = atual && saldoApi(atual) === 0 // não sobra outro para registrar
+    if (viu || quitado) aoVer?.()
     const frase = (complemento) => `${nomeDe(id)}: o pagamento de ${moeda(valor)} (${rotuloDoMetodo(metodo)}) `
       + (jaRegistrado ? 'enviado antes já tinha sido registrado' : 'foi registrado') + complemento
     const outro = frase('. Se este é outro, registre de novo.')
     const noAnterior = atual && atual.pedidoId !== pedidoId
-    const quitado = atual && saldoApi(atual) === 0 // não sobra outro para registrar
     const aviso = noAnterior ? frase(' no pedido anterior.')
       : jaRegistrado ? !quitado && outro
         : !atual && frase('. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.')
     if (!aviso) {
       // O saldo já mostra. Quem fechou o formulário para corrigir o valor ou a forma ouve antes de registrar o mesmo dinheiro.
-      if (!viu && !quitado) lembrar(outro)
+      if (!viu) lembrar(outro)
       return { ok: true }
     }
     avisar(aviso)

@@ -32,15 +32,15 @@ export function proximoRecado(conversaId, pagamento) {
     recado.visto?.()
     return recado.texto
   }
-  const este = qualE(pagamento)
-  const outro = [...naoVistos].find(([qual, { pedidoId, entrou }]) => entrou && pedidoId === pagamento.pedidoId && qual !== este)
+  const igual = qualE(pagamento)
+  const outro = [...naoVistos].find(([qual, { pedidoId, entrou }]) => entrou && pedidoId === pagamento.pedidoId && qual !== igual)
   naoVistos.delete(outro?.[0])
   return outro?.[1].entrou
 }
 
 // Quem desfez um pagamento do pedido viu o que tinha entrado nele: registrar o certo não pede mais um toque.
 export function esquecerOsQueEntraram(pedidoId) {
-  for (const [qual, visto] of naoVistos) if (visto.entrou && visto.pedidoId === pedidoId) naoVistos.delete(qual)
+  for (const [qual, envio] of naoVistos) if (envio.entrou && envio.pedidoId === pedidoId) naoVistos.delete(qual)
 }
 
 export async function registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo }) {
