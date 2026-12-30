@@ -26,7 +26,6 @@ import { BaixaAMao } from './BlocoCobranca'
 import { EscolhaDeMeio } from './EscolhaDeMeio'
 import { acaoDoPix } from './acaoDoPix'
 import { criarExecucaoDaEtapa, houveAvancoConfirmado, marcoDaComanda } from './progressoDaComanda'
-import { useRegistroNaTela } from './useRegistroNaTela'
 import css from './ficha.module.css'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -82,7 +81,6 @@ export function BarraProximoPasso({
     if (pedidoDeCancelar) { setMotivoCancelar(''); setErroCancelar(null); setConfirmando('cancelar') }
   }
   const [abrindoBaixa, setAbrindoBaixa] = useState(false)
-  const registrarPagamento = useRegistroNaTela(aoConfirmarPagamento)
   const [pedindoMeio, setPedindoMeio] = useState(false)
   // #1875: o meio tocado na pergunta só fica marcado; criar o pedido e cobrar é o botão de confirmação.
   const [meioNaBarra, setMeioNaBarra] = useState(null)
@@ -493,10 +491,10 @@ export function BarraProximoPasso({
 
   // "Marcar pago": o formulário (`BaixaAMao`) fica aberto até a resposta e mostra a recusa,
   // com o valor e o método que ela digitou. Ele mesmo trava o segundo toque.
-  const confirmarBaixa = async (valor, metodo) => {
+  const confirmarBaixa = async (valor, metodo, naFrente) => {
     setMarcoEmVoo(marco)
     try {
-      const resultado = await registrarPagamento(valor, metodo)
+      const resultado = await aoConfirmarPagamento(valor, metodo, naFrente)
       if (!resultado?.erro) setAbrindoBaixa(false)
       return resultado
     } finally { setMarcoEmVoo(null) }

@@ -37,6 +37,7 @@ const NAO_CONFIRMOU = /^Não foi possível confirmar o registro do pagamento/
 const JA_ESTAVA = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado. Se este é outro, registre de novo.'
 const JA_ESTAVA_NO_ANTERIOR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado no pedido anterior.'
 const ENTROU_SEM_MOSTRAR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) foi registrado. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.'
+const FOI_REGISTRADO = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) foi registrado. Se este é outro, registre de novo.'
 const DE_QUEM = 'Marina Duarte, R$ 50,00 (Pix). '
 const AINDA_NAO = 'Este ainda não foi registrado. '
 const ENTROU_NO_ANTERIOR = 'Marina Duarte: o pagamento de R$ 50,00 (Pix) foi registrado no pedido anterior.'
@@ -127,7 +128,7 @@ function loja({ conversas = ['a'], total = 100, link = false, nome = 'Marina Dua
     if (a.tipo === 'fechar-aviso-api') s.avisos.push(null)
     if (a.pedido) estadoRef.current.conversas.find((c) => c.id === a.id).pedido = a.pedido
   }
-  // O lugar que registra: a janela Pagamento ou a barra da Ficha. `sair` fecha; `abrirLugar` reabre, ou abre um por cima do outro;
+  // O formulário que registra, na janela Pagamento ou na barra da Ficha. `sair` fecha; `abrirLugar` reabre, ou abre um por cima do outro;
   // `montar` volta da Cozinha, com as ações novas.
   let acoes, lugar
   s.sair = () => { lugar = null }
@@ -291,19 +292,21 @@ await confere('foi à Cozinha e voltou, com a conversa montada de novo: a dúvid
   await fechaDizendo(s)
 })
 
-await confere('foi à Cozinha com o pagamento ainda no ar e voltou: repetir não cobra em dobro, nem antes nem depois de ele entrar', async () => {
-  const s = loja()
-  s.pagar = ['preso']
-  const primeiro = s.receber()
-  await new Promise((seguir) => setTimeout(seguir))
-  s.sair(); s.montar()
-  assert.match((await s.receber()).erro, NAO_CONFIRMOU, 'a API ainda processa o primeiro')
-  s.soltar(); await primeiro
-  await fechaDizendo(s, JA_ESTAVA, ['pix 50'])
-  assert.equal(new Set(s.chaves()).size, 1)
-  entrou(await s.receber())
-  assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
-})
+for (const qual of ['igual', 'outro']) {
+  await confere(`foi à Cozinha com o pagamento ainda no ar e voltou: o ${qual} espera a vez, e o que houve com o primeiro é dito`, async () => {
+    const s = loja({ total: 200 })
+    s.pagar = ['preso']
+    const primeiro = s.receber()
+    await new Promise((seguir) => setTimeout(seguir))
+    s.sair(); s.montar()
+    esperaNaVez(await (qual === 'igual' ? s.receber() : s.receber(30, 'dinheiro')))
+    assert.equal(s.envios().length, 1)
+    s.soltar(); await primeiro
+    if (qual === 'igual') await fechaDizendo(s, JA_ESTAVA, ['pix 50']); else await contaAntesDeEnviar(s, FOI_REGISTRADO)
+    entrou(await s.receber())
+    assert.deepEqual(s.gravados(), qual === 'igual' ? ['pix 50', 'pix 50'] : ['pix 50', 'dinheiro 30', 'pix 50'])
+  })
+}
 
 // O formulário não pode fechar calado com o saldo antigo na tela: a pessoa acharia que não entrou e registraria de novo.
 for (const [nome, falha] of [['cai', 'cai'], ['vem sem pedido', 'nulo']]) {
@@ -394,13 +397,13 @@ await confere('pagamento em outra conversa no meio não troca a chave do que fic
   assert.deepEqual([s.gravados(), s.gravados('pedido-b')], [['pix 50'], ['pix 50']])
 })
 
-await confere('outro valor ou outra forma com o primeiro ainda no ar não herda a resposta dele: espera no formulário e depois entra', async () => {
+await confere('outro valor, outra forma ou um igual com o primeiro ainda no ar não herda a resposta dele: espera no formulário e depois entra', async () => {
   const s = loja({ total: 150 })
-  const [um, ...outros] = await Promise.all([s.receber(), s.receber(30), s.receber(50, 'debito')])
+  const [um, ...outros] = await Promise.all([s.receber(), s.receber(30), s.receber(50, 'debito'), s.receber()])
   entrou(um); outros.forEach(esperaNaVez)
   assert.equal(s.envios().length, 1)
   entrou(await s.receber(30)); entrou(await s.receber())
-  assert.deepEqual(s.gravados(), ['pix 50', 'pix 30', 'pix 50'], 'sem um igual no meio, o próximo igual é outro pagamento')
+  assert.deepEqual(s.gravados(), ['pix 50', 'pix 30', 'pix 50'], 'quem enviou viu que entrou: o próximo igual é outro pagamento')
 })
 
 // Janela fechada com o primeiro no ar: a resposta chega sem ninguém na frente. Quem registra o mesmo na janela reaberta pode querer
@@ -487,6 +490,66 @@ await confere('janela fechada, entrou e a leitura do pedido caiu: o próximo reg
   await fechaDizendo(s, JA_ESTAVA, ['pix 50', 'dinheiro 30'])
 })
 
+// Fechar com o envio no ar costuma ser para corrigir: o outro valor ou a outra forma pode ser o mesmo dinheiro.
+for (const [qual, valor, metodo] of [['outra forma', 50, 'dinheiro'], ['outro valor', 30, 'pix']]) {
+  await confere(`janela fechada, e o pagamento entra: ${qual} ouve antes que ele foi registrado, uma vez só`, async () => {
+    const s = loja({ total: 200 })
+    entrou(await semNinguemVer(s))
+    assert.equal(s.aviso(), null, 'o saldo já mostra')
+    await contaAntesDeEnviar(s, FOI_REGISTRADO, valor, metodo)
+    entrou(await s.receber())
+    assert.deepEqual(s.gravados(), ['pix 50', `${metodo} ${valor}`, 'pix 50'])
+  })
+}
+
+await confere('janela fechada, e o pagamento entra: quem soube dele ao repetir registra outro valor direto', async () => {
+  const s = loja({ total: 200 })
+  entrou(await semNinguemVer(s))
+  await fechaDizendo(s, JA_ESTAVA, ['pix 50'])
+  entrou(await s.receber(30, 'dinheiro'))
+})
+
+// O caminho de quem fechou para corrigir e viu que já tinha entrado.
+await confere('janela fechada, o pagamento entra e é desfeito: o certo registra direto, e o igual também', async () => {
+  const s = loja({ total: 200 })
+  entrou(await semNinguemVer(s))
+  await s.desfazerUltimo()
+  assert.deepEqual(s.gravados(), [])
+  entrou(await s.receber(50, 'dinheiro')); entrou(await s.receber())
+  assert.deepEqual(s.gravados(), ['dinheiro 50', 'pix 50'])
+})
+
+await confere('janela fechada, e o pagamento entra: desfazer recusado, ou o de outra conversa, não cala o que entrou', async () => {
+  const s = loja({ conversas: ['a', 'b'], total: 200 })
+  entrou(await semNinguemVer(s))
+  entrou(await s.receber(20, 'debito', 'b')); await s.desfazerUltimo('b')
+  s.desfazer = ['nao-chegou']; await s.desfazerUltimo()
+  await contaAntesDeEnviar(s, FOI_REGISTRADO)
+})
+
+await confere('um pagamento no ar em uma conversa não segura o da outra', async () => {
+  const s = loja({ conversas: ['a', 'b'] })
+  s.pagar = ['preso']
+  const primeiro = s.receber()
+  await new Promise((seguir) => setTimeout(seguir))
+  entrou(await s.receber(30, 'dinheiro', 'b'))
+  s.soltar(); entrou(await primeiro)
+})
+
+await confere('janela fechada, e o pagamento quita o pedido: desfeito em outro aparelho, o certo registra direto', async () => {
+  const s = loja({ total: 50 })
+  entrou(await semNinguemVer(s))
+  s.pedido().pagamentos = []; s.sincronizar()
+  entrou(await s.receber(30, 'dinheiro'))
+})
+
+await confere('janela fechada, o pagamento entra, e a conversa passa a outro pedido: nele, nada pede um toque a mais', async () => {
+  const s = loja({ total: 200 })
+  entrou(await semNinguemVer(s))
+  s.passarAOutroPedido(); s.sincronizar()
+  entrou(await s.receber(30, 'dinheiro'))
+})
+
 await confere('o recado é da conversa dele: a outra registra direto, e ir à Cozinha e voltar não o perde', async () => {
   const s = loja({ conversas: ['a', 'b'], total: 200 })
   s.pagar = ['429']
@@ -494,18 +557,6 @@ await confere('o recado é da conversa dele: a outra registra direto, e ir à Co
   s.montar()
   entrou(await s.receber(30, 'dinheiro', 'b'))
   await contaAntesDeEnviar(s, DE_QUEM + erro)
-})
-
-await confere('dois sem ninguém ver, o segundo depois de ir à Cozinha e voltar: um recado por toque, na ordem', async () => {
-  const s = loja({ total: 200 })
-  s.pagar = ['429', '429']
-  const envios = [s.receber()]
-  s.montar(); envios.push(s.receber(20, 'debito')); s.sair()
-  await Promise.all(envios)
-  s.abrirLugar()
-  assert.match((await s.receber(30, 'dinheiro')).erro, /R\$\s50,00 \(Pix\)/)
-  assert.match((await s.receber(30, 'dinheiro')).erro, /R\$\s20,00 \(Débito\)/)
-  entrou(await s.receber(30, 'dinheiro'))
 })
 
 for (const doDesfazer of [null, 'sem-resposta']) {

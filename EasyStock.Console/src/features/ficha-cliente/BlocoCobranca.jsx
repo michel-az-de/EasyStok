@@ -28,7 +28,7 @@ import { EscolhaDeMeio } from './EscolhaDeMeio'
 import { RelogioPix } from './RelogioPix'
 import { cobrancaRepeteExtrato, perguntaDaBaixa } from './apresentacaoDaFicha'
 import { ConferirPagamento } from './ConferirPagamento'
-import { useRegistroNaTela } from './useRegistroNaTela'
+import { estaNaFrente } from '../../componentes/Modal'
 import css from './ficha.module.css'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -144,6 +144,9 @@ export function CampoComoRecebeu({ formas, value, onChange, disabled = false }) 
 //
 // #1586: `aoConfirmar` devolve `{ erro }` na recusa. O erro aparece aqui, com o valor e o
 // método digitados; quem abriu o formulário só o fecha no sucesso.
+//
+// #4136: com o valor e o método vai a pergunta `naFrente`, respondida quando o resultado chega: este formulário ainda está na
+// frente da pessoa? Fechado, trocado ou coberto por outra janela com o envio no ar, o resultado não conta como visto.
 export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar, aoAprovar = null }) {
   // Nasce preenchida com o total cobrado, em centavos por dentro. #2005 (console-04): digitada em reais, como o
   // caixa ("100" é R$ 100,00); a máscara de centavos fazia o mesmo "100" valer R$ 1,00.
@@ -152,6 +155,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
   const [metodo, setMetodo] = useState(() => metodoDaCobranca(pedido?.cobranca))
   const [enviando, setEnviando] = useState(false)
   const [recusa, setRecusa] = useState(null)
+  const formulario = useRef(null)
   const formas = useMetodosPagamento()
   const valido = centavos > 0 && !excedeu && metodoDaBaixaValido(formas, metodo)
 
@@ -178,7 +182,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
     setEnviando(true)
     setRecusa(null)
     try {
-      const resultado = await aoConfirmar(centavos / 100, metodo)
+      const resultado = await aoConfirmar(centavos / 100, metodo, () => estaNaFrente(formulario.current))
       if (resultado?.erro) setRecusa(resultado.erro)
     } catch (erro) {
       setRecusa(erro.message || 'Não foi possível registrar o pagamento. Tente de novo.')
@@ -191,7 +195,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape em qualquer campo cancela a baixa; o form é o único ancestral comum.
-    <form className={css.baixaDivergente} onKeyDown={teclaDaBaixa} onSubmit={(evento) => {
+    <form ref={formulario} className={css.baixaDivergente} onKeyDown={teclaDaBaixa} onSubmit={(evento) => {
       evento.preventDefault()
       return valido && !enviando ? registrar() : undefined
     }}>
@@ -322,7 +326,6 @@ function Cobranca({
     confirmarPagamento, marcarRecebidoEntrega, refazerCobranca, escolherMeioPagamento, aplicarCupom, removerCupomDoPedido,
     aprovarPedido,
   } = useAcoes()
-  const registrarPagamento = useRegistroNaTela(confirmarPagamento)
   // #1474 (R2): botão de ação que no modo API só avisaria não aparece.
   const disponivel = useAcaoDisponivel()
   // Ponta (a): o chip marcado mora no pedido, para "Enviar comanda" e a
@@ -473,9 +476,9 @@ function Cobranca({
             pedido={pedido}
             aoAprovar={aprovarPedido ? () => aprovarPedido(conversaId) : null}
             aoCancelar={() => setRecebendo(false)}
-            aoConfirmar={async (valor, metodo) => {
+            aoConfirmar={async (valor, metodo, naFrente) => {
               // #1586: a baixa só fecha no sucesso; a recusa volta para o formulário.
-              const resultado = await registrarPagamento(conversaId, valor, metodo)
+              const resultado = await confirmarPagamento(conversaId, valor, metodo, naFrente)
               if (!resultado?.erro) { setRecebendo(false); aoAvisar(resultado?.aviso ?? null) }
               return resultado
             }} />

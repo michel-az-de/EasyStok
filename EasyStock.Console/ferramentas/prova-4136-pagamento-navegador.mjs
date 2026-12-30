@@ -13,7 +13,7 @@ const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790'
 const empresa = '11111111-1111-4111-8111-111111111111', usuario = '22222222-2222-4222-8222-222222222222', cliente = '33333333-3333-4333-8333-333333333301'
 const JA_ESTAVA = 'Cliente Um: o pagamento de R$ 50,00 (Pix) enviado antes já tinha sido registrado. Se este é outro, registre de novo.'
 const ENTROU = 'Cliente Um: o pagamento de R$ 50,00 (Pix) foi registrado. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.'
-const NAO_CONFIRMOU = /^Não foi possível confirmar o registro do pagamento/
+const NAO_CONFIRMOU = /^Não foi possível confirmar o registro do pagamento/, AGUARDE = /^Aguarde a ação anterior terminar/
 const DUAS_DA_TARDE = Date.parse('2026-12-30T14:00:00-03:00'), MEIA_HORA = 30 * 60000
 const erros = [], falhas = []
 const browser = await chromium.launch({ headless: true })
@@ -87,12 +87,15 @@ const abrirLugar = {
   barra: async (page) => page.locator('body'),
 }
 const marcarPago = (formulario) => formulario.getByRole('button', { name: 'Marcar pago', exact: true }).click()
-async function registrar(lugar, valor = '50', metodo = 'pix') {
-  await lugar.getByRole('button', { name: /^Marcar pago/ }).first().click()
-  const formulario = lugar.locator('form', { has: lugar.page().getByLabel('Como recebeu', { exact: true }) })
+async function enviar(formulario, valor = '50', metodo = 'pix') {
   await formulario.getByRole('textbox').first().fill(valor)
   await formulario.getByLabel('Como recebeu', { exact: true }).selectOption(metodo)
   await marcarPago(formulario)
+}
+async function registrar(lugar, valor, metodo) {
+  await lugar.getByRole('button', { name: /^Marcar pago/ }).first().click()
+  const formulario = lugar.locator('form', { has: lugar.page().getByLabel('Como recebeu', { exact: true }) })
+  await enviar(formulario, valor, metodo)
   return formulario
 }
 async function ate(condicao, oQue) {
@@ -112,8 +115,11 @@ const aVista = (alvo) => alvo.evaluateAll((els) => els.some((el) => {
   return r.width > 1 && r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(x, y))
 }))
 
+// Um lugar por processo, para cada arquivo caber no teto de tempo do CI: a barra sai pela prova-4136-pagamento-barra-navegador.mjs.
+const PARTE = process.env.PARTE_4136 ?? 'janela'
+assert.ok(abrirLugar[PARTE], `parte desconhecida: ${PARTE}`)
 const cenas = []
-const cena = (nome, onde, largura, altura, fn) => cenas.push(async () => {
+const cena = (nome, onde, largura, altura, fn) => onde === PARTE && cenas.push(async () => {
   try {
     const { page, loja } = await abrir(largura, altura)
     const foto = async (qual) => { if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/${nome.replace(/[^\p{L}\d]+/gu, '-')}-${qual}.png` }) }
@@ -186,7 +192,7 @@ cena('janela fechada e reaberta com o primeiro no ar: o igual espera no formulá
   await fecharJanela(lugar)
   await abrirLugar.janela(page)
   const formulario = await registrar(lugar)
-  await formulario.getByText(/^Aguarde a ação anterior terminar/).waitFor()
+  await formulario.getByText(AGUARDE).waitFor()
   assert.equal(loja.chaves.length, 1, 'o igual não sai enquanto o primeiro está no ar')
   loja.segurar = false; loja.soltar()
   await ate(() => loja.pagamentos.length === 1, 'o primeiro entrou')
@@ -203,6 +209,57 @@ cena('janela fechada com o envio no ar, e ele entra antes de ela reabrir: o igua
   await entrar(page, loja)
   await abrirLugar.janela(page)
   await fechou(await registrar(lugar), JA_ESTAVA, 1)
+  await fechou(await registrar(lugar), null, 2)
+})
+
+cena('janela fechada para corrigir a forma, e o envio entra: a forma certa ouve antes que ele foi registrado', 'janela', 390, 844, async ({ page, loja, lugar }) => {
+  loja.segurar = true
+  await registrar(lugar)
+  await ate(() => loja.soltar, 'o envio saiu')
+  await fecharJanela(lugar)
+  await entrar(page, loja)
+  await abrirLugar.janela(page)
+  const formulario = await registrar(lugar, '50', 'dinheiro')
+  await formulario.getByText(/^Este ainda não foi registrado\. Cliente Um: o pagamento de R\$\s50,00 \(Pix\) foi registrado\. Se este é outro, registre de novo\.$/).waitFor()
+  assert.equal(loja.pagamentos.length, 1, 'a forma certa ainda não saiu')
+  await marcarPago(formulario)
+  await formulario.waitFor({ state: 'detached' })
+  assert.equal(loja.pagamentos.length, 2)
+})
+
+// O formulário some com o envio no ar, mas a barra continua na tela: quem enviou não viu o resultado.
+cena('barra, com o formulário trocado pelo cancelamento durante o envio: o igual avisa antes de entrar outro', 'barra', 1280, 800, async ({ page, loja, lugar, fechou }) => {
+  loja.segurar = true
+  await registrar(lugar)
+  await ate(() => loja.soltar, 'o envio saiu')
+  await page.getByRole('button', { name: 'Ações da ficha', exact: true }).click()
+  await page.getByRole('menuitem', { name: /^Cancelar pedido/ }).click()
+  await entrar(page, loja)
+  await page.getByRole('button', { name: 'Manter pedido', exact: true }).click()
+  await fechou(await registrar(lugar), JA_ESTAVA, 1)
+  await fechou(await registrar(lugar), null, 2)
+})
+
+// No celular a Ficha segue montada atrás da aba aberta: quem enviou e voltou às conversas não viu o resultado.
+cena('barra a 390 px, com outra aba aberta quando ele entra: o igual avisa antes de entrar outro', 'barra', 390, 844, async ({ page, loja, lugar, fechou }) => {
+  loja.segurar = true
+  const formulario = await registrar(lugar)
+  await ate(() => loja.soltar, 'o envio saiu')
+  await page.getByRole('tab', { name: /^Conversas/ }).click()
+  loja.segurar = false; loja.soltar()
+  await formulario.waitFor({ state: 'detached' })
+  await abrirFicha(page, 390)
+  await fechou(await registrar(lugar), JA_ESTAVA, 1)
+  await fechou(await registrar(lugar), null, 2)
+})
+
+cena('a janela Pagamento abre e fecha por cima da barra com o envio no ar: quem enviou vê que entrou, e o próximo igual vai direto', 'barra', 1280, 800, async ({ page, loja, lugar, fechou }) => {
+  loja.segurar = true
+  const formulario = await registrar(lugar)
+  await ate(() => loja.soltar, 'o envio saiu')
+  await fecharJanela(await abrirLugar.janela(page))
+  loja.segurar = false; loja.soltar()
+  await fechou(formulario, null, 1)
   await fechou(await registrar(lugar), null, 2)
 })
 
@@ -239,7 +296,7 @@ for (const [largura, altura] of [[1280, 800], [390, 844]]) {
   })
 }
 
-cena('foi ao Início com o pagamento no ar e voltou: repetir não cobra em dobro', 'janela', 1280, 800, async ({ page, loja, lugar, fechou }) => {
+cena('foi ao Início com o pagamento no ar e voltou: outro e igual esperam a vez, e repetir não cobra em dobro', 'janela', 1280, 800, async ({ page, loja, lugar, fechou }) => {
   loja.segurar = true
   await registrar(lugar)
   await ate(() => loja.soltar, 'o primeiro saiu')
@@ -248,8 +305,11 @@ cena('foi ao Início com o pagamento no ar e voltou: repetir não cobra em dobro
   await page.locator('button[data-conversa-id]').first().waitFor({ state: 'detached' })
   await page.goBack()
   await abrirLugar.janela(page)
-  const formulario = await registrar(lugar)
-  await formulario.getByText(NAO_CONFIRMOU).waitFor()
+  const formulario = await registrar(lugar, '30', 'dinheiro')
+  await formulario.getByText(AGUARDE).waitFor()
+  await enviar(formulario)
+  await formulario.getByText(AGUARDE).waitFor()
+  assert.equal(loja.chaves.length, 1, 'nada saiu com o primeiro no ar')
   loja.segurar = false; loja.soltar()
   await ate(() => loja.pagamentos.length === 1, 'o primeiro entrou')
   await marcarPago(formulario)
@@ -262,5 +322,5 @@ try {
   await Promise.all(Array.from({ length: 4 }, async () => { for (let proxima = cenas.shift(); proxima; proxima = cenas.shift()) await proxima() }))
 } finally { await browser.close() }
 if (erros.length) console.log(`FALHA erro na página: ${[...new Set(erros)].join(' | ')}`)
-console.log(`\nprova-4136-pagamento-navegador: ${total - falhas.length} ok, ${falhas.length + (erros.length ? 1 : 0)} falha(s)`)
+console.log(`\nprova-4136-pagamento-navegador (${PARTE}): ${total - falhas.length} ok, ${falhas.length + (erros.length ? 1 : 0)} falha(s)`)
 process.exit(falhas.length || erros.length ? 1 : 0)
