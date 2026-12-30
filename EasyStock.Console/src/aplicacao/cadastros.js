@@ -12,7 +12,8 @@ export async function repetirEdicaoDoCliente(dados, enviados, contexto) {
   try {
     return await api.salvarCadastro('clientes', dados, contexto)
   } catch (e) {
-    if (e.codigo !== 'CLIENTE_ALTERADO') throw e
+    // `CONCURRENCY_CONFLICT`: o primeiro envio ainda gravava quando a repetição chegou.
+    if (!['CLIENTE_ALTERADO', 'CONCURRENCY_CONFLICT'].includes(e.codigo)) throw e
     const lido = await api.obterCadastro('clientes', dados.id, contexto).catch((falha) => { throw Object.assign(falha, { enviados }) })
     if (mesmoCadastroGravado(dados, lido)) return lido
     if (mesmoCadastroGravado(enviados, lido)) return api.salvarCadastro('clientes', { ...dados, revisao: lido.revisao }, contexto)

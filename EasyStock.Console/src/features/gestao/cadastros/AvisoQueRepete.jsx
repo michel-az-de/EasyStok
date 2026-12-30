@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Botao } from '../../../componentes/Botao'
 import css from './cadastros.module.css'
 
@@ -24,8 +25,8 @@ export function AvisoQueRepete({ texto, aoRepetir, ocupado = false, focoDepois, 
 
   async function repetir() {
     faixa.current.focus()
-    congelar(texto)
-    esperar(true)
+    // Desenha antes de contar: em aparelho lento, o mínimo passaria sem o sinal na tela.
+    flushSync(() => { congelar(texto); esperar(true) })
     try { await Promise.all([aoRepetir(), new Promise((pronto) => setTimeout(pronto, MS_TENTANDO))]) } finally { esperar(false) }
   }
 

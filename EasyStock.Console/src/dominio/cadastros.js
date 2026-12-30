@@ -50,10 +50,11 @@ export function corpoCliente(dados, empresaId) {
   return { ...campos(dados, ['nome', 'apt', 'endereco', 'telefone', 'email', 'documento', 'observacoes', 'nomeFantasia', 'inscricaoEstadual']), telefone: telefoneParaApi(dados.telefone), documento: documentoParaApi(dados.documento), empresaId,
     ...(dados.id ? { id: dados.id, revisao: dados.revisao } : {}), pessoaJuridica: dados.tipoPessoa === 'juridica', origem: 'console' }
 }
-// #4168: o que o envio grava. A API apaga os dados de empresa de quem não é empresa.
+// #4168: o que o envio grava. A API apaga os dados de empresa de quem não é empresa e tira a pontuação do telefone (Telefone.cs).
 function comoGrava(dados) {
   const corpo = corpoCliente(dados)
   delete corpo.revisao
+  corpo.telefone = corpo.telefone?.replace(/[\s()./-]/g, '')
   if (!corpo.pessoaJuridica) { delete corpo.nomeFantasia; delete corpo.inscricaoEstadual }
   return JSON.stringify(corpo)
 }

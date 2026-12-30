@@ -46,7 +46,7 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
   ].filter(Boolean)
   return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
     {aberta && <div className={css.recorte}><span>{doRecorte}</span>
-      <Explicacao rotulo="Como estes números são contados" alinhamento="esquerda"><p>Vendido e valor médio contam só compras: sem cancelado, rascunho e aguardando pagamento.</p><p>A receber é o saldo das compras ainda não quitadas; o Financeiro conta pelo vencimento.</p><p>O filtro de situação só muda a conta de pedidos da lista. Os outros números continuam os do período.</p></Explicacao></div>}
+      <Explicacao rotulo="Como estes números são contados" alinhamento="esquerda"><p>Vendido e valor médio contam só compras: sem cancelado, rascunho e aguardando pagamento.</p><p>A receber é o saldo das compras ainda não quitadas; o Financeiro conta pelo vencimento.</p><p>O filtro de situação só muda a conta de pedidos da lista. Os outros números não mudam com ele.</p></Explicacao></div>}
     <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ folgada, aberta: e.currentTarget.open }) }}>
     <summary className={css.resumoMovel}>
       {aberta ? <span>Indicadores</span> : <>

@@ -68,6 +68,15 @@ const comFoco = (alvo) => alvo.evaluate((el) => el === document.activeElement).c
 const medirTentativa = (faixa) => faixa.evaluate((el) => {
   const nota = window.tentativaMedida = { ms: null, desligado: null }
   let inicio = null
+  // Aparelho lento leva centenas de milésimos para desenhar: o mínimo conta de quando o sinal aparece.
+  const { setAttribute } = Element.prototype
+  Element.prototype.setAttribute = function desenharDevagar(nome, valor) {
+    if (nome === 'disabled' && el.contains(this)) {
+      Element.prototype.setAttribute = setAttribute
+      for (const fim = performance.now() + 400; performance.now() < fim;);
+    }
+    setAttribute.call(this, nome, valor)
+  }
   new MutationObserver((_, observador) => {
     const tentando = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tentando…')
     if (tentando && inicio === null) { inicio = performance.now(); nota.desligado = tentando.disabled }
@@ -370,6 +379,7 @@ for (const troca of [true, false]) {
 // #4168: a edição salva sem resposta volta com 409 na repetição; a outra edição é a dela mesma.
 const ALTERADO = erroDaApi(409, 'CLIENTE_ALTERADO', 'Outra edição foi salva para esta pessoa.')
 const SALVA = { ...MARINA, nome: 'Marina Exemplo Silva', revisao: 2 }
+const EMPRESA = { tipoPessoa: 'juridica', nomeFantasia: 'Loja Exemplo', inscricaoEstadual: '123456' }
 const caiuDepoisDeGravar = async (page, mock, gravado) => {
   const d = await editarNome(page)
   mock.escrita = 'queda'
@@ -410,7 +420,7 @@ const fechaComoSalvo = async (page, mock, d) => {
   assert.equal(mock.gravacoes, 2)
 }
 caso('C4 pessoa jurídica que vira física: repetir fecha como salvo', 1440, async ({ page, mock }) => {
-  mock.salvo = { ...MARINA, tipoPessoa: 'juridica', nomeFantasia: 'Loja Exemplo', inscricaoEstadual: '123456' }
+  mock.salvo = { ...MARINA, ...EMPRESA }
   const d = await ficha(page)
   await botao(d, 'Editar dados').click()
   await d.getByLabel('Tipo de pessoa').click()
@@ -422,15 +432,22 @@ caso('C4 pessoa jurídica que vira física: repetir fecha como salvo', 1440, asy
   mock.escrita = ALTERADO
   await fechaComoSalvo(page, mock, d)
 })
-caso('C4 telefone de outro país com espaço: repetir fecha como salvo', 1440, async ({ page, mock }) => {
-  const d = await ficha(page)
-  await botao(d, 'Editar dados').click()
-  await d.getByLabel(/^Telefone/).first().fill('+51 987 654 321')
-  mock.escrita = 'queda'
-  await salvar(d)
-  await repetir(d).waitFor()
-  mock.salvo = { ...MARINA, telefone: '+51987654321', revisao: 2 }
-  mock.escrita = ALTERADO
+for (const [digitado, gravado] of [['+51 987 654 321', '+51987654321'], ['(+55) 11 97000-0000', '+5511970000000'], ['11 97000/0000', '11970000000']]) {
+  caso(`C4 telefone "${digitado}": repetir fecha como salvo`, 1440, async ({ page, mock }) => {
+    const d = await ficha(page)
+    await botao(d, 'Editar dados').click()
+    await d.getByLabel(/^Telefone/).first().fill(digitado)
+    mock.escrita = 'queda'
+    await salvar(d)
+    await repetir(d).waitFor()
+    mock.salvo = { ...MARINA, telefone: gravado, revisao: 2 }
+    mock.escrita = ALTERADO
+    await fechaComoSalvo(page, mock, d)
+  })
+}
+caso('C4 repetir com o primeiro envio ainda gravando: fecha como salvo', 1440, async ({ page, mock }) => {
+  const d = await caiuDepoisDeGravar(page, mock, SALVA)
+  mock.escrita = erroDaApi(409, 'CONCURRENCY_CONFLICT', 'Os dados foram alterados por outro processo.')
   await fechaComoSalvo(page, mock, d)
 })
 for (const mudou of [false, true]) {
@@ -452,12 +469,15 @@ for (const mudou of [false, true]) {
     assert.equal(mock.gravacoes, mudou ? 4 : 3)
   })
 }
-caso('C4 outra pessoa mudou outro campo: o conflito aparece e nada é gravado por cima', 1440, async ({ page, mock }) => {
-  const d = await caiuDepoisDeGravar(page, mock, { ...SALVA, email: 'outra@exemplo.com', revisao: 3 })
-  await repetir(d).click()
-  await alertas(d).filter({ hasText: 'Este cadastro mudou.' }).waitFor()
-  assert.equal(mock.gravacoes, 2)
-})
+for (const [oQue, antes, depois] of [['outro campo', {}, { email: 'outra@exemplo.com' }], ['o nome fantasia da empresa', EMPRESA, { ...EMPRESA, nomeFantasia: 'Loja Nova' }]]) {
+  caso(`C4 outra pessoa mudou ${oQue}: o conflito aparece e nada é gravado por cima`, 1440, async ({ page, mock }) => {
+    mock.salvo = { ...MARINA, ...antes }
+    const d = await caiuDepoisDeGravar(page, mock, { ...SALVA, ...depois, revisao: 3 })
+    await repetir(d).click()
+    await alertas(d).filter({ hasText: 'Este cadastro mudou.' }).waitFor()
+    assert.equal(mock.gravacoes, 2)
+  })
+}
 
 async function rodar({ nome, largura, fn, opcoes }) {
   const cena = await abrir(largura, opcoes)
