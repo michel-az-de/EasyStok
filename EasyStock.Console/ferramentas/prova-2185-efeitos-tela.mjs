@@ -297,6 +297,8 @@ const confere = async (descricao, fn) => {
 
 async function abrir(consulta = '', { width = 1280, height = 760, toque = false } = {}) {
   const ctx = await navegador.newContext({ viewport: { width, height }, reducedMotion: 'reduce', serviceWorkers: 'block', hasTouch: toque, isMobile: toque })
+  // #4158: as falhas seguidas são de minutos atrás. Logo depois da meia-noite caíam em dois dias, e a virada do dia separa o grupo.
+  if (consulta.includes('falhas=')) await ctx.clock.setFixedTime(Date.parse('2026-12-29T14:00:00-03:00'))
   await ctx.addInitScript(() => {
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: 'e1' }, usuario: { id: 'u1', nome: 'Eu' } }))
   })

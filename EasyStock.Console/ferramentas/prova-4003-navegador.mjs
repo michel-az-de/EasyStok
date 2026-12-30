@@ -11,7 +11,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODUL
 const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790'
 const empresa = '11111111-1111-4111-8111-111111111111', usuario = '22222222-2222-4222-8222-222222222222'
 
-const agora = Date.now()
+const agora = Date.parse('2026-12-29T23:13:00-03:00') // #4158: hora fixa no pior caso, em que o prazo do WhatsApp cai em "amanhã"
 const antes = (min) => new Date(agora - min * 60000).toISOString()
 const base = { situacao: 'Assumida', assumidaPorUsuarioId: usuario, assumidaPorNome: 'Dona de teste', naoLidas: 0, slaRespostaMinutos: 5, dentroDaJanela: true, origem: null }
 const resumo = (id, c) => ({ ...base, id, ultimaMensagemEntradaEm: c.espera != null ? antes(c.espera) : null, aguardaResposta: c.espera != null,
@@ -38,6 +38,7 @@ const browser = await chromium.launch({ headless: true })
 const erros = [], falhas = []
 async function abrir(largura = 1440, { movimento = true, lembretes = 0, altura = 900 } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: movimento ? 'no-preference' : 'reduce' })
+  await contexto.clock.setFixedTime(agora)
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
   await contexto.route('**/api/**', async (route) => {
@@ -182,18 +183,21 @@ try {
       })
     }
   }
-  await caso('J 390: celular: apoio em uma linha, caminho de origem inteiro na linha de baixo, nada passa da janela', async () => {
+  await caso('J 390: celular: identificação e espera em uma linha, prazo inteiro na de baixo (#4158), caminho de origem depois, nada passa da janela', async () => {
     const page = await abrir(390, { altura: 844 })
     await abrirConversa(page, 'c-atraso')
     const r = await page.evaluate(() => {
       const cab = document.querySelector('[data-cabecalho-conversa]'), small = cab.querySelector('h2 small'), veio = small.querySelector('[data-veio-de]'), apoio = small.firstElementChild
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, altura: b.height } }
+      const [ident, espera, prazo] = [...apoio.children].map((el) => ({ ...caixa(el), sobra: el.scrollWidth - el.clientWidth, texto: el.innerText }))
       const linha = parseFloat(getComputedStyle(small).lineHeight) || parseFloat(getComputedStyle(small).fontSize) * 1.2, jan = window.innerWidth
-      return { texto: small.innerText, linha, jan, cab: caixa(cab), apoio: { ...caixa(apoio), texto: apoio.innerText }, veio: veio && { ...caixa(veio), sobra: veio.scrollWidth - veio.clientWidth, texto: veio.innerText },
+      return { texto: small.innerText, linha, jan, cab: caixa(cab), apoio: { ...caixa(apoio), texto: apoio.innerText }, ident, espera, prazo, veio: veio && { ...caixa(veio), sobra: veio.scrollWidth - veio.clientWidth, texto: veio.innerText },
         estouro: [...cab.querySelectorAll('*')].filter((el) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().right > jan + 1).map((el) => el.tagName + '.' + el.className) }
     })
     assert.match(r.apoio.texto, /nº 59/, `apoio sem a identificacao: ${JSON.stringify(r)}`)
-    assert.ok(r.apoio.altura <= r.linha * 1.5, `apoio em mais de uma linha (dobra o cabecalho): ${JSON.stringify(r)}`)
+    assert.ok(Math.abs(r.ident.top - r.espera.top) <= 1 && r.apoio.altura <= r.linha * 2.5, `apoio em mais de duas linhas (dobra o cabecalho): ${JSON.stringify(r)}`)
+    assert.ok(r.prazo.top >= r.espera.bottom - 1 && r.prazo.sobra <= 1, `prazo cortado ou na linha da espera: ${JSON.stringify(r)}`)
+    assert.match(r.prazo.texto, /aberto até amanhã 0h13$/)
     assert.doesNotMatch(r.apoio.texto.trim(), /·$/, `separador pendurado no fim do apoio: "${r.apoio.texto}"`)
     assert.ok(r.veio, '[data-veio-de] ausente')
     assert.ok(r.veio.top >= r.apoio.bottom - 1, `caminho na mesma linha do apoio no celular: ${JSON.stringify(r)}`)
@@ -213,20 +217,16 @@ try {
     assert.ok(r.espera && /\d/.test(r.espera.texto), `sem a espera atrasada na linha: ${JSON.stringify(r)}`)
     assert.ok(r.espera.right <= r.apoio.right + 1 && r.espera.sobra <= 1, `a espera passa da coluna: ${JSON.stringify(r)}`)
     assert.ok(r.ident.right <= r.espera.left + 1, `a identificação cobre a espera: ${JSON.stringify(r)}`)
-    // Espera longa e prazo juntos: a espera fica inteira; o prazo, se não couber, leva reticências (nunca corte seco).
+    // Espera longa e prazo juntos: os dois ficam inteiros, cada um na sua linha (#4158).
     const l = await page.evaluate(() => {
       const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
       const [, espera, prazo] = [...apoio.children]
-      espera.lastChild.textContent = ' · Cliente espera há 12 h 40 min'; prazo.style.display = 'block' // o prazo folgado some abaixo de 1280: força-o à vista
+      espera.lastChild.textContent = 'Cliente espera há 12 h 40 min'
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
-      const folga = (el) => { const n = el.firstChild, f = document.createRange(); f.setStart(n, 0); f.setEnd(n, 1); return { primeiro: n.textContent[0], largura: f.getBoundingClientRect().width } }
-      const e = getComputedStyle(prazo)
-      return { apoio: caixa(apoio), espera: caixa(espera), prazo: { ...caixa(prazo), reticencias: e.textOverflow === 'ellipsis' && e.overflow === 'hidden', folga: folga(prazo) }, folgaEspera: folga(espera) }
+      return { apoio: caixa(apoio), espera: caixa(espera), prazo: caixa(prazo) }
     })
     assert.ok(l.espera.right <= l.apoio.right + 1 && l.espera.sobra <= 1, `a espera longa foi cortada: ${JSON.stringify(l)}`)
-    assert.ok(l.prazo.sobra <= 1 || l.prazo.reticencias, `o prazo cortado sem reticências: ${JSON.stringify(l)}`)
-    assert.ok(l.prazo.right <= l.apoio.right + 1, `o prazo passa da coluna: ${JSON.stringify(l)}`)
-    for (const f of [l.folgaEspera, l.prazo.folga]) assert.ok(f.primeiro === ' ' && f.largura > 1, `o espaço antes do "·" colapsou: ${JSON.stringify(f)}`)
+    assert.ok(l.prazo.right <= l.apoio.right + 1 && l.prazo.sobra <= 1, `o prazo foi cortado: ${JSON.stringify(l)}`)
   })
   // #4070: a faixa virou uma linha dentro da conversa: o motivo fica inteiro à vista, sem dica e sem reticências.
   await caso('T3 1440: linha "passou para você": o motivo fica inteiro à vista, mesmo na coluna estreita (#4026)', async () => {
