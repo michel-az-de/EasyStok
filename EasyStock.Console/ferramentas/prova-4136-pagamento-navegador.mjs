@@ -98,6 +98,13 @@ async function registrar(lugar, valor, metodo) {
   await enviar(formulario, valor, metodo)
   return formulario
 }
+// O caixa recebe antes de a tela saber: quem aperta nesse meio-tempo ouve "Aguarde" de novo, e aperta outra vez.
+async function marcarPagoAteSair(formulario) {
+  for (const fim = performance.now() + 15000; await formulario.count() > 0; await formulario.page().waitForTimeout(100)) {
+    assert.ok(performance.now() < fim, 'o formulário não saiu')
+    await formulario.getByRole('button', { name: 'Marcar pago', exact: true }).click({ timeout: 1000 }).catch(() => {})
+  }
+}
 async function ate(condicao, oQue) {
   for (const fim = performance.now() + 15000; !condicao(); await new Promise((seguir) => { setTimeout(seguir, 50) })) assert.ok(performance.now() < fim, oQue)
 }
@@ -195,8 +202,7 @@ cena('janela fechada e reaberta com o primeiro no ar: o igual espera no formulá
   await formulario.getByText(AGUARDE).waitFor()
   assert.equal(loja.chaves.length, 1, 'o igual não sai enquanto o primeiro está no ar')
   loja.segurar = false; loja.soltar()
-  await ate(() => loja.pagamentos.length === 1, 'o primeiro entrou')
-  await marcarPago(formulario)
+  await marcarPagoAteSair(formulario)
   await fechou(formulario, JA_ESTAVA, 1)
   await fechou(await registrar(lugar), null, 2)
 })
@@ -311,8 +317,7 @@ cena('foi ao Início com o pagamento no ar e voltou: outro e igual esperam a vez
   await formulario.getByText(AGUARDE).waitFor()
   assert.equal(loja.chaves.length, 1, 'nada saiu com o primeiro no ar')
   loja.segurar = false; loja.soltar()
-  await ate(() => loja.pagamentos.length === 1, 'o primeiro entrou')
-  await marcarPago(formulario)
+  await marcarPagoAteSair(formulario)
   await fechou(formulario, JA_ESTAVA, 1)
   assert.equal(new Set(loja.chaves).size, 1, 'uma chave só')
 })
