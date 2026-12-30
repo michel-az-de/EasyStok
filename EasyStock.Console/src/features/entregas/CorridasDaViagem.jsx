@@ -21,7 +21,7 @@ import css from './entregasApi.module.css'
 export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null }) {
   const {
     corridas, conectada, erro, erroLeitura, enviando, atualizadaEm, semResposta, recarregar, atualizarAgora,
-    registrar, corrigir, cotar, chamar, cancelar, gorjeta, liberar,
+    registrar, fecharRegistro, corrigir, cotar, chamar, cancelar, gorjeta, liberar,
   } = useCorridasDaViagem(viagem.id)
   // null = fechado; { id: null, ... } = corrida nova; { id, ... } = corrigindo.
   const [form, setForm] = useState(null)
@@ -32,8 +32,9 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
   // #2792: sem `maxLength`; o motorista passa de 120 e o Salvar fica parado, com a frase no campo.
   const motoristaLongo = form ? algumPassaDoLimite([form.motorista, 120]) : false
 
-  const abrirNova = () => { setAviso(null); setForm({ id: null, chave: crypto.randomUUID(), empresa: empresaPadraoDaCorrida(viagem, entregadores), custo: '', motorista: '' }) }
-  const abrirCorrecao = (corrida) => { setAviso(null); setForm({ id: corrida.id, ...formularioDaCorrida(corrida) }) }
+  const trocarFormulario = (novo) => { setAviso(null); fecharRegistro(); setForm(novo) }
+  const abrirNova = () => trocarFormulario({ id: null, chave: crypto.randomUUID(), empresa: empresaPadraoDaCorrida(viagem, entregadores), custo: '', motorista: '' })
+  const abrirCorrecao = (corrida) => trocarFormulario({ id: corrida.id, ...formularioDaCorrida(corrida) })
   const salvar = (e) => {
     e.preventDefault()
     if (motoristaLongo) return
@@ -85,7 +86,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
           <CampoTexto rotulo="Motorista (opcional)" limite={120} {...campo('motorista')} />
           <div className={css.linha}>
             <Botao tipo="submit" variante="primario" disabled={travado || motoristaLongo} motivo={motoristaLongo ? 'Encurte o nome do motorista para salvar.' : undefined}>{form.id ? 'Salvar correção' : 'Salvar corrida'}</Botao>
-            <Botao variante="texto" disabled={travado} onClick={() => { setForm(null); setAviso(null) }}>Cancelar</Botao>
+            <Botao variante="texto" disabled={travado} onClick={() => trocarFormulario(null)}>Cancelar</Botao>
           </div>
           {aviso && <p className={css.erroCampo} role="alert">{aviso}</p>}
         </form>

@@ -370,7 +370,7 @@ await confere('9h. corrida que a Lalamove não confirmou: cancelar no painel del
 
 // #917: a chave é do formulário aberto; sem resposta, repetir leva a mesma, mesmo mudando o custo ou demorando.
 const JA_SALVO = 'O envio anterior já foi salvo com outros dados. Feche e confira antes de criar outro.'
-const respostasDaCorrida = [erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(422, JA_SALVO)]
+const respostasDaCorrida = [erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(422, JA_SALVO), erroDaApi(0, 'Sem conexão com o EasyStok.')]
 api = novaApi({ respostas: { registrarCorrida: () => { const erro = respostasDaCorrida.shift(); if (erro) throw erro; return {} } } })
 await confere('10. corrida sem resposta pode ser repetida sem duplicar: uma chave por formulário aberto', {}, async (t) => {
   const envio = () => api.chamadas.filter((c) => c.rota === 'registrarCorrida').at(-1).args
@@ -407,6 +407,11 @@ await confere('10. corrida sem resposta pode ser repetida sem duplicar: uma chav
   await custo('21,50')
   await salvar()
   assert.notEqual(chave(), primeira, 'formulário novo, chave nova')
+  assert.match(t.texto(), /não vai duplicar/)
+  await t.clicar('Cancelar')
+  assert.match(t.texto(), /Não deu para saber se a corrida foi registrada\. Confira na lista antes de repetir\./)
+  await t.clicar('Registrar corrida')
+  assert.doesNotMatch(t.texto(), /não vai duplicar/, 'a promessa é da chave que foi embora com o formulário')
 })
 
 console.log(`\n${passou} verificações passaram.`)

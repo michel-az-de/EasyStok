@@ -42,7 +42,8 @@ public class RegistrarPagamentoParcelaReceberUseCase(
                     ?? throw new UseCaseValidationException("Parcela orfa (sem conta).");
 
         PagamentoParcela? JaRegistrada() =>
-            parcela.Pagamentos.ComReferencia(cmd.GatewayProvedor, cmd.GatewayTransactionId, valor, metodo);
+            parcela.Pagamentos.ComReferencia(cmd.GatewayProvedor, cmd.GatewayTransactionId, valor, metodo,
+                cmd.DataPagamento.HasValue ? dataPagamento : null);
         RegistrarPagamentoResult Resultado(PagamentoParcela p) => new(
             p.Id, parcela.Id, conta.Id, parcela.Status.ToString(), conta.Status.ToString(),
             parcela.ValorPago, parcela.Saldo, p.MovimentoCaixaId);

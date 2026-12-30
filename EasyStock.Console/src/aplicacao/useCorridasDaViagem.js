@@ -19,6 +19,8 @@ export function useCorridasDaViagem(viagemId) {
   const lendoRef = useRef(false)
   const leituraRef = useRef(0)
   const vivoRef = useRef(true)
+  // #917: o que dizer quando fecha o formulário da corrida sem resposta. A próxima leva outra chave e pode duplicar.
+  const aoFecharRef = useRef(null)
   // A última lista lida: a consulta de 15 s lê daqui e não precisa recriar o relógio a cada leitura.
   const corridasRef = useRef(null)
 
@@ -81,11 +83,14 @@ export function useCorridasDaViagem(viagemId) {
     enviandoRef.current = true
     setEnviando(true)
     setErro(null)
+    aoFecharRef.current = null
     try {
       return (await chamada()) ?? true
     } catch (e) {
-      if (comChave && semConfirmacao(e)) setErro(falhaDeEscrita(`${falha}.`, e, { comChave }))
-      else setErro(e.status >= 400 && e.status < 500 ? e.message : `${falha}: ${e.message}`)
+      if (comChave && semConfirmacao(e)) {
+        setErro(falhaDeEscrita(`${falha}.`, e, { comChave }))
+        aoFecharRef.current = falhaDeEscrita(`${falha}.`, e, { onde: 'na lista' })
+      } else setErro(e.status >= 400 && e.status < 500 ? e.message : `${falha}: ${e.message}`)
       return null
     } finally {
       await recarregar()
@@ -106,6 +111,10 @@ export function useCorridasDaViagem(viagemId) {
     atualizarAgora,
     // #917: repetir depois de uma resposta perdida não anota a corrida duas vezes.
     registrar: (corpo, chave) => gravar(() => api.registrarCorrida(viagemId, corpo, chave), 'A corrida não foi registrada', { comChave: true }),
+    fecharRegistro: () => {
+      if (aoFecharRef.current) setErro(aoFecharRef.current)
+      aoFecharRef.current = null
+    },
     corrigir: (corridaId, corpo) => gravar(() => api.corrigirCorrida(viagemId, corridaId, corpo), 'A corrida não foi corrigida'),
     cotar: (veiculo) => gravar(() => api.cotarCorrida(viagemId, veiculo), 'A Lalamove não cotou'),
     chamar: (corpo) => gravar(() => api.chamarCorrida(viagemId, corpo), 'A corrida não foi chamada'),

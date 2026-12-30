@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging;
 namespace EasyStock.Application.Tests.UseCases.Financeiro;
 
 /// <summary>
-/// #917: a mesma referência só é repetição com o mesmo valor e a mesma forma. Com outro valor, devolver a baixa antiga
-/// dizia "registrado" e deixava a diferença fora da parcela e do Caixa.
+/// #917: a mesma referência só é repetição com o mesmo valor, a mesma forma e o mesmo dia. Com outro valor, devolver a
+/// baixa antiga dizia "registrado" e deixava a diferença fora da parcela e do Caixa.
 /// </summary>
 public class BaixaComMesmaReferenciaTests
 {
@@ -30,7 +30,7 @@ public class BaixaComMesmaReferenciaTests
     {
         var c = ComBaixaDe50NoPix(lado, soApareceAtrasDaTrava);
 
-        var acao = () => c.Baixar(valor, metodo, Referencia);
+        var acao = () => c.Baixar(valor, metodo, Referencia, null);
 
         (await acao.Should().ThrowAsync<UseCaseValidationException>()).Which.Message
             .Should().Be("O envio anterior já registrou R$ 50,00 nesta parcela. Feche e confira a conta.");
@@ -44,14 +44,26 @@ public class BaixaComMesmaReferenciaTests
     {
         var c = ComBaixaDe50NoPix(lado, soApareceAtrasDaTrava: false);
 
-        var repetida = await c.Baixar(50.004m, " PIX ", $" {Referencia} ");
+        var repetida = await c.Baixar(50.004m, " PIX ", $" {Referencia} ", c.Existente.DataPagamento);
 
         repetida!.PagamentoId.Should().Be(c.Existente.Id);
         await c.Caixa.DidNotReceive().AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
     }
 
+    [Theory]
+    [InlineData(TipoLadoFinanceiro.Pagar)]
+    [InlineData(TipoLadoFinanceiro.Receber)]
+    public async Task Com_outro_dia_e_recusada(TipoLadoFinanceiro lado)
+    {
+        var c = ComBaixaDe50NoPix(lado, soApareceAtrasDaTrava: false);
+
+        var acao = () => c.Baixar(50m, "pix", Referencia, c.Existente.DataPagamento.AddDays(-1));
+
+        await acao.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*Feche e confira a conta.");
+    }
+
     private sealed record Cenario(PagamentoParcela Existente, ICaixaRepository Caixa,
-        Func<decimal, string, string, Task<RegistrarPagamentoResult?>> Baixar);
+        Func<decimal, string, string, DateTime?, Task<RegistrarPagamentoResult?>> Baixar);
 
     private static Cenario ComBaixaDe50NoPix(TipoLadoFinanceiro lado, bool soApareceAtrasDaTrava)
     {
@@ -74,8 +86,8 @@ public class BaixaComMesmaReferenciaTests
             var uc = new RegistrarPagamentoParcelaPagarUseCase(repo, caixa,
                 new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(caixa), caixa), uow,
                 Substitute.For<ILogger<RegistrarPagamentoParcelaPagarUseCase>>());
-            return new Cenario(existente, caixa, (valor, metodo, referencia) => uc.ExecuteAsync(
-                new RegistrarPagamentoParcelaPagarCommand(Empresa, parcela.Id, valor, metodo, GatewayTransactionId: referencia)));
+            return new Cenario(existente, caixa, (valor, metodo, referencia, data) => uc.ExecuteAsync(
+                new RegistrarPagamentoParcelaPagarCommand(Empresa, parcela.Id, valor, metodo, data, GatewayTransactionId: referencia)));
         }
         else
         {
@@ -91,8 +103,8 @@ public class BaixaComMesmaReferenciaTests
             else Baixar();
             var uc = new RegistrarPagamentoParcelaReceberUseCase(repo, caixa, uow,
                 Substitute.For<ILogger<RegistrarPagamentoParcelaReceberUseCase>>());
-            return new Cenario(existente, caixa, (valor, metodo, referencia) => uc.ExecuteAsync(
-                new RegistrarPagamentoParcelaReceberCommand(Empresa, parcela.Id, valor, metodo, GatewayTransactionId: referencia)));
+            return new Cenario(existente, caixa, (valor, metodo, referencia, data) => uc.ExecuteAsync(
+                new RegistrarPagamentoParcelaReceberCommand(Empresa, parcela.Id, valor, metodo, data, GatewayTransactionId: referencia)));
         }
     }
 }
