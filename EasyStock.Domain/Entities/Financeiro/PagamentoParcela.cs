@@ -1,4 +1,5 @@
 using EasyStock.Domain.Enums.Financeiro;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Domain.Entities.Financeiro;
 
@@ -71,7 +72,7 @@ public class PagamentoParcela
             Id = Guid.NewGuid(),
             EmpresaId = empresaId,
             Lado = lado,
-            Valor = Math.Round(valor, 2, MidpointRounding.AwayFromZero),
+            Valor = Dinheiro.Arredondar(valor),
             Metodo = metodo.Trim().ToLowerInvariant(),
             Status = StatusPagamentoParcela.Confirmado,
             DataPagamento = dataPagamento,
@@ -103,7 +104,7 @@ public class PagamentoParcela
             Id = Guid.NewGuid(),
             EmpresaId = empresaId,
             Lado = lado,
-            Valor = Math.Round(valor, 2, MidpointRounding.AwayFromZero),
+            Valor = Dinheiro.Arredondar(valor),
             Metodo = metodo.Trim().ToLowerInvariant(),
             Status = StatusPagamentoParcela.Pendente,
             DataPagamento = dataPagamento,

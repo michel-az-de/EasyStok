@@ -206,7 +206,7 @@ public class CardapioItemVariacao
     /// </summary>
     private static decimal NormalizarPreco(decimal precoEmReais, string rotulo)
     {
-        var preco = decimal.Round(precoEmReais, 2, MidpointRounding.AwayFromZero);
+        var preco = Dinheiro.Arredondar(precoEmReais);
         if (preco <= 0m)
             throw new RegraDeDominioVioladaException(
                 $"Preço da opção \"{rotulo}\" precisa ser maior que zero, não pode ser negativo (recebido: {precoEmReais:0.00}).");

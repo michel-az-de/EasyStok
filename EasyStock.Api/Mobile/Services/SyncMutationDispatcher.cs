@@ -506,6 +506,10 @@ public class SyncMutationDispatcher(
         }
     }
 
+    /// <summary>Status do Order mobile em que o estoque já foi descontado. Quem decide é o domínio (#2373).</summary>
+    public static bool StatusDescontaEstoque(string status)
+        => StatusPedidoMapper.TryParse(status, out var s) && PedidoStateMachine.DescontaEstoque(s);
+
     /// <summary>
     /// Leva ao ERP a baixa (ou a devolução) do pedido quando o produto está linkado: espelha em
     /// itens_estoque + movimentacoes_estoque. Falha NÃO interrompe sync.
@@ -513,10 +517,6 @@ public class SyncMutationDispatcher(
     /// movimento e o manda em "stock.delta" (ou no saldo absoluto, se for aparelho antigo);
     /// descontar aqui de novo deixava o servidor uma venda abaixo do aparelho.
     /// </summary>
-    /// <summary>Status do Order mobile em que o estoque já foi descontado (espelha StatusPedido.ComEstoqueDescontado).</summary>
-    public static bool StatusDescontaEstoque(string status)
-        => status is "pronto" or "saiu_para_entrega" or "entregue";
-
     /// <param name="oldStatus">Status que o servidor tinha; null quando o pedido nasce neste envio.</param>
     /// <param name="lojaDoPedido">Loja do pedido (a do aparelho que o criou): é do estoque dela que a venda sai.</param>
     /// <param name="pedidoErpVinculado">Pedido do ERP a que este pedido do aparelho já está ligado, se estiver.</param>
@@ -728,6 +728,8 @@ public class SyncMutationDispatcher(
         ClientSnapshot = d.ClientSnapshot is { } cs
             ? cs with { Name = Cortar(cs.Name, 120)!, Ref = Cortar(cs.Ref, 255) }
             : d.ClientSnapshot!,
+        // #2373: o domínio lê o status sem ligar para maiúscula e espaço; o resto do envio compara o texto.
+        Status = d.Status?.Trim().ToLowerInvariant()!,
         Items = d.Items?.Select(i => i with { Name = Cortar(i.Name, 120)!, Emoji = Cortar(i.Emoji, 16), Unit = Cortar(i.Unit, 32) }).ToList()!,
         ConfirmedBy = Cortar(d.ConfirmedBy, 64)
     };

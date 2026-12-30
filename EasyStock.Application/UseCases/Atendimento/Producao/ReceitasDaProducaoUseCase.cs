@@ -1,6 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.CalcularProducao;
 using EasyStock.Domain.Exceptions.Storefront;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Atendimento.Producao;
 
@@ -112,7 +113,7 @@ public sealed class ReceitasDaProducaoUseCase(
     {
         if (linhas.Count == 0 || linhas.Any(l => l.Custo is null)) return (null, null);
         var total = linhas.Sum(l => l.Custo!.Value);
-        return (Math.Round(total, 2, MidpointRounding.AwayFromZero),
-            rendimento > 0 ? Math.Round(total / rendimento, 2, MidpointRounding.AwayFromZero) : null);
+        return (Dinheiro.Arredondar(total),
+            rendimento > 0 ? Dinheiro.Arredondar(total / rendimento) : null);
     }
 }

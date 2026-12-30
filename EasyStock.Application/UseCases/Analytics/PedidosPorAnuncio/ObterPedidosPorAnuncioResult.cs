@@ -1,3 +1,5 @@
+using EasyStock.Domain.ValueObjects;
+
 namespace EasyStock.Application.UseCases.Analytics.PedidosPorAnuncio;
 
 public sealed record ObterPedidosPorAnuncioResult(
@@ -18,7 +20,7 @@ public sealed record ObterPedidosPorAnuncioResult(
             semOrigem ? PlataformaSemOrigem : dto.Plataforma!,
             semOrigem ? RotuloSemOrigem : dto.Campanha ?? SemCampanha,
             dto.TotalPedidos,
-            Math.Round(dto.ValorTotal, 2),
-            dto.TotalPedidos > 0 ? Math.Round(dto.ValorTotal / dto.TotalPedidos, 2) : 0m);
+            Dinheiro.Arredondar(dto.ValorTotal),
+            dto.TotalPedidos > 0 ? Dinheiro.Arredondar(dto.ValorTotal / dto.TotalPedidos) : 0m);
     }
 }

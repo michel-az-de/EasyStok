@@ -409,7 +409,7 @@ public sealed class CheckoutCoreService(
 
     /// <summary>#3759: centavos como <c>PedidoItem.RecalcularSubtotal</c>: a linha e o total somam o mesmo valor.</summary>
     private static decimal SubtotalDaLinha(int qtd, decimal precoUnit) =>
-        Math.Round(qtd * precoUnit, 2, MidpointRounding.AwayFromZero);
+        Dinheiro.Arredondar(qtd * precoUnit);
 
     /// <summary>
     /// #3759: com o frete que o cliente viu, recusa antes de criar o pedido quando a nova cotação passou dele.
@@ -417,7 +417,7 @@ public sealed class CheckoutCoreService(
     /// </summary>
     public static void ExigirFreteVisto(decimal? visto, decimal atual)
     {
-        if (visto is { } v && decimal.Round(atual, 2) > decimal.Round(v, 2))
+        if (visto is { } v && Dinheiro.Arredondar(atual) > Dinheiro.Arredondar(v))
             throw new FreteAlteradoCheckoutException(atual);
     }
 
@@ -430,7 +430,7 @@ public sealed class CheckoutCoreService(
     {
         if (visto is null) return;
         var atual = SubtotalDosItens(itens, cardapioItens);
-        if (decimal.Round(visto.Value, 2) != decimal.Round(atual, 2))
+        if (Dinheiro.Arredondar(visto.Value) != Dinheiro.Arredondar(atual))
             throw new PrecoAlteradoCheckoutException(atual);
     }
 
