@@ -36,8 +36,8 @@
 .quemNaLinha { display: none; overflow: hidden; text-overflow: ellipsis; color: var(--tinta-2); }
 .apoioUrgente:has(> .quemNaLinha:only-child) { display: none; }
 /* #3437: no tablet e no computador a espera e o prazo têm linha própria, que corre por baixo dos botões: ao lado da identificação
-   saíam cortados até a 1280 px. Sem espera nem prazo o cabeçalho segue em duas linhas, e o que está nelas (avatar, nome, botões)
-   não anda de uma conversa para outra. */
+   saíam cortados até a 1280 px. No cabeçalho estreito quem atende desce para ela. Sem nenhum dos três o cabeçalho segue em duas
+   linhas; avatar, nome e botões não andam de uma conversa para outra. */
 @media (min-width: 760px) {
   .cabecalho:has(.apoioUrgente), .cabecalho:has(.apoioUrgente) .identidade { align-items: flex-start; }
   .cabecalho:has(.apoioUrgente) .direita { min-height: calc(var(--altura-regiao) - 2 * var(--e-1)); }

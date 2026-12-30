@@ -4,7 +4,7 @@
 //   a espera e o prazo aparecem inteiros; o que cabe ao lado fica ao lado e o que não cabe desce (`linhas`);
 //   o ponto só aparece entre dois pedaços da mesma linha; a identificação encolhe, mas o número dela fica à vista.
 // #3437: de 768 a 1440 px, com mouse e com toque, a espera e o prazo têm linha própria embaixo da identificação, que corre por
-// baixo dos botões: inteiros dentro do cabeçalho, nenhum texto por cima de outro nem de botão. Sem os dois, a altura não muda.
+// baixo dos botões: inteiros dentro do cabeçalho, nenhum texto por cima de outro nem de botão. Sem nada nessa linha, a altura não muda.
 // Quem atende fica à vista em toda largura: no cabeçalho estreito desce para a linha da espera, porque ao lado do Assumir não cabe
 // e, escondido, a conversa de uma colega parecia livre. Só "Aguardando equipe" sai de vista: o Assumir já diz.
 import assert from 'node:assert/strict'
@@ -310,7 +310,7 @@ async function conferirDica(page) {
     await alvo.hover()
     await page.waitForTimeout(800)
     const texto = await dica.count() ? await dica.first().innerText() : null
-    caso(`dica de ${c.id} a ${largura}`, { texto }, () => esperada ? assert.match(texto ?? '', new RegExp(esperada)) : assert.equal(texto, null, 'a dica repete o que está inteiro na tela:'))
+    caso(`dica de ${c.id} a ${largura}: ${esperada ?? 'calada'}`, { texto }, () => esperada ? assert.match(texto ?? '', new RegExp(esperada)) : assert.equal(texto, null, 'a dica repete o que está inteiro na tela:'))
   }
 }
 const CENAS = [
