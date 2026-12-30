@@ -81,8 +81,8 @@ public class EstornarPagamentoParcelaReceberUseCase(
     ICaixaRepository caixaRepo,
     IUnitOfWork uow,
     ILogger<EstornarPagamentoParcelaReceberUseCase> logger,
+    SaldoFinanceiroPedido saldos,
     IPedidoRepository? pedidos = null,
-    SaldoFinanceiroPedido? saldos = null,
     RemocaoCobrancaPix? remocaoPix = null)
 {
     public async Task<bool> ExecuteAsync(EstornarPagamentoParcelaReceberCommand cmd, CancellationToken ct = default)

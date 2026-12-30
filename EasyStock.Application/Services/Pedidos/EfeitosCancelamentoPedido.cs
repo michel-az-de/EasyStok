@@ -22,7 +22,7 @@ public class EfeitosCancelamentoPedido(
     IContaReceberRepository contaReceberRepo,
     IVagaOcupadaRepository vagaOcupadaRepo,
     ILogger<EfeitosCancelamentoPedido> logger,
-    SaldoFinanceiroPedido? saldos = null, ICreditoClienteComandaRepository? creditos = null,
+    SaldoFinanceiroPedido saldos, ICreditoClienteComandaRepository? creditos = null,
     IViagemRepository? viagens = null)
 {
     /// <summary>
@@ -68,7 +68,7 @@ public class EfeitosCancelamentoPedido(
             && !await viagens.VinculadaLogisticaAsync(pedido.EmpresaId, viagem.Id, ct))
             viagem.RetirarParadaDePedidoCancelado(pedido.Id, DateTime.UtcNow);
         // Créditos usados voltam à carteira; recebimentos em dinheiro seguem a devolução existente.
-        if (saldos is not null && creditos is not null && pedido.ClienteId is { } clienteId
+        if (creditos is not null && pedido.ClienteId is { } clienteId
             && await creditos.ObterPorOperacaoAsync(pedido.EmpresaId, pedido.Id, ct) is null)
         {
             var saldo = await saldos.ConsultarAsync(pedido, ct);

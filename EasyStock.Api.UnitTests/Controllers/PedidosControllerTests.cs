@@ -75,7 +75,7 @@ public class PedidosControllerTests
             Substitute.For<ICategoriaFinanceiraRepository>(),
             Substitute.For<IConfiguracaoLojaRepository>(),
             criarContaReceber,
-            NullLogger<GerarContaReceberDePedidoUseCase>.Instance);
+            NullLogger<GerarContaReceberDePedidoUseCase>.Instance, SaldoDeTeste.SemEstorno());
 
         _uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<EasyStock.Application.UseCases.Pedidos.PedidoResult?>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<CancellationToken, Task<EasyStock.Application.UseCases.Pedidos.PedidoResult?>>>()(ci.Arg<CancellationToken>()));
@@ -89,11 +89,11 @@ public class PedidosControllerTests
             _uow,
             NullLogger<AtualizarStatusPedidoUseCase>.Instance,
             new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()),
-            new EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase(_pedidoRepo, estoqueIntegration, new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(), NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance), _uow, Microsoft.Extensions.Logging.Abstractions.NullLogger<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>.Instance, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(), Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>()));
+            new EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase(_pedidoRepo, estoqueIntegration, new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(), NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance, SaldoDeTeste.SemEstorno()), _uow, Microsoft.Extensions.Logging.Abstractions.NullLogger<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>.Instance, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(), Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>(), SaldoDeTeste.SemEstorno(_pedidoRepo)), SaldoDeTeste.SemEstorno(_pedidoRepo));
 
         var cancelar = new CancelarPedidoUseCase(
-            _pedidoRepo, estoqueIntegration, new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(), NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance),
-            _uow, NullLogger<CancelarPedidoUseCase>.Instance, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(), Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>());
+            _pedidoRepo, estoqueIntegration, new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(), NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance, SaldoDeTeste.SemEstorno()),
+            _uow, NullLogger<CancelarPedidoUseCase>.Instance, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(), Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>(), SaldoDeTeste.SemEstorno(_pedidoRepo));
 
         var agendamento = new AlterarAgendamentoPedidoUseCase(
             _pedidoRepo, _uow, NullLogger<AlterarAgendamentoPedidoUseCase>.Instance,
@@ -103,17 +103,17 @@ public class PedidosControllerTests
 
         var listar = new ListarPedidosUseCase(_pedidoRepo, Substitute.For<IPedidosResumoQuery>(), TimeProvider.System);
 
-        var obter = new ObterPedidoDetalhesUseCase(_pedidoRepo);
+        var obter = new ObterPedidoDetalhesUseCase(_pedidoRepo, SaldoDeTeste.SemEstorno(_pedidoRepo));
 
         var addItem = new AdicionarItemPedidoUseCase(
             _pedidoRepo, _produtoRepo, estoqueIntegration, _uow, NullLogger<AdicionarItemPedidoUseCase>.Instance);
 
         var removeItem = new RemoverItemPedidoUseCase(
-            _pedidoRepo, estoqueIntegration, _uow, NullLogger<RemoverItemPedidoUseCase>.Instance);
+            _pedidoRepo, estoqueIntegration, _uow, NullLogger<RemoverItemPedidoUseCase>.Instance, SaldoDeTeste.SemEstorno(_pedidoRepo));
 
         var addPag = new RegistrarPagamentoPedidoUseCase(
             _pedidoRepo, _uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-            new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_pedidoRepo));
+            new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_pedidoRepo), SaldoDeTeste.SemEstorno(_pedidoRepo));
 
         var removePag = new RemoverPagamentoPedidoUseCase(
             _pedidoRepo, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository>(), _uow,

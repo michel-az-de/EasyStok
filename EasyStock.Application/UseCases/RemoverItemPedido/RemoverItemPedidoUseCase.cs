@@ -22,7 +22,7 @@ public class RemoverItemPedidoUseCase(
     PedidoEstoqueIntegrationService estoqueIntegration,
     IUnitOfWork uow,
     ILogger<RemoverItemPedidoUseCase> logger,
-    SaldoFinanceiroPedido? saldos = null,
+    SaldoFinanceiroPedido saldos,
     ICobrancaPedidoRepository? cobrancas = null,
     ExpiracaoPreferenciaMercadoPago? expiracao = null)
 {
@@ -126,5 +126,5 @@ public class RemoverItemPedidoUseCase(
     }
 
     private async Task<decimal> CreditoAplicadoAsync(Domain.Entities.Pedido pedido) =>
-        saldos is null ? 0m : (await saldos.ConsultarAsync(pedido, CancellationToken.None)).CupomAplicado;
+        (await saldos.ConsultarAsync(pedido, CancellationToken.None)).CupomAplicado;
 }

@@ -5,6 +5,7 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.Tests.UseCases.Atendimento.Entregas;
 using EasyStock.Application.UseCases.Atendimento.Entregas;
 using EasyStock.Application.UseCases.CancelarPedido;
@@ -126,8 +127,8 @@ public class CobrancaVencidaEfeitosExternosTests
             Substitute.For<IMovimentacaoEstoqueRepository>(), _f.Publicador, Options.Create(new PedidoEstoqueOptions()),
             NullLogger<PedidoEstoqueIntegrationService>.Instance);
         return new CancelarPedidoUseCase(_f.PedidoRepo, estoque,
-            new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), _f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance),
+            new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), _f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno()),
             _f.Uow, NullLogger<CancelarPedidoUseCase>.Instance, _f.CobrancaRepo, _f.Publicador, _f.OperacaoEventos,
-            corridaDoPedido: CorridaDoPedido());
+            SaldoComBaixaDaConta.SemEstorno(), corridaDoPedido: CorridaDoPedido());
     }
 }

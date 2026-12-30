@@ -1,5 +1,6 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Financeiro.ContasPagar;
 using EasyStock.Application.UseCases.Financeiro.ContasReceber;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
@@ -42,7 +43,7 @@ public class NumeroCurtoNaDescricaoDaContaTests
         var criar = new CriarContaReceberUseCase(contas, categorias, Substitute.For<ICentroCustoRepository>(),
             Substitute.For<IUnitOfWork>(), Substitute.For<ILogger<CriarContaReceberUseCase>>());
         var sut = new GerarContaReceberDePedidoUseCase(contas, categorias, config, criar,
-            Substitute.For<ILogger<GerarContaReceberDePedidoUseCase>>());
+            Substitute.For<ILogger<GerarContaReceberDePedidoUseCase>>(), SaldoComBaixaDaConta.SemEstorno(contas: contas));
         var pedido = Pedido.Criar(Empresa, lojaId: Loja);
         pedido.ClienteNome = "Ana";
         pedido.Total = Dinheiro.FromDecimal(50m);

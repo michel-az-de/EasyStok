@@ -26,7 +26,7 @@ public static class ContaReceberDoPedido
 
     private const string DescricaoEncerrada = "Conta encerrada no valor já recebido: o pedido não deve mais.";
 
-    public static async Task<bool> AjustarAoSaldoAsync(IContaReceberRepository? contas, SaldoFinanceiroPedido? saldos, Pedido pedido,
+    public static async Task<bool> AjustarAoSaldoAsync(IContaReceberRepository? contas, SaldoFinanceiroPedido saldos, Pedido pedido,
         Guid? userId, ICollection<CobrancaPixObsoleta> cobrancasPixARemover, CancellationToken ct, string? motivoDoPedido = null)
     {
         if (contas is null) return false;
@@ -36,7 +36,7 @@ public static class ContaReceberDoPedido
         var cancelado = pedido.StatusEnum == StatusPedido.Cancelado;
         var motivo = cancelado ? MotivoPedidoCancelado : GerarContaReceberDePedidoUseCase.MotivoQuitadoPeloPedido;
         var saldo = cancelado ? 0m
-            : saldos is null ? pedido.AReceberPelosPagamentos : await saldos.AReceberPeloPedidoAsync(pedido, ct);
+            : await saldos.AReceberPeloPedidoAsync(pedido, ct);
         var vencimento = HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.Hoje().AddDays(7));
         var statusAntes = conta.Status;
         var antes = conta.Parcelas.ToDictionary(p => p.Id, p => (p.Status, p.Valor, p.DataVencimento));

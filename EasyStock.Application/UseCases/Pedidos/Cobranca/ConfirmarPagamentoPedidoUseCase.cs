@@ -130,7 +130,7 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
     IEstornoPedidoGateway estorno,
     AvisoCobrancaConversa aviso,
     IPedidoRepository pedidos,
-    SaldoFinanceiroPedido? saldoFinanceiro = null,
+    SaldoFinanceiroPedido saldoFinanceiro,
     INotificadorService? notificador = null)
 {
     public const string StatusAprovado = "approved";
@@ -315,8 +315,7 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         var comPagamentos = await pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id) ?? pedido;
         EfeitosQuitacao? efeito = null;
         // #2056: o pagamento devolvido continua em Pagamentos; quitar e cobrar o resto seguem o saldo alocado.
-        var alocadoDepois = saldoFinanceiro is not null
-            ? (await saldoFinanceiro.ConsultarAsync(comPagamentos, ct)).Alocado : comPagamentos.TotalPago;
+        var alocadoDepois = (await saldoFinanceiro.ConsultarAsync(comPagamentos, ct)).Alocado;
         if (alocadoDepois >= comPagamentos.Total.Valor)
             efeito = await quitacao.PrepararAsync(comPagamentos, alvo, pagoEm, ct);
         else if (!alvo.Complementar && alvo.Valor < comPagamentos.Total.Valor)
@@ -484,8 +483,7 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         var comPagamentos = await pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id) ?? pedido;
         // #2056: mesma conta do GerarCobrancaPedidoUseCase. O TotalPago cru ainda conta o pagamento já devolvido
         // e o link reemitido depois da devolução integral seria estornado como duplicado.
-        var alocado = saldoFinanceiro is not null
-            ? (await saldoFinanceiro.ConsultarAsync(comPagamentos, ct)).Alocado : comPagamentos.TotalPago;
+        var alocado = (await saldoFinanceiro.ConsultarAsync(comPagamentos, ct)).Alocado;
         // Preferência antiga paga depois de uma edição não vira complemento de valor diferente.
         return comPagamentos.Total.Valor > 0m && (alocado >= comPagamentos.Total.Valor
             || alvo?.Complementar == true && input.ValorPago > comPagamentos.Total.Valor - alocado);

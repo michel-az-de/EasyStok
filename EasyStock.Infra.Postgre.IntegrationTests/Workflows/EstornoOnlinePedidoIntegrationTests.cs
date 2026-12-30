@@ -65,7 +65,7 @@ public sealed class EstornoOnlinePedidoIntegrationTests(PostgreSqlDatabaseFixtur
         var tenant = Substitute.For<ITenantContextAccessor>();
         tenant.When(t => t.SetCurrentTenant(Arg.Any<Guid>())).Do(c => db.SetMobileTenantContext(c.Arg<Guid>()));
         return new(new PedidoRepository(db), new EstornoOnlineRepository(db), new CobrancaPedidoRepository(db),
-            mp.Cliente, new CaixaRepository(db), db, tenant, new Relogio());
+            mp.Cliente, new CaixaRepository(db), db, tenant, new Relogio(), SaldoDeTeste.Real(db));
     }
 
     private async Task<PedidoEstornoOnline> Executar(SolicitarEstornoOnlineInput input, ProvedorHttp mp)

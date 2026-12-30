@@ -62,7 +62,7 @@ public sealed class CobrancaNaoGravadaIntegrationTests(PostgreSqlDatabaseFixture
             var reservado = new PedidoReservado(pedido, storefront, [], new PedidoItem(), 40m);
             var cobrar = new GerarCobrancaPedidoUseCase(new PedidoRepository(db), Substitute.For<IStorefrontRepository>(),
                 new CobrancaPedidoRepository(db), mp, DesfazerReservaIntegrationTests.Nucleo(db), db, TimeProvider.System,
-                NullLogger<GerarCobrancaPedidoUseCase>.Instance);
+                NullLogger<GerarCobrancaPedidoUseCase>.Instance, SaldoDeTeste.Real(db));
 
             var agir = () => cobrar.ExecuteAsync(reservado, null);
 

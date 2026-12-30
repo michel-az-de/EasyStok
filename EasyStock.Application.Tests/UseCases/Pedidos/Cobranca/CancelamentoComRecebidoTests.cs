@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
@@ -64,7 +65,7 @@ public class CancelamentoComRecebidoTests
 
         await Cancelar(f).ExecuteAsync(new CancelarPedidoCommand(f.EmpresaId, f.Pedido.Id, NivelSolicitante: NivelAcesso.Gerente));
 
-        (await new ConsultarEstornosManuaisUseCase(f.PedidoRepo, f.CobrancaRepo).ExecuteAsync(f.EmpresaId, f.Pedido.Id)).ADevolver.Should().Be(40m);
+        (await new ConsultarEstornosManuaisUseCase(f.PedidoRepo, f.CobrancaRepo, SaldoComBaixaDaConta.SemEstorno()).ExecuteAsync(f.EmpresaId, f.Pedido.Id)).ADevolver.Should().Be(40m);
     }
 
     [Fact]
@@ -174,7 +175,7 @@ public class CancelamentoComRecebidoTests
             Substitute.For<IMovimentacaoEstoqueRepository>(), f.Publicador, Options.Create(new PedidoEstoqueOptions()),
             NullLogger<PedidoEstoqueIntegrationService>.Instance);
         return new CancelarPedidoUseCase(f.PedidoRepo, estoque,
-            new EfeitosCancelamentoPedido(contas ?? Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance),
+            new EfeitosCancelamentoPedido(contas ?? Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno()),
             f.Uow, NullLogger<CancelarPedidoUseCase>.Instance, f.CobrancaRepo, f.Publicador, f.OperacaoEventos, Saldos(f));
     }
 }

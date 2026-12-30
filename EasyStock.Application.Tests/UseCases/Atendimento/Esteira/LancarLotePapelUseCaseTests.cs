@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.AtualizarStatusPedido;
 using EasyStock.Application.UseCases.Atendimento.Esteira;
 using EasyStock.Application.UseCases.Financeiro.ContasReceber;
@@ -29,7 +30,7 @@ public class LancarLotePapelUseCaseTests
         var criarCr = new CriarContaReceberUseCase(crRepo, catRepo, Substitute.For<ICentroCustoRepository>(), uow,
             NullLogger<CriarContaReceberUseCase>.Instance);
         var gerarCr = new GerarContaReceberDePedidoUseCase(crRepo, catRepo, configRepo, criarCr,
-            NullLogger<GerarContaReceberDePedidoUseCase>.Instance);
+            NullLogger<GerarContaReceberDePedidoUseCase>.Instance, SaldoComBaixaDaConta.SemEstorno(contas: crRepo));
         var integ = new PedidoEstoqueIntegrationService(Substitute.For<IItemEstoqueRepository>(),
             Substitute.For<IMovimentacaoEstoqueRepository>(),
             Substitute.For<IPublicadorEventoIntegracao>(),
@@ -40,7 +41,7 @@ public class LancarLotePapelUseCaseTests
         var atualizar = new AtualizarStatusPedidoUseCase(_pedidoRepo, integ, configRepo, gerarCr, _publicador,
             Substitute.For<IOperacaoEventPublisher>(), uow, NullLogger<AtualizarStatusPedidoUseCase>.Instance,
             new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()),
-            new EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase(_pedidoRepo, integ, new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(crRepo, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(), NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance), uow, Microsoft.Extensions.Logging.Abstractions.NullLogger<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>.Instance, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository>(), _publicador, Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>()));
+            new EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase(_pedidoRepo, integ, new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(crRepo, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(), NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno(contas: crRepo)), uow, Microsoft.Extensions.Logging.Abstractions.NullLogger<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>.Instance, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository>(), _publicador, Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>(), SaldoComBaixaDaConta.SemEstorno(_pedidoRepo)), SaldoComBaixaDaConta.SemEstorno(_pedidoRepo));
         var lote = new AtualizarStatusPedidosEmLoteUseCase(atualizar, uow,
             NullLogger<AtualizarStatusPedidosEmLoteUseCase>.Instance);
         _pedidoRepo.AddEventoAsync(Arg.Do<PedidoEvento>(_eventos.Add));

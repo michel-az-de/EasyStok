@@ -4,6 +4,7 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.RegistrarPagamentoPedido;
 using EasyStock.Application.Services.Pedidos;
@@ -49,7 +50,7 @@ public class ConfirmarPagamentoPedidoUseCaseTests
             f.ImpressaoRepo, f.Publicador, f.OperacaoEventos);
         var registrar = new RegistrarPagamentoPedidoUseCase(f.PedidoRepo, f.Uow,
             NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-            new CalculadoraInicioPrevistoPedido(f.PrazoQueries), quitacao);
+            new CalculadoraInicioPrevistoPedido(f.PrazoQueries), quitacao, SaldoComBaixaDaConta.SemEstorno());
         await registrar.ExecuteAsync(new RegistrarPagamentoPedidoCommand(
             f.EmpresaId, f.Pedido.Id, "dinheiro", 12.50m, Origem: "web"));
 
@@ -92,7 +93,7 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         f.CaixaRepo.GetFechamentoDoDiaAsync(f.EmpresaId, dia, f.Pedido.LojaId)
             .Returns(FechamentoCaixaFechado(f, dia));
         var registrar = new RegistrarPagamentoPedidoUseCase(f.PedidoRepo, f.Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-            new CalculadoraInicioPrevistoPedido(f.PrazoQueries), QuitacaoPedidoTeste.Criar(f.PedidoRepo), f.CaixaRepo);
+            new CalculadoraInicioPrevistoPedido(f.PrazoQueries), QuitacaoPedidoTeste.Criar(f.PedidoRepo), SaldoComBaixaDaConta.SemEstorno(), f.CaixaRepo);
         var antes = DateTime.UtcNow;
 
         await registrar.ExecuteAsync(new RegistrarPagamentoPedidoCommand(f.EmpresaId, f.Pedido.Id, "pix", 25m,

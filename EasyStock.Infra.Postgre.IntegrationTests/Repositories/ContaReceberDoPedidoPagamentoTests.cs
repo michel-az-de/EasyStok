@@ -76,11 +76,12 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         repo.When(r => r.AddPagamentoAsync(Arg.Any<PedidoPagamento>())).Do(ci => pedido.Pagamentos.Add(ci.Arg<PedidoPagamento>()));
         var quitacao = new QuitacaoPedido(repo, Substitute.For<ICobrancaPedidoRepository>(), Substitute.For<IConversaRepository>(),
             Substitute.For<IImpressaoPendenteRepository>(), Substitute.For<IPublicadorEventoIntegracao>(),
-            Substitute.For<IOperacaoEventPublisher>(), new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()));
+            Substitute.For<IOperacaoEventPublisher>(), new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), SaldoDeTeste.Real(db));
         var uc = new RegistrarPagamentoPedidoUseCase(repo, new UowDoBanco(db), NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
             new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), quitacao,
-            contaReceberRepo: new ContaReceberRepository(db));
-        await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", valor));
+            SaldoDeTeste.Real(db), contaReceberRepo: new ContaReceberRepository(db));
+        // #4142: pagar o pedido inteiro depois da baixa parcial da conta é excedente para o saldo real.
+        await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", valor, PermitirExcedente: true));
     }
 
     private async Task<ContaReceber> LerAsync(Guid empresaId, Guid contaId)
@@ -144,7 +145,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         {
             db.SetMobileTenantContext(empresaId);
             var gerar = new GerarContaReceberDePedidoUseCase(new ContaReceberRepository(db), null!, null!, null!,
-                NullLogger<GerarContaReceberDePedidoUseCase>.Instance, uow: new UowDoBanco(db));
+                NullLogger<GerarContaReceberDePedidoUseCase>.Instance, SaldoDeTeste.Real(db), uow: new UowDoBanco(db));
             await gerar.ExecuteAsync(new GerarContaReceberDePedidoCommand(empresaId, pedido));
         }
 
@@ -164,7 +165,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
             Substitute.For<IConversaRepository>(), Substitute.For<IImpressaoPendenteRepository>(),
             Substitute.For<IPublicadorEventoIntegracao>(), Substitute.For<IOperacaoEventPublisher>(),
             new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()),
-            contasReceber: new ContaReceberRepository(db));
+            SaldoDeTeste.Real(db), contasReceber: new ContaReceberRepository(db));
         await quitacao.ReabrirManualAsync(pedido, DateTime.UtcNow, null, CancellationToken.None);
         await db.SaveChangesAsync();
     }
@@ -275,7 +276,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
             var pedidos = Substitute.For<IPedidoRepository>();
             pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
             var estorno = new EstornarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), Substitute.For<ICaixaRepository>(),
-                new UowDoBanco(db), NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos);
+                new UowDoBanco(db), NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, SaldoDeTeste.Real(db), pedidos);
             (await estorno.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(empresaId, parcelaId, baixaId, "Baixa em dobro"))).Should().BeTrue();
         }
 
@@ -307,7 +308,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
                 await using var db = fixture.CreateDbContext();
                 db.SetMobileTenantContext(empresaId);
                 return await new EstornarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), Substitute.For<ICaixaRepository>(), db,
-                        NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, new PedidoRepository(db))
+                        NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, SaldoDeTeste.Real(db), new PedidoRepository(db))
                     .ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(empresaId, parcelaId, baixaId, "Baixa em dobro"), ct);
             }, ct);
             (await Task.WhenAny(estorno, Task.Delay(1500, ct))).Should().NotBeSameAs(estorno, "o estorno espera a trava do pedido");
@@ -344,7 +345,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
             Substitute.For<IImpressaoPendenteRepository>(), Substitute.For<IPublicadorEventoIntegracao>(),
             Substitute.For<IOperacaoEventPublisher>(), calculadora, saldos, contasReceber: new ContaReceberRepository(db));
         await new RegistrarPagamentoPedidoUseCase(repo, new UowDoBanco(db), NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-                calculadora, quitacao, new CaixaRepository(db), saldos, contaReceberRepo: new ContaReceberRepository(db))
+                calculadora, quitacao, saldos, new CaixaRepository(db), contaReceberRepo: new ContaReceberRepository(db))
             .ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", valor));
     }
 
@@ -410,7 +411,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
             var pedidos = Substitute.For<IPedidoRepository>();
             pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
             var estorno = new EstornarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), new CaixaRepository(db),
-                db, NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos, SaldosReais(db));
+                db, NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, SaldosReais(db), pedidos);
             (await estorno.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(empresaId, parcelaId, baixaId, "Baixa em dobro"))).Should().BeTrue();
         }
 

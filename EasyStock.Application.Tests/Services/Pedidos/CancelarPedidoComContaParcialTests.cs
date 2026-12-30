@@ -56,7 +56,7 @@ public class CancelarPedidoComContaParcialTests
         public Task<EfeitosCancelamentoPedido.Resultado> CancelarAsync(string? motivo = "cliente desistiu")
         {
             Pedido.Cancelar();
-            var efeitos = new EfeitosCancelamentoPedido(Repo, Substitute.For<IVagaOcupadaRepository>(), Log);
+            var efeitos = new EfeitosCancelamentoPedido(Repo, Substitute.For<IVagaOcupadaRepository>(), Log, SaldoComBaixaDaConta.SemEstorno(contas: Repo));
             return efeitos.AplicarAsync(Pedido, motivo, Usuario);
         }
     }
@@ -185,7 +185,7 @@ public class CancelarPedidoComContaParcialTests
         var c = new Cenario();
         c.Parcela(1, 100m, baixa: 30m);
         var efeitos = new EfeitosCancelamentoPedido(c.Repo, Substitute.For<IVagaOcupadaRepository>(),
-            NullLogger<EfeitosCancelamentoPedido>.Instance);
+            NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno());
 
         var act = () => efeitos.AplicarAsync(c.Pedido, "x", null);
 

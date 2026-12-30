@@ -28,7 +28,7 @@ public class AvisoCancelamentoComRecebidoTests
         var repo = Substitute.For<IContaReceberRepository>();
         repo.GetByOrigemAsync(Empresa, OrigemContaFinanceira.Pedido, pedido.Id).Returns(conta);
         var efeitos = new EfeitosCancelamentoPedido(repo, Substitute.For<IVagaOcupadaRepository>(),
-            NullLogger<EfeitosCancelamentoPedido>.Instance);
+            NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno(contas: repo));
         return (efeitos, pedido, conta, parcela);
     }
 

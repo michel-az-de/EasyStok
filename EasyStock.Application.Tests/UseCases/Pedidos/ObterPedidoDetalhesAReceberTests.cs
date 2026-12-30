@@ -1,3 +1,4 @@
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.ObterPedidoDetalhes;
 using EasyStock.Domain.ValueObjects;
@@ -20,7 +21,7 @@ public class ObterPedidoDetalhesAReceberTests
     }
 
     private static async Task<EasyStock.Application.UseCases.Pedidos.PedidoResult> DetalheAsync(CobrancaPedidoFixture f, bool comSaldos) =>
-        (await new ObterPedidoDetalhesUseCase(f.PedidoRepo, comSaldos ? f.Saldos() : null)
+        (await new ObterPedidoDetalhesUseCase(f.PedidoRepo, comSaldos ? f.Saldos() : SaldoComBaixaDaConta.SemEstorno(f.PedidoRepo))
             .ExecuteAsync(new ObterPedidoDetalhesQuery(f.EmpresaId, f.Pedido.Id)))!.Pedido;
 
     [Fact]
