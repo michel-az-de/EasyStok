@@ -37,7 +37,7 @@ export const reordenarParada = (id, pedidoId, ordem) =>
 export const sairParaEntrega = (id) => chamarApi(`${V}/${id}/sair`, { metodo: 'POST', keepalive: true })
 // I9.2 (#1691): corrida externa da viagem, com custo.
 export const listarCorridas = (id) => chamarApi(`${V}/${id}/corridas`)
-export const registrarCorrida = (id, corpo) => chamarApi(`${V}/${id}/corridas`, { metodo: 'POST', corpo })
+export const registrarCorrida = (id, corpo, chave = null) => chamarApi(`${V}/${id}/corridas`, { metodo: 'POST', corpo, chave })
 export const corrigirCorrida = (id, corridaId, corpo) => chamarApi(`${V}/${id}/corridas/${corridaId}`, { metodo: 'PUT', corpo })
 // #2162: corrida chamada pela API da Lalamove. A cotação vale 5 min; o preço da chamada vem dela, relida no servidor.
 export const conexaoDespacho = () => chamarApi('/api/atendimento/corridas/conexao')

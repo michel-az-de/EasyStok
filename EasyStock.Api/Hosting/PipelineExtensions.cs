@@ -464,6 +464,10 @@ public static class PipelineExtensions
         .Add("/api/fornecedores")
         .Add("/api/produtos")
         .Add("/api/notificacoes/templates")
+        // #917: conta criada num timeout e salva de novo virava duas. O prefixo leva junto a parcela nova e a baixa,
+        // que tem o id no meio do path; sem header, as outras ações seguem como sempre.
+        .Add("/api/contas-a-pagar")
+        .Add("/api/contas-a-receber")
         // S20: retorno do consumidor da fila de impressão (impressa/falhou); opt-in por header.
         .Add("/api/impressao");
 }

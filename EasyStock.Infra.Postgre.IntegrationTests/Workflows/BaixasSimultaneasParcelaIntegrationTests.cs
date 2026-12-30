@@ -200,9 +200,35 @@ public sealed class BaixasSimultaneasParcelaIntegrationTests(PostgreSqlDatabaseF
         (await ParcelaAsync(lado, empresaId, parcelaId)).Should().Be((90m, StatusParcela.ParcialmentePaga));
     }
 
+    /// <summary>
+    /// #917 (http-1): a mesma referência enviada de novo enquanto a primeira grava devolve aquela baixa. Antes a repetição
+    /// só era procurada antes da trava, e a que esperava virava erro de índice único.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(TipoLadoFinanceiro.Pagar)]
+    [InlineData(TipoLadoFinanceiro.Receber)]
+    public async Task Baixa_repetida_que_esperou_a_primeira_devolve_a_mesma(TipoLadoFinanceiro lado)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, _, parcelaId) = await SemearAsync(lado);
+        await using var provider = BuildProductionProvider();
+        var referencia = Guid.NewGuid().ToString();
+        var primeira = Guid.Empty;
+
+        var repetida = await BaixarDepoisDeEsperarAsync(provider, lado, empresaId, parcelaId, 50m,
+            async sp => primeira = await BaixarAsync(sp, lado, empresaId, parcelaId, 50m, referencia), referencia);
+
+        repetida.Should().Be(primeira);
+        (await ParcelaAsync(lado, empresaId, parcelaId)).Should().Be((50m, StatusParcela.ParcialmentePaga));
+        await using var conferir = fixture.CreateDbContext();
+        conferir.SetMobileTenantContext(empresaId);
+        (await conferir.MovimentosCaixa.CountAsync(m => m.EmpresaId == empresaId && m.Tipo != "abertura"))
+            .Should().Be(1, "a repetição não lança de novo no Caixa");
+    }
+
     // O primeiro grava e segura o commit (e a trava do Caixa) até a baixa, que já leu a parcela, entrar na fila.
-    private async Task BaixarDepoisDeEsperarAsync<T>(ServiceProvider provider, TipoLadoFinanceiro lado, Guid empresaId,
-        Guid parcelaId, decimal valor, Func<IServiceProvider, Task<T>> primeiro)
+    private async Task<Guid> BaixarDepoisDeEsperarAsync<T>(ServiceProvider provider, TipoLadoFinanceiro lado, Guid empresaId,
+        Guid parcelaId, decimal valor, Func<IServiceProvider, Task<T>> primeiro, string? referencia = null)
     {
         var gravou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var liberarCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -215,13 +241,14 @@ public sealed class BaixasSimultaneasParcelaIntegrationTests(PostgreSqlDatabaseF
                 return true;
             })));
         await await Task.WhenAny(gravou.Task, naFrente);
-        var baixa = Task.Run(() => NoEscopoAsync(provider, empresaId, sp => BaixarAsync(sp, lado, empresaId, parcelaId, valor)));
+        var baixa = Task.Run(() => NoEscopoAsync(provider, empresaId, sp => BaixarAsync(sp, lado, empresaId, parcelaId, valor, referencia)));
         bool baixaNaFila;
         try { baixaNaFila = await TravaDoCaixaTeste.EsperamATravaAsync(fixture, empresaId, 1, baixa); }
         finally { liberarCommit.TrySetResult(); }
         await naFrente;
-        await baixa;
+        var pagamentoId = await baixa;
         baixaNaFila.Should().BeTrue("a baixa leu a parcela antes do commit do primeiro e esperou a trava do Caixa");
+        return pagamentoId;
     }
 
     private async Task<(decimal ValorPago, StatusParcela Status)> ParcelaAsync(TipoLadoFinanceiro lado, Guid empresaId, Guid parcelaId)
@@ -244,12 +271,13 @@ public sealed class BaixasSimultaneasParcelaIntegrationTests(PostgreSqlDatabaseF
         return await acao(scope.ServiceProvider);
     }
 
-    private static async Task<Guid> BaixarAsync(IServiceProvider sp, TipoLadoFinanceiro lado, Guid empresaId, Guid parcelaId, decimal valor) =>
+    private static async Task<Guid> BaixarAsync(IServiceProvider sp, TipoLadoFinanceiro lado, Guid empresaId, Guid parcelaId,
+        decimal valor, string? referencia = null) =>
         (lado == TipoLadoFinanceiro.Pagar
-            ? await sp.GetRequiredService<RegistrarPagamentoParcelaPagarUseCase>()
-                .ExecuteAsync(new RegistrarPagamentoParcelaPagarCommand(empresaId, parcelaId, valor, "pix"))
-            : await sp.GetRequiredService<RegistrarPagamentoParcelaReceberUseCase>()
-                .ExecuteAsync(new RegistrarPagamentoParcelaReceberCommand(empresaId, parcelaId, valor, "pix")))!.PagamentoId;
+            ? await sp.GetRequiredService<RegistrarPagamentoParcelaPagarUseCase>().ExecuteAsync(
+                new RegistrarPagamentoParcelaPagarCommand(empresaId, parcelaId, valor, "pix", GatewayTransactionId: referencia))
+            : await sp.GetRequiredService<RegistrarPagamentoParcelaReceberUseCase>().ExecuteAsync(
+                new RegistrarPagamentoParcelaReceberCommand(empresaId, parcelaId, valor, "pix", GatewayTransactionId: referencia)))!.PagamentoId;
 
     private static Task<bool> EstornarAsync(IServiceProvider sp, TipoLadoFinanceiro lado, Guid empresaId, Guid parcelaId, Guid pagamentoId) =>
         lado == TipoLadoFinanceiro.Pagar

@@ -75,6 +75,7 @@ class Elemento extends No {
   hasAttribute(nome) { return this.atributos.has(nome) }
   closest() { return null }
   querySelectorAll() { return [] }
+  get options() { return this.childNodes.filter((n) => n.localName === 'option') }
   focus() { documento.activeElement = this }
   blur() { documento.activeElement = documento.body }
   scrollIntoView() {}
@@ -366,6 +367,88 @@ for (const [caso, corrida] of [
 api = novaApi({ corridas: [corridaApi('Solicitando', { pedidosCancelados: 1, conferirNoProvedor: true })] })
 await confere('9h. corrida que a Lalamove não confirmou: cancelar no painel dela', {}, async (t) =>
   assert.match(t.texto(), /O pedido foi cancelado\. Se a corrida estiver no painel da Lalamove, cancele por lá\./))
+
+const custo = async (valor) => {
+  const campo = todos(documento.body, (n) => n.localName === 'input' && propsDe(n).inputMode !== undefined).at(0)
+  flushSync(() => propsDe(campo).onChange({ target: { value: valor, selectionStart: valor.length, setSelectionRange() {} }, currentTarget: { value: valor } }))
+  await assentar()
+}
+const salvar = async () => {
+  const formulario = todos(documento.body, (n) => n.localName === 'form').at(0)
+  flushSync(() => propsDe(formulario).onSubmit({ preventDefault() {} }))
+  await assentar()
+}
+
+// #917: a chave é do formulário aberto; sem resposta, repetir leva a mesma, mesmo mudando o custo ou demorando.
+const JA_SALVO = 'O envio anterior já foi salvo com outros dados. Feche e confira antes de criar outro.'
+const respostasDaCorrida = [erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(422, JA_SALVO), erroDaApi(0, 'Sem conexão com o EasyStok.')]
+api = novaApi({ respostas: { registrarCorrida: () => { const erro = respostasDaCorrida.shift(); if (erro) throw erro; return {} } } })
+await confere('10. corrida sem resposta pode ser repetida sem duplicar: uma chave por formulário aberto', {}, async (t) => {
+  const envio = () => api.chamadas.filter((c) => c.rota === 'registrarCorrida').at(-1).args
+  const chave = () => envio()[2]
+  await t.clicar('Registrar corrida')
+  await custo('18,90')
+  await salvar()
+  const primeira = chave()
+  assert.ok(primeira, 'a corrida leva chave')
+  assert.deepEqual(Object.keys(envio()[1]), ['provedor', 'custoCentavos', 'motorista'], 'a chave não entra no corpo')
+  assert.match(t.texto(), /Não deu para saber se a corrida foi registrada\. Pode tentar de novo: não vai duplicar\./)
+  assert.doesNotMatch(t.texto(), /Confira/)
+  await custo('21,50')
+  await salvar()
+  assert.equal(chave(), primeira, 'mudou o custo, mesma chave')
+  await t.andar(3 * 60 * 1000)
+  await salvar()
+  assert.equal(chave(), primeira, 'depois de 2 minutos, mesma chave')
+  await salvar()
+  assert.equal(chave(), primeira)
+  assert.ok(t.texto().includes(JA_SALVO))
+  await t.clicar('Cancelar')
+  assert.ok(t.texto().includes(JA_SALVO), 'o servidor já disse que salvou: não há mais dúvida')
+  assert.doesNotMatch(t.texto(), /Não deu para saber/)
+  await t.clicar('Registrar corrida')
+  await custo('21,50')
+  await salvar()
+  assert.notEqual(chave(), primeira, 'formulário novo, chave nova')
+  assert.match(t.texto(), /não vai duplicar/)
+  await t.clicar('Cancelar')
+  assert.match(t.texto(), /Não deu para saber se a corrida foi registrada\. Confira na lista antes de repetir\./)
+  await t.clicar('Registrar corrida')
+  assert.doesNotMatch(t.texto(), /não vai duplicar/, 'a promessa é da chave que foi embora com o formulário')
+})
+
+// #917: a internet que derrubou a resposta derruba também a releitura. "Confira na lista" só vale com a lista
+// relida ao cancelar, com a falha de leitura à vista e sem a recusa da repetição apagar a dúvida.
+const AINDA_ENVIANDO = 'O envio anterior ainda não terminou. Espere um pouco e tente de novo.'
+const recusas = [erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(409, AINDA_ENVIANDO)]
+let semRede = false
+api = novaApi({
+  corridas: [{ id: 'm1', origem: 'Manual', provedor: 'Uber', custoCentavos: 900 }],
+  respostas: {
+    registrarCorrida: () => { throw recusas.shift() },
+    listarCorridas: (a) => { if (semRede) throw erroDaApi(0, 'Sem conexão com o EasyStok.'); return structuredClone(a.corridas) },
+  },
+})
+await confere('10b. sem resposta, cancelar relê a lista e a tela diz quando ela não carregou', {}, async (t) => {
+  await t.clicar('Registrar corrida')
+  await custo('21,50')
+  semRede = true
+  await salvar()
+  assert.match(t.texto(), /As corridas não carregaram/, 'a lista na tela é a de antes da queda')
+  assert.equal(t.botoes('Tentar de novo').length, 0, 'ao lado de "Pode tentar de novo", o botão que só relê diz o que faz')
+  assert.equal(t.botoes('Reler a lista').length, 1)
+  await salvar()
+  assert.ok(t.texto().includes(AINDA_ENVIANDO))
+  semRede = false
+  api.corridas = [...api.corridas, { id: 'm2', origem: 'Manual', provedor: 'Uber', custoCentavos: 2150 }]
+  await t.clicar('Cancelar')
+  assert.match(t.texto(), /Confira na lista antes de repetir\./)
+  assert.match(t.texto(), /21,50/, 'a corrida que ficou gravada aparece')
+  assert.doesNotMatch(t.texto(), /não carregaram/)
+  api.corridas = [...api.corridas, { id: 'm3', origem: 'Manual', provedor: 'Uber', custoCentavos: 3275 }]
+  await t.clicar('Registrar corrida')
+  assert.match(t.texto(), /32,75/, 'o envio que ainda processava no Cancelar aparece antes de anotar outra')
+})
 
 console.log(`\n${passou} verificações passaram.`)
 assert.deepEqual(falhas, [], `falharam: ${falhas.join('; ')}`)
