@@ -4,6 +4,7 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
@@ -28,7 +29,7 @@ public class ContaReceberDoPedidoComBaixaTests
         public List<CobrancaPixObsoleta> PixARemover { get; } = [];
 
         public Task AjustarAsync() =>
-            ContaReceberDoPedido.AjustarAoSaldoAsync(Contas, null, Pedido, Usuario, PixARemover, CancellationToken.None);
+            ContaReceberDoPedido.AjustarAoSaldoAsync(Contas, SaldoComBaixaDaConta.SemEstorno(), Pedido, Usuario, PixARemover, CancellationToken.None);
 
         /// <summary>O saldo de verdade (#3802): a conta cobra o do pedido sem a própria baixa, que o domínio já desconta por TotalRecebido.</summary>
         public Task AjustarComSaldoRealAsync()
@@ -64,7 +65,7 @@ public class ContaReceberDoPedidoComBaixaTests
             var uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
 
             (await new EstornarPagamentoParcelaReceberUseCase(Contas, caixa, uow,
-                    NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos, saldos: null,
+                    NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, SaldoComBaixaDaConta.SemEstorno(pedidos, contas: Contas), pedidos,
                     efi is null ? null : RemocaoCobrancaPixTeste.Criar(efi))
                 .ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(Empresa, parcela.Id, parcela.Pagamentos.Last().Id, "Baixa em dobro", Usuario)))
                 .Should().BeTrue();
@@ -206,7 +207,7 @@ public class ContaReceberDoPedidoComBaixaTests
     }
 
     private static Task<bool> Chamar(Cenario c) =>
-        ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, null, c.Pedido, Usuario, c.PixARemover, CancellationToken.None);
+        ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, SaldoComBaixaDaConta.SemEstorno(), c.Pedido, Usuario, c.PixARemover, CancellationToken.None);
 
     /// <summary>#3881: a devolucao zera o excedente; o excedente novo de mesmo valor tem de avisar de novo.</summary>
     [Fact]
@@ -346,7 +347,7 @@ public class ContaReceberDoPedidoComBaixaTests
         c.Pedido.Total = Dinheiro.FromDecimal(130m);
 
         var gerar = new GerarContaReceberDePedidoUseCase(c.Contas, null!, null!, null!,
-            NullLogger<GerarContaReceberDePedidoUseCase>.Instance, uow: Substitute.For<IUnitOfWork>());
+            NullLogger<GerarContaReceberDePedidoUseCase>.Instance, SaldoComBaixaDaConta.SemEstorno(), uow: Substitute.For<IUnitOfWork>());
         c.Eventos.Clear();
         await gerar.ExecuteAsync(new GerarContaReceberDePedidoCommand(Empresa, c.Pedido, Usuario));
 
@@ -363,7 +364,7 @@ public class ContaReceberDoPedidoComBaixaTests
         var (efi, uow) = (EfiComCobrancaAtiva("cr-qr-100"), Substitute.For<IUnitOfWork>());
 
         await new GerarContaReceberDePedidoUseCase(c.Contas, null!, null!, null!, NullLogger<GerarContaReceberDePedidoUseCase>.Instance,
-                uow: uow, remocaoPix: new(() => RemocaoCobrancaPixTeste.Criar(efi)))
+                SaldoComBaixaDaConta.SemEstorno(), uow: uow, remocaoPix: new(() => RemocaoCobrancaPixTeste.Criar(efi)))
             .ExecuteAsync(new GerarContaReceberDePedidoCommand(Empresa, c.Pedido, Usuario));
 
         c.Conta.Pendente.Should().Be(30m);
@@ -466,7 +467,7 @@ public class ContaReceberDoPedidoComBaixaTests
         var c = Montar(baixa: 40m);
         c.Pedido.Status = "cancelado";
 
-        await ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, null, c.Pedido, Usuario, c.PixARemover, CancellationToken.None);
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, SaldoComBaixaDaConta.SemEstorno(), c.Pedido, Usuario, c.PixARemover, CancellationToken.None);
 
         var descricao = c.Eventos.Should().ContainSingle().Subject.Descricao!;
         descricao.Should().NotContain("Motivo do cancelamento").And.NotContain("a mais").And.NotContain("Pedido cancelado");
@@ -479,7 +480,7 @@ public class ContaReceberDoPedidoComBaixaTests
         var c = Montar(baixa: 40m);
         c.Pedido.Status = "cancelado";
 
-        await ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, null, c.Pedido, Usuario, c.PixARemover, CancellationToken.None, new string('m', 500));
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, SaldoComBaixaDaConta.SemEstorno(), c.Pedido, Usuario, c.PixARemover, CancellationToken.None, new string('m', 500));
 
         c.Eventos.Should().ContainSingle().Which.Descricao!.Length.Should().BeLessThanOrEqualTo(ContaFinanceiraEvento.DescricaoMaxLength);
     }

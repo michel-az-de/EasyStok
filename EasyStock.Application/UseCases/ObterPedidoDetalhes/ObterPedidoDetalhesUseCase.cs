@@ -5,7 +5,7 @@ namespace EasyStock.Application.UseCases.ObterPedidoDetalhes;
 
 public sealed record ObterPedidoDetalhesQuery(Guid EmpresaId, Guid Id, int MaxEventos = 200);
 
-public class ObterPedidoDetalhesUseCase(IPedidoRepository repo, EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido? saldos = null)
+public class ObterPedidoDetalhesUseCase(IPedidoRepository repo, EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido saldos)
 {
     public async Task<PedidoDetalheResult?> ExecuteAsync(ObterPedidoDetalhesQuery q, CancellationToken ct = default)
     {
@@ -18,9 +18,7 @@ public class ObterPedidoDetalhesUseCase(IPedidoRepository repo, EasyStock.Applic
         var eventos = await repo.GetEventosAsync(p.Id, q.MaxEventos);
 
         // E4 L1 (#3076): o que falta receber pela conta da baixa (cupom e estorno; zero no quitado do histórico).
-        var pedido = CriarPedidoUseCase.Map(p);
-        if (saldos is not null)
-            pedido = pedido with { AReceber = await saldos.AReceberAsync(p, ct) };
+        var pedido = CriarPedidoUseCase.Map(p) with { AReceber = await saldos.AReceberAsync(p, ct) };
 
         return new PedidoDetalheResult(
             pedido,

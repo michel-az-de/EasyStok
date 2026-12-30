@@ -37,6 +37,13 @@ public class ResumoPedidosUseCaseTests
     }
 
     [Fact]
+    public async Task MeioCentavoDoTicketSobeComoNoPainel()
+    {
+        _consulta.ResumirAsync(Arg.Any<FiltroDosPedidos>(), Agora, Arg.Any<CancellationToken>()).Returns(Resumo(vendas: 2, vendido: 100.01m));
+        (await Caso().ExecuteAsync(new ResumoPedidosQuery(_empresa))).TicketMedio.Should().Be(50.01m);
+    }
+
+    [Fact]
     public async Task SemVendaOTicketEZero()
     {
         _consulta.ResumirAsync(Arg.Any<FiltroDosPedidos>(), Agora, Arg.Any<CancellationToken>()).Returns(Resumo(vendas: 0, vendido: 0m));

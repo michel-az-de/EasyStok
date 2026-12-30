@@ -76,10 +76,18 @@ export function useRelacionamentoCliente(clienteId, contexto) {
   }
 }
 
+// #4133: quem salvou pode ter saído da tela e voltado antes da resposta. A lista que está à vista é outra, e também relê.
+const releituras = new EventTarget()
+export const relerListas = (tela) => releituras.dispatchEvent(new Event(tela))
 export function useListaCadastros(tela, filtros, contexto, habilitada = true) {
   const [resultado, definir] = useState({ itens: [], total: 0, carregando: true, erro: null })
-  const [revisao, recarregar] = useState(0)
+  const [revisao, reler] = useState(0)
   const { busca, pagina, filtro, relacionamento, ordem = '', atencao = '' } = filtros
+  useEffect(() => {
+    const ouvir = () => reler(r => r + 1)
+    releituras.addEventListener(tela, ouvir)
+    return () => releituras.removeEventListener(tela, ouvir)
+  }, [tela])
   useEffect(() => {
     if (!habilitada) { definir({ itens: [], total: 0, carregando: false, erro: null }); return undefined }
     const abortar = new AbortController()
@@ -91,7 +99,7 @@ export function useListaCadastros(tela, filtros, contexto, habilitada = true) {
     ), busca ? 250 : 0)
     return () => { clearTimeout(timer); abortar.abort() }
   }, [tela, busca, pagina, filtro, relacionamento, ordem, atencao, contexto.empresaId, contexto.identidade, revisao, habilitada])
-  return { ...resultado, revisao, recarregar: () => recarregar(r => r + 1) }
+  return { ...resultado, revisao, recarregar: () => reler(r => r + 1) }
 }
 
 // #3299: o desempenho acompanha a lista de produtos e recarrega com ela (`revisao`). Falha só nos números: a lista segue.

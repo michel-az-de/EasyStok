@@ -30,7 +30,7 @@ export const PAPEL_PADRAO = {
 // Perfil = a impressora do aparelho (#1756). Cada impressora dedicada só tem um papel; "sistema"
 // deixa a escolha para o diálogo e aceita qualquer papel. O `rotulo` é o que fica no histórico.
 export const PERFIS_IMPRESSAO = [
-  { valor: 'sistema', rotulo: 'Escolher no diálogo do sistema', papeis: PAPEIS.map((p) => p.valor) },
+  { valor: 'sistema', rotulo: 'Escolher na hora de imprimir', papeis: PAPEIS.map((p) => p.valor) },
   { valor: 'hp-a4', rotulo: 'HP · folha A4', papeis: ['a4'] },
   { valor: 'hp-a5', rotulo: 'HP · folha A5', papeis: ['a5'] },
   { valor: 'termica-80', rotulo: 'Térmica · bobina 80 mm', papeis: ['cupom-80'] },

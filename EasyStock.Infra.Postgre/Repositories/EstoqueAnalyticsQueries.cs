@@ -1,5 +1,6 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using Microsoft.Extensions.Caching.Distributed;
 using System.Text.Json;
@@ -86,7 +87,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
             QuantidadeAtual: x.Quantidade,
             DataValidade: x.DataValidade,
             DiasAteVencimento: Math.Max(0, (x.DataValidade.Date - hoje).Days),
-            ValorEmRisco: Math.Round(x.Quantidade * x.Custo, 2)))
+            ValorEmRisco: Dinheiro.Arredondar(x.Quantidade * x.Custo)))
             .ToList();
 
         await SetCachedAsync(cacheKey, (items, totalCount), ValidadeTtl);
@@ -138,7 +139,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
             QuantidadeAtual: x.Quantidade,
             UltimaMovimentacaoEm: x.UltimaMovimentacaoEm,
             DiasSemMovimentacao: (int)(hoje - (x.UltimaMovimentacaoEm ?? x.EntradaEm)).TotalDays,
-            ValorParado: Math.Round(x.Quantidade * x.Custo, 2)))
+            ValorParado: Dinheiro.Arredondar(x.Quantidade * x.Custo)))
             .ToList();
 
         await SetCachedAsync(cacheKey, (items, totalCount), ParadosTtl);
@@ -193,7 +194,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
                 Ano: item.Ano,
                 Mes: item.Mes,
                 TotalSaidas: item.TotalSaidas,
-                ValorTotal: Math.Round(item.ValorTotal, 2),
+                ValorTotal: Dinheiro.Arredondar(item.ValorTotal),
                 MediaMovelTresMeses: Math.Round(media, 2));
         }).ToList();
 

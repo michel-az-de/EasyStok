@@ -21,7 +21,7 @@ import css from './entregasApi.module.css'
 export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null }) {
   const {
     corridas, conectada, erro, erroLeitura, enviando, atualizadaEm, semResposta, recarregar, atualizarAgora,
-    registrar, corrigir, cotar, chamar, cancelar, gorjeta, liberar,
+    registrar, fecharRegistro, corrigir, cotar, chamar, cancelar, gorjeta, liberar,
   } = useCorridasDaViagem(viagem.id)
   // null = fechado; { id: null, ... } = corrida nova; { id, ... } = corrigindo.
   const [form, setForm] = useState(null)
@@ -32,8 +32,13 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
   // #2792: sem `maxLength`; o motorista passa de 120 e o Salvar fica parado, com a frase no campo.
   const motoristaLongo = form ? algumPassaDoLimite([form.motorista, 120]) : false
 
-  const abrirNova = () => { setAviso(null); setForm({ id: null, empresa: empresaPadraoDaCorrida(viagem, entregadores), custo: '', motorista: '' }) }
-  const abrirCorrecao = (corrida) => { setAviso(null); setForm({ id: corrida.id, ...formularioDaCorrida(corrida) }) }
+  const trocarFormulario = (novo) => { setAviso(null); fecharRegistro(); setForm(novo) }
+  // Relê antes de anotar outra: o envio que ainda processava no Cancelar pode ter entrado depois.
+  const abrirNova = () => {
+    trocarFormulario({ id: null, chave: crypto.randomUUID(), empresa: empresaPadraoDaCorrida(viagem, entregadores), custo: '', motorista: '' })
+    recarregar()
+  }
+  const abrirCorrecao = (corrida) => trocarFormulario({ id: corrida.id, ...formularioDaCorrida(corrida) })
   const salvar = (e) => {
     e.preventDefault()
     if (motoristaLongo) return
@@ -42,7 +47,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
     const corpo = corpoCorrida(form)
     const envio = form.id
       ? corrigir(form.id, { custoCentavos: corpo.custoCentavos, motorista: corpo.motorista })
-      : registrar(corpo)
+      : registrar(corpo, form.chave)
     envio.then((ok) => { if (ok) setForm(null) })
   }
 
@@ -50,10 +55,10 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
   const motivo = corridas === null ? null : motivoSemChamada(viagem, corridas, conectada, pedido)
   return (
     <section className={css.secao} aria-label="Corridas desta viagem">
-      {erroLeitura && corridas === null && (
+      {erroLeitura && (
         <div className={css.linha} role="alert">
           <span className={`${css.erroCampo} ${css.cresce}`}>{erroLeitura}</span>
-          <Botao variante="secundario" icone="refresh-cw" onClick={recarregar}>Tentar de novo</Botao>
+          <Botao variante="secundario" icone="refresh-cw" onClick={recarregar}>{corridas === null ? 'Tentar de novo' : 'Reler a lista'}</Botao>
         </div>
       )}
       {(corridas ?? []).length > 0 && (
@@ -85,7 +90,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
           <CampoTexto rotulo="Motorista (opcional)" limite={120} {...campo('motorista')} />
           <div className={css.linha}>
             <Botao tipo="submit" variante="primario" disabled={travado || motoristaLongo} motivo={motoristaLongo ? 'Encurte o nome do motorista para salvar.' : undefined}>{form.id ? 'Salvar correção' : 'Salvar corrida'}</Botao>
-            <Botao variante="texto" disabled={travado} onClick={() => { setForm(null); setAviso(null) }}>Cancelar</Botao>
+            <Botao variante="texto" disabled={travado} onClick={() => trocarFormulario(null)}>Cancelar</Botao>
           </div>
           {aviso && <p className={css.erroCampo} role="alert">{aviso}</p>}
         </form>

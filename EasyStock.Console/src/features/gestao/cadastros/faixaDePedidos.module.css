@@ -31,6 +31,12 @@
 @media (max-width: 1100px), (max-height: 760px) {
   .resumoMovel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-1) var(--e-3); min-height: var(--toque); padding: var(--e-2) var(--e-3); border: 1px solid var(--linha); border-radius: var(--r-2); background: var(--elevado); font-size: var(--t-apoio); font-variant-numeric: tabular-nums; cursor: pointer; }
   .resumoMovel .perigo { color: var(--erro); font-weight: 600; }
+  .atalho { min-height: var(--toque); margin-block: calc(-1 * var(--e-2)); padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+  /* O alvo passa do texto; o destaque fica só no texto para não cobrir a linha de cima. */
+  .atalho span { padding: 0 var(--e-2); border: 1px solid transparent; border-radius: var(--r-1); text-decoration: underline; text-underline-offset: 3px; }
+  .atalho:focus-visible { outline: none; }
+  .atalho:focus-visible span { outline: var(--anel-foco); outline-offset: 1px; }
+  .resumoMovel .atalho[aria-pressed='true'] span { border-color: var(--marca); background: var(--marca-claro); color: var(--tinta); }
   .abrir { display: inline-flex; align-items: center; gap: var(--e-1); margin-left: auto; color: var(--marca); font-weight: 600; }
   .detalhes[open] .resumoMovel { margin-bottom: var(--e-2); }
 }

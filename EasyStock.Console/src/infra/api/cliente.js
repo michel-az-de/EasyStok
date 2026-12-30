@@ -92,7 +92,7 @@ const RECURSO_NAO_ENCONTRADO = /^Recurso n[aã]o encontrado\.?$/
 // #4124: o que a API escreve para quem programa, dito para quem está na loja.
 const MENSAGEM_POR_CODIGO = {
   IDEMPOTENCY_IN_FLIGHT: 'O envio anterior ainda não terminou. Espere um pouco e tente de novo.',
-  IDEMPOTENCY_PAYLOAD_MISMATCH: 'Este envio já foi feito com outros dados. Confira antes de salvar de novo.',
+  IDEMPOTENCY_PAYLOAD_MISMATCH: 'O envio anterior já foi salvo com outros dados. Feche e confira antes de criar outro.',
 }
 // Página de erro do servidor da frente (Caddy, nginx) no lugar do corpo da API: ela nem respondeu.
 const FORA_DO_AR = new Set([502, 503, 504])

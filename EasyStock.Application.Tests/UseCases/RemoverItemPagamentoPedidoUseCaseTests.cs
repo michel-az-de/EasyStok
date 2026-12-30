@@ -1,3 +1,4 @@
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -33,7 +34,7 @@ public class RemoverItemPagamentoPedidoUseCaseTests
                 Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(),
                 Microsoft.Extensions.Options.Options.Create(new PedidoEstoqueOptions()),
                 Substitute.For<ILogger<PedidoEstoqueIntegrationService>>()),
-            _uow, Substitute.For<ILogger<RemoverItemPedidoUseCase>>());
+            _uow, Substitute.For<ILogger<RemoverItemPedidoUseCase>>(), SaldoComBaixaDaConta.SemEstorno(_repo));
     private RemoverPagamentoPedidoUseCase PagUC() =>
         new(_repo, _cobrancas, _uow,
             Substitute.For<ILogger<RemoverPagamentoPedidoUseCase>>(), QuitacaoPedidoTeste.Criar(_repo), _caixa);

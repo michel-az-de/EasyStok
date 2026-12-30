@@ -627,6 +627,49 @@ public class ProcessarRecebimentoPedidoFornecedorUseCaseTests
         await _publicador.DidNotReceive().PublicarAsync(Arg.Any<PedidoFornecedorRecebido>());
     }
 
+    // #4145: a trava vem antes da leitura; sem ela dois recebimentos decidem pelo mesmo estado antigo.
+    [Fact]
+    public async Task ExecuteAsync_TravaOPedidoAntesDeLer()
+    {
+        var (pedido, item) = PedidoAbertoComUmItem(10m);
+
+        await _useCase.ExecuteAsync(new ProcessarRecebimentoPedidoFornecedorCommand(
+            pedido.Id, _empresaId, null, new Dictionary<Guid, decimal> { { item.Id, 10m } }));
+
+        Received.InOrder(() =>
+        {
+            _pedidoRepository.TravarAsync(_empresaId, pedido.Id, Arg.Any<CancellationToken>());
+            _pedidoRepository.GetByIdWithItensAsync(pedido.Id, Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Theory]
+    [InlineData(StatusPedidoFornecedor.RecebidoParcial, "*recebimento parcial*")]
+    [InlineData(StatusPedidoFornecedor.Recebido, "Pedido já foi recebido.")]
+    public async Task ExecuteAsync_ExigirAberto_RecusaPedidoQueJaComecou(StatusPedidoFornecedor status, string recusa)
+    {
+        var (pedido, item) = PedidoAbertoComUmItem(10m);
+        pedido.Status = status;
+
+        await FluentActions.Invoking(() => _useCase.ExecuteAsync(new ProcessarRecebimentoPedidoFornecedorCommand(
+                pedido.Id, _empresaId, null, new Dictionary<Guid, decimal> { { item.Id, 10m } }, ExigirAberto: true)))
+            .Should().ThrowAsync<RegraDeDominioVioladaException>().WithMessage(recusa);
+
+        await _entradaUseCase.DidNotReceive().ExecuteAsync(Arg.Any<RegistrarEntradaEstoqueCommand>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ComRastreio_GravaJuntoComOStatus()
+    {
+        var (pedido, item) = PedidoAbertoComUmItem(10m);
+
+        await _useCase.ExecuteAsync(new ProcessarRecebimentoPedidoFornecedorCommand(
+            pedido.Id, _empresaId, null, new Dictionary<Guid, decimal> { { item.Id, 10m } }, Tracking: "BR123"));
+
+        pedido.Status.Should().Be(StatusPedidoFornecedor.Recebido);
+        pedido.Tracking.Should().Be("BR123");
+    }
+
     [Fact]
     public async Task ExecuteAsync_QuantidadeFracionada_EntraNoEstoqueComoDecimal()
     {

@@ -2,6 +2,9 @@ namespace EasyStock.Application.Ports.Output.Persistence;
 
 public interface IPedidoFornecedorRepository
 {
+    /// <summary>Trava a linha do pedido até o fim da transação atual e recarrega o pedido e os itens já em memória (#4145).</summary>
+    Task TravarAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default);
+
     Task<PedidoFornecedor?> GetByIdAsync(Guid id);
     Task<PedidoFornecedor?> GetByIdWithItensAsync(Guid id, CancellationToken ct = default);
     Task AddAsync(PedidoFornecedor pedido);

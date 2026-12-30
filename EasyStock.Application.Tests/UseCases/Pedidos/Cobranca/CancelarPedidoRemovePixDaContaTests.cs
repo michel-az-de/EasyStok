@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
@@ -50,9 +51,9 @@ public class CancelarPedidoRemovePixDaContaTests
                 Substitute.For<IMovimentacaoEstoqueRepository>(), F.Publicador, Options.Create(new PedidoEstoqueOptions()),
                 NullLogger<PedidoEstoqueIntegrationService>.Instance);
             return new CancelarPedidoUseCase(F.PedidoRepo, estoque,
-                new EfeitosCancelamentoPedido(Contas, F.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance),
+                new EfeitosCancelamentoPedido(Contas, F.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno(contas: Contas)),
                 F.Uow, NullLogger<CancelarPedidoUseCase>.Instance, F.CobrancaRepo, F.Publicador, F.OperacaoEventos,
-                remocaoPix: new Lazy<RemocaoCobrancaPix>(() => RemocaoCobrancaPixTeste.Criar(Pix)));
+                SaldoComBaixaDaConta.SemEstorno(), remocaoPix: new Lazy<RemocaoCobrancaPix>(() => RemocaoCobrancaPixTeste.Criar(Pix)));
         }
     }
 

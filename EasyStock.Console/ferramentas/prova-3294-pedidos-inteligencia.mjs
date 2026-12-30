@@ -119,7 +119,7 @@ for (const largura of [1920, 1440, 390]) {
         const topoDaLista = await page.locator('tbody tr').first().boundingBox()
         assert.ok(topoDaLista && topoDaLista.y < 844, `primeira linha em y=${topoDaLista?.y}, fora da primeira tela`)
         await page.screenshot({ path: `${pasta}/${rotulo}-390-recolhida.png` })
-        await faixa.locator('summary').click()
+        await faixa.getByText('Ver tudo').click()
       }
       await faixa.getByText('R$ 9.842,50', { exact: true }).waitFor()
       await faixa.getByText('R$ 83,41').first().waitFor()

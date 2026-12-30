@@ -1,6 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Domain.Sales;
 using EasyStock.Domain.ValueObjects;
@@ -68,7 +69,7 @@ public class CancelarPedidoDevolveEstoqueTests
         var estoque = new PedidoEstoqueIntegrationService(itemRepo, movRepo, f.Publicador, Options.Create(new PedidoEstoqueOptions()),
             NullLogger<PedidoEstoqueIntegrationService>.Instance);
         return new CancelarPedidoUseCase(f.PedidoRepo, estoque,
-            new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance),
-            f.Uow, NullLogger<CancelarPedidoUseCase>.Instance, f.CobrancaRepo, f.Publicador, f.OperacaoEventos);
+            new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno()),
+            f.Uow, NullLogger<CancelarPedidoUseCase>.Instance, f.CobrancaRepo, f.Publicador, f.OperacaoEventos, SaldoComBaixaDaConta.SemEstorno());
     }
 }

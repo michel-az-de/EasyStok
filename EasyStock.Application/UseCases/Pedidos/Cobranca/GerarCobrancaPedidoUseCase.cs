@@ -8,6 +8,7 @@ using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Exceptions.Storefront;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Domain.ValueObjects.Pix;
 
 namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
@@ -81,7 +82,7 @@ public sealed class GerarCobrancaPedidoUseCase(
     IUnitOfWork unitOfWork,
     TimeProvider relogio,
     ILogger<GerarCobrancaPedidoUseCase> logger,
-    SaldoFinanceiroPedido? saldoFinanceiro = null,
+    SaldoFinanceiroPedido saldoFinanceiro,
     IConversaRepository? conversaRepository = null,
     ILojaRepository? lojas = null)
 {
@@ -220,8 +221,7 @@ public sealed class GerarCobrancaPedidoUseCase(
                 "Pedido cancelado ou entregue não recebe cobrança.");
         // Mesma conta da confirmação (#1289): com os pagamentos cobrindo o total, o webhook trataria
         // o pagamento deste link como duplicado e o devolveria sozinho.
-        var alocado = saldoFinanceiro is not null
-            ? (await saldoFinanceiro.ConsultarAsync(pedido, ct)).Alocado : pedido.TotalPago;
+        var alocado = (await saldoFinanceiro.ConsultarAsync(pedido, ct)).Alocado;
         if (pedido.Total.Valor > 0m && alocado >= pedido.Total.Valor)
             throw new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.PedidoJaPago, "Pedido já pago.");
 
@@ -357,7 +357,7 @@ public sealed class GerarCobrancaPedidoUseCase(
         if (item.Quantidade == decimal.Truncate(item.Quantidade))
             return new PreferenceItemCommand(titulo, (int)item.Quantidade, item.PrecoUnitario);
 
-        var subtotal = Math.Round(item.Quantidade * item.PrecoUnitario, 2, MidpointRounding.AwayFromZero);
+        var subtotal = Dinheiro.Arredondar(item.Quantidade * item.PrecoUnitario);
         return new PreferenceItemCommand(titulo, 1, subtotal);
     }
 

@@ -242,13 +242,13 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         var pedidos = new PedidoRepository(db);
         var cobrancas = new CobrancaPedidoRepository(db);
 
-        var consulta = await new ConsultarEstornosManuaisUseCase(pedidos, cobrancas).ExecuteAsync(empresaId, pedido.Id);
+        var consulta = await new ConsultarEstornosManuaisUseCase(pedidos, cobrancas, SaldoDeTeste.Real(db)).ExecuteAsync(empresaId, pedido.Id);
         var pedidoCompleto = await pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id);
         pedidoCompleto!.Pagamentos.Should().ContainSingle("o pagamento do iFood está no pedido");
         consulta.Pagamentos.Should().ContainSingle().Which.Should().Match<PagamentoParaDevolucao>(p => !p.Manual && p.Disponivel == 0m);
         consulta.ADevolver.Should().Be(0m, "quem devolve é o iFood");
 
-        var registrar = () => new RegistrarEstornoManualUseCase(pedidos, cobrancas, new CaixaRepository(db), db, TimeProvider.System)
+        var registrar = () => new RegistrarEstornoManualUseCase(pedidos, cobrancas, new CaixaRepository(db), db, TimeProvider.System, SaldoDeTeste.Real(db))
             .ExecuteAsync(new RegistrarEstornoManualInput(empresaId, pedido.Id, Guid.NewGuid(), pagamento.Id, 50m, "dinheiro",
                 "Desistência", null, true, Guid.NewGuid(), "Dona teste", NivelAcesso.Admin));
         (await registrar.Should().ThrowAsync<CobrancaPedidoConflitoException>()).Which.Codigo.Should().Be("estorno_ifood");

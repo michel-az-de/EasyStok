@@ -1,6 +1,7 @@
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.RegistrarPagamentoPedido;
 using EasyStock.Domain.Financeiro;
 using EasyStock.TestHelpers;
@@ -19,7 +20,7 @@ public class RegistrarPagamentoIfoodTests
 
     private RegistrarPagamentoPedidoUseCase Caso() =>
         new(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
-            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_repo));
+            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo));
 
     private Pedido NovoPedido(Guid empresaId)
     {

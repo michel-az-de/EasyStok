@@ -41,18 +41,14 @@ public class RegistrarPagamentoParcelaReceberUseCase(
         var conta = parcela.ContaReceber
                     ?? throw new UseCaseValidationException("Parcela orfa (sem conta).");
 
-        if (!string.IsNullOrWhiteSpace(cmd.GatewayTransactionId))
-        {
-            var existente = parcela.Pagamentos.FirstOrDefault(p =>
-                p.GatewayProvedor == cmd.GatewayProvedor &&
-                p.GatewayTransactionId == cmd.GatewayTransactionId &&
-                p.Status == StatusPagamentoParcela.Confirmado);
-            if (existente is not null)
-                return new RegistrarPagamentoResult(
-                    existente.Id, parcela.Id, conta.Id,
-                    parcela.Status.ToString(), conta.Status.ToString(),
-                    parcela.ValorPago, parcela.Saldo, existente.MovimentoCaixaId);
-        }
+        PagamentoParcela? JaRegistrada() =>
+            parcela.Pagamentos.ComReferencia(cmd.GatewayProvedor, cmd.GatewayTransactionId, valor, metodo,
+                cmd.DataPagamento.HasValue ? dataPagamento : null);
+        RegistrarPagamentoResult Resultado(PagamentoParcela p) => new(
+            p.Id, parcela.Id, conta.Id, parcela.Status.ToString(), conta.Status.ToString(),
+            parcela.ValorPago, parcela.Saldo, p.MovimentoCaixaId);
+
+        if (JaRegistrada() is { } registrada) return Resultado(registrada);
 
         try
         {
@@ -67,6 +63,7 @@ public class RegistrarPagamentoParcelaReceberUseCase(
                 // #3759: igual ao lado Pagar. Relê atrás da trava e valida de novo: a segunda baixa recusa com
                 // "conta paga" (400) em vez de depender só do token de concorrência (409).
                 await contaRepo.RecarregarContaAsync(conta, tx);
+                if (JaRegistrada() is { } repetida) return Resultado(repetida);
                 conta.GarantirAceitaPagamento();
 
                 var pagamento = PagamentoParcela.CriarConfirmado(
@@ -108,10 +105,7 @@ public class RegistrarPagamentoParcelaReceberUseCase(
                 logger.LogInformation("Recebimento {PagId} registrado em parcela {ParcId} (CR={ContaId}). Caixa={MovId}",
                     pagamento.Id, parcela.Id, conta.Id, mov.Id);
 
-                return new RegistrarPagamentoResult(
-                    pagamento.Id, parcela.Id, conta.Id,
-                    parcela.Status.ToString(), conta.Status.ToString(),
-                    parcela.ValorPago, parcela.Saldo, mov.Id);
+                return Resultado(pagamento);
             }, ct);
             // Depois do commit e sem o token da requisição: a baixa já está gravada.
             if (quitado is not null) await quitacao!.Value.PublicarAsync(conta.EmpresaId, quitado, CancellationToken.None);

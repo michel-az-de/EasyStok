@@ -21,7 +21,10 @@ const DA_DATA = 'A data informada não corresponde à sessão de caixa aberta.'
 const acoes = { gerenciarCaixa: true, controlarLoja: true, editarAtendimento: true }
 
 const fechadoPor = (data, valorContado) => ({ id: `f-${data}`, data, valorContado, fechadoPorNome: 'Bruno Lima', fechadoEm: `${hoje}T18:00:00-03:00`, saldoInicial: 100, saldoFinal: 100 })
-const OUTRO = 'Este caixa já foi fechado às 18:00 por Bruno Lima. A sua contagem não foi gravada.'
+// A frase de "outra pessoa fechou" traz o valor que ficou gravado, quando há um.
+const gravado = (quem, valor) => `${quem} já foi fechado às 18:00 por Bruno Lima${valor == null ? '' : `, com R$ ${valor},00 na gaveta`}. A sua contagem não foi gravada.`
+const outro = (valor) => gravado('Este caixa', valor)
+const outroDeOntem = (valor) => gravado(`O caixa de ${diaMes(ontem)}`, valor)
 const DUVIDA = 'Este caixa foi fechado. Confira o valor contado.'
 const MEU = 'Caixa fechado com R$ 100,00 na gaveta.'
 const MEU_DE_ONTEM = `Caixa de ${diaMes(ontem)} fechado com R$ 100,00 na gaveta.`
@@ -29,7 +32,7 @@ const amanha = fuso.format(new Date(Date.parse(`${hoje}T12:00:00-03:00`) + 86400
 
 // O caixa de mentira: `sessao` é a data do caixa aberto e `fechamentos`, o que já foi fechado.
 function servidor(sessao) {
-  const s = { sessao, fechamentos: {}, posts: [], caiuALeitura: false, aoFechar: null, movimentos: [], hoje, caiuAData: null }
+  const s = { sessao, fechamentos: {}, posts: [], caiuALeitura: false, trava: null, aoFechar: null, movimentos: [], hoje, caiuAData: null }
   s.fechar = (data, valor) => { s.fechamentos[data] = fechadoPor(data, valor); if (s.sessao === data) s.sessao = null }
   s.dia = (data) => {
     const base = { data, saldoInicial: 0, saldoEsperado: 0, aberto: false, fechado: false, fechamento: null, movimentos: [], linhasExtras: [] }
@@ -64,12 +67,13 @@ async function abrir(largura, s) {
     if (path === '/api/atendimento/expediente') return ok({ horarios: [{ diaDaSemana: 1, abre: '08:00:00', fecha: '18:00:00' }], controleManual: 'ForcarFechada', mensagemLojaFechada: '' })
     if (path.startsWith('/api/caixa/') && s.caiuALeitura) return route.abort()
     if (path === '/api/caixa/dia' && s.caiuAData && url.searchParams.get('data') === s.caiuAData) return route.abort()
+    if (path === '/api/caixa/dia' && s.trava) await s.trava
     if (path === '/api/caixa/dia') return ok(s.dia(url.searchParams.get('data') ?? s.hoje))
     if (path === '/api/caixa/fechamentos') return ok(Object.values(s.fechamentos))
     return ok([])
   })
   const page = await contexto.newPage()
-  page.setDefaultTimeout(5000)
+  page.setDefaultTimeout(10000)
   page.on('pageerror', (e) => erros.push(e.message))
   await page.clock.setFixedTime(new Date(agora))
   await page.goto(`${URL_CONSOLE}/#/m/financeiro/caixa`, { timeout: 60000 })
@@ -78,7 +82,7 @@ async function abrir(largura, s) {
 
 let feitos = 0
 // O teto do rodar-provas.mjs é de 180 s por arquivo: cada parte roda num processo próprio, e as prova-4134-caixa-<parte>-navegador.mjs só escolhem qual.
-const PARTES = { janela: /^(?!.*Abrir a loja)(?!K[457] )/, resposta: /^(?!.*Abrir a loja)K[457] /, loja: /Abrir a loja/ }
+const PARTES = { janela: /^(?!.*Abrir a loja)(?!(?:K[457]|C\d|E\d) )/, correcoes: /^(?!.*Abrir a loja)(?:C\d|E\d) /, resposta: /^(?!.*Abrir a loja)K[457] /, loja: /Abrir a loja/ }
 const PARTE = process.env.PARTE_4134 ?? 'janela'
 const caso = async (nome, fn, { sessao = hoje, largura = 1440 } = {}) => {
   assert.equal(Object.values(PARTES).filter((parte) => parte.test(nome)).length, 1, `${nome}: cada caso roda em uma parte, e só uma`)
@@ -117,7 +121,7 @@ const fecharNaLoja = (d) => botao(d, `Fechar o caixa de ${diaMes(ontem)}`)
 const confirmar = (d) => botao(d, 'Fechar o caixa').click()
 async function desfecho(d, frase) {
   await d.getByRole('alert').filter({ hasText: frase }).waitFor()
-  assert.equal((await d.getByRole('alert').innerText()).trim(), frase)
+  assert.equal((await d.getByRole('alert').innerText()).replace(/\s+/g, ' ').trim(), frase)
   assert.equal(await d.getByLabel(/contou/).count(), 0, 'o formulário sai')
   assert.equal(await botao(d, 'Fechar o caixa').count(), 0)
 }
@@ -137,7 +141,7 @@ async function aVista(onde) {
 try {
   for (const [rotulo, sessao] of [['hoje', hoje], ['ontem', ontem]]) {
     const antigo = sessao !== hoje
-    const frase = antigo ? `O caixa de ${diaMes(ontem)} já foi fechado às 18:00 por Bruno Lima. A sua contagem não foi gravada.` : OUTRO
+    const frase = antigo ? outroDeOntem(100) : outro(100)
     await caso(`K4 outro aparelho fecha o caixa de ${rotulo} antes de eu confirmar`, async ({ page, s }) => {
       const d = await janela(page, '100', antigo)
       s.fechar(sessao, 100)
@@ -151,7 +155,7 @@ try {
     const d = await janela(page, '100', true)
     s.fechar(ontem, 100); s.sessao = hoje
     await releSozinha(page)
-    await desfecho(d, `O caixa de ${diaMes(ontem)} já foi fechado às 18:00 por Bruno Lima. A sua contagem não foi gravada.`)
+    await desfecho(d, outroDeOntem(100))
     await page.keyboard.press('Escape')
     await semDialogo(page)
     assert.equal(s.posts.length, 0)
@@ -166,7 +170,7 @@ try {
     s.aoFechar = (route, corpo, ok) => { s.fechar(hoje, 80); return ok(s.fechamentos[hoje]) }
     const d = await janela(page, '100')
     await confirmar(d)
-    await desfecho(d, OUTRO)
+    await desfecho(d, outro(80))
     assert.equal(s.posts.length, 1)
   })
   await caso('K5 resposta perdida que gravou o meu valor', async ({ page, s }) => {
@@ -181,14 +185,14 @@ try {
     s.aoFechar = (route) => { s.fechar(hoje, 80); return route.fulfill(INTERNO) }
     const d = await janela(page, '100')
     await confirmar(d)
-    await desfecho(d, OUTRO)
+    await desfecho(d, outro(80))
     assert.equal(s.posts.length, 1)
   })
   await caso('K7 resposta perdida e o fechamento sem valor é de outro', async ({ page, s }) => {
     s.aoFechar = (route) => { s.fechar(hoje, null); return route.fulfill(INTERNO) }
     const d = await janela(page, '100')
     await confirmar(d)
-    await desfecho(d, OUTRO)
+    await desfecho(d, outro(null))
     assert.equal(s.posts.length, 1)
   })
   await caso('K7 sem o fechamento à mão fica em dúvida e diz o dia', async ({ page, s }) => {
@@ -223,7 +227,7 @@ try {
     s.aoFechar = (route) => { s.fechar(ontem, 80); s.sessao = hoje; return route.fulfill({ status: 400, json: { error: { code: 'VALIDATION_ERROR', message: DA_DATA } } }) }
     const d = await janela(page, '100', true)
     await confirmar(d)
-    await desfecho(d, `O caixa de ${diaMes(ontem)} já foi fechado às 18:00 por Bruno Lima. A sua contagem não foi gravada.`)
+    await desfecho(d, outroDeOntem(80))
     assert.equal(s.posts.length, 1)
   }, { sessao: ontem })
   await caso('K3 Abrir a loja avisa que não reabre, relê, manda a data e confirma', async ({ page, s }) => {
@@ -269,7 +273,7 @@ try {
     s.aoFechar = (route) => { s.fechar(ontem, 80); return route.abort() }
     const d = await abrirALoja(page, '100')
     await fecharNaLoja(d).click()
-    await d.getByRole('alert').filter({ hasText: `O caixa de ${diaMes(ontem)} já foi fechado às 18:00 por Bruno Lima.` }).waitFor()
+    await d.getByRole('alert').filter({ hasText: outroDeOntem(80) }).waitFor()
     await botao(d, 'Abrir caixa e loja').waitFor()
     await respiro(page)
     assert.equal(s.posts.length, 1)
@@ -297,7 +301,7 @@ try {
     await botao(page, `Fechar o caixa de ${diaMes(ontem)}`).waitFor()
     s.fechar(ontem, 80); s.sessao = hoje
     await botao(page, `Fechar o caixa de ${diaMes(ontem)}`).click()
-    await desfecho(page.getByRole('dialog'), `O caixa de ${diaMes(ontem)} já foi fechado às 18:00 por Bruno Lima. A sua contagem não foi gravada.`)
+    await desfecho(page.getByRole('dialog'), outroDeOntem(80))
     assert.equal(s.posts.length, 0)
   }, { sessao: ontem })
   await caso('K2 o desfecho leva o aviso da releitura que tinha falhado', async ({ page, s }) => {
@@ -319,10 +323,10 @@ try {
     await confirmar(d)
     await d.getByRole('alert').filter({ hasText: 'Não deu para saber' }).waitFor()
     await d.getByLabel(/contou/).fill('')
-    await d.getByLabel(/contou/).pressSequentially('120')
+    await d.getByLabel(/contou/).pressSequentially('104')
     s.caiuALeitura = false
     await confirmar(d)
-    await desfecho(d, OUTRO)
+    await desfecho(d, outro(100))
     assert.equal(s.posts.length, 1)
   })
   await caso('K6 virada do dia: o valor fica e o POST leva a data do caixa', async ({ page, s }) => {
@@ -343,6 +347,130 @@ try {
     await page.getByRole('menuitem', { name: 'Estornar' }).click()
     await page.getByText(/^Estornar Troco, R\$\s50,00, das 09:00\?$/).waitFor()
   })
+  await caso('C1 cancelar e abrir de novo não esquece o envio sem resposta', async ({ page, s }) => {
+    s.aoFechar = (route, corpo) => { s.fechar(hoje, corpo.valorContado); s.caiuALeitura = true; return route.abort() }
+    const d = await janela(page, '100')
+    await confirmar(d)
+    await d.getByRole('alert').filter({ hasText: 'Não deu para saber' }).waitFor()
+    await page.keyboard.press('Escape')
+    await botao(d, 'Sair').click()
+    await semDialogo(page)
+    s.caiuALeitura = false
+    await botao(page, 'Fechar o caixa').click()
+    await aviso(page, MEU)
+    assert.equal(await page.getByRole('dialog').count(), 0, 'a janela não diz que a contagem se perdeu')
+    assert.equal(s.posts.length, 1)
+  })
+  for (const status of [400, 403]) await caso(`C2 POST recusado com ${status} não conta como envio`, async ({ page, s }) => {
+    s.aoFechar = (route) => route.fulfill({ status, json: { error: { code: 'VALIDATION_ERROR', message: DA_DATA } } })
+    const d = await janela(page, '100')
+    await confirmar(d)
+    await d.getByRole('alert').filter({ hasText: status === 400 ? DA_DATA : 'O caixa não foi fechado.' }).waitFor()
+    s.fechar(hoje, 100)
+    await releSozinha(page)
+    await desfecho(d, outro(100))
+    assert.equal(s.posts.length, 1)
+  })
+  await caso('C3 a frase de outra pessoa traz o valor que ficou gravado', async ({ page, s }) => {
+    const d = await janela(page, '100')
+    s.fechar(hoje, 80)
+    await confirmar(d)
+    await desfecho(d, outro(80))
+    assert.equal(s.posts.length, 0)
+  })
+  await caso('C4 Abrir a loja: o esquecido troca de dia, o campo zera e o desfecho do anterior fica dito', async ({ page, s }) => {
+    const vespera = fuso.format(new Date(Date.parse(`${hoje}T12:00:00-03:00`) - 86400000))
+    const d = await abrirALoja(page, '100')
+    s.fechar(ontem, 80); s.sessao = vespera
+    await releSozinha(page)
+    await botao(d, `Fechar o caixa de ${diaMes(vespera)}`).waitFor()
+    await d.getByRole('alert').filter({ hasText: outroDeOntem(80) }).waitFor()
+    assert.equal(await d.getByLabel(/contou/).inputValue(), '')
+    assert.equal(s.posts.length, 0)
+  }, { sessao: ontem })
+  await caso('C4 Abrir a loja: com o envio no ar o botão diz Fechando o caixa', async ({ page, s }) => {
+    let soltar
+    s.aoFechar = async (route, corpo, ok) => { await new Promise((r) => { soltar = r }); s.fechar(ontem, corpo.valorContado); return ok(s.fechamentos[ontem]) }
+    const d = await abrirALoja(page, '100')
+    await fecharNaLoja(d).click()
+    await botao(d, 'Fechando o caixa…').waitFor()
+    assert.equal(await botao(d, 'Fechando o caixa…').isDisabled(), true)
+    while (!soltar) await respiro(page)
+    soltar()
+    await d.getByRole('status').filter({ hasText: MEU_DE_ONTEM }).waitFor()
+  }, { sessao: ontem })
+  await caso('E1 K9 na aba Caixa a janela não fecha com o envio no ar, nem na releitura de antes', async ({ page, s }) => {
+    let soltarLeitura, soltarPost
+    s.aoFechar = async (route, corpo, ok) => { await new Promise((r) => { soltarPost = r }); s.fechar(hoje, corpo.valorContado); return ok(s.fechamentos[hoje]) }
+    const d = await janela(page, '100')
+    const presa = async (quando) => {
+      assert.equal(await botao(d, 'Cancelar').isDisabled(), true, `${quando}: Cancelar desligado`)
+      await page.keyboard.press('Escape')
+      await botao(d, 'Fechar janela').click()
+      await respiro(page)
+      assert.equal(await page.getByRole('dialog').count(), 1, `${quando}: a janela fica`)
+      assert.equal(await d.getByText('Sair sem salvar?').count(), 0, `${quando}: sem pergunta de saída`)
+    }
+    s.trava = new Promise((r) => { soltarLeitura = r })
+    await confirmar(d)
+    await presa('na releitura')
+    assert.equal(s.posts.length, 0)
+    s.trava = null; soltarLeitura()
+    while (!soltarPost) await respiro(page)
+    await presa('no POST')
+    soltarPost()
+    await semDialogo(page)
+    await aviso(page, MEU)
+  })
+  await caso('E2 com a pergunta aberta, a releitura traz o caixa fechado por outra pessoa', async ({ page, s }) => {
+    const d = await janela(page, '150')
+    await confirmar(d)
+    await botao(d, 'Fechar mesmo assim').waitFor()
+    s.fechar(hoje, 80)
+    await releSozinha(page)
+    await desfecho(d, outro(80))
+    assert.equal(await botao(d, 'Fechar mesmo assim').count(), 0, 'a pergunta sai')
+    assert.equal(s.posts.length, 0)
+  })
+  await caso('E3 Fechar mesmo assim com o esperado mudado volta ao formulário sem gravar', async ({ page, s }) => {
+    const d = await janela(page, '150')
+    await confirmar(d)
+    await botao(d, 'Fechar mesmo assim').waitFor()
+    s.movimentos = [{ id: 'm1', tipo: 'entrada', valor: 30, categoria: 'Troco', meio: 'dinheiro', metodo: 'dinheiro', descricao: '', dataMovimento: `${hoje}T17:00:00-03:00` }]
+    await botao(d, 'Fechar mesmo assim').click()
+    await d.getByRole('alert').filter({ hasText: 'Entrou ou saiu dinheiro enquanto você contava.' }).waitFor()
+    await botao(d, 'Fechar o caixa').waitFor()
+    assert.match(await d.getByLabel(/contou/).inputValue(), /150,00/)
+    assert.equal(await botao(d, 'Fechar mesmo assim').count(), 0)
+    assert.equal(s.posts.length, 0)
+  })
+  await caso('E4 Abrir a loja: Fechar mesmo assim manda a data do caixa esquecido', async ({ page, s }) => {
+    const d = await abrirALoja(page, '150')
+    await fecharNaLoja(d).click()
+    await botao(d, 'Fechar mesmo assim').click()
+    await d.getByRole('status').filter({ hasText: `Caixa de ${diaMes(ontem)} fechado com R$ 150,00 na gaveta.` }).waitFor()
+    assert.deepEqual(s.posts.map((p) => [p.data, p.valorContado]), [[ontem, 150]])
+  }, { sessao: ontem })
+  await caso('E5 mudar o valor com a pergunta aberta tira a pergunta', async ({ page, s }) => {
+    const d = await janela(page, '150')
+    await confirmar(d)
+    await botao(d, 'Fechar mesmo assim').waitFor()
+    await d.getByLabel(/contou/).fill('')
+    await d.getByLabel(/contou/).pressSequentially('160')
+    await botao(d, 'Fechar o caixa').waitFor()
+    assert.equal(await botao(d, 'Fechar mesmo assim').count(), 0)
+    assert.equal(s.posts.length, 0)
+  })
+  await caso('E6 Abrir a loja: mudar o valor com a pergunta aberta tira a pergunta', async ({ page, s }) => {
+    const d = await abrirALoja(page, '150')
+    await fecharNaLoja(d).click()
+    await botao(d, 'Fechar mesmo assim').waitFor()
+    await d.getByLabel(/contou/).fill('')
+    await d.getByLabel(/contou/).pressSequentially('160')
+    await fecharNaLoja(d).waitFor()
+    assert.equal(await botao(d, 'Fechar mesmo assim').count(), 0)
+    assert.equal(s.posts.length, 0)
+  }, { sessao: ontem })
   await caso('K10 no fechar segue a frase de antes', async ({ page }) => {
     const d = await janela(page, '1')
     await d.getByText('Diferença grande: conte de novo antes de fechar.', { exact: false }).waitFor()

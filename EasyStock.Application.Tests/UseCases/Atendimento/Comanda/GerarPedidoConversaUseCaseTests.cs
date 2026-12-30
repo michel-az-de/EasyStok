@@ -1,3 +1,4 @@
+using EasyStock.Application.Tests.Services.Pedidos;
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Integration;
@@ -94,11 +95,11 @@ public class GerarPedidoConversaUseCaseTests
             var aviso = new AvisoCobrancaConversa(ConversaRepo, new ResolvedorCanal([Canal]), Uow,
                 NullLogger<AvisoCobrancaConversa>.Instance);
             var gerar = new GerarCobrancaPedidoUseCase(Pedidos, Checkout.StorefrontRepo, cobrancaRepo, Mp, Checkout.Servico(), Uow,
-                TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance);
+                TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance, SaldoComBaixaDaConta.SemEstorno(Pedidos));
             var trocar = new TrocarFormaPagamentoPedidoUseCase(Checkout.PedidoRepo, cobrancaRepo, gerar, aviso,
                 Substitute.For<IPublicadorEventoIntegracao>(), Mp, Uow, TimeProvider.System,
                 NullLogger<TrocarFormaPagamentoPedidoUseCase>.Instance, new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), Substitute.For<IOperacaoEventPublisher>(), QuitacaoPedidoTeste.Criar(Substitute.For<IPedidoRepository>(), impressoes: Impressoes, notificador: Notificador),
-                Substitute.For<IConferenciaPagamentoPedido>());
+                Substitute.For<IConferenciaPagamentoPedido>(), SaldoComBaixaDaConta.SemEstorno());
 
             // O núcleo lê o pedido em andamento do banco com a conversa travada (#1238).
             ConversaRepo.TravarParaPedidoAsync(EmpresaId, Conversa.Id, Arg.Any<CancellationToken>())

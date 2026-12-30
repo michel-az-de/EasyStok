@@ -82,7 +82,7 @@ export function RitmoDoDia({ ritmo, horaEscolhida, aoEscolherHora }) {
         </p>
       </header>
       <fieldset className={css.ritmo} aria-label="Entradas por hora. Escolha uma hora para filtrar os lançamentos.">
-        {ritmo.horas.map((h) => {
+        {ritmo.horas.map((h, i) => {
           const escolhida = horaEscolhida === h.hora
           const dica = `${rotuloDaHora(h.hora)}: ${moeda(h.valor)}${h.quantos ? `, ${plural(h.quantos, 'entrada', 'entradas')}` : ''}${h.media != null ? `. Média ${moeda(h.media)}` : ''}`
           return (
@@ -94,7 +94,7 @@ export function RitmoDoDia({ ritmo, horaEscolhida, aoEscolherHora }) {
               aria-label={dica}
               disabled={h.quantos === 0 && !escolhida}
               onClick={() => aoEscolherHora(escolhida ? null : h.hora)}
-              style={{ '--valor': h.valor / escala, '--media': (h.media ?? 0) / escala }}
+              style={{ '--valor': h.valor / escala, '--media': (h.media ?? 0) / escala, '--lugar': (i + 0.5) / ritmo.horas.length }}
             >
               <span className={css.trilho} aria-hidden="true">
                 {h.valor > 0 && <i className={css.barra} />}

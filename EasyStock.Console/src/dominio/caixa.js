@@ -539,18 +539,27 @@ export function conferenciaDaGaveta(centavosContados, esperado, avisoDeGrande = 
 // #2113 (D1 da #2084): no caixa esquecido, a API diz o esperado do dia da abertura (o que o fechamento
 // retrata, ADR-0034) e o dinheiro de hoje que já está na gaveta e fica no caixa de hoje. Sem os campos
 // (API anterior à #2084), nulo, e a conferência é a de sempre.
+// #4133: o dinheiro dos dias do meio não entra em nenhum dos dois, mas está na gaveta: `noMeio` diz quanto é. Ela conta a
+// gaveta inteira, e a conferência compara com a gaveta inteira (`gavetaDoDia`), a mesma conta da observação do fechamento.
 export const ROTULO_ENTROU_DEPOIS = 'Entrou depois, fica no caixa de hoje'
+export const ROTULO_DIAS_DO_MEIO = 'Movimento dos dias do meio, fora dos dois caixas'
 export const ROTULO_CONTADO_DO_ESQUECIDO = 'Quanto você contou na gaveta (todo o dinheiro)'
 export function esperadoDoEsquecido(dia) {
   if (!dia?.esquecidoAberto || dia.dinheiroEsperadoNoFechamento == null) return null
-  return { esperado: dia.dinheiroEsperadoNoFechamento, entrouDepois: dia.dinheiroEntrouDepois ?? 0 }
+  const esperado = dia.dinheiroEsperadoNoFechamento, entrouDepois = dia.dinheiroEntrouDepois ?? 0
+  return { esperado, entrouDepois, noMeio: (centavos(gavetaDoDia(dia).naGaveta) - centavos(esperado) - centavos(entrouDepois)) / 100 }
 }
 
-// Ela conta a gaveta inteira; no caixa esquecido, a conferência tira o que entrou depois e compara com o
-// esperado do dia da abertura. O contado continua indo inteiro para a API, que faz a mesma separação.
-export function conferenciaDoFechamento(centavosContados, naGaveta, esquecido = null) {
-  if (!esquecido) return conferenciaDaGaveta(centavosContados, naGaveta)
-  return conferenciaDaGaveta(centavosContados == null ? null : centavosContados - centavos(esquecido.entrouDepois), esquecido.esperado)
+// #4133: caixa fechado não reabre. Com diferença grande (a mesma régua do aviso), quem fecha vê os dois números e responde
+// antes de gravar. O esperado sai da própria diferença.
+export function perguntaAntesDeFechar(centavosContados, conferencia) {
+  if (conferencia.tom !== 'perigo') return null
+  const contado = moeda(centavosContados / 100)
+  const esperado = moeda((centavosContados - centavos(conferencia.diferenca)) / 100)
+  return {
+    titulo: `Fechar com ${conferencia.diferenca > 0 ? 'sobra' : 'falta'} de ${moeda(Math.abs(conferencia.diferenca))}?`,
+    texto: `Você contou ${contado} e o esperado na gaveta é ${esperado}. Depois de fechado, este caixa não reabre.`,
+  }
 }
 
 // #2113 (#2098): a linha do pagamento de pedido diz qual pedido, com o número que a cozinha fala.

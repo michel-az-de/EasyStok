@@ -18,5 +18,5 @@ internal static class QuitacaoPedidoTeste
             cobrancas ?? Substitute.For<ICobrancaPedidoRepository>(), conversas ?? Substitute.For<IConversaRepository>(),
             impressoes ?? Substitute.For<IImpressaoPendenteRepository>(), publicador ?? Substitute.For<IPublicadorEventoIntegracao>(),
             eventos ?? Substitute.For<IOperacaoEventPublisher>(),
-            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()));
+            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), SaldoDeTeste.SemEstorno(pedidos));
 }

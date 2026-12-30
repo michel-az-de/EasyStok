@@ -183,12 +183,12 @@ public sealed class AprovacaoConcorrenciaTests(PostgreSqlDatabaseFixture fixture
                 NSubstitute.Substitute.For<IEstornoPedidoGateway>(),
                 new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(new ContaReceberRepository(uow),
                     new VagaOcupadaRepository(uow),
-                    NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance),
+                    NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance, SaldoDeTeste.Real(uow)),
                 new AvisoCobrancaConversa(new ConversaRepository(uow),
                     new ResolvedorCanal(Array.Empty<ICanalMensageria>()), uow,
                     NullLogger<AvisoCobrancaConversa>.Instance),
                 publicador, uow,
-                NullLogger<RecusarPedidoStorefrontUseCase>.Instance, new NoOpOperacaoEventPublisher());
+                NullLogger<RecusarPedidoStorefrontUseCase>.Instance, new NoOpOperacaoEventPublisher(), SaldoDeTeste.Real(uow));
 
             await useCase.ExecuteAsync(new RecusarPedidoStorefrontInput(
                 PedidoId: pedidoId,

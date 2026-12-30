@@ -1,4 +1,5 @@
 using EasyStock.Domain.Enums.Financeiro;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Domain.Entities.Financeiro;
 
@@ -57,7 +58,7 @@ public class ParcelaPagar
             ContaPagarId = contaPagarId,
             EmpresaId = empresaId,
             Numero = numero,
-            Valor = Math.Round(valor, 2, MidpointRounding.AwayFromZero),
+            Valor = Dinheiro.Arredondar(valor),
             DataVencimento = dataVencimento,
             ValorPago = 0m,
             Status = StatusParcela.Pendente,

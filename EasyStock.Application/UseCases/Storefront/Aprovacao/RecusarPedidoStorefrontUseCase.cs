@@ -70,7 +70,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
     IUnitOfWork unitOfWork,
     ILogger<RecusarPedidoStorefrontUseCase> logger,
     IOperacaoEventPublisher operacaoEventos,
-    SaldoFinanceiroPedido? saldos = null,
+    SaldoFinanceiroPedido saldos,
     Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>? remocaoPix = null,
     INotificadorService? notificador = null)
 {
@@ -253,7 +253,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
     {
         var cobrancas = await cobrancaRepository.ListarDoPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
         // #3611: a mesma regra do cancelamento; o pedido pago só com cupom também exige a gerência.
-        var alocado = saldos is null ? (decimal?)null : (await saldos.ConsultarAsync(pedido, ct)).Alocado;
+        var alocado = (await saldos.ConsultarAsync(pedido, ct)).Alocado;
         EfeitosCancelamentoPedido.ExigirPermissao(EfeitosCancelamentoPedido.TemPagamento(
             pedido.TotalPago, cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), alocado), nivel);
         var pagas = cobrancas
@@ -296,7 +296,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
         RecusarPedidoStorefrontInput input, DateTime agora, CancellationToken ct)
     {
         // Mesma conta do Cancelar: o que já foi devolvido antes da recusa não volta a ser devido.
-        var disponivel = saldos is null ? pedido.TotalPago : (await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel;
+        var disponivel = (await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel;
         var aDevolver = disponivel - estornadas.Sum(c => c.ValorPago ?? c.Valor);
         if (aDevolver <= 0m) return;
         await pedidoRepository.AddEventoAsync(

@@ -62,7 +62,7 @@ public sealed class TrocarFormaPagamentoPedidoUseCase(
     IOperacaoEventPublisher operacaoEventos,
     QuitacaoPedido quitacao,
     IConferenciaPagamentoPedido conferencia,
-    SaldoFinanceiroPedido? saldos = null,
+    SaldoFinanceiroPedido saldos,
     ILojaRepository? lojas = null,
     ITenantFeatureFlagRepository? flags = null,
     CobrancaPixConversa? cobrancaPix = null)
@@ -182,10 +182,8 @@ public sealed class TrocarFormaPagamentoPedidoUseCase(
         // cobranças pagas registram também conta: a confirmação do provedor pode ter gravado só a cobrança.
         // #1971: o pago pelas cobranças entra no lugar do recebido, não do alocado; devolução e cupom descontam dos dois.
         var pagoPelasCobrancas = cobrancas.Where(c => c.Status == Domain.Enums.Pagamentos.StatusCobrancaPedido.Paga).Sum(c => c.ValorPago ?? 0m);
-        var saldo = saldos is null ? null : await saldos.ConsultarAsync(pedido, ct);
-        var alocado = saldo is null
-            ? Math.Max(pedido.TotalPago, pagoPelasCobrancas)
-            : (saldo with { Recebido = Math.Max(saldo.Recebido, pagoPelasCobrancas) }).Alocado;
+        var saldo = await saldos.ConsultarAsync(pedido, ct);
+        var alocado = (saldo with { Recebido = Math.Max(saldo.Recebido, pagoPelasCobrancas) }).Alocado;
         var restante = pedido.Total.Valor - alocado;
         if (pedido.Total.Valor > 0m && restante <= 0m)
             throw new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.PedidoJaPago, "Pedido já pago.");

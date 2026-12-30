@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using EasyStock.Application.UseCases.Atendimento.Endereco;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.Services.Atendimento.Assistente;
 
@@ -199,7 +200,7 @@ public sealed partial class FerramentasAssistenteSombra(
 
     private sealed record Linha(string ItemId, string Nome, string Unidade, decimal Quantidade, decimal Preco)
     {
-        public decimal Subtotal => decimal.Round(Preco * Quantidade, 2, MidpointRounding.AwayFromZero);
+        public decimal Subtotal => Dinheiro.Arredondar(Preco * Quantidade);
     }
 
     private sealed record Alvo(

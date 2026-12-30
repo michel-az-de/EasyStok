@@ -1,5 +1,6 @@
 using EasyStock.Api.Controllers;
 using EasyStock.Api.Http;
+using EasyStock.Api.UnitTests.Helpers;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.AtualizarFornecedor;
@@ -42,6 +43,7 @@ public class FornecedorControllerTests
         var pedidosAbertos = new ListarPedidosAbertosUseCase(_pedidoFornecedorRepository);
         var criarPedido = new CriarPedidoFornecedorUseCase(_pedidoFornecedorRepository, _fornecedorRepository, _unitOfWork, Substitute.For<ILogger<CriarPedidoFornecedorUseCase>>());
         var receberPedido = new ReceberPedidoFornecedorUseCase(_pedidoFornecedorRepository, Substitute.For<IPedidoFornecedorItemRepository>(), null!, null!, _unitOfWork, Substitute.For<ILogger<ReceberPedidoFornecedorUseCase>>());
+        _unitOfWork.SetupExecuteInTransactionSemRetry<bool>();
         var cancelarPedido = new CancelarPedidoFornecedorUseCase(_pedidoFornecedorRepository, _unitOfWork, Substitute.For<ILogger<CancelarPedidoFornecedorUseCase>>());
         var entradaUseCase = new RegistrarEntradaEstoqueUseCase(
             Substitute.For<IProdutoRepository>(),

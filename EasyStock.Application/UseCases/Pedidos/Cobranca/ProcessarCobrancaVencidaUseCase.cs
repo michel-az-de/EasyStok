@@ -91,7 +91,7 @@ public sealed class ProcessarCobrancaVencidaUseCase(
     INotificadorService notificador,
     EncerrarConversasVencidasUseCase encerramento,
     IPedidoRepository pedidos,
-    SaldoFinanceiroPedido? saldos = null)
+    SaldoFinanceiroPedido saldos)
 {
     public const string MotivoCancelamento = "pagamento_expirado";
 
@@ -268,9 +268,9 @@ public sealed class ProcessarCobrancaVencidaUseCase(
     {
         if (pedido.Origem is not (OrigemPedido.Storefront or OrigemPedido.StorefrontGuest)
             || await pedidos.ExisteEventoAsync(pedido.EmpresaId, pedido.Id, PedidoEvento.TipoCriado, ct)) return false;
-        var saldo = saldos is null ? null : await saldos.ConsultarAsync(pedido, ct);
+        var saldo = await saldos.ConsultarAsync(pedido, ct);
         if (EfeitosCancelamentoPedido.TemPagamento(pedido.TotalPago,
-                cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), saldo?.Alocado)) return false;
+                cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), saldo.Alocado)) return false;
         var conversa = await conversas.ObterPorIdAsync(pedido.EmpresaId, conversaId, ct);
         return conversa is { EstaAberta: true }
             && !await EncerrarConversasVencidasUseCase.EsperaAEquipeAsync(conversas, pedido.EmpresaId, conversaId, PrimeiroLink(cobrancas), ct);

@@ -59,6 +59,18 @@ public class IdempotencyOptionsTests
             .PathMatchesAny("/api/caixa/movimentos").Should().BeTrue();
     }
 
+    // #917 (http-2): conta sem documento não tem índice que segure a repetição; a chave do envio é a única defesa.
+    [Theory]
+    [InlineData("/api/contas-a-pagar")]
+    [InlineData("/api/contas-a-receber")]
+    [InlineData("/api/contas-a-pagar/3f2504e0-4f89-11d3-9a0c-0305e82c3301/parcelas")]
+    [InlineData("/api/contas-a-receber/parcelas/3f2504e0-4f89-11d3-9a0c-0305e82c3301/pagamentos")]
+    public void Conta_e_baixa_usam_a_protecao_de_retentativa(string rota)
+    {
+        EasyStock.Api.Hosting.PipelineExtensions.ConfigurarRotasIdempotentes(new IdempotencyOptions())
+            .PathMatchesAny(rota).Should().BeTrue();
+    }
+
     [Fact]
     public void PathMatchesAny_sem_prefixos_sempre_falso()
     {

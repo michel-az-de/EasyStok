@@ -30,7 +30,7 @@ public sealed record PedidoConversaResult(
     long NumeroComanda = 0,
     string? Observacoes = null,
     decimal Desconto = 0m,
-    // #3611: o servidor decide; o console lê. Nulos sem o saldo financeiro (o console usa a conta dele).
+    // #3611: o servidor decide; o console lê. Nulos só na comanda que vai ao cliente.
     decimal? AReceber = null,
     bool? ExigeGerenciaParaCancelar = null);
 
@@ -76,7 +76,7 @@ public sealed class ObterPedidoConversaUseCase(
     IPedidoRepository pedidoRepository,
     ICobrancaPedidoRepository cobrancaRepository,
     IVagaOcupadaRepository vagas,
-    SaldoFinanceiroPedido? saldos = null)
+    SaldoFinanceiroPedido saldos)
 {
     public async Task<PedidoConversaResult?> ExecuteAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default, Guid? pedidoEscolhido = null)
     {
@@ -87,7 +87,7 @@ public sealed class ObterPedidoConversaUseCase(
 
         var pedido = await pedidoRepository.GetByIdWithDetailsAsync(empresaId, pedidoId);
         if (pedido is null || pedido.EmpresaId != empresaId) return null;
-        return await MontarAsync(conversa, pedido, saldos is null ? null : await saldos.ConsultarAsync(pedido, ct), ct);
+        return await MontarAsync(conversa, pedido, await saldos.ConsultarAsync(pedido, ct), ct);
     }
 
     /// <summary>
@@ -96,7 +96,7 @@ public sealed class ObterPedidoConversaUseCase(
     /// </summary>
 
 
-    public async Task<PedidoConversaResult> MontarAsync(Conversa conversa, EasyStock.Domain.Entities.Pedido pedido, SaldoFinanceiroComanda? financeiro,
+    public async Task<PedidoConversaResult> MontarAsync(Conversa conversa, EasyStock.Domain.Entities.Pedido pedido, SaldoFinanceiroComanda financeiro,
         CancellationToken ct = default)
     {
         if (pedido.EmpresaId != conversa.EmpresaId)
@@ -125,10 +125,10 @@ public sealed class ObterPedidoConversaUseCase(
             pedido.RequerAprovacao && pedido.AprovadoEm is null,
             janela.Vaga is { LiberadoEm: null } ? JanelaPedidoResult.De(janela.Vaga, janela.Janela) : null,
             PlanoPagamentoEncomenda.TemSinal(pedido.AgendadoParaEm, pedido.CriadoEm),
-            financeiro?.Alocado, conversa.NumeroComanda, pedido.Observacoes, pedido.Desconto,
-            financeiro is null ? null : SaldoFinanceiroPedido.AReceber(pedido, financeiro),
+            financeiro.Alocado, conversa.NumeroComanda, pedido.Observacoes, pedido.Desconto,
+            SaldoFinanceiroPedido.AReceber(pedido, financeiro),
             // A mesma regra do CancelarPedidoUseCase, com as cobranças que ele lê (inclusive o registro a menor).
-            financeiro is null ? null : EfeitosCancelamentoPedido.TemPagamento(pedido.TotalPago,
+            EfeitosCancelamentoPedido.TemPagamento(pedido.TotalPago,
                 todasAsCobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), financeiro.Alocado));
     }
 }
