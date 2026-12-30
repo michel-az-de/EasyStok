@@ -257,9 +257,9 @@ function PainelDaConversa({
   const origem = variosCanais ? null : (origemDoContato(selecionada)?.frase ?? canal.nome)
   const vencida = !encerrada && grupoDaFila(selecionada, agora, { assumidas, janelas, aberta, expediente: horarioDaLoja }) === GRUPOS.VENCIDOS
   const { faixa, resumo } = apresentacaoDoModo(selecionada, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaBarraAtual })
-  // #3437: no cabeçalho estreito quem atende não cabe ao lado do Assumir e desce para a linha da espera. "Aguardando equipe" o botão já diz.
+  // #3437: no cabeçalho estreito quem atende não cabe ao lado dos botões e desce para a linha da espera. "Aguardando equipe" o Assumir já diz.
   const quem = quemAtende(resumo, vencida)
-  const quemNaLinha = acoesTela.assumir && quem !== AGUARDANDO_EQUIPE ? quem : null
+  const quemNaLinha = quem === AGUARDANDO_EQUIPE ? null : quem
   const linhaCompleta = [identificacao, origem, quemNaLinha, esperaDoCabecalho, prazo, variosCanais && textoDoCaminho(caminho)].filter((x) => typeof x === 'string' && x).join(' · ')
   const capsula = apresentacao.capsula?.texto?.startsWith('#') ? null : apresentacao.capsula
   const passagem = faixa?.linha ?? null

@@ -5,8 +5,8 @@
 //   o ponto só aparece entre dois pedaços da mesma linha; a identificação encolhe, mas o número dela fica à vista.
 // #3437: de 768 a 1440 px, com mouse e com toque, a espera e o prazo têm linha própria embaixo da identificação, que corre por
 // baixo dos botões: inteiros dentro do cabeçalho, nenhum texto por cima de outro nem de botão. Sem os dois, a altura não muda.
-// Quem atende fica à vista em toda largura: no cabeçalho estreito com Assumir desce para a linha da espera, porque ao lado do
-// botão não cabe e, escondido, a conversa de uma colega parecia livre. Só "Aguardando equipe" sai de vista: o Assumir já diz.
+// Quem atende fica à vista em toda largura: no cabeçalho estreito desce para a linha da espera, porque ao lado do Assumir não cabe
+// e, escondido, a conversa de uma colega parecia livre. Só "Aguardando equipe" sai de vista: o Assumir já diz.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -18,10 +18,14 @@ const INSTAGRAM = { plataforma: 'meta', via: 'site_chat', fonte: 'instagram', me
 
 const HORAS = { tarde: '2026-12-29T14:13:00-03:00', noite: '2026-12-29T23:13:00-03:00' }
 const LARGURAS = [320, 360, 390, 430, 560, 740]
-// O que conta é o que sobra dentro do cabeçalho: abaixo de 640 px sai a palavra "Atendimento"; abaixo de 590, quem atende desce.
-// A 890 e a 1280 sobram 590 e 592, o aperto maior com quem atende ainda ao lado do botão; a 870 sobram 570, e ele já desceu.
-// `ESPREMIDA`: 1180 px com o cardápio aberto ou com a lista e a ficha alargadas; sobram 320 px para a conversa.
-const ESPREMIDA = 'espremida', LARGAS = [768, 870, 890, 1024, 1180, 1280, 1440, ESPREMIDA]
+// O que conta é o que sobra dentro do cabeçalho: abaixo de 640 px sai a palavra "Atendimento"; abaixo de 590, quem atende desce se há
+// Assumir; abaixo de 400, desce sempre e o avatar sai. A 890 e a 1280 sobram 590 e 592, o aperto maior com quem atende ainda ao lado
+// do Assumir; a 870 sobram 570, e ele já desceu.
+// Com a lista e a ficha alargadas a conversa fica do tamanho de quando o cardápio está aberto: a 1180 px passa dos 400; a 1280, não.
+const APERTOS = { '1180 apertada': { janela: 1180, balcao: 430, ficha: 390, dentro: 296 }, '1280 apertada': { janela: 1280, balcao: 360, ficha: 380, dentro: 404 } }
+const LARGAS = [768, 870, 890, 1024, 1180, 1280, 1440, ...Object.keys(APERTOS)]
+// Do topo do cabeçalho até o avatar, o nome e os botões: o que está no ar desde antes da linha da espera.
+const PARADOS = { mouse: { avatar: 6, nome: 4, botoes: 6 }, toque: { avatar: 14, nome: 12, botoes: 8 } }
 const COLEGA = '99999999-9999-4999-8999-999999999999'
 // `ha`: minutos desde a fala do cliente. Quando a faixa da conversa diz outra coisa (restrição, passagem), é o cabeçalho que diz a espera.
 // `linhas`: por largura, quem divide a linha com quem. i = identificação, e = espera, p = prazo, "/" = desceu, 2 = o pedaço ocupa
@@ -52,7 +56,7 @@ const TODOS = [...CASOS, LIMPA, ...DE_COLEGA], SEM_HORA = [LIMPA, LONGO]
 // O pacote troca a lista que mistura seletores com e sem `:has` por `:is(...)`, com o peso do mais forte: `.quemNaLinha` nessa lista
 // ficava escondido no ar e à vista aqui, que serve a fonte. Medido no pacote de 30/12/2026.
 const css = readFileSync(new URL('../src/features/atendimento/atendimento.module.css', import.meta.url), 'utf8')
-assert.match(css, /^\.quemNaLinha \{ display: none; \}/m, 'quem atende some da linha por regra própria, fora de lista com :has')
+assert.match(css, /^\.quemNaLinha \{ display: none;/m, 'quem atende some da linha por regra própria, fora de lista com :has')
 
 const browser = await chromium.launch({ headless: true })
 const erros = [], falhas = []
@@ -220,29 +224,30 @@ async function conferirCelular(page, hora, c) {
 }
 // Entre 759 e 760 px a tela é montada de novo: a medida espera dois quadros.
 async function redimensionar(page, largura) {
-  await page.setViewportSize({ width: largura === ESPREMIDA ? 1180 : largura, height: 900 })
-  await page.evaluate(async (espremida) => {
+  const aperto = APERTOS[largura]
+  await page.setViewportSize({ width: aperto?.janela ?? largura, height: 900 })
+  await page.evaluate(async (aperto) => {
     const palco = document.querySelector('[class*="palcoTres"]')?.style
-    for (const [nome, px] of [['--largura-balcao', '430px'], ['--largura-ficha', '390px']]) {
-      if (!palco || (!espremida && !window.antes)) break
+    for (const coluna of ['balcao', 'ficha']) {
+      if (!palco || (!aperto && !window.antes)) break
+      const nome = `--largura-${coluna}`
       window.antes ??= {}
       window.antes[nome] ??= palco.getPropertyValue(nome)
-      palco.setProperty(nome, espremida ? px : window.antes[nome])
+      palco.setProperty(nome, aperto ? `${aperto[coluna]}px` : window.antes[nome])
     }
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
-  }, largura === ESPREMIDA)
+  }, aperto ?? null)
 }
-async function conferirLargas(page, cena, hora, c, parado) {
+async function conferirLargas(page, cena, hora, c) {
   await redimensionar(page, 1440)
   await abrirConversa(page, c)
   for (const largura of LARGAS) {
     await redimensionar(page, largura)
     await page.locator('[data-cabecalho-conversa]').waitFor()
-    const r = { ...await medir(page, c.quem), ...await textosDoCabecalho(page) }
-    if (c === LIMPA) parado[largura] = r.alturas
+    const rotulo = c.quem ?? 'Você respondendo', r = { ...await medir(page, rotulo), ...await textosDoCabecalho(page) }
     caso(`${c.id} ${cena} ${largura}`, r, () => {
-      const espremida = largura === ESPREMIDA, estreito = r.dentro < 590
-      assert.equal(r.dentro < 400, espremida, 'coluna da conversa com outra largura:')
+      const estreito = r.dentro < 590
+      assert.equal(r.dentro, APERTOS[largura]?.dentro ?? r.dentro, 'coluna da conversa com outra largura:')
       assert.deepEqual(r.cruza, [], 'texto por cima de texto ou de botão:')
       assert.ok(inteiro(r.numero, { esq: r.cabecalho.esq, dir: Math.min(r.i.vista.dir, r.cabecalho.dir) - (inteiro(r.i, r.cabecalho) ? 0 : r.reticencias) }), 'número do atendimento cortado:')
       assert.deepEqual(r.fora, [], 'botão do cabeçalho fora da tela:')
@@ -250,16 +255,18 @@ async function conferirLargas(page, cena, hora, c, parado) {
       // Cabeçalho estreito mostra só o número; a palavra "Atendimento" fica para quem ouve a tela.
       assert.equal(r.vistos.some((v) => v.texto === 'Atendimento'), r.dentro >= 640, 'palavra "Atendimento":')
       assert.ok(r.palavraLida, 'o leitor de tela perdeu a palavra "Atendimento":')
-      const quem = r.vistos.filter((v) => v.texto === (c.quem ?? 'Você respondendo'))
-      // Espremida, a coluna fica como no celular: na conversa que já é minha, nada diz quem atende.
-      const semRotulo = estreito && c.quem === 'Aguardando equipe' || espremida && !c.quem
+      const quem = r.vistos.filter((v) => v.texto === rotulo)
+      const semRotulo = estreito && rotulo === 'Aguardando equipe'
       assert.equal(quem.length, semRotulo ? 0 : 1, 'quem atende à vista:')
       // Só o nome comprido de uma colega leva a reticência, ao lado do botão no cabeçalho apertado: inteiro, cobria o nome do cliente.
       if (!semRotulo) assert.ok(quem[0].inteiro || c === LONGO && !estreito && r.dentro < 640 && quem[0].largura >= 100, 'quem atende cortado:')
-      const naLinha = estreito && !!c.quem && c.quem !== 'Aguardando equipe'
+      const naLinha = !semRotulo && (r.dentro < 400 || estreito && !!c.quem)
       assert.equal(!!r.q, naLinha, 'quem atende na linha errada:')
       // Avatar, nome e botões não andam de uma conversa para outra.
-      for (const [parte, y] of Object.entries(r.alturas)) assert.ok(Math.abs(y - parado[largura][parte]) <= 1, `${parte} mudou de altura (${parado[largura][parte]} para ${y}):`)
+      for (const [parte, y] of Object.entries(PARADOS[cena === 'toque' ? 'toque' : 'mouse'])) {
+        if (parte === 'avatar' && r.dentro < 400) assert.equal(r.alturas.avatar, null, 'avatar à vista no aperto:')
+        else assert.ok(Math.abs(r.alturas[parte] - y) <= 1, `${parte} saiu do lugar (${y} para ${r.alturas[parte]}):`)
+      }
       if (r.caminho != null) assert.ok(Math.abs(r.caminho - r.i.linhas[0].topo) < 8, 'o caminho saiu da linha da identificação:')
       if (SEM_HORA.includes(c)) {
         assert.ok(!r.e && !r.p, 'espera ou hora onde não devia:')
@@ -284,15 +291,15 @@ async function conferirLargas(page, cena, hora, c, parado) {
   }
 }
 // A dica da linha de apoio repete a linha inteira: abre quando algo está nas reticências e fica calada quando tudo está à vista,
-// mesmo com a linha da espera passando por baixo dos botões, mais larga que a coluna do nome.
+// mesmo com a linha da espera passando por baixo dos botões, mais larga que a coluna do nome. A de quem atende diz o nome inteiro.
 async function conferirDica(page) {
   const dica = page.locator('[role="tooltip"]:popover-open')
-  for (const [c, largura, esperada] of [[DE_COLEGA[0], 1180, null], [LONGO, 768, LONGO.quem]]) {
+  for (const [c, largura, esperada, rotulo] of [[DE_COLEGA[0], 1180, null], [LONGO, 768, LONGO.quem], [LONGO, 1280, LONGO.donoNome, true]]) {
     await redimensionar(page, 1440)
     await abrirConversa(page, c)
     await redimensionar(page, largura)
     await page.mouse.move(5, 5)
-    await page.locator('[data-linha-apoio]').getByText(`nº ${c.numero}`).hover()
+    await (rotulo ? page.locator('[data-controle-conversa]').getByText(c.quem) : page.locator('[data-linha-apoio]').getByText(`nº ${c.numero}`)).hover()
     await page.waitForTimeout(800)
     const texto = await dica.count() ? await dica.first().innerText() : null
     caso(`dica de ${c.id} a ${largura}`, { texto }, () => esperada ? assert.match(texto ?? '', new RegExp(esperada)) : assert.equal(texto, null, 'a dica repete o que está inteiro na tela:'))
@@ -308,10 +315,9 @@ try {
   await Promise.all(CENAS.map(async ({ cena, hora, celular, opcoes }) => {
     const page = await abrir(hora, opcoes)
     assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), cena === 'toque', `ponteiro da cena ${cena}`)
-    const parado = {}
     for (const c of [LIMPA, ...CASOS, ...DE_COLEGA]) {
       if (celular && CASOS.includes(c)) await conferirCelular(page, hora, c)
-      await conferirLargas(page, cena, hora, c, parado)
+      await conferirLargas(page, cena, hora, c)
     }
     if (cena === 'tarde') await conferirDica(page)
     await page.context().close()

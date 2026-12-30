@@ -5,7 +5,7 @@
   border: 0; flex-shrink: 0;
 }
 .identidade { display: flex; align-items: center; gap: var(--e-2); min-width: 0; flex: 1; }
-.identidade span[aria-hidden="true"] { font-size: var(--t-atd); } /* #3374 (C7, G1): a inicial do Avatar "grande" é 17 px; aqui, 14 (#3678) */
+.identidade > span > span[aria-hidden="true"] { font-size: var(--t-atd); } /* #3374 (C7, G1): a inicial do Avatar "grande" é 17 px; aqui, 14 (#3678) */
 .cabecalho h2 {
   /* #4003: nome, selo e uma coluna que sobra. A linha de apoio atravessa as três e por isso mede o título inteiro, não só o nome. */
   min-width: 0; flex: 1; margin: 0; display: grid; grid-template-columns: minmax(4ch, max-content) auto 1fr;
@@ -33,11 +33,11 @@
 .apoioUrgente > * { flex: none; max-width: 100%; }
 .pontoDoCabecalho { display: inline-block; width: var(--e-2); margin-left: calc(-1 * var(--e-2)); text-align: center; }
 /* Em duas regras: numa lista só, o pacote as junta com `:is()`, que dá às duas o peso do `:has`, e a linha que mostra o nome perde. */
-.quemNaLinha { display: none; }
+.quemNaLinha { display: none; overflow: hidden; text-overflow: ellipsis; color: var(--tinta-2); }
 .apoioUrgente:has(> .quemNaLinha:only-child) { display: none; }
-/* #3437: no tablet e no computador a espera e o prazo têm linha própria, que corre por baixo dos botões. Ao lado da identificação
-   só cabiam inteiros sem o Assumir e a partir de 1024 px. Sem espera nem prazo o cabeçalho segue em duas linhas, e o que está
-   nelas (avatar, nome, botões) não anda de uma conversa para outra. */
+/* #3437: no tablet e no computador a espera e o prazo têm linha própria, que corre por baixo dos botões: ao lado da identificação
+   saíam cortados até a 1280 px. Sem espera nem prazo o cabeçalho segue em duas linhas, e o que está nelas (avatar, nome, botões)
+   não anda de uma conversa para outra. */
 @media (min-width: 760px) {
   .cabecalho:has(.apoioUrgente), .cabecalho:has(.apoioUrgente) .identidade { align-items: flex-start; }
   .cabecalho:has(.apoioUrgente) .direita { min-height: calc(var(--altura-regiao) - 2 * var(--e-1)); }
@@ -675,7 +675,7 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
 /* #3437: cabeçalho estreito. Primeiro sai a palavra "Atendimento", e colega de nome comprido leva a reticência (a dica traz o
    nome todo) para não cobrir o nome do cliente. No tablet em pé, a 1180 px e com o cardápio aberto, quem atende não cabe ao lado do
    Assumir e desce para a linha da espera; escondido, a conversa de uma colega parecia livre. Só "Aguardando equipe" sai de vista:
-   o botão já diz. Abaixo de 400 px fica como no celular, sem avatar nem a dica da tecla A. */
+   o botão já diz. Abaixo de 400 px não cabe ao lado de botão nenhum e desce sempre; saem o avatar e a dica da tecla A. */
 @media (min-width: 760px) {
   @container topo-conversa (max-width: 639px) {
     .palavraDoAtendimento { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -683,11 +683,13 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
   }
   @container topo-conversa (max-width: 589px) {
     .controle:has(.assumir) .quemAtende { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .quemNaLinha { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--tinta-2); }
-    .apoioUrgente:has(> .quemNaLinha:only-child) { display: flex; }
+    .cabecalho:has(.assumir) .quemNaLinha { display: block; }
+    .cabecalho:has(.assumir) .apoioUrgente:has(> .quemNaLinha:only-child) { display: flex; }
   }
   @container topo-conversa (max-width: 399px) {
     .quemAtende { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .quemNaLinha { display: block; }
+    .apoioUrgente:has(> .quemNaLinha:only-child) { display: flex; }
     .identidade { --recuo-da-linha: 0px; }
     .cabecalho .identidade > span:first-child, .assumir kbd { display: none; }
   }
