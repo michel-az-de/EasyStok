@@ -282,3 +282,7 @@ dialog p.erro:not(:last-child) { margin-bottom: var(--e-3); }
 @media (max-width: 639px) { .perguntaDoRepetido > p ~ button { flex: 1 1 100%; } }
 .travaDoRodape { order: -1; flex: 1 1 100%; margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); line-height: var(--lh-compacto); }
 dialog div.avisoDoEditor:not(:last-child) { margin-bottom: var(--e-3); }
+/* #4168: frase à esquerda e "Tentar de novo" à direita; sem largura, o botão desce. */
+.erroComBotao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2) var(--e-3); }
+.erroComBotao p { flex: 1 1 14em; margin: 0; }
+.erroComBotao button { margin-inline-start: auto; }

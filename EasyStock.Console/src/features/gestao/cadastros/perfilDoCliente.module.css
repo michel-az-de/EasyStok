@@ -50,3 +50,10 @@ nav.abas { padding-bottom: 0; border: 1px solid var(--linha); border-radius: var
 /* #3387: últimos pedidos em três colunas: quem e quando, o valor alinhado à direita e o botão. */
 .pedidos li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--e-3); background: var(--papel); }
 .valorDoPedido { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* #4168: atalho só no celular. A margem negativa mantém o toque de 44 px sem esticar o quadro. */
+.atalhoDosPedidos { display: none; }
+@media (max-width: 700px) {
+  .cartao .quadro .atalhoDosPedidos { display: block; order: -1; margin-block-start: calc(-1 * var(--e-1)); font: inherit; }
+  .atalhoDosPedidos button { min-height: var(--toque); margin-block: calc(-1 * var(--e-4)) calc(-1 * var(--e-3)); padding: 0; border: 0; background: none; color: var(--tinta-2); font: inherit; font-size: var(--t-apoio); line-height: var(--lh-compacto); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+}

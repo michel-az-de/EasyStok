@@ -7,7 +7,7 @@ import { Explicacao } from '../../../componentes/Explicacao'
 import { Icone } from '../../../componentes/Icone'
 import { moeda, plural } from '../../../dominio/formato'
 import { useMidia } from '../../../hooks/useMidia'
-import { clientesQueVoltaram, textoDoItem, variacaoDoVendido } from '../../../dominio/pedidosCadastro'
+import { clientesQueVoltaram, fraseDeQuemVoltou, textoDoItem, variacaoDoVendido } from '../../../dominio/pedidosCadastro'
 import css from './faixaDePedidos.module.css'
 
 const ROTULO = 'Indicadores dos pedidos'
@@ -15,7 +15,7 @@ const FOLGADA = '(min-width: 1101px) and (min-height: 761px)'
 
 // Abaixo de 1100 px e em tela baixa (#3490) a faixa começa recolhida numa linha (vendido, a receber, atrasados) para a lista
 // aparecer sem rolar; com folga fica aberta. Quem abre ou fecha manda até a tela cruzar um desses limites.
-export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, situacao, aoFiltrar, aoTentar, listaFalhou, atrasadosLigado, aoVerAtrasados }) {
+export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, situacao, aoFiltrar, aoTentar, listaFalhou, atrasadosLigado, aoVerAtrasados, naLista }) {
   const folgada = useMidia(FOLGADA, true)
   const [escolha, escolher] = useState({ folgada, aberta: folgada })
   const aberta = escolha.folgada === folgada ? escolha.aberta : folgada
@@ -34,14 +34,23 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
   const cancelados = resumo.cancelados ?? { valor: 0, pedidos: 0 }
   const filtro = { situacao, aoFiltrar }
   // Recolhida, o recorte vai na própria linha do resumo em vez de gastar uma só dele.
-  const doRecorte = <>{recorte} · <strong>{plural(resumo.pedidos, 'pedido', 'pedidos')}</strong></>
+  // #4168: com situação escolhida, "13 de 114": a conta é a da lista; lendo, o total dela ainda é o anterior.
+  const pedidos = plural(resumo.pedidos, 'pedido', 'pedidos')
+  const doRecorte = <><span className={css.quando}>{recorte} · </span><strong>{naLista != null && !carregando ? `${naLista} de ${pedidos}` : pedidos}</strong></>
+  // #4168: só entra o que há para resolver; a linha de um filtro ligado fica para dar como desligar.
+  const paraResolver = [
+    (resumo.aguardandoPagamento > 0 || situacao === 'aguardando_pagamento') && <li key="pagamento"><Filtro {...filtro} valor="aguardando_pagamento" quantidade={resumo.aguardandoPagamento} tom="atencao">aguardando pagamento</Filtro></li>,
+    (resumo.aguardandoAprovacao > 0 || situacao === 'aguardando_aprovacao_baba') && <li key="aprovacao"><Filtro {...filtro} valor="aguardando_aprovacao_baba" quantidade={resumo.aguardandoAprovacao} tom="atencao">aguardando aprovação</Filtro></li>,
+    (resumo.atrasados > 0 || atrasadosLigado) && <li key="atrasados"><Filtro ligado={atrasadosLigado} aoClicar={() => aoVerAtrasados(!atrasadosLigado)} dica="Mostrar os mais atrasados primeiro" quantidade={resumo.atrasados} tom="perigo">{resumo.atrasados === 1 ? 'atrasado' : 'atrasados'}</Filtro></li>,
+    resumo.emAndamento > 0 && <li key="andamento"><span className={css.n}>{resumo.emAndamento}</span> na cozinha ou na rua</li>,
+  ].filter(Boolean)
   return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
     {aberta && <div className={css.recorte}><span>{doRecorte}</span>
       <Explicacao rotulo="Como estes números são contados" alinhamento="esquerda"><p>Vendido e valor médio contam só compras: sem cancelado, rascunho e aguardando pagamento.</p><p>A receber é o saldo das compras ainda não quitadas; o Financeiro conta pelo vencimento.</p><p>Estes números não mudam com o filtro de situação.</p></Explicacao></div>}
     <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ folgada, aberta: e.currentTarget.open }) }}>
     <summary className={css.resumoMovel}>
       {aberta ? <span>Indicadores</span> : <>
-        <span><span className="sr">Indicadores: </span>{moeda(resumo.vendido)} vendido · {moeda(aReceber.valor)} a receber</span>
+        <span className={css.valores}><span className="sr">Indicadores: </span>{moeda(resumo.vendido)} vendido · {moeda(aReceber.valor)} a receber</span>
         {/* #4133: o botão filtra sem abrir o painel (o `preventDefault` segura o `summary`). */}
         {(resumo.atrasados > 0 || atrasadosLigado) && <button type="button" className={`${css.perigo} ${css.atalho}`} aria-pressed={atrasadosLigado}
           onClick={(e) => { e.preventDefault(); aoVerAtrasados(!atrasadosLigado) }}><span>{resumo.atrasados === 1 ? '1 atrasado' : `${resumo.atrasados} atrasados`}</span></button>}
@@ -53,7 +62,7 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
       <div className={css.grupo}>
         <h3>Vendido</h3>
         <strong className={css.numero}>{moeda(resumo.vendido)}</strong>
-        <small>{resumo.vendas ? `${plural(resumo.vendas, 'venda', 'vendas')} · valor médio ${moeda(resumo.ticketMedio)}` : 'Nenhuma venda neste recorte'}</small>
+        <small>{resumo.vendas ? `${plural(resumo.vendas, 'venda', 'vendas')} · valor médio ${moeda(resumo.ticketMedio)}` : 'Nenhuma venda nestes filtros'}</small>
         {variacao && <small className={css[variacao.tom]}>{variacao.texto}</small>}
       </div>
       <div className={css.grupo}>
@@ -65,20 +74,15 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
         </Filtro>
       </div>
       <div className={css.grupo}>
-        <h3>Pede ação agora</h3>
-        <ul className={css.acao}>
-          <li><Filtro {...filtro} valor="aguardando_pagamento" quantidade={resumo.aguardandoPagamento} tom="atencao">aguardando pagamento</Filtro></li>
-          <li><Filtro {...filtro} valor="aguardando_aprovacao_baba" quantidade={resumo.aguardandoAprovacao} tom="atencao">aguardando aprovação</Filtro></li>
-          <li><Filtro ligado={atrasadosLigado} aoClicar={() => aoVerAtrasados(!atrasadosLigado)} dica="Mostrar os mais atrasados primeiro" quantidade={resumo.atrasados} tom="perigo">{resumo.atrasados === 1 ? 'atrasado' : 'atrasados'}</Filtro></li>
-          <li className={resumo.emAndamento > 0 ? undefined : css.zero}><span className={css.n}>{resumo.emAndamento}</span> na cozinha ou na rua</li>
-        </ul>
+        <h3>Para resolver agora</h3>
+        {paraResolver.length > 0 ? <ul className={css.acao}>{paraResolver}</ul> : <small>Nada por enquanto.</small>}
       </div>
       <div className={css.grupo}>
-        <h3>Clientes e itens</h3>
+        <h3>Clientes que voltaram</h3>
         {voltaram ? <>
           <strong className={css.numero}>{voltaram.percentual}%</strong>
-          <small>voltaram: {voltaram.voltaram} de {voltaram.voltaram + voltaram.primeira} compras · {voltaram.primeira} na 1ª compra</small>
-        </> : <small>Nenhuma compra com cliente neste recorte</small>}
+          <small>{fraseDeQuemVoltou(voltaram)}</small>
+        </> : <small>Nenhuma compra com cliente nestes filtros</small>}
         {maisVendidos.length > 0 && <small className={css.itens}>Mais pedidos: {maisVendidos.map(textoDoItem).join(', ')}</small>}
       </div>
     </div>

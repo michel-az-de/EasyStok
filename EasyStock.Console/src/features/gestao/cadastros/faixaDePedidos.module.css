@@ -46,8 +46,12 @@
   .grupo { padding: var(--e-2) var(--e-3); }
   .numero { font-size: var(--t-titulo); }
   .resumoMovel { padding-block: var(--e-1); line-height: var(--lh-compacto); row-gap: 0; }
+  /* #4168: fechado em duas linhas. Os valores em cima; atrasados, contagem e "Ver tudo" embaixo. O recorte, os
+     filtros logo acima já dizem. */
+  .valores { flex: 0 0 100%; }
+  .resumoMovel .quando { display: none; }
 }
-/* #3490: na mesa, título e número na mesma linha e "Pede ação agora" em duas colunas: a faixa ocupa metade da altura. */
+/* #3490: na mesa, título e número na mesma linha e "Para resolver agora" em duas colunas: a faixa ocupa metade da altura. */
 @media (min-width: 1101px) {
   /* As ações ganham largura para os rótulos não quebrarem em 1366. */
   .grupos { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.7fr); }

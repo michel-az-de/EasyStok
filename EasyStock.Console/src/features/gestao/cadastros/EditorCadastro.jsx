@@ -15,6 +15,8 @@ import { FichaCliente } from './FichaCliente'
 import { ResumoDoCliente } from './ResumoDoCliente'
 import { RelacionamentoCliente } from './RelacionamentoCliente'
 import { LeituraDoCliente } from './LeituraDoCliente'
+import { FalhasDaFicha } from './FalhasDaFicha'
+import { useFalhasDaFicha, useRelatarFalha } from './useFalhasDaFicha'
 import { lerMoeda } from '../../../dominio/formato'
 import { avisoDeDuplicado, duplicadosDoCliente, recusaDeTelefoneRepetido, termoDeDuplicado } from '../../../dominio/clienteDuplicado'
 import { bloqueiaRepeticaoDoCadastro, CAMPOS_CLIENTE, categoriasRaiz, subcategoriasDe, confirmacaoDeAtividade, emAtividadeCadastro, telefoneCadastro, mensagemDeAtividade, temAtividadeNoEditor, errosDoFormularioCadastro, MENSAGEM_CADASTRO_REPETIDO, mensagemDoQueJaExiste, motivoDoCadastroVazio, mudarDadosCadastro, OBRIGATORIOS_CADASTRO, reconferirCadastroCliente, documentoNaTela, telefoneNaTela } from '../../../dominio/cadastros'
@@ -37,9 +39,13 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
   // #2734: cliente já cadastrado mostra o mesmo relacionamento da Ficha do Atendimento (notas, tags, bloqueio).
   const comRelacionamento = tela === 'clientes' && Boolean(id && dados.detalhe)
   const relacionamento = useRelacionamentoCliente(comRelacionamento ? id : null, contexto)
+  const { falhas, relatar, repetirTodas } = useFalhasDaFicha()
+  useRelatarFalha(relatar, 'compras', relacionamento.dados ? null : relacionamento.erro, relacionamento.carregando && !relacionamento.dados, relacionamento.recarregar, id)
   // #2734 (A21): o primeiro campo recusado recebe o foco; o erro embaixo dele não fica fora da tela.
   const focarPrimeiroErro = () => requestAnimationFrame(() => formRef.current?.querySelector('[aria-invalid="true"]')?.focus())
   const [erro, falhar] = useState(null)
+  // #4168: só a gravação sem resposta ou com 5xx ganha "Tentar de novo"; vale enquanto a faixa mostrar a mesma frase.
+  const [repetivel, marcarRepetivel] = useState(null)
   const [erros, definirErros] = useState({})
   const [categorias, definirCategorias] = useState([])
   const [erroCategorias, falharCategorias] = useState(null)
@@ -187,7 +193,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     } catch (e) { falhar(`${falhaDeLeitura('O cadastro não foi salvo.', e)} ${CONTINUA_AQUI}`) }
   }
 
-  async function salvar(evento, mesmoAssim = false) {
+  async function salvar(evento, mesmoAssim = false, repetindo = false) {
     evento?.preventDefault()
     if (salvando || !podeEditar || editor.semConfirmacao || editor.conflito) return
     const faltas = errosDoFormularioCadastro(tela, dados)
@@ -198,15 +204,18 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     if (erroDoDocumentoNovo) faltas.documento = erroDoDocumentoNovo
     if (Object.keys(faltas).length) { definirErros(faltas); focarPrimeiroErro(); return }
     const concluir = iniciar(); if (!concluir) return
-    falhar(null); definirDonoRecusado(null); perguntar(null)
+    // #4168: na repetição a faixa fica na tela, com o botão desligado.
+    if (!repetindo) falhar(null)
+    definirDonoRecusado(null); perguntar(null)
     try {
       if (tela === 'clientes' && !id && !mesmoAssim && aoAbrirCadastro) {
         const [porTelefone, porDocumento] = await Promise.all(['telefone', 'documento'].map(chave => comPrazo(conferirDuplicado(chave))))
         if (!montado.current) return
         const outro = porTelefone && porDocumento?.id !== porTelefone.id ? porDocumento : null
-        if (porTelefone || porDocumento) { perguntar({ campo: porTelefone ? 'telefone' : 'documento', cliente: porTelefone ?? porDocumento, outro }); return }
+        if (porTelefone || porDocumento) { falhar(null); perguntar({ campo: porTelefone ? 'telefone' : 'documento', cliente: porTelefone ?? porDocumento, outro }); return }
       }
       const atual = await salvarCadastro(tela, dados, contexto)
+      if (montado.current) falhar(null)
       // #3076 (#2776): o pedido entrega no endereço estruturado; o cadastro já salvo não volta atrás se só este falhar.
       // A Ficha abaixo do formulário pode ter gravado um endereço depois que o editor abriu: relê antes de decidir o Padrão.
       let aviso
@@ -238,16 +247,18 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       if (tela === 'clientes' && id && aoAbrirCadastro && recusaDeTelefoneRepetido(e)) {
         const dono = donos.telefone ?? await comPrazo(conferirDuplicado('telefone'))
         if (!montado.current) return
-        if (dono?.nome?.trim()) { definirDonoRecusado(dono); return }
+        if (dono?.nome?.trim()) { falhar(null); definirDonoRecusado(dono); return }
       }
       const repetido = !id && e.codigo === 'DUPLICATE_RESOURCE'
       const motivo = Object.keys(camposComErro).length ? `Confira os campos destacados: ${Object.values(camposComErro).join(' ')}`
         : repetido ? mensagemDoQueJaExiste(tela) : e.message
       // #4124: sem confirmação num cadastro novo sem chave, o aviso próprio abaixo já conta a falha.
-      falhar(e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO
+      const frase = e.codigo === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? MENSAGEM_CADASTRO_REPETIDO
         : semConfirmacao ? null
         : e.status === 409 && id ? conflitoCliente ? 'Este cadastro mudou. O que você digitou continua aqui. Confira a versão atual antes de salvar novamente.' : 'Este cadastro mudou. Feche e abra novamente para conferir a versão atual. O que você digitou continua aqui.'
-        : falhaDeEscrita('O cadastro não foi salvo.', { status: e.status, codigo: e.codigo, message: motivo }, { fica: CONTINUA_AQUI, comChave: true }))
+        : falhaDeEscrita('O cadastro não foi salvo.', { status: e.status, codigo: e.codigo, message: motivo }, { fica: CONTINUA_AQUI, comChave: true })
+      falhar(frase)
+      marcarRepetivel(semResposta(e) ? { frase, mesmoAssim } : null)
       if (conflitoCliente) { aoMudar({ ...editor, conflito: true, reconferido: false }); definirVersaoAtual(null) }
       if (semConfirmacao) aoMudar({ ...editor, semConfirmacao: true })
     } finally { concluir() }
@@ -272,6 +283,8 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
   const telefoneDoPedido = telefoneCadastro(dados)
   const faltaCelular = tela !== 'clientes' ? null : !telefoneDoPedido ? 'Para abrir pedido, cadastre um celular do Brasil em Editar dados.'
     : avisoDeCelularBr(telefoneDoPedido) ? 'Para abrir pedido, troque o telefone por um celular do Brasil em Editar dados.' : null
+  // #4168: o rodapé já diz o que falta no telefone; a legenda do cartão repetiria.
+  const rodapeFalaDoCelular = Boolean(faltaCelular && podePedir && !novoPedido.motivo && !alterado)
   return <Modal titulo={titulo} largura={ehFicha ? 'xl' : 'md'} focarCampo={!ehFicha || editarAoAbrir} aoFechar={pergunta ? desfazerPergunta : salvando ? undefined : aoFechar} segurarFechamento={salvando} confirmarDescarte={alterado && !salvando && !pergunta} rodape={pergunta
     ? <PerguntaNoRodape className={css.perguntaDoRepetido} titulo={avisoDeDuplicado(pergunta.campo, pergunta.cliente)} detalhe={`${pergunta.outro ? `${avisoDeDuplicado('documento', pergunta.outro)} ` : ''}${editor.envioSemResposta ? 'Pode ser o que você acabou de enviar.' : 'Nada foi salvo.'}`}
       voltar={`Abrir cadastro de ${nomeDe(pergunta.cliente)}`} aoVoltar={() => pedirAbrirOutro(pergunta.cliente)}
@@ -287,7 +300,11 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     <Botao onClick={e => e.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))} disabled={salvando}>{podeEditar && formularioAberto ? 'Cancelar' : 'Fechar'}</Botao>
     {podeEditar && formularioAberto && <Botao tipo="submit" form={idForm} variante="primario" disabled={salvando || editor.semConfirmacao || editor.conflito || !alterado || Boolean(erroDoEmailNaTela || erroDoDocumentoNaTela)} motivo={editor.conflito ? 'Confira a versão atual antes de salvar novamente.' : editor.semConfirmacao ? 'Confira a lista antes de repetir um cadastro sem confirmação.' : erroDoEmailNaTela ? 'Corrija o e-mail para salvar.' : erroDoDocumentoNaTela ? 'Corrija o documento para salvar.' : !alterado ? id ? 'Nada mudou para salvar.' : motivoDoCadastroVazio(tela) : undefined}>{salvando ? 'Salvando…' : 'Salvar cadastro'}</Botao>}
   </>}>
-    {erro && <p ref={refDoAviso} tabIndex={-1} className={css.erro} role="alert">{erro}</p>}
+    {erro && (repetivel?.frase === erro
+      ? <div ref={refDoAviso} tabIndex={-1} className={`${css.erro} ${css.avisoDoEditor} ${css.erroComBotao}`} role="alert"><p>{erro}</p>
+        <Botao disabled={salvando} onClick={(evento) => { evento.currentTarget.parentElement.focus(); salvar(null, repetivel.mesmoAssim, true) }}>Tentar de novo</Botao>
+      </div>
+      : <p ref={refDoAviso} tabIndex={-1} className={css.erro} role="alert">{erro}</p>)}
     {donoRecusado && <div ref={refDoAviso} tabIndex={-1} className={`${css.erro} ${css.avisoDoEditor}`} role="alert">
       <p>O cadastro não foi salvo: este telefone já é de {donoRecusado.nome.trim()}.</p>
       <Botao onClick={() => pedirAbrirOutro(donoRecusado)}>Abrir cadastro de {donoRecusado.nome.trim()}</Botao>
@@ -310,9 +327,11 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     {editor.semConfirmacao && <div ref={refDoAviso} tabIndex={-1} className={css.erro} role="alert"><p>A resposta não chegou. O cadastro pode ter sido salvo. Feche e confira a lista antes de criar outro.</p></div>}
     {/* #3249: a ficha é um perfil em duas colunas, o cartão do cliente à esquerda e o resto à direita; os alertas acima
         ficam em largura total. Fora da ficha (cliente novo, produto, fornecedor, conta) os invólucros somem. */}
+    {ehFicha && <FalhasDaFicha falhas={falhas} aoRepetir={repetirTodas} />}
     <div className={ehFicha ? perfil.perfil : perfil.semColunas}>
     {ehFicha && <div className={perfil.colunaCartao}><ResumoDoCliente key={`resumo:${id}`} dados={dados} relacionamento={relacionamento.dados} carregando={relacionamento.carregando && !relacionamento.dados}
-      erroDasCompras={relacionamento.dados ? null : relacionamento.erro} aoReler={relacionamento.recarregar}
+      erroDasCompras={relacionamento.dados ? null : relacionamento.erro}
+      rodapeFalaDoCelular={rodapeFalaDoCelular}
       editando={formularioAberto} aoEditar={podeEditar ? abrirFormulario : undefined}
       aoMudarFoto={podeEditar ? () => { relacionamento.recarregar(); aoGravarRelacionamento?.() } : undefined} /></div>}
     <div className={ehFicha ? perfil.colunaConteudo : perfil.semColunas}>
@@ -320,7 +339,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     {ehFicha && complemento}
     {/* `key`: o atalho por endereço troca a pessoa sem desmontar o editor; modal, aviso e notas abertas não passam adiante. */}
     {/* #3344: leitura e o que oferecer abrem a coluna; a linha da lista (editor.relacao) dá estágio e risco. */}
-    {comRelacionamento && !formularioAberto && <LeituraDoCliente key={`leitura:${id}`} cliente={dados} relacao={editor.relacao} relacionamento={relacionamento.dados} semDossie={Boolean(relacionamento.erro)} contexto={contexto} restricoes={restricoes} />}
+    {comRelacionamento && !formularioAberto && <LeituraDoCliente key={`leitura:${id}`} cliente={dados} relacao={editor.relacao} relacionamento={relacionamento.dados} semDossie={Boolean(relacionamento.erro)} contexto={contexto} restricoes={restricoes} relatar={relatar} />}
     {comRelacionamento && <RelacionamentoCliente key={id} clienteId={id} relacionamento={relacionamento} contexto={contexto} podeEditar={podeEditar} aoGravar={aoGravarRelacionamento} aoRascunhar={aoRascunharRelacionamento} restricoes={restricoes} />}
     {conversa && podeEditar && formularioAberto && <section className={css.areaIa} aria-label="Assistência ao cadastro">
       <div className={css.barra}><strong>Conferir dados da conversa</strong><Botao icone="conversa" disabled={salvando || sugestao.carregando} onClick={sugestao.consultar}>{sugestao.carregando ? 'Consultando…' : 'Consultar com IA'}</Botao></div>
@@ -368,7 +387,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
       </fieldset>
     </form>
     {comRelacionamento && <FichaCliente key={`${id}:${dados.revisao ?? ''}`} cliente={dados} detalhe={dados.detalhe} contexto={contexto} podeEditar={podeEditar} aoGravar={aoGravarRelacionamento}
-      relacionamento={relacionamento.dados} conversasNoAtendimento={conversasNoAtendimento} aoAbrirConversa={alterado || salvando ? undefined : aoAbrirConversa} />}
+      relacionamento={relacionamento.dados} conversasNoAtendimento={conversasNoAtendimento} aoAbrirConversa={alterado || salvando ? undefined : aoAbrirConversa} relatar={relatar} />}
     {tela === 'clientes' && dados.detalhe?.alteracoes?.length > 0 && <details className={css.historico}><summary>Histórico do cadastro</summary><ul>{dados.detalhe.alteracoes.slice(0, 10).map(a => <li key={a.id}><strong>{a.campo}</strong> · {a.alteradoPorNome || 'Usuário da loja'}<small>{a.valorAntigo || 'Vazio'} → {a.valorNovo || 'Vazio'}</small></li>)}</ul></details>}
     </div>
     </div>

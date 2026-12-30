@@ -338,6 +338,15 @@ export function clientesQueVoltaram(resumo) {
   return { primeira, voltaram, percentual: Math.round((voltaram / comCliente) * 100) }
 }
 
+// #4168: a mesma conta dita como no balcão, a partir do que `clientesQueVoltaram` devolve.
+export function fraseDeQuemVoltou({ primeira, voltaram }) {
+  const compras = primeira + voltaram
+  const todas = compras === 1 ? 'A única compra é' : `As ${compras} compras são`
+  if (voltaram === 0) return `${todas} de ${compras === 1 ? 'cliente novo' : 'clientes novos'}`
+  if (primeira === 0) return `${todas} de quem já comprou antes`
+  return `${voltaram} das ${compras} compras ${voltaram === 1 ? 'é' : 'são'} de quem já comprou antes`
+}
+
 const QUANTIDADE = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 })
 const UNIDADES_CONTADAS = ['', 'un', 'und', 'unid', 'unidade', 'unidades']
 // "2× Bolo" ou, no que se pesa, "1,5 kg Brigadeiro".

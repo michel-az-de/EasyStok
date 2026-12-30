@@ -22,7 +22,7 @@ import { ehJanelaAvulsa, origemForaDoBalcao } from '../../dominio/janelaAvulsa'
 import { MenuDosModulos } from './MenuDosModulos'
 import css from './moldura.module.css'
 import { LimiteDeErro } from '../../componentes/LimiteDeErro'
-import { LugarDasAcoes } from '../../componentes/TopoDaTela'
+import { AjudaDoTopo, LugarDasAcoes } from '../../componentes/TopoDaTela'
 
 const MODULO_DO_BALCAO = 'atendimento'
 const HASH_BALCAO = hashDoModulo(MODULO_DO_BALCAO, 'balcao')
@@ -82,7 +82,7 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
   const nomeNaBarra = operacao || telasNaBarra || !tela ? modulo.nome : tela.rotulo
 
   return (
-    <LugarDasAcoes value={lugarDasAcoes}>
+    <LugarDasAcoes value={lugarDasAcoes}><AjudaDoTopo value={pedirAjuda}>
     <div className={css.moldura} data-conteudo-console>
       <aside className={css.lateral}>
         <MenuDosModulos moduloId={moduloId} telaId={telaId} fonteApi={fonteApi} semMenu={semMenu} />
@@ -157,6 +157,6 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
         <div className={css.menuModal}><MenuDosModulos moduloId={moduloId} telaId={telaId} fonteApi={fonteApi} semMenu={semMenu} aoNavegar={(evento) => { if (evento.target.closest('a')) setMenuAberto(false) }} /></div>
       </Modal>}
     </div>
-    </LugarDasAcoes>
+    </AjudaDoTopo></LugarDasAcoes>
   )
 }

@@ -11,6 +11,7 @@ import { Vazio } from '../../../componentes/Vazio'
 import { telefoneNaTela } from '../../../dominio/cadastros'
 import { semConfirmacao } from '../../../dominio/falha'
 import { AvisoDeFalha } from './AvisoDeFalha'
+import { useRelatarFalha } from './useFalhasDaFicha'
 import { AVISO_NAO_CELULAR, avisoDeCelularBr } from '../../../dominio/validacaoDoCadastro'
 import { abasDaFicha, aplicarNaFicha, corpoDoEndereco, corpoDoTelefone, ENDERECO_VAZIO, enderecoVaiComoPadrao, erroDoTelefoneExtra, errosDoEndereco, linhaDoEndereco, mensagemDaFicha, resumoDePedidos, telefonesDaFicha } from '../../../dominio/fichaCliente'
 import { dataHora, mascaraCep, moeda } from '../../../dominio/formato'
@@ -54,7 +55,7 @@ function usePedidosDoCliente(clienteId, { empresaId, identidade }, habilitado) {
 // `conversasNoAtendimento` são as que o Atendimento já carregou. Vem por prop: este editor também abre pela
 // Buscar na Casa, fora do AtendimentoProvider, e lá as conversas ficam só como registro.
 // `aoGravar` avisa quem mostra a mesma pessoa (a Ficha do Atendimento) de que endereço ou telefone mudou.
-export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relacionamento, conversasNoAtendimento, aoAbrirConversa, aoGravar }) {
+export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relacionamento, conversasNoAtendimento, aoAbrirConversa, aoGravar, relatar }) {
   const ids = { pedidos: useId(), enderecos: useId(), telefones: useId(), conversas: useId(), form: useId(), abas: useId() }
   // #3249: Pedidos, Endereços, Telefones e Conversas em abas, um painel por vez (padrão do ModalHistorico). Os ids são
   // desta ficha: o `painel-da-aba` padrão da BarraDeAbas já é o da Moldura no celular.
@@ -62,6 +63,7 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
   const { acoes } = useAcessoModulos()
   const vePedidos = acoes.verPedidos === true
   const pedidos = usePedidosDoCliente(cliente.id, contexto, vePedidos)
+  useRelatarFalha(relatar, 'pedidos', pedidos.erro, pedidos.carregando, pedidos.recarregar, cliente.id)
   const [listas, definirListas] = useState({ enderecos: detalhe?.enderecos ?? [], telefones: detalhe?.telefones ?? [] })
   const [intencao, escolher] = useState(null)
   const [form, definirForm] = useState(ENDERECO_VAZIO)
@@ -190,7 +192,7 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
           daqui: o total está no cartão e o prato em "O que oferecer", e a ficha não repete o mesmo número. */}
       <h3 id={ids.pedidos} className="sr">Pedidos</h3>
       <p><strong>{resumo.contagem}</strong>{resumo.ultimo && <> · {resumo.ultimo}</>}</p>
-      {vePedidos && (pedidos.erro ? <AvisoDeFalha oQue="Os pedidos não carregaram." erro={pedidos.erro} aoRepetir={pedidos.recarregar} />
+      {vePedidos && (pedidos.erro ? <p className={css.legenda}>Os pedidos não carregaram.</p>
         : pedidos.carregando ? <p className={css.legenda}>Carregando pedidos…</p>
         : pedidos.itens.length > 0 && <ul className={`${css.itensFicha} ${perfil.pedidos}`} aria-label="Últimos pedidos">{pedidos.itens.map(p => <li key={p.id}>
           {/* #3387: data e situação à esquerda, o valor alinhado à direita em algarismos de mesma largura. */}
