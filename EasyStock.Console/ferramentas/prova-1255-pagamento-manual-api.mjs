@@ -64,12 +64,12 @@ await acoes.desfazerPagamento('conversa', 'Lançamento incorreto')
 assert.ok(chamadas.some(c => c.url.endsWith('/pagamento-manual/desfazer') && JSON.parse(c.body).motivo === 'Lançamento incorreto'))
 despachados.length = 0
 const falha = () => new Response(JSON.stringify({ error: { message: 'Falha ao gravar' } }), { status: 500 })
-const avisos = () => [...new Set(despachados.map(a => a.mensagem).filter(Boolean))]
+const avisos = () => despachados.map(a => a.mensagem).filter(Boolean)
 let leituras = 0
 globalThis.fetch = async (_url, opcoes) => (opcoes.method === 'GET' && (leituras += 1) === 1 ? new Response(JSON.stringify({ data: dados })) : falha())
 await acoes.confirmarPagamento('conversa', 25, 'dinheiro')
 assert.equal(leituras, 2, 'sem resposta: relê o pedido')
-assert.equal(avisos().length, 1)
+assert.deepEqual(avisos(), Array(2).fill(avisos()[0]), 'a mesma frase na queda e no fim da conferência (#4136)')
 assert.match(avisos()[0], /Não foi possível confirmar o registro do pagamento/)
 assert.doesNotMatch(avisos()[0], /Pagamento não registrado/)
 console.log('Pagamento manual: saldo, conciliação, desfazer, duplo clique e erro de persistência verificados.')

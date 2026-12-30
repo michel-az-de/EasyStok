@@ -295,9 +295,9 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       return Promise.resolve({ erro: MOTIVO_BAIXA_SEM_APROVACAO })
     }
     return umaPorConversa(id, 'receber', async () => {
-      const { ok, erro, linkCancelado, pedido: relido } = await pagamentos.registrar({ id, pedidoId, valor, metodo, aoFicarSemResposta: avisar })
+      const { ok, erro, aviso, linkCancelado, pedido: relido } = await pagamentos.registrar({ id, pedidoId, valor, metodo, aoFicarSemResposta: avisar })
       if (ok) {
-        limparAviso()
+        if (aviso) avisar(aviso); else limparAviso()
         return relido ?? recarregar(id).catch(() => avisar('Pagamento registrado. Atualizando a tela…'))
       }
       // Sem o `requerAprovacao` no pedido da conversa, só depois de cancelar o link se sabe que ele

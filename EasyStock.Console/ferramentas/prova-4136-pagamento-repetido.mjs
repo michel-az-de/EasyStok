@@ -36,7 +36,7 @@ const SEM_CONFERIR_COM_DUVIDA = 'Não deu para conferir o pedido. Nada foi envia
 const resposta = (data, status = 200) => new Response(JSON.stringify(status < 300 ? { data } : { error: data }), { status })
 
 // `pagar` e `ler` são as falhas das próximas chamadas, na ordem: nao-chegou, sem-resposta (gravou), tarde, 500, em-andamento;
-// cai, outro, nulo. `null` responde direito.
+// cai, outro, nulo. O desfazer também aceita nao-chegou e sem-resposta. `null` responde direito.
 function loja({ conversas = ['a'], total = 100, link = false } = {}) {
   const s = { pagar: [], ler: [], desfazer: [], chamadas: [], avisos: [], atrasados: [] }
   const guardadas = new Map(), pedidos = new Map()
@@ -75,8 +75,10 @@ function loja({ conversas = ['a'], total = 100, link = false } = {}) {
     }
     if (url.includes('/pagamento-manual/desfazer')) {
       s.chamadas.push({ tipo: 'desfazer', id: corpo.pagamentoId })
+      const falha = s.desfazer.shift()
+      if (falha === 'nao-chegou') throw new TypeError('Failed to fetch')
       p.pagamentos = p.pagamentos.filter((x) => x.id !== corpo.pagamentoId)
-      if (s.desfazer.shift() === 'sem-resposta') throw new TypeError('Failed to fetch')
+      if (falha === 'sem-resposta') throw new TypeError('Failed to fetch')
       return resposta({})
     }
     s.chamadas.push({ tipo: 'pagamento', chave, valor: corpo.valor, metodo: corpo.metodo })
@@ -104,6 +106,16 @@ function loja({ conversas = ['a'], total = 100, link = false } = {}) {
   s.envios = () => s.chamadas.filter((x) => x.tipo === 'pagamento')
   s.aviso = () => s.avisos.at(-1) ?? null
   return s
+}
+
+// Repetiu o que já está registrado: nada é enviado, o formulário fecha (sem `erro`) e a faixa diz o que houve. Com o
+// formulário aberto, um Enter a mais cobraria de novo.
+async function fechaDizendoQueJaEsta(s) {
+  const enviados = s.envios().length, gravados = s.gravados()
+  const repetido = await s.receber()
+  assert.equal(repetido?.erro, undefined, 'o formulário fecha')
+  assert.match(s.aviso(), JA_ESTA); assert.match(s.aviso(), OUTRO)
+  assert.equal(s.envios().length, enviados, 'nada novo foi enviado'); assert.deepEqual(s.gravados(), gravados)
 }
 
 let passou = 0
@@ -188,11 +200,9 @@ await confere('o envio grava depois da releitura: a repetição não cobra em do
   const s = loja()
   s.pagar = ['tarde']
   assert.match((await s.receber()).erro, NAO_CONFIRMOU)
-  s.chegar(); s.sincronizar()
-  const repetido = await s.receber()
-  assert.match(repetido.erro, JA_ESTA); assert.match(repetido.erro, OUTRO)
-  assert.match(s.aviso(), JA_ESTA)
-  assert.equal(s.envios().length, 1, 'nada novo foi enviado'); assert.deepEqual(s.gravados(), ['pix 50'])
+  s.chegar()
+  await fechaDizendoQueJaEsta(s)
+  assert.equal(s.naTela().totalPagoApi, 50, 'a tela mostra o que entrou')
   assert.ok(!(await s.receber())?.erro, 'era outro: registra de novo e entra')
   assert.deepEqual(s.gravados(), ['pix 50', 'pix 50'])
 })
@@ -202,17 +212,51 @@ await confere('o mesmo, dez minutos depois: a chave venceu, e mesmo assim não c
   s.pagar = ['tarde']
   await s.receber()
   s.chegar(); adiantado = 10 * 60 * 1000
-  assert.match((await s.receber()).erro, JA_ESTA)
+  await fechaDizendoQueJaEsta(s)
+})
+
+for (const total of [50, 80]) {
+  await confere(`entrou sem resposta e sem releitura, e outro de 50 não cabe em ${total}: a repetição fecha sem oferecer outro`, async () => {
+    const s = loja({ total })
+    s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
+    assert.match((await s.receber()).erro, NAO_CONFIRMOU)
+    const repetido = await s.receber()
+    assert.ok(!repetido?.erro); assert.equal(s.aviso(), null)
+    assert.equal(s.envios().length, 1); assert.deepEqual(s.gravados(), ['pix 50'])
+  })
+}
+
+await confere('outro pagamento no meio, que entra, não esquece o que está sem confirmação', async () => {
+  const s = loja({ total: 200 })
+  s.pagar = ['tarde']
+  await s.receber()
+  assert.ok(!(await s.receber(30, 'debito'))?.erro)
+  s.chegar(); s.ler = ['cai']
+  assert.equal((await s.receber()).erro, SEM_CONFERIR_COM_DUVIDA)
+  await fechaDizendoQueJaEsta(s)
+  assert.deepEqual(s.gravados(), ['debito 30', 'pix 50'])
+})
+
+await confere('outro pagamento recusado no meio não troca a chave do que está sem confirmação', async () => {
+  const s = loja()
+  s.pagar = ['nao-chegou']
+  await s.receber()
+  assert.match((await s.receber(500)).erro, /^Pagamento não registrado:/)
+  assert.ok(!(await s.receber())?.erro)
+  const [um, recusado, tres] = s.envios()
+  assert.equal(tres.chave, um.chave); assert.notEqual(recusado.chave, um.chave)
   assert.deepEqual(s.gravados(), ['pix 50'])
 })
 
-await confere('entrou sem resposta e sem releitura, com o pedido quitado: a repetição fecha sem enviar', async () => {
-  const s = loja({ total: 50 })
-  s.pagar = ['sem-resposta']; s.ler = [null, 'cai']
-  assert.match((await s.receber()).erro, NAO_CONFIRMOU)
-  const repetido = await s.receber()
-  assert.ok(!repetido?.erro); assert.equal(s.aviso(), null)
-  assert.equal(s.envios().length, 1); assert.deepEqual(s.gravados(), ['pix 50'])
+await confere('dois diferentes sem confirmação: cada um é reconhecido quando entra', async () => {
+  const s = loja({ total: 200 })
+  s.pagar = ['tarde', 'tarde']
+  await s.receber(); await s.receber(30, 'debito')
+  s.chegar()
+  const debito = await s.receber(30, 'debito')
+  assert.equal(debito?.erro, undefined); assert.match(s.aviso(), /^O pagamento de R\$\s30,00 \(Débito\) enviado antes já está registrado\./)
+  await fechaDizendoQueJaEsta(s)
+  assert.deepEqual(s.gravados(), ['pix 50', 'debito 30'])
 })
 
 await confere('com o anterior sem confirmação, a leitura que falha não deixa enviar e não esquece a dúvida', async () => {
@@ -221,8 +265,7 @@ await confere('com o anterior sem confirmação, a leitura que falha não deixa 
   await s.receber()
   assert.equal((await s.receber()).erro, SEM_CONFERIR_COM_DUVIDA)
   assert.equal(s.envios().length, 1)
-  assert.match((await s.receber()).erro, JA_ESTA, 'com a rede de volta, a releitura resolve')
-  assert.deepEqual(s.gravados(), ['pix 50'])
+  await fechaDizendoQueJaEsta(s)
 })
 
 for (const [nome, falha] of [['cai', 'cai'], ['traz outro pedido', 'outro'], ['vem sem pedido', 'nulo']]) {
@@ -272,7 +315,7 @@ await confere('o igual de antes foi desfeito em outro aparelho: o meu, que entro
   s.pagar = ['tarde']
   await s.receber()
   s.chegar(); s.pedido().pagamentos.shift()
-  assert.match((await s.receber()).erro, JA_ESTA)
+  await fechaDizendoQueJaEsta(s)
   assert.deepEqual(s.gravados(), ['pix 50'])
 })
 
@@ -293,11 +336,34 @@ for (const respostaDoDesfazer of [null, 'sem-resposta']) {
 await confere('desfazer outro pagamento não esquece o que está sem confirmação', async () => {
   const s = loja({ total: 150 })
   s.gravar(s.pedido(), { valor: 50, metodo: 'dinheiro' }); s.sincronizar()
-  s.pagar = ['tarde']
+  s.pagar = ['tarde', 'nao-chegou']
   await s.receber()
   await s.desfazerUltimo()
+  await s.receber()
+  const [um, dois] = s.envios()
+  assert.equal(dois.chave, um.chave, 'o primeiro ainda pode chegar: a mesma chave')
   s.chegar()
-  assert.match((await s.receber()).erro, JA_ESTA)
+  await fechaDizendoQueJaEsta(s)
+  assert.deepEqual(s.gravados(), ['pix 50'])
+})
+
+await confere('desfazer com a tela ainda sem o pagamento não quebra nem esquece o envio', async () => {
+  const s = loja()
+  s.pagar = ['tarde']
+  await s.receber()
+  s.chegar()
+  await s.desfazerUltimo()
+  await fechaDizendoQueJaEsta(s)
+})
+
+await confere('o desfazer que não chegou deixa o pagamento lá: registrar de novo não cobra em dobro', async () => {
+  const s = loja()
+  s.pagar = ['tarde']
+  await s.receber()
+  s.chegar(); s.sincronizar()
+  s.desfazer = ['nao-chegou']
+  assert.ok((await s.desfazerUltimo()).erro)
+  await fechaDizendoQueJaEsta(s)
   assert.deepEqual(s.gravados(), ['pix 50'])
 })
 
@@ -325,11 +391,11 @@ await confere('pagamento em outra conversa no meio não troca a chave do que fic
   const s = loja({ conversas: ['a', 'b'] })
   s.pagar = ['nao-chegou']
   await s.receber()
-  assert.ok(!(await s.receber(30, 'dinheiro', 'b'))?.erro)
+  assert.ok(!(await s.receber(50, 'pix', 'b'))?.erro, 'o igual de outro pedido é outro pagamento')
   assert.ok(!(await s.receber())?.erro)
   const [um, , tres] = s.envios()
   assert.equal(tres.chave, um.chave)
-  assert.deepEqual([s.gravados(), s.gravados('b')], [['pix 50'], ['dinheiro 30']])
+  assert.deepEqual([s.gravados(), s.gravados('b')], [['pix 50'], ['pix 50']])
 })
 
 await confere('recusa da API não vira dúvida: a frase é a dela e a próxima tentativa sai', async () => {

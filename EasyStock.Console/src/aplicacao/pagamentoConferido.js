@@ -4,8 +4,8 @@ import { lancamentosIguais, rotuloDoMetodo } from '../dominio/pedidosCadastro'
 import { criarRegistroDePagamento } from './pagamentoDoPedido'
 
 // #4136: a baixa à mão da conversa, com a regra do detalhe de Pedidos (#4133): sem resposta, só a releitura diz se o
-// dinheiro entrou. Aqui o formulário segue aberto e aceita nova tentativa; por isso o envio sem resposta fica guardado
-// por pedido, com a chave dele, e é conferido antes do próximo, de qualquer valor ou forma.
+// dinheiro entrou. Aqui o formulário segue aberto e aceita nova tentativa; por isso cada envio sem resposta fica
+// guardado, com a chave dele, e é conferido antes do próximo do mesmo pedido, de qualquer valor ou forma.
 const SEM_CONFERIR = 'Não deu para conferir o pedido. O pagamento não foi registrado.'
 const SEM_CONFERIR_COM_DUVIDA = 'Não deu para conferir o pedido. Nada foi enviado agora; o anterior segue sem confirmação.'
 const jaRegistrado = ({ valor, metodo }, cabeOutro) =>
@@ -18,40 +18,44 @@ const eDoEnvio = (envio, { valor, meio, pagamentoId }) =>
 const entrou = (envio, pedido) => (pedido.pagamentosApi ?? []).some((pagamento) => eDoEnvio(envio, pagamento))
 
 export function criarPagamentoConferido({ ler }) {
-  const semResposta = new Map()
+  const semResposta = new Set()
+  const doPedido = (pedidoId) => [...semResposta].filter((envio) => envio.pedidoId === pedidoId)
   // A leitura traz o pedido atual da conversa: outro pedido, ou nenhum, não confere este.
   const reler = (id, pedidoId) => ler(id).then((lido) => (lido?.pedidoId === pedidoId ? lido : null), () => null)
 
   return {
-    // Devolve `{ ok, pedido? }` ou `{ erro, linkCancelado?, pedido? }`; `pedido` é o relido depois do envio.
+    // Devolve `{ ok, aviso?, pedido }` ou `{ erro, linkCancelado?, pedido? }`; `pedido` é o relido, `null` quando não releu.
     async registrar({ id, pedidoId, valor, metodo, aoFicarSemResposta }) {
-      const { registrar, envio: anterior } = semResposta.get(pedidoId) ?? { registrar: criarRegistroDePagamento(), envio: null }
-      const mesmo = anterior?.valor === valor && anterior.metodo === metodo
       const pedido = await reler(id, pedidoId)
-      if (!pedido) return { erro: anterior ? SEM_CONFERIR_COM_DUVIDA : SEM_CONFERIR }
-      if (anterior && entrou(anterior, pedido)) {
-        semResposta.delete(pedidoId)
-        const cabeOutro = saldoApi(pedido) > 0
-        return mesmo && !cabeOutro ? { ok: true, pedido } : { erro: jaRegistrado(anterior, cabeOutro) }
+      const duvidas = doPedido(pedidoId)
+      if (!pedido) return { erro: duvidas.length ? SEM_CONFERIR_COM_DUVIDA : SEM_CONFERIR }
+      const mesmo = duvidas.find((envio) => envio.valor === valor && envio.metodo === metodo)
+      const registrado = mesmo && entrou(mesmo, pedido) ? mesmo : duvidas.find((envio) => entrou(envio, pedido))
+      if (registrado) {
+        semResposta.delete(registrado)
+        const cabeOutro = saldoApi(pedido) >= valor
+        const frase = jaRegistrado(registrado, cabeOutro)
+        // Repetir o que já está registrado fecha o formulário: com ele aberto, um Enter a mais cobraria de novo.
+        return registrado === mesmo ? { ok: true, aviso: cabeOutro ? frase : null, pedido } : { erro: frase }
       }
-      const envio = { valor, metodo, antes: (pedido.pagamentosApi ?? []).map((p) => p.pagamentoId) }
-      const resultado = await registrar({ pedidoId, pedido, valor, metodo })
-      if (resultado.ok) semResposta.delete(pedidoId)
+      const envio = mesmo ?? { pedidoId, valor, metodo, registrar: criarRegistroDePagamento(), antes: (pedido.pagamentosApi ?? []).map((p) => p.pagamentoId) }
+      const resultado = await envio.registrar({ pedidoId, pedido, valor, metodo })
+      if (resultado.ok) semResposta.delete(envio)
       if (resultado.semConfirmacao) {
-        semResposta.set(pedidoId, { registrar, envio })
+        semResposta.add(envio)
         aoFicarSemResposta(resultado.erro)
       }
       // Com o link cancelado antes da recusa, a tela também precisa do pedido como o EasyStok ficou.
       const relido = resultado.semConfirmacao || resultado.linkCancelado ? await reler(id, pedidoId) : null
       if (!resultado.semConfirmacao || !relido || !entrou(envio, relido)) return { ...resultado, pedido: relido }
-      semResposta.delete(pedidoId)
+      semResposta.delete(envio)
       return { ok: true, pedido: relido }
     },
-    // Quem desfaz já viu o pagamento na tela: não há mais dúvida. Com a chave antiga, registrar de novo voltaria a
-    // resposta guardada do que foi desfeito, sem lançar nada.
+    // Com a chave antiga, registrar de novo voltaria a resposta guardada do que foi desfeito, sem lançar nada. O envio
+    // segue guardado: se o desfazer não chegar ao EasyStok, a próxima leitura ainda acha o pagamento.
     aoDesfazer(pedidoId, pagamento) {
-      const envio = semResposta.get(pedidoId)?.envio
-      if (envio && pagamento && eDoEnvio(envio, pagamento)) semResposta.delete(pedidoId)
+      if (!pagamento) return
+      for (const envio of doPedido(pedidoId)) if (eDoEnvio(envio, pagamento)) envio.registrar = criarRegistroDePagamento()
     },
   }
 }
