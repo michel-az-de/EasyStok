@@ -101,10 +101,8 @@ public class FecharCaixaUseCase(
             // device fechou antes) ou requisição forjada, gravar um fechamento de "hoje" sem
             // abertura voltaria a bloquear a abertura de hoje — o próprio bug que este UC corrige
             // (issue #640). Só honra idempotência de um snapshot já existente.
-            var diaSemSessao = cmd.Data ?? hoje;
-            var jaFechado = await repo.GetFechamentoDoDiaAsync(cmd.EmpresaId, diaSemSessao, cmd.LojaId);
-            if (jaFechado != null) return Map(jaFechado);
-            throw new UseCaseValidationException("Não há caixa aberto para fechar.");
+            return await FechamentoRepetidoAsync(cmd, hoje)
+                ?? throw new UseCaseValidationException("Não há caixa aberto para fechar.");
         }
 
         // Dia-alvo = dia civil (Brasília) da abertura. Fechar uma sessão de ontem grava o
@@ -129,33 +127,20 @@ public class FecharCaixaUseCase(
         var totalVendas = await repo.GetTotalVendasDoDiaAsync(cmd.EmpresaId, dia, cmd.LojaId);
         var totalPagamentosPedidos = await repo.GetTotalPagamentosPedidosDoDiaAsync(cmd.EmpresaId, dia, cmd.LojaId);
 
-        // Sessão multi-dia: lançamentos em dias civis INTERMEDIÁRIOS [fim do dia da abertura,
-        // início de hoje) não entram neste fechamento e não pertencem ao caixa de hoje → ficariam
-        // órfãos. Não descartar em silêncio: detecta e anexa aviso persistido + log (ADR-0033).
+        // Sessão multi-dia: os lançamentos dos dias do meio não entram neste fechamento. Não descartar em silêncio:
+        // detecta e anexa aviso persistido + log (ADR-0033).
         var observacoes = cmd.Observacoes;
-        var lancamentosForaDoFechamento = false;
-        if (dia < hoje)
+        var lancamentosForaDoFechamento = await HaLancamentoEntreAsync(cmd, dia, hoje);
+        if (lancamentosForaDoFechamento)
         {
-            var iniInter = HorarioBrasil.JanelaDiaUtc(dia).FimUtc;   // = 00:00 do dia seguinte à abertura
-            var fimInter = HorarioBrasil.JanelaDiaUtc(hoje).IniUtc;  // = 00:00 de hoje
-            if (iniInter < fimInter)
-            {
-                var movsInter = await repo.GetMovimentosNoIntervaloAsync(cmd.EmpresaId, iniInter, fimInter, cmd.LojaId);
-                var vendasInter = await repo.GetTotalVendasNoIntervaloAsync(cmd.EmpresaId, iniInter, fimInter, cmd.LojaId);
-                var pagInter = await repo.GetTotalPagamentosPedidosNoIntervaloAsync(cmd.EmpresaId, iniInter, fimInter, cmd.LojaId);
-                if (movsInter.Any() || vendasInter != 0m || pagInter != 0m)
-                {
-                    // #2256: o aviso aparece na tela do fechamento; português correto e sem caixa alta.
-                    var aviso = $"Atenção: há lançamentos entre {dia.AddDays(1):dd/MM/yyyy} e " +
-                                $"{hoje.AddDays(-1):dd/MM/yyyy} nesta sessão que não entraram neste fechamento. " +
-                                "Revise e reconcilie manualmente.";
-                    observacoes = string.IsNullOrWhiteSpace(observacoes) ? aviso : $"{observacoes}\n{aviso}";
-                    lancamentosForaDoFechamento = true;
-                    logger.LogWarning(
-                        "Fechamento {Dia} (empresa {Empresa}, loja {Loja}): lancamentos em dias intermediarios nao cobertos.",
-                        dia, cmd.EmpresaId, cmd.LojaId);
-                }
-            }
+            // #2256: o aviso aparece na tela do fechamento; português correto e sem caixa alta.
+            var aviso = $"Atenção: há lançamentos entre {dia.AddDays(1):dd/MM/yyyy} e " +
+                        $"{hoje.AddDays(-1):dd/MM/yyyy} nesta sessão que não entraram neste fechamento. " +
+                        "Revise e reconcilie manualmente.";
+            observacoes = string.IsNullOrWhiteSpace(observacoes) ? aviso : $"{observacoes}\n{aviso}";
+            logger.LogWarning(
+                "Fechamento {Dia} (empresa {Empresa}, loja {Loja}): lancamentos em dias intermediarios nao cobertos.",
+                dia, cmd.EmpresaId, cmd.LojaId);
         }
 
         var fechamento = FechamentoCaixa.Criar(
@@ -185,6 +170,41 @@ public class FecharCaixaUseCase(
         await uow.CommitAsync();
         gravacao.Novo = fechamento;
         return Map(fechamento) with { LancamentosForaDoFechamento = lancamentosForaDoFechamento };
+    }
+
+    /// <summary>
+    /// Pedido repetido (toque duplo, outro aparelho): a mesma resposta de quem fechou, sem gravar. Sem data, vale a
+    /// última sessão da loja se foi fechada hoje, mesmo aberta em outro dia: é comum fechar de manhã o caixa de ontem (#4159).
+    /// </summary>
+    private async Task<FechamentoCaixaResult?> FechamentoRepetidoAsync(FecharCaixaCommand cmd, DateOnly hoje)
+    {
+        var fechamento = cmd.Data is { } data
+            ? await repo.GetFechamentoDoDiaAsync(cmd.EmpresaId, data, cmd.LojaId)
+            : await repo.GetUltimoFechamentoDaLojaAsync(cmd.EmpresaId, cmd.LojaId);
+        if (fechamento is null) return null;
+
+        var fechadoNoDia = HorarioBrasil.DataOperacional(fechamento.FechadoEm);
+        if (cmd.Data is null && fechadoNoDia < hoje) return null;
+
+        return Map(fechamento) with
+        {
+            LancamentosForaDoFechamento = await HaLancamentoEntreAsync(cmd, fechamento.Data, fechadoNoDia)
+        };
+    }
+
+    /// <summary>
+    /// Há lançamento nos dias civis entre o da abertura e o do fechamento? Eles não entram no retrato nem pertencem ao
+    /// caixa do dia em que se fecha: ficariam órfãos.
+    /// </summary>
+    private async Task<bool> HaLancamentoEntreAsync(FecharCaixaCommand cmd, DateOnly abertura, DateOnly fechamento)
+    {
+        var ini = HorarioBrasil.JanelaDiaUtc(abertura).FimUtc;    // = 00:00 do dia seguinte à abertura
+        var fim = HorarioBrasil.JanelaDiaUtc(fechamento).IniUtc;  // = 00:00 do dia do fechamento
+        if (ini >= fim) return false;
+
+        return (await repo.GetMovimentosNoIntervaloAsync(cmd.EmpresaId, ini, fim, cmd.LojaId)).Any()
+            || await repo.GetTotalVendasNoIntervaloAsync(cmd.EmpresaId, ini, fim, cmd.LojaId) != 0m
+            || await repo.GetTotalPagamentosPedidosNoIntervaloAsync(cmd.EmpresaId, ini, fim, cmd.LojaId) != 0m;
     }
 
     // #2258 (F1): o aviso "caixa aberto desde ..." do sino sai de circulação quando o caixa fecha. O fechamento já está

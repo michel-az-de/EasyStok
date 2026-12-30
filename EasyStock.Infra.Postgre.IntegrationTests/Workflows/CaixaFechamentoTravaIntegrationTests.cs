@@ -44,12 +44,14 @@ public sealed class CaixaFechamentoTravaIntegrationTests(PostgreSqlDatabaseFixtu
         esperouATrava.Should().BeTrue("o retrato do dia só sai depois de quem segura o caixa da loja");
     }
 
-    [SkippableFact]
-    public async Task Dois_fechamentos_ao_mesmo_tempo_gravam_um_retrato_so()
+    [SkippableTheory]
+    [InlineData(0)]
+    [InlineData(1)] // o caixa de ontem fechado hoje: o segundo pedido também recebe o retrato, não um erro.
+    public async Task Dois_fechamentos_ao_mesmo_tempo_gravam_um_retrato_so(int abertoHaDias)
     {
         // #378: os dois esperam quem segura o caixa; depois um grava e o outro devolve o mesmo retrato.
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
-        var (empresaId, lojaId) = await SemearCaixaAbertoAsync();
+        var (empresaId, lojaId) = await SemearCaixaAbertoAsync(abertoHaDias);
         await using var provider = BuildProductionProvider();
 
         await using var segura = fixture.CreateDbContext();
@@ -163,7 +165,7 @@ public sealed class CaixaFechamentoTravaIntegrationTests(PostgreSqlDatabaseFixtu
         await acao(scope.ServiceProvider.GetRequiredService<T>());
     }
 
-    private async Task<(Guid EmpresaId, Guid LojaId)> SemearCaixaAbertoAsync()
+    private async Task<(Guid EmpresaId, Guid LojaId)> SemearCaixaAbertoAsync(int abertoHaDias = 0)
     {
         var empresaId = Guid.NewGuid();
         var loja = Loja.Criar(empresaId, "Loja trava");
@@ -172,7 +174,8 @@ public sealed class CaixaFechamentoTravaIntegrationTests(PostgreSqlDatabaseFixtu
             CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
         seed.Lojas.Add(loja);
         seed.SetMobileTenantContext(empresaId);
-        seed.MovimentosCaixa.Add(MovimentoCaixa.Criar(empresaId, "abertura", 100m, DateTime.UtcNow.AddMinutes(-5), loja.Id));
+        seed.MovimentosCaixa.Add(MovimentoCaixa.Criar(empresaId, "abertura", 100m,
+            DateTime.UtcNow.AddMinutes(-5).AddDays(-abertoHaDias), loja.Id));
         await seed.SaveChangesAsync();
         return (empresaId, loja.Id);
     }

@@ -10,6 +10,25 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ⚠️ TOLERADO (#4159): testes da comanda falham quando a meia-noite cai no meio deles
+
+Os dois caíram juntos no CI do master `b43f26ec7` (run 52666704821, 1ª tentativa), às 00:00:00 de 30/12/2026 em Brasília.
+A mesma árvore tinha passado na PR #4157 às 23h55, e a 2ª tentativa passou.
+
+| Teste | Falha |
+|---|---|
+| `ComandaAlteracaoCobrancaIntegrationTests.Alteracao_ConversaConcluidaDuranteACobrancaGravaOResultadoSemReabrir` | 410 "Este link do cardápio venceu ou já foi usado" |
+| `ComandaAlteracaoPixDiretoIntegrationTests.AlteracaoPixDireto_AceiteQueParouDepoisDeGravarOPixAindaAnota` | o mesmo |
+
+- **Por que é flaky:** a comanda só se edita no dia em que o link foi criado (`ComandaClienteUseCase`, `PodeEditar`). O
+  teste cria o link e o usa nos segundos seguintes: se o dia vira no meio, o 410 é a resposta certa do produto. Vale para
+  qualquer teste que crie um link de comanda e envie em seguida.
+- **Como confirmar:** a falha é esse 410 e o horário do log é 03:00 UTC. A repetição passa.
+- **Por que não foi corrigido:** são poucos segundos por dia, e fixar a hora pede um relógio falso na API de teste inteira.
+- **Quando promover a "corrigir":** se cair de novo.
+
+---
+
 ## ✅ CORRIGIDO (#4131): a prova-topo-das-telas dava só 30 s para abrir a página na máquina lenta
 
 Caiu no job `qualidade` do master logo depois do merge da PR #4130, que tinha passado inteira com o mesmo código. O produto não mudou.

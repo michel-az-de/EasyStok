@@ -160,6 +160,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
     }
 
     // A conversa pode ser concluída enquanto o provedor responde: o aviso fica no histórico e o resultado é gravado.
+    // Se a meia-noite cair no meio, dá 410: o link da comanda vale para o dia (docs/dev/flaky-tests.md, #4159).
     [SkippableFact]
     public async Task Alteracao_ConversaConcluidaDuranteACobrancaGravaOResultadoSemReabrir()
     {
