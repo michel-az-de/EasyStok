@@ -4,6 +4,7 @@ using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Application.UseCases.RemoverItemPedido;
 using EasyStock.Domain.Entities.Pagamentos;
@@ -54,7 +55,7 @@ public class RemoverItemPedidoCobrancaTests
                 Microsoft.Extensions.Options.Options.Create(new PedidoEstoqueOptions()),
                 Substitute.For<ILogger<PedidoEstoqueIntegrationService>>()),
             _uow, Substitute.For<ILogger<RemoverItemPedidoUseCase>>(),
-            cobrancas: _cobrancas,
+            SaldoComBaixaDaConta.SemEstorno(_repo), cobrancas: _cobrancas,
             expiracao: new ExpiracaoPreferenciaMercadoPago(new Lazy<IMercadoPagoClient>(() => _mp), TimeProvider.System,
                 Substitute.For<ILogger<ExpiracaoPreferenciaMercadoPago>>()));
 

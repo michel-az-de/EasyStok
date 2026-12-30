@@ -9,5 +9,6 @@ namespace EasyStock.Application.UseCases.Common
         string? CodigoBarras,
         string? AtributosJson,
         DimensoesInput? DimensoesPadrao,
-        bool Ativa = true);
+        bool Ativa = true,
+        Guid? Id = null);
 }

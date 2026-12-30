@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Sales;
 
@@ -25,7 +26,7 @@ public class RegistrarEstornoManualUseCaseTests
         f.PedidoRepo.ListarEstornosManuaisAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>())
             .Returns(new List<PedidoEstornoManual>());
         f.Uow.SetupExecuteInTransactionSemRetry<PedidoEstornoManual>();
-        return (f, new RegistrarEstornoManualUseCase(f.PedidoRepo, f.CobrancaRepo, f.CaixaRepo, f.Uow, f.Relogio));
+        return (f, new RegistrarEstornoManualUseCase(f.PedidoRepo, f.CobrancaRepo, f.CaixaRepo, f.Uow, f.Relogio, SaldoComBaixaDaConta.SemEstorno()));
     }
 
     [Theory]

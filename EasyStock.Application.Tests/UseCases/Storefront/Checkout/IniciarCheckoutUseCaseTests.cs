@@ -8,6 +8,7 @@ using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Campanhas;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Storefront.Frete;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.Storefront.Checkout;
@@ -229,7 +230,7 @@ public class IniciarCheckoutUseCaseTests
                 core,
                 f.Uow,
                 TimeProvider.System,
-                NullLogger<GerarCobrancaPedidoUseCase>.Instance),
+                NullLogger<GerarCobrancaPedidoUseCase>.Instance, SaldoComBaixaDaConta.SemEstorno()),
             new AtribuicaoPedidoCampanha(f.CampanhaRepo, TimeProvider.System),
             f.Tenant,
             f.Uow,

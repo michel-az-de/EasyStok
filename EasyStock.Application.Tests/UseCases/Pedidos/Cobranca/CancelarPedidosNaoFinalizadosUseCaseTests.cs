@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Sales;
@@ -24,10 +25,10 @@ public class CancelarPedidosNaoFinalizadosUseCaseTests
             Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(),
             Options.Create(new PedidoEstoqueOptions()), NullLogger<PedidoEstoqueIntegrationService>.Instance);
         var cancelar = new CancelarPedidoUseCase(f.PedidoRepo, estoque,
-            new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance), f.Uow,
+            new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno()), f.Uow,
             NullLogger<CancelarPedidoUseCase>.Instance, f.CobrancaRepo,
             Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(),
-            Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>());
+            Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>(), SaldoComBaixaDaConta.SemEstorno());
         return new CancelarPedidosNaoFinalizadosUseCase(f.CobrancaRepo, cancelar, f.MpClient, f.Confirmar(), f.Relogio,
             NullLogger<CancelarPedidosNaoFinalizadosUseCase>.Instance);
     }

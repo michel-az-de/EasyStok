@@ -1,5 +1,7 @@
 using System.Text.Json;
+using EasyStock.Application.UseCases.GerenciarVariacaoProduto;
 using EasyStock.Application.Validators;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.GerenciarProduto.Comandos;
@@ -9,7 +11,8 @@ namespace EasyStock.Application.UseCases.GerenciarProduto.Comandos;
 /// - Campos basicos (nome, marca, tipo, dimensoes, custo, preco, margem, status, observacao)
 /// - Categoria e subcategoria (com validacao de hierarquia)
 /// - SKU base e codigo de barras (com check de duplicidade)
-/// - Caracteristicas, embalagens e variacoes (delete-and-recreate batch)
+/// - Caracteristicas e embalagens (delete-and-recreate batch)
+/// - Variacoes reconciliadas com as gravadas, mantendo o Id (<see cref="ReconciliacaoDeVariacoes"/>)
 /// - Auditoria de alteracoes (ProdutoAlteracao com mudancas em JSON)
 /// - Invalidacao de cache de relacionadas
 ///
@@ -27,12 +30,66 @@ public sealed class AtualizarProdutoUseCase(
     IProdutoCaracteristicaRepository caracteristicaRepository,
     IProdutoEmbalagemRepository embalagemRepository,
     IUnitOfWork unitOfWork,
+    IItemEstoqueRepository itemEstoqueRepository,
+    ICardapioItemRepository cardapioItemRepository,
     ICacheService? cacheService = null,
     IProdutoAlteracaoRepository? alteracaoRepository = null,
-    IItemEstoqueRepository? itemEstoqueRepository = null,
     IPedidoRepository? pedidoRepository = null)
 {
     public async Task ExecuteAsync(AtualizarProdutoCommand command)
+    {
+        ValidarComando(command);
+
+        // SYNC-5 (#2318): o xmin (RowVersion) so entra no UPDATE com o produto rastreado; AsNoTracking zerava a versao e dava 409 sempre.
+        var produto = await produtoRepository.GetByIdParaAtualizarAsync(command.EmpresaId, command.ProdutoId)
+            ?? throw new UseCaseValidationException("Produto nao encontrado.");
+
+        var antes = EstadoAuditado.De(produto);
+
+        // PROD-02 (on-change): teto de preco/custo validado SO quando o valor muda — preserva
+        // registro legado acima do teto intocado, mas barra fat-finger novo na edicao.
+        if (command.PrecoReferencia != antes.Preco)
+            LimitesProduto.EnsurePreco(command.PrecoReferencia, "Preço de referência");
+        if (command.CustoReferencia != antes.Custo)
+            LimitesProduto.EnsurePreco(command.CustoReferencia, "Custo de referência");
+
+        await ValidarCategoriaAsync(command);
+        await AplicarSkuBaseAsync(command, produto);
+        await ValidarCodigoBarrasENomeAsync(command);
+
+        // #2737: inativar por escolha da pessoa passa pela guarda do Remover. O gate de preco em AplicarCampos nao passa por ela.
+        if (antes.Status == StatusProduto.Ativo && command.Status == StatusProduto.Inativo)
+            await RemoverProdutoUseCase.EnsurePodeInativarAsync(
+                command.EmpresaId, command.ProdutoId, itemEstoqueRepository, pedidoRepository);
+
+        AplicarCampos(command, produto, antes.Custo);
+
+        // Tudo que recusa a edicao roda antes da transacao (#927).
+        if (command.Embalagens is not null && command.Embalagens.Count(e => e.Padrao) > 1)
+            throw new UseCaseValidationException("Somente uma embalagem pode ser marcada como padrao.");
+        ValidarTamanhoDasVariacoes(command);
+        await ValidarSkusDasVariacoesAsync(command);
+        await ValidarVariacaoDasCaracteristicasAsync(command);
+        var variacoes = await PlanejarVariacoesAsync(command);
+
+        // Transacao unica (#927): os DELETEs de caracteristicas e embalagens sao imediatos (ExecuteDelete)
+        // e sem ela ficariam gravados mesmo se o resto falhasse. Sem retentativa: repetir o bloco criaria de novo as linhas novas.
+        await unitOfWork.ExecuteInTransactionSemRetryAsync(async _ =>
+        {
+            await produtoRepository.UpdateAsync(produto);
+            await SubstituirCaracteristicasAsync(command);
+            await SubstituirEmbalagensAsync(command);
+            await GravarVariacoesAsync(command, variacoes);
+            return await unitOfWork.CommitAsync();
+        });
+
+        await RegistrarAlteracaoAsync(command, produto, antes);
+
+        if (cacheService is not null)
+            await cacheService.RemoveAsync(CacheKeys.ProdutoRelacionadas(command.EmpresaId, command.ProdutoId));
+    }
+
+    private static void ValidarComando(AtualizarProdutoCommand command)
     {
         UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
         UseCaseGuards.EnsureNotEmpty(command.ProdutoId, "ProdutoId");
@@ -42,31 +99,11 @@ public sealed class AtualizarProdutoUseCase(
         // BUG-04 (QA v1.10 #674, refs #526): mesma guarda de tags HTML na DescricaoBase, na edicao.
         if (!string.IsNullOrWhiteSpace(command.DescricaoBase))
             UseCaseGuards.EnsureSemTagsHtml(command.DescricaoBase, "Descrição do produto");
+    }
 
-        // SYNC-5 (#2318): o xmin (RowVersion) so entra no UPDATE com o produto rastreado; AsNoTracking zerava a versao e dava 409 sempre.
-        var produto = await produtoRepository.GetByIdParaAtualizarAsync(command.EmpresaId, command.ProdutoId)
-            ?? throw new UseCaseValidationException("Produto nao encontrado.");
-
-        // Captura estado anterior para auditoria
-        var nomeAntes = produto.Nome;
-        var marcaAntes = produto.Marca;
-        var statusAntes = produto.Status;
-        var precoAntes = produto.PrecoReferencia?.Valor;
-        var custoAntes = produto.CustoReferencia?.Valor;
-        var margemAntes = produto.MargemEstimada;
-        var descricaoAntes = produto.DescricaoBase;
-        var skuAntes = produto.SkuBase?.Value;
-        var codigoBarrasAntes = produto.CodigoBarras;
-        var observacaoAntes = produto.ObservacaoInterna;
-
-        // PROD-02 (on-change): teto de preco/custo validado SO quando o valor muda — preserva
-        // registro legado acima do teto intocado, mas barra fat-finger novo na edicao.
-        if (command.PrecoReferencia != precoAntes)
-            LimitesProduto.EnsurePreco(command.PrecoReferencia, "Preço de referência");
-        if (command.CustoReferencia != custoAntes)
-            LimitesProduto.EnsurePreco(command.CustoReferencia, "Custo de referência");
-
-        var categoria = await categoriaRepository.GetByIdAsync(command.EmpresaId, command.CategoriaId)
+    private async Task ValidarCategoriaAsync(AtualizarProdutoCommand command)
+    {
+        _ = await categoriaRepository.GetByIdAsync(command.EmpresaId, command.CategoriaId)
             ?? throw new UseCaseValidationException("Categoria nao encontrada.");
 
         if (command.SubcategoriaId.HasValue)
@@ -76,8 +113,11 @@ public sealed class AtualizarProdutoUseCase(
             if (subcategoria.CategoriaPaiId != command.CategoriaId)
                 throw new UseCaseValidationException("A subcategoria nao pertence a categoria informada.");
         }
+    }
 
-        // #2606: variacoes enviadas substituem as do produto (delete-and-recreate); as atuais nao contam como colisao.
+    private async Task AplicarSkuBaseAsync(AtualizarProdutoCommand command, Produto produto)
+    {
+        // #2606: variacoes enviadas tomam o lugar das do produto; as atuais nao contam como colisao.
         Guid? produtoIgnorado = command.Variacoes is not null ? command.ProdutoId : null;
 
         if (!string.IsNullOrWhiteSpace(command.SkuBase))
@@ -95,7 +135,10 @@ public sealed class AtualizarProdutoUseCase(
         {
             produto.SkuBase = null;
         }
+    }
 
+    private async Task ValidarCodigoBarrasENomeAsync(AtualizarProdutoCommand command)
+    {
         if (!string.IsNullOrWhiteSpace(command.CodigoBarras))
         {
             var codigoBarras = command.CodigoBarras.Trim();
@@ -115,12 +158,10 @@ public sealed class AtualizarProdutoUseCase(
                 throw new UseCaseValidationException("Nome de produto duplicado para esta empresa.");
             }
         }
+    }
 
-        // #2737: inativar por escolha da pessoa passa pela guarda do Remover. O gate de preco abaixo nao passa por ela.
-        if (statusAntes == StatusProduto.Ativo && command.Status == StatusProduto.Inativo && itemEstoqueRepository is not null)
-            await RemoverProdutoUseCase.EnsurePodeInativarAsync(
-                command.EmpresaId, command.ProdutoId, itemEstoqueRepository, pedidoRepository);
-
+    private static void AplicarCampos(AtualizarProdutoCommand command, Produto produto, decimal? custoAntes)
+    {
         produto.CategoriaId = command.CategoriaId;
         produto.SubcategoriaId = command.SubcategoriaId;
         produto.Nome = command.Nome.Trim();
@@ -156,190 +197,210 @@ public sealed class AtualizarProdutoUseCase(
         produto.ObservacaoInterna = command.ObservacaoInterna;
         produto.AlteradoPor = command.UsuarioId != Guid.Empty ? command.UsuarioId : null;
         produto.AlteradoEm = DateTime.UtcNow;
+    }
 
-        // Validacoes que podem lancar movidas para ANTES de qualquer delete (#927 — fail-fast).
-        // Os DeleteByProdutoAsync sao ExecuteDelete (DELETE imediato auto-commitado): se uma
-        // validacao estourasse no MEIO do delete-and-recreate, as sub-entidades ficavam apagadas
-        // e os re-inserts (so rastreados) perdidos. Validar tudo antes evita apagar em vao.
-        if (command.Embalagens is not null && command.Embalagens.Count(e => e.Padrao) > 1)
-            throw new UseCaseValidationException("Somente uma embalagem pode ser marcada como padrao.");
-        if (command.Variacoes is not null)
+    // #4143: limites das colunas (ProdutoVariacaoConfiguration); estourar no banco daria 500.
+    private static void ValidarTamanhoDasVariacoes(AtualizarProdutoCommand command)
+    {
+        foreach (var variacao in command.Variacoes ?? [])
         {
-            foreach (var variacao in command.Variacoes)
-                if (!string.IsNullOrWhiteSpace(variacao.Sku))
-                    _ = CodigoSku.From(variacao.Sku); // valida formato do SKU antes de deletar
-
-            // #2606: mesma checagem do cadastro (duplicado no comando, igual ao SKU base, ja usado por outro produto).
-            var skus = command.Variacoes
-                .Select(v => v.Sku?.Trim())
-                .Where(sku => !string.IsNullOrWhiteSpace(sku))
-                .Select(sku => sku!.ToUpperInvariant())
-                .ToArray();
-
-            if (skus.Length != skus.Distinct().Count())
-                throw new UseCaseValidationException("Nao e permitido cadastrar variacoes com o mesmo SKU.");
-
-            if (!string.IsNullOrWhiteSpace(command.SkuBase) &&
-                skus.Contains(command.SkuBase.Trim().ToUpperInvariant()))
-                throw new UseCaseValidationException("SKU base do produto nao pode ser igual ao SKU de uma variacao.");
-
-            foreach (var skuVariacao in command.Variacoes
-                         .Select(v => v.Sku?.Trim())
-                         .Where(sku => !string.IsNullOrWhiteSpace(sku))
-                         .Cast<string>())
-            {
-                if (await produtoRepository.ExistsSkuBaseAsync(command.EmpresaId, skuVariacao, command.ProdutoId) ||
-                    await produtoVariacaoRepository.ExistsSkuAsync(command.EmpresaId, skuVariacao, null, command.ProdutoId))
-                    throw new UseCaseValidationException("SKU duplicado para esta empresa.");
-            }
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.Nome, 120, "Nome da variação");
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.Cor, 60, "Cor da variação");
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.Tamanho, 60, "Tamanho da variação");
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.Sku, 100, "SKU da variação");
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.CodigoBarras, 100, "Código de barras da variação");
         }
+    }
 
-        try
+    private async Task ValidarVariacaoDasCaracteristicasAsync(AtualizarProdutoCommand command)
+    {
+        var apontadas = command.Caracteristicas?.Select(c => c.VariacaoId).OfType<Guid>().ToList();
+        if (apontadas is not { Count: > 0 }) return;
+
+        var gravadas = await produtoVariacaoRepository.GetByProdutoAsync(command.EmpresaId, command.ProdutoId);
+        if (apontadas.Except(gravadas.Select(v => v.Id)).Any())
+            throw new UseCaseValidationException("Variação não encontrada neste produto.");
+    }
+
+    private async Task ValidarSkusDasVariacoesAsync(AtualizarProdutoCommand command)
+    {
+        if (command.Variacoes is null) return;
+
+        foreach (var variacao in command.Variacoes)
+            if (!string.IsNullOrWhiteSpace(variacao.Sku))
+                _ = CodigoSku.From(variacao.Sku); // valida o formato do SKU antes de gravar
+
+        // #2606: mesma checagem do cadastro (duplicado no comando, igual ao SKU base, ja usado por outro produto).
+        var skus = command.Variacoes
+            .Where(v => v.Ativa) // inativa não prende o SKU (#4143)
+            .Select(v => v.Sku?.Trim())
+            .Where(sku => !string.IsNullOrWhiteSpace(sku))
+            .Cast<string>()
+            .ToArray();
+
+        if (skus.Length != skus.Distinct(StringComparer.OrdinalIgnoreCase).Count())
+            throw new UseCaseValidationException("Nao e permitido cadastrar variacoes com o mesmo SKU.");
+
+        if (!string.IsNullOrWhiteSpace(command.SkuBase) &&
+            skus.Contains(command.SkuBase.Trim(), StringComparer.OrdinalIgnoreCase))
+            throw new UseCaseValidationException("SKU base do produto nao pode ser igual ao SKU de uma variacao.");
+
+        foreach (var skuVariacao in skus)
         {
-            // Delete-and-recreate ATOMICO (#927): Update + deletes (ExecuteDelete) + re-inserts
-            // numa unica transacao. Sem ela, os DELETEs auto-commitavam e qualquer falha antes do
-            // CommitAsync (inclusive no proprio commit) deixava o produto sem sub-entidades. Espelha
-            // GerenciarComposicaoUseCase.SubstituirAsync. Nao-idempotente (gera Guids), mas o retry
-            // do ExecuteInTransactionAsync so reexecuta apos rollback completo — seguro.
-            await unitOfWork.ExecuteInTransactionAsync(async _ =>
+            if (await produtoRepository.ExistsSkuBaseAsync(command.EmpresaId, skuVariacao, command.ProdutoId) ||
+                await produtoVariacaoRepository.ExistsSkuAsync(command.EmpresaId, skuVariacao, null, command.ProdutoId))
+                throw new UseCaseValidationException("SKU duplicado para esta empresa.");
+        }
+    }
+
+    // #4143: quem sai da lista ou perde o Ativa segue a regra da exclusao avulsa, e a recusa vem antes de qualquer gravacao.
+    private async Task<PlanoDeVariacoes?> PlanejarVariacoesAsync(AtualizarProdutoCommand command)
+    {
+        if (command.Variacoes is null) return null;
+
+        var gravadas = await produtoVariacaoRepository.GetByProdutoAsync(command.EmpresaId, command.ProdutoId);
+        var plano = ReconciliacaoDeVariacoes.Planejar(gravadas, command.Variacoes.ToList());
+        var desmarcadas = plano.Enviadas.Where(p => p.Atual is { Ativa: true } && !p.Enviada.Ativa).Select(p => p.Atual!);
+        foreach (var variacao in plano.Removidas.Concat(desmarcadas))
+            await InativacaoDeVariacao.EnsurePodeInativarAsync(
+                itemEstoqueRepository, cardapioItemRepository, command.EmpresaId, command.ProdutoId, variacao,
+                $"Não é permitido inativar a variação \"{variacao.Nome}\" com estoque disponível.");
+        return plano;
+    }
+
+    private async Task SubstituirCaracteristicasAsync(AtualizarProdutoCommand command)
+    {
+        if (command.Caracteristicas is null) return;
+
+        await caracteristicaRepository.DeleteByProdutoAsync(command.EmpresaId, command.ProdutoId);
+
+        var agora = DateTime.UtcNow;
+        foreach (var input in command.Caracteristicas)
+        {
+            await caracteristicaRepository.InsertAsync(new ProdutoCaracteristica
             {
-                await produtoRepository.UpdateAsync(produto);
-
-                // Replace caracteristicas — batch delete + re-insert
-                if (command.Caracteristicas is not null)
-                {
-                    await caracteristicaRepository.DeleteByProdutoAsync(command.EmpresaId, command.ProdutoId);
-
-                    var agora = DateTime.UtcNow;
-                    foreach (var input in command.Caracteristicas)
-                    {
-                        await caracteristicaRepository.InsertAsync(new ProdutoCaracteristica
-                        {
-                            Id = Guid.NewGuid(),
-                            EmpresaId = command.EmpresaId,
-                            ProdutoId = command.ProdutoId,
-                            Nome = input.Nome.Trim(),
-                            Descricao = input.Descricao?.Trim(),
-                            QuantidadeReferencia = input.QuantidadeReferencia,
-                            VariacaoPadrao = input.VariacaoPadrao?.Trim(),
-                            VariacaoId = input.VariacaoId,
-                            OrdemExibicao = input.OrdemExibicao,
-                            CriadoEm = agora,
-                            AlteradoEm = agora
-                        });
-                    }
-                }
-
-                // Replace embalagens — batch delete + re-insert (validacao de padrao unico feita acima)
-                if (command.Embalagens is not null)
-                {
-                    await embalagemRepository.DeleteByProdutoAsync(command.EmpresaId, command.ProdutoId);
-
-                    var agora = DateTime.UtcNow;
-                    foreach (var input in command.Embalagens)
-                    {
-                        await embalagemRepository.InsertAsync(new ProdutoEmbalagem
-                        {
-                            Id = Guid.NewGuid(),
-                            EmpresaId = command.EmpresaId,
-                            ProdutoId = command.ProdutoId,
-                            Nome = input.Nome.Trim(),
-                            Descricao = input.Descricao?.Trim(),
-                            Dimensoes = input.Dimensoes.ToValueObjectOrNull(),
-                            Padrao = input.Padrao,
-                            CriadoEm = agora,
-                            AlteradoEm = agora
-                        });
-                    }
-                }
-
-                // Replace variacoes — batch delete + re-insert (formato do SKU validado acima)
-                if (command.Variacoes is not null)
-                {
-                    await produtoVariacaoRepository.DeleteByProdutoAsync(command.EmpresaId, command.ProdutoId);
-
-                    var agora = DateTime.UtcNow;
-                    foreach (var variacao in command.Variacoes)
-                    {
-                        await produtoVariacaoRepository.InsertAsync(new ProdutoVariacao
-                        {
-                            Id = Guid.NewGuid(),
-                            EmpresaId = command.EmpresaId,
-                            ProdutoId = command.ProdutoId,
-                            Nome = variacao.Nome.Trim(),
-                            Cor = variacao.Cor?.Trim(),
-                            Tamanho = variacao.Tamanho?.Trim(),
-                            DescricaoComercial = variacao.DescricaoComercial?.Trim(),
-                            Sku = string.IsNullOrWhiteSpace(variacao.Sku) ? null : CodigoSku.From(variacao.Sku),
-                            CodigoBarras = variacao.CodigoBarras?.Trim(),
-                            AtributosJson = variacao.AtributosJson,
-                            DimensoesPadrao = variacao.DimensoesPadrao.ToValueObjectOrNull(),
-                            Ativa = variacao.Ativa,
-                            CriadoEm = agora,
-                            AlteradoEm = agora
-                        });
-                    }
-                }
-
-                await unitOfWork.CommitAsync();
+                Id = Guid.NewGuid(),
+                EmpresaId = command.EmpresaId,
+                ProdutoId = command.ProdutoId,
+                Nome = input.Nome.Trim(),
+                Descricao = input.Descricao?.Trim(),
+                QuantidadeReferencia = input.QuantidadeReferencia,
+                VariacaoPadrao = input.VariacaoPadrao?.Trim(),
+                VariacaoId = input.VariacaoId,
+                OrdemExibicao = input.OrdemExibicao,
+                CriadoEm = agora,
+                AlteradoEm = agora
             });
+        }
+    }
 
-            if (alteracaoRepository is not null && command.UsuarioId != Guid.Empty)
+    private async Task SubstituirEmbalagensAsync(AtualizarProdutoCommand command)
+    {
+        if (command.Embalagens is null) return;
+
+        await embalagemRepository.DeleteByProdutoAsync(command.EmpresaId, command.ProdutoId);
+
+        var agora = DateTime.UtcNow;
+        foreach (var input in command.Embalagens)
+        {
+            await embalagemRepository.InsertAsync(new ProdutoEmbalagem
             {
-                var mudancas = new List<object>();
-                if (produto.Nome != nomeAntes)
-                    mudancas.Add(new { campo = "Nome", de = nomeAntes, para = produto.Nome });
-                if (produto.Marca != marcaAntes)
-                    mudancas.Add(new { campo = "Marca", de = marcaAntes, para = produto.Marca });
-                if (produto.Status != statusAntes)
-                    mudancas.Add(new { campo = "Status", de = statusAntes.ToString(), para = produto.Status.ToString() });
-                if (produto.PrecoReferencia?.Valor != precoAntes)
-                    mudancas.Add(new { campo = "Preço", de = precoAntes, para = produto.PrecoReferencia?.Valor });
-                if (produto.CustoReferencia?.Valor != custoAntes)
-                    mudancas.Add(new { campo = "Custo", de = custoAntes, para = produto.CustoReferencia?.Valor });
-                if (produto.MargemEstimada != margemAntes)
-                    mudancas.Add(new { campo = "Margem", de = margemAntes, para = produto.MargemEstimada });
-                if (produto.DescricaoBase != descricaoAntes)
-                    mudancas.Add(new { campo = "Descrição", de = descricaoAntes, para = produto.DescricaoBase });
-                if (produto.SkuBase?.Value != skuAntes)
-                    mudancas.Add(new { campo = "SKU", de = skuAntes, para = produto.SkuBase?.Value });
-                if (produto.CodigoBarras != codigoBarrasAntes)
-                    mudancas.Add(new { campo = "Código de barras", de = codigoBarrasAntes, para = produto.CodigoBarras });
-                if (produto.ObservacaoInterna != observacaoAntes)
-                    mudancas.Add(new { campo = "Observação interna", de = observacaoAntes, para = produto.ObservacaoInterna });
+                Id = Guid.NewGuid(),
+                EmpresaId = command.EmpresaId,
+                ProdutoId = command.ProdutoId,
+                Nome = input.Nome.Trim(),
+                Descricao = input.Descricao?.Trim(),
+                Dimensoes = input.Dimensoes.ToValueObjectOrNull(),
+                Padrao = input.Padrao,
+                CriadoEm = agora,
+                AlteradoEm = agora
+            });
+        }
+    }
 
-                if (mudancas.Count > 0)
-                {
-                    await alteracaoRepository.AddAsync(new ProdutoAlteracao
-                    {
-                        Id = Guid.NewGuid(),
-                        EmpresaId = command.EmpresaId,
-                        ProdutoId = command.ProdutoId,
-                        UsuarioId = command.UsuarioId,
-                        Acao = "atualizado",
-                        AlteracoesJson = JsonSerializer.Serialize(mudancas),
-                        Motivo = string.IsNullOrWhiteSpace(command.Motivo) ? null : command.Motivo.Trim(),
-                        Observacao = string.IsNullOrWhiteSpace(command.Observacao) ? null : command.Observacao.Trim(),
-                        AlteradoEm = DateTime.UtcNow
-                    });
-                    await unitOfWork.CommitAsync();
-                }
+    private async Task GravarVariacoesAsync(AtualizarProdutoCommand command, PlanoDeVariacoes? plano)
+    {
+        if (plano is null) return;
+
+        var agora = DateTime.UtcNow;
+        foreach (var (enviada, atual) in plano.Enviadas)
+        {
+            if (atual is not null)
+            {
+                await produtoVariacaoRepository.UpdateAsync(ReconciliacaoDeVariacoes.Preencher(atual, enviada, agora));
+                continue;
             }
-        }
-        catch (UseCaseValidationException)
-        {
-            throw; // deixa subir sem logar como erro inesperado
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException(
-                $"Erro ao atualizar produto {command.ProdutoId}: {ex.Message}", ex);
+
+            var nova = new ProdutoVariacao
+            {
+                Id = Guid.NewGuid(),
+                EmpresaId = command.EmpresaId,
+                ProdutoId = command.ProdutoId,
+                CriadoEm = agora
+            };
+            await produtoVariacaoRepository.InsertAsync(ReconciliacaoDeVariacoes.Preencher(nova, enviada, agora));
         }
 
-        if (cacheService is not null)
-            await cacheService.RemoveAsync(CacheKeys.ProdutoRelacionadas(command.EmpresaId, command.ProdutoId));
+        foreach (var removida in plano.Removidas)
+        {
+            InativacaoDeVariacao.Inativar(removida, agora);
+            await produtoVariacaoRepository.UpdateAsync(removida);
+        }
+    }
+
+    private async Task RegistrarAlteracaoAsync(AtualizarProdutoCommand command, Produto produto, EstadoAuditado antes)
+    {
+        if (alteracaoRepository is null || command.UsuarioId == Guid.Empty) return;
+
+        var mudancas = new List<object>();
+        if (produto.Nome != antes.Nome)
+            mudancas.Add(new { campo = "Nome", de = antes.Nome, para = produto.Nome });
+        if (produto.Marca != antes.Marca)
+            mudancas.Add(new { campo = "Marca", de = antes.Marca, para = produto.Marca });
+        if (produto.Status != antes.Status)
+            mudancas.Add(new { campo = "Status", de = antes.Status.ToString(), para = produto.Status.ToString() });
+        if (produto.PrecoReferencia?.Valor != antes.Preco)
+            mudancas.Add(new { campo = "Preço", de = antes.Preco, para = produto.PrecoReferencia?.Valor });
+        if (produto.CustoReferencia?.Valor != antes.Custo)
+            mudancas.Add(new { campo = "Custo", de = antes.Custo, para = produto.CustoReferencia?.Valor });
+        if (produto.MargemEstimada != antes.Margem)
+            mudancas.Add(new { campo = "Margem", de = antes.Margem, para = produto.MargemEstimada });
+        if (produto.DescricaoBase != antes.Descricao)
+            mudancas.Add(new { campo = "Descrição", de = antes.Descricao, para = produto.DescricaoBase });
+        if (produto.SkuBase?.Value != antes.Sku)
+            mudancas.Add(new { campo = "SKU", de = antes.Sku, para = produto.SkuBase?.Value });
+        if (produto.CodigoBarras != antes.CodigoBarras)
+            mudancas.Add(new { campo = "Código de barras", de = antes.CodigoBarras, para = produto.CodigoBarras });
+        if (produto.ObservacaoInterna != antes.Observacao)
+            mudancas.Add(new { campo = "Observação interna", de = antes.Observacao, para = produto.ObservacaoInterna });
+
+        if (mudancas.Count > 0)
+        {
+            await alteracaoRepository.AddAsync(new ProdutoAlteracao
+            {
+                Id = Guid.NewGuid(),
+                EmpresaId = command.EmpresaId,
+                ProdutoId = command.ProdutoId,
+                UsuarioId = command.UsuarioId,
+                Acao = "atualizado",
+                AlteracoesJson = JsonSerializer.Serialize(mudancas),
+                Motivo = string.IsNullOrWhiteSpace(command.Motivo) ? null : command.Motivo.Trim(),
+                Observacao = string.IsNullOrWhiteSpace(command.Observacao) ? null : command.Observacao.Trim(),
+                AlteradoEm = DateTime.UtcNow
+            });
+            await unitOfWork.CommitAsync();
+        }
     }
 
     private static string? Normalizar(string? valor) =>
         string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
+    private sealed record EstadoAuditado(
+        string Nome, string? Marca, StatusProduto Status, decimal? Preco, decimal? Custo, decimal? Margem,
+        string? Descricao, string? Sku, string? CodigoBarras, string? Observacao)
+    {
+        public static EstadoAuditado De(Produto p) => new(
+            p.Nome, p.Marca, p.Status, p.PrecoReferencia?.Valor, p.CustoReferencia?.Valor, p.MargemEstimada,
+            p.DescricaoBase, p.SkuBase?.Value, p.CodigoBarras, p.ObservacaoInterna);
+    }
 }

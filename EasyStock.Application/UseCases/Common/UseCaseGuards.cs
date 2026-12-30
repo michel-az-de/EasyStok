@@ -33,6 +33,13 @@ public static class UseCaseGuards
     // NAO casa '<'/'>' isolados — nomes legitimos como "Tamanho > M" ou "Loja <3" passam.
     private static readonly Regex TagHtmlPattern = new(@"<[a-zA-Z/!?]", RegexOptions.Compiled);
 
+    /// <summary>Recusa texto maior que a coluna antes de ele chegar ao banco.</summary>
+    public static void EnsureTamanhoMaximo(string? texto, int limite, string nomeCampo)
+    {
+        if (texto?.Trim().Length > limite)
+            throw new UseCaseValidationException($"{nomeCampo} deve ter no máximo {limite} caracteres.");
+    }
+
     /// <summary>
     /// Rejeita tags HTML (&lt;tag&gt;) em campos de texto livre exibidos ao usuário.
     /// Defesa em profundidade contra XSS armazenado (BUG-05 do QA): a saída já escapa em

@@ -1,6 +1,7 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Financeiro.Categorias;
 using EasyStock.Application.UseCases.Financeiro.ContasPagar;
 using EasyStock.Application.UseCases.Financeiro.ContasReceber;
@@ -181,7 +182,7 @@ public class BancaContasFinanceiras2095Tests
         var repo = Substitute.For<IContaReceberRepository>();
         repo.GetParcelaWithContaAsync(Empresa, parcela.Id, Arg.Any<CancellationToken>()).Returns(parcela);
         var estornar = new EstornarPagamentoParcelaReceberUseCase(repo, Substitute.For<ICaixaRepository>(),
-            Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>(), Substitute.For<ILogger<EstornarPagamentoParcelaReceberUseCase>>());
+            Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>(), Substitute.For<ILogger<EstornarPagamentoParcelaReceberUseCase>>(), SaldoComBaixaDaConta.SemEstorno(contas: repo));
 
         await estornar.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(Empresa, parcela.Id, pag.Id, "engano"));
 

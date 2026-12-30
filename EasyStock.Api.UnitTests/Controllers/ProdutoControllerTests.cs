@@ -64,13 +64,17 @@ public class ProdutoControllerTests
                 _produtoVariacaoRepository,
                 _produtoCaracteristicaRepository,
                 _produtoEmbalagemRepository,
-                _unitOfWork));
+                _unitOfWork,
+                _itemEstoqueRepository,
+                Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.ICardapioItemRepository>()));
 
         var gerenciarVariacaoProdutoUseCase = new GerenciarVariacaoProdutoUseCase(
             _produtoRepository,
             _produtoVariacaoRepository,
             _itemEstoqueRepository,
+            Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.ICardapioItemRepository>(),
             _unitOfWork,
+            Substitute.For<EasyStock.Application.Ports.Output.IProdutoCacheInvalidator>(),
             Substitute.For<ILogger<GerenciarVariacaoProdutoUseCase>>());
 
         var gerenciarUploadsUseCase = new GerenciarUploadsUseCase(

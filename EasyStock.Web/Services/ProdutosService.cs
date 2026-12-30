@@ -154,6 +154,7 @@ public class ProdutosService(ApiClient api, SessionService session) : TenantServ
                 .Where(v => !string.IsNullOrWhiteSpace(v.Nome))
                 .Select(v => new
                 {
+                    id = v.Id,
                     nome = v.Nome.Trim(),
                     cor = v.Cor,
                     tamanho = v.Tamanho,

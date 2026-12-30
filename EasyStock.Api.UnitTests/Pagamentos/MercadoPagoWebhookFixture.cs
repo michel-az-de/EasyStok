@@ -100,10 +100,10 @@ internal sealed class MercadoPagoWebhookFixture
             new ResolvedorCanal(Array.Empty<ICanalMensageria>()), Uow, NullLogger<AvisoCobrancaConversa>.Instance);
         var confirmar = new ConfirmarPagamentoPedidoUseCase(CobrancaRepo, PedidoStorefrontRepo,
             new RegistrarPagamentoPedidoUseCase(PedidoRepo, Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-                new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(PedidoRepo)),
+                new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(PedidoRepo), SaldoDeTeste.SemEstorno(PedidoRepo)),
             Publicador, Substitute.For<IOperacaoEventPublisher>(), QuitacaoPedidoTeste.Criar(PedidoRepo, CobrancaRepo, publicador: Publicador), tenant, Uow, relogio,
             NullLogger<ConfirmarPagamentoPedidoUseCase>.Instance,
-            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), Estorno, aviso, PedidoRepo);
+            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), Estorno, aviso, PedidoRepo, SaldoDeTeste.SemEstorno(PedidoRepo));
         var atualizar = new AtualizarCobrancaPorPagamentoUseCase(CobrancaRepo, PedidoStorefrontRepo, aviso, tenant, Uow,
             relogio, NullLogger<AtualizarCobrancaPorPagamentoUseCase>.Instance,
             Substitute.For<EasyStock.Application.Ports.Output.Notifications.INotificadorService>());

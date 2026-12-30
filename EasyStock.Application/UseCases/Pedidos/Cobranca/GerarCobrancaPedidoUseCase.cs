@@ -82,7 +82,7 @@ public sealed class GerarCobrancaPedidoUseCase(
     IUnitOfWork unitOfWork,
     TimeProvider relogio,
     ILogger<GerarCobrancaPedidoUseCase> logger,
-    SaldoFinanceiroPedido? saldoFinanceiro = null,
+    SaldoFinanceiroPedido saldoFinanceiro,
     IConversaRepository? conversaRepository = null,
     ILojaRepository? lojas = null)
 {
@@ -221,8 +221,7 @@ public sealed class GerarCobrancaPedidoUseCase(
                 "Pedido cancelado ou entregue não recebe cobrança.");
         // Mesma conta da confirmação (#1289): com os pagamentos cobrindo o total, o webhook trataria
         // o pagamento deste link como duplicado e o devolveria sozinho.
-        var alocado = saldoFinanceiro is not null
-            ? (await saldoFinanceiro.ConsultarAsync(pedido, ct)).Alocado : pedido.TotalPago;
+        var alocado = (await saldoFinanceiro.ConsultarAsync(pedido, ct)).Alocado;
         if (pedido.Total.Valor > 0m && alocado >= pedido.Total.Valor)
             throw new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.PedidoJaPago, "Pedido já pago.");
 

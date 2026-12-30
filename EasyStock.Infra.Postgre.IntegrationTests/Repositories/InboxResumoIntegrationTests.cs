@@ -154,7 +154,7 @@ public sealed class InboxResumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
         var resumos = await Inbox(db).ExecuteAsync(new ListarConversasAtendimentoQuery(cenario.EmpresaId, null, null, 1, 10));
         var conversas = new ConversaRepository(db);
         var daRota = await new ObterPedidoConversaUseCase(
-                conversas, new PedidoRepository(db), new CobrancaPedidoRepository(db), new VagaOcupadaRepository(db))
+                conversas, new PedidoRepository(db), new CobrancaPedidoRepository(db), new VagaOcupadaRepository(db), SaldoDeTeste.Real(db))
             .ExecuteAsync(cenario.EmpresaId, cenario.ComPedido.Id);
 
         daRota!.Status.Should().Be(StatusPedidoMapper.AguardandoPagamento);

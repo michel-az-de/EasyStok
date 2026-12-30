@@ -363,6 +363,45 @@ public sealed class PostgresApiIntegrationTests : IAsyncLifetime
             .Count(f => f.GetProperty("nome").GetString()!.StartsWith(nome)).Should().Be(1, "só um fornecedor foi gravado");
     }
 
+    // #917 (http-2): conta sem documento não tem índice que segure a repetição; quem segura é a chave do envio.
+    [SkippableFact]
+    public async Task Criar_conta_a_pagar_duas_vezes_com_a_mesma_chave_grava_uma_so()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível — Postgres de teste não pôde subir.");
+        Skip.IfNot(await SeedDemoDisponivelAsync(),
+            "Seed demo (admin) indisponível neste ambiente — fluxo autenticado web→API pulado.");
+
+        await using var factory = CriarFactory();
+        using var client = await ClienteAutenticadoAdminAsync(factory);
+        var descricao = $"Conta idempotente {Guid.NewGuid():N}";
+        var hoje = DateTime.UtcNow.Date;
+        var chave = Guid.NewGuid().ToString();
+
+        async Task<string> CriarAsync(string rota, object corpo)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, rota) { Content = JsonContent.Create(corpo) };
+            request.Headers.Add("Idempotency-Key", chave);
+            using var resposta = await client.SendAsync(request);
+            resposta.StatusCode.Should().Be(HttpStatusCode.Created, await resposta.Content.ReadAsStringAsync());
+            return (await resposta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("id").GetString()!;
+        }
+
+        var categoriaFinanceiraId = await CriarAsync("/api/financeiro/categorias", new { nome = descricao, tipo = "Despesa" });
+        var conta = new
+        {
+            categoriaFinanceiraId,
+            descricao,
+            dataEmissao = hoje,
+            parcelas = new[] { new { numero = 1, valor = 50m, dataVencimento = hoje.AddDays(10) } },
+        };
+        var primeira = await CriarAsync("/api/contas-a-pagar", conta);
+        var segunda = await CriarAsync("/api/contas-a-pagar", conta);
+
+        segunda.Should().Be(primeira, "a repetição devolve a conta já gravada");
+        var lista = await client.GetFromJsonAsync<JsonElement>($"/api/contas-a-pagar?busca={Uri.EscapeDataString(descricao)}");
+        lista.GetProperty("data").GetArrayLength().Should().Be(1, "só uma conta foi gravada");
+    }
+
     // ─── Migrations ───────────────────────────────────────────────────────────
 
     [SkippableFact]

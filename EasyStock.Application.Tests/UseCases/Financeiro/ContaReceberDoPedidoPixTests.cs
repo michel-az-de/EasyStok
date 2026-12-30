@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Atendimento;
@@ -47,7 +48,7 @@ public class ContaReceberDoPedidoPixTests
         var (repo, conta, pedido, eventos) = Montar(pago: 100m, txid: "cr-qr-50");
         var remover = new List<CobrancaPixObsoleta>();
 
-        await ContaReceberDoPedido.AjustarAoSaldoAsync(repo, null, pedido, Usuario, remover, CancellationToken.None);
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(repo, SaldoComBaixaDaConta.SemEstorno(), pedido, Usuario, remover, CancellationToken.None);
 
         conta.Status.Should().Be(StatusContaFinanceira.Cancelada);
         // #3784: a empresa e a parcela vao junto para o aviso de Pix pago sem registro.
@@ -63,7 +64,7 @@ public class ContaReceberDoPedidoPixTests
         var (repo, conta, pedido, eventos) = Montar(pago: 30m, txid: "cr-qr-100");
         var remover = new List<CobrancaPixObsoleta>();
 
-        await ContaReceberDoPedido.AjustarAoSaldoAsync(repo, null, pedido, Usuario, remover, CancellationToken.None);
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(repo, SaldoComBaixaDaConta.SemEstorno(), pedido, Usuario, remover, CancellationToken.None);
 
         conta.Parcelas.First().Valor.Should().Be(70m);
         remover.Select(r => r.Txid).Should().Equal("cr-qr-100");
@@ -79,7 +80,7 @@ public class ContaReceberDoPedidoPixTests
         conta.Cancelar(GerarContaReceberDePedidoUseCase.MotivoQuitadoPeloPedido, null);
         var remover = new List<CobrancaPixObsoleta>();
 
-        await ContaReceberDoPedido.AjustarAoSaldoAsync(repo, null, pedido, Usuario, remover, CancellationToken.None);
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(repo, SaldoComBaixaDaConta.SemEstorno(), pedido, Usuario, remover, CancellationToken.None);
 
         conta.Status.Should().NotBe(StatusContaFinanceira.Cancelada);
         remover.Should().BeEmpty();
@@ -92,7 +93,7 @@ public class ContaReceberDoPedidoPixTests
         var (repo, _, pedido, eventos) = Montar(pago: 100m, txid: null);
         var remover = new List<CobrancaPixObsoleta>();
 
-        await ContaReceberDoPedido.AjustarAoSaldoAsync(repo, null, pedido, Usuario, remover, CancellationToken.None);
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(repo, SaldoComBaixaDaConta.SemEstorno(), pedido, Usuario, remover, CancellationToken.None);
 
         remover.Should().BeEmpty();
         eventos.Should().NotContain(e => e.TipoEvento == TipoEventoContaFinanceira.PixLimpado);

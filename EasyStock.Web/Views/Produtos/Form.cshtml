@@ -245,11 +245,11 @@
                 </div>
                 <div class="sm:col-span-2">
                     <label class="flex items-center gap-2 cursor-pointer">
-                        <input type="hidden" name="ControlaValidade" value="false" />
                         <input name="ControlaValidade" type="checkbox" value="true"
                                :checked="controlaValidade"
                                @@change="controlaValidade = $el.checked"
                                class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-300" />
+                        <input type="hidden" name="ControlaValidade" value="false" />
                         <span class="text-sm text-slate-700">Controla validade</span>
                     </label>
                 </div>
@@ -707,10 +707,11 @@
                         </div>
                         <div class="mt-2">
                             <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="hidden" :name="'VariacoesRich[' + i + '].Ativa'" value="false" />
                                 <input type="checkbox" :name="'VariacoesRich[' + i + '].Ativa'" :checked="v.ativa"
                                        @@change="v.ativa = $el.checked" value="true"
                                        class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-300" />
+                                <input type="hidden" :name="'VariacoesRich[' + i + '].Ativa'" value="false" />
+                                <input type="hidden" :name="'VariacoesRich[' + i + '].Id'" :value="v.id || ''" />
                                 <span class="text-xs text-slate-600">Ativa</span>
                             </label>
                         </div>
@@ -816,9 +817,9 @@
                                 </div>
                                 <div>
                                     <label class="flex items-center gap-2 cursor-pointer mt-5">
-                                        <input type="hidden" :name="'Embalagens[' + i + '].Padrao'" value="false" />
                                         <input type="checkbox" :name="'Embalagens[' + i + '].Padrao'" x-model="e.padrao" value="true"
                                                class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-300" />
+                                        <input type="hidden" :name="'Embalagens[' + i + '].Padrao'" value="false" />
                                         <span class="text-xs text-slate-600">Padrao</span>
                                     </label>
                                 </div>
@@ -1854,7 +1855,7 @@
                 novaCategoria: { aberto: false, nome: '', salvando: false, pendente: '' },
 
                 variacoes: @Html.Raw(JsonSerializer.Serialize((Model.VariacoesRich ?? []).Select(v => new {
-                    _id = Guid.NewGuid().ToString("N"),
+                    _id = Guid.NewGuid().ToString("N"), id = v.Id,
                     nome = v.Nome ?? "", cor = v.Cor ?? "", tamanho = v.Tamanho ?? "",
                     descricaoComercial = v.DescricaoComercial ?? "", sku = v.Sku ?? "",
                     codigoBarras = v.CodigoBarras ?? "", ativa = v.Ativa
