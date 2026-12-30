@@ -20,7 +20,7 @@ export function useCorridasDaViagem(viagemId) {
   const leituraRef = useRef(0)
   const vivoRef = useRef(true)
   // #917: o que dizer quando fecha o formulário da corrida sem resposta. A próxima leva outra chave e pode duplicar.
-  // Só o registro aceito desfaz a dúvida: a recusa da repetição ("ainda não terminou") não diz se a primeira valeu.
+  // A recusa da repetição ("ainda não terminou") não desfaz a dúvida; o 422 desfaz, porque diz que a primeira foi salva.
   const aoFecharRef = useRef(null)
   // A última lista lida: a consulta de 15 s lê daqui e não precisa recriar o relógio a cada leitura.
   const corridasRef = useRef(null)
@@ -92,7 +92,10 @@ export function useCorridasDaViagem(viagemId) {
       if (comChave && semConfirmacao(e)) {
         setErro(falhaDeEscrita(`${falha}.`, e, { comChave }))
         aoFecharRef.current = falhaDeEscrita(`${falha}.`, e, { onde: 'na lista' })
-      } else setErro(e.status >= 400 && e.status < 500 ? e.message : `${falha}: ${e.message}`)
+      } else {
+        setErro(e.status >= 400 && e.status < 500 ? e.message : `${falha}: ${e.message}`)
+        if (e.status === 422 && aoFecharRef.current) aoFecharRef.current = e.message
+      }
       return null
     } finally {
       await recarregar()

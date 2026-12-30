@@ -33,7 +33,11 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
   const motoristaLongo = form ? algumPassaDoLimite([form.motorista, 120]) : false
 
   const trocarFormulario = (novo) => { setAviso(null); fecharRegistro(); setForm(novo) }
-  const abrirNova = () => trocarFormulario({ id: null, chave: crypto.randomUUID(), empresa: empresaPadraoDaCorrida(viagem, entregadores), custo: '', motorista: '' })
+  // Relê antes de anotar outra: o envio que ainda processava no Cancelar pode ter entrado depois.
+  const abrirNova = () => {
+    trocarFormulario({ id: null, chave: crypto.randomUUID(), empresa: empresaPadraoDaCorrida(viagem, entregadores), custo: '', motorista: '' })
+    recarregar()
+  }
   const abrirCorrecao = (corrida) => trocarFormulario({ id: corrida.id, ...formularioDaCorrida(corrida) })
   const salvar = (e) => {
     e.preventDefault()
@@ -54,7 +58,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
       {erroLeitura && (
         <div className={css.linha} role="alert">
           <span className={`${css.erroCampo} ${css.cresce}`}>{erroLeitura}</span>
-          <Botao variante="secundario" icone="refresh-cw" onClick={recarregar}>Tentar de novo</Botao>
+          <Botao variante="secundario" icone="refresh-cw" onClick={recarregar}>{corridas === null ? 'Tentar de novo' : 'Reler a lista'}</Botao>
         </div>
       )}
       {(corridas ?? []).length > 0 && (

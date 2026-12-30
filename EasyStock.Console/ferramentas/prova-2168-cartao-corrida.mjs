@@ -404,6 +404,8 @@ await confere('10. corrida sem resposta pode ser repetida sem duplicar: uma chav
   assert.equal(chave(), primeira)
   assert.ok(t.texto().includes(JA_SALVO))
   await t.clicar('Cancelar')
+  assert.ok(t.texto().includes(JA_SALVO), 'o servidor já disse que salvou: não há mais dúvida')
+  assert.doesNotMatch(t.texto(), /Não deu para saber/)
   await t.clicar('Registrar corrida')
   await custo('21,50')
   await salvar()
@@ -433,6 +435,8 @@ await confere('10b. sem resposta, cancelar relê a lista e a tela diz quando ela
   semRede = true
   await salvar()
   assert.match(t.texto(), /As corridas não carregaram/, 'a lista na tela é a de antes da queda')
+  assert.equal(t.botoes('Tentar de novo').length, 0, 'ao lado de "Pode tentar de novo", o botão que só relê diz o que faz')
+  assert.equal(t.botoes('Reler a lista').length, 1)
   await salvar()
   assert.ok(t.texto().includes(AINDA_ENVIANDO))
   semRede = false
@@ -441,6 +445,9 @@ await confere('10b. sem resposta, cancelar relê a lista e a tela diz quando ela
   assert.match(t.texto(), /Confira na lista antes de repetir\./)
   assert.match(t.texto(), /21,50/, 'a corrida que ficou gravada aparece')
   assert.doesNotMatch(t.texto(), /não carregaram/)
+  api.corridas = [...api.corridas, { id: 'm3', origem: 'Manual', provedor: 'Uber', custoCentavos: 3275 }]
+  await t.clicar('Registrar corrida')
+  assert.match(t.texto(), /32,75/, 'o envio que ainda processava no Cancelar aparece antes de anotar outra')
 })
 
 console.log(`\n${passou} verificações passaram.`)
