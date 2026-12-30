@@ -14,7 +14,7 @@ public interface IIdempotencyKeyRepository
     /// Retorna <c>(nova, Reservado: true)</c> quando não há colisão — o caller pode prosseguir.
     /// </summary>
     Task<(Domain.Entities.IdempotencyKey Entry, bool Reservado)> TryBeginAsync(
-        string key, Guid empresaId, string metodoRecurso, string? payloadHash, TimeSpan ttl, CancellationToken ct = default);
+        string key, Guid empresaId, string metodoRecurso, string? payloadHash, TimeSpan ttl, DateTime agoraUtc, CancellationToken ct = default);
 
     /// <summary>
     /// CAS: assume uma chave Pendente cujo lease expirou (processo morreu sem finalizar),

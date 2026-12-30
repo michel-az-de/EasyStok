@@ -393,6 +393,24 @@ public class IniciarCheckoutUseCaseTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_HoraDoPedidoEDosItens_SaiDoRelogioInjetado()
+    {
+        var f = BuildFakes();
+        var horas = new List<DateTime>();
+        DateTime? alteradoEm = null; // só a primeira gravação é do checkout; a cobrança vem depois com o relógio dela
+        f.PedidoRepo.When(r => r.UpdateAsync(Arg.Any<EasyStock.Domain.Entities.Pedido>(), Arg.Any<CancellationToken>()))
+            .Do(c => alteradoEm ??= c.Arg<EasyStock.Domain.Entities.Pedido>().AlteradoEm);
+        f.PedidoRepo.When(r => r.AddItemAsync(Arg.Any<EasyStock.Domain.Entities.PedidoItem>(), Arg.Any<CancellationToken>()))
+            .Do(c => horas.Add(c.Arg<EasyStock.Domain.Entities.PedidoItem>().CriadoEm));
+
+        await BuildUseCase(f).ExecuteAsync(InputValido());
+
+        var doRelogio = new DateTime(2026, 6, 1, 15, 0, 0, DateTimeKind.Utc);
+        alteradoEm.Should().Be(doRelogio);
+        horas.Should().HaveCount(2).And.OnlyContain(h => h == doRelogio); // item do cardápio e frete
+    }
+
+    [Fact]
     public async Task ExecuteAsync_HappyPath_PersistePedidoComTotalDeItensMaisFrete()
     {
         var f = BuildFakes();

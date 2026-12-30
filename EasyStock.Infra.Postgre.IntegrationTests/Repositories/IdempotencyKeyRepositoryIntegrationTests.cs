@@ -137,8 +137,8 @@ public sealed class IdempotencyKeyRepositoryIntegrationTests(PostgreSqlDatabaseF
         await using (var db = fixture.CreateDbContext())
         {
             db.SetMobileTenantContext(empresaId);
-            db.IdempotencyKeys.Add(IdempotencyKey.CriarPendente("expirada", empresaId, "POST /x", null, TimeSpan.FromSeconds(-1)));
-            db.IdempotencyKeys.Add(IdempotencyKey.CriarPendente("valida", empresaId, "POST /y", null, TimeSpan.FromHours(1)));
+            db.IdempotencyKeys.Add(IdempotencyKey.CriarPendente("expirada", empresaId, "POST /x", null, TimeSpan.FromSeconds(-1), DateTime.UtcNow));
+            db.IdempotencyKeys.Add(IdempotencyKey.CriarPendente("valida", empresaId, "POST /y", null, TimeSpan.FromHours(1), DateTime.UtcNow));
             await db.SaveChangesAsync();
         }
 
@@ -164,7 +164,7 @@ public sealed class IdempotencyKeyRepositoryIntegrationTests(PostgreSqlDatabaseF
         await using (var db = fixture.CreateDbContext())
         {
             db.SetMobileTenantContext(empresaId);
-            var expirada = IdempotencyKey.CriarPendente("chave-24h", empresaId, "POST /api/pedidos", null, TimeSpan.FromSeconds(-1));
+            var expirada = IdempotencyKey.CriarPendente("chave-24h", empresaId, "POST /api/pedidos", null, TimeSpan.FromSeconds(-1), DateTime.UtcNow);
             idExpirada = expirada.Id;
             db.IdempotencyKeys.Add(expirada);
             await db.SaveChangesAsync();
@@ -185,6 +185,6 @@ public sealed class IdempotencyKeyRepositoryIntegrationTests(PostgreSqlDatabaseF
         await using var db = fixture.CreateDbContext();
         db.SetMobileTenantContext(empresaId);
         var repo = new IdempotencyKeyRepository(db);
-        return await repo.TryBeginAsync(key, empresaId, metodoRecurso, null, TimeSpan.FromHours(1));
+        return await repo.TryBeginAsync(key, empresaId, metodoRecurso, null, TimeSpan.FromHours(1), DateTime.UtcNow);
     }
 }

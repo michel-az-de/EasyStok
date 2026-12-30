@@ -10,12 +10,12 @@ public sealed class IdempotencyKeyRepository(EasyStockDbContext dbContext) : IId
             x => x.Id == id && x.EmpresaId == empresaId && x.Status == StatusIdempotencyKey.Concluido, ct);
 
     public async Task<(IdempotencyKey Entry, bool Reservado)> TryBeginAsync(
-        string key, Guid empresaId, string metodoRecurso, string? payloadHash, TimeSpan ttl, CancellationToken ct = default)
+        string key, Guid empresaId, string metodoRecurso, string? payloadHash, TimeSpan ttl, DateTime agoraUtc, CancellationToken ct = default)
     {
         // Duas tentativas: a segunda so acontece se a colisao foi com uma linha ja expirada (banco-1).
         for (var tentativa = 0; ; tentativa++)
         {
-            var entry = IdempotencyKey.CriarPendente(key, empresaId, metodoRecurso, payloadHash, ttl);
+            var entry = IdempotencyKey.CriarPendente(key, empresaId, metodoRecurso, payloadHash, ttl, agoraUtc);
             try
             {
                 // issue 917 Fase B: INSERT-first — o ponto de serializacao e o proprio INSERT
@@ -29,11 +29,10 @@ public sealed class IdempotencyKeyRepository(EasyStockDbContext dbContext) : IId
             catch (DbUpdateException)
             {
                 dbContext.Entry(entry).State = EntityState.Detached;
-                var agora = DateTime.UtcNow;
                 var existing = await dbContext.IdempotencyKeys
                     .AsNoTracking()
                     .FirstOrDefaultAsync(x =>
-                        x.Key == key && x.EmpresaId == empresaId && x.MetodoRecurso == metodoRecurso && x.ExpiraEm > agora,
+                        x.Key == key && x.EmpresaId == empresaId && x.MetodoRecurso == metodoRecurso && x.ExpiraEm > agoraUtc,
                         ct);
                 if (existing is not null)
                     return (existing, false);
@@ -41,9 +40,9 @@ public sealed class IdempotencyKeyRepository(EasyStockDbContext dbContext) : IId
                     throw; // colidiu de novo sem linha viva: nao e expiracao, propaga para o middleware.
 
                 // banco-1: a linha que colidiu expirou e a limpeza horaria ainda nao a removeu.
-                // Chave expirada nao vale: apaga so ela (ExpiraEm <= agora) e reserva de novo.
+                // Chave expirada nao vale: apaga so ela (ExpiraEm <= agoraUtc) e reserva de novo.
                 await dbContext.IdempotencyKeys
-                    .Where(x => x.Key == key && x.EmpresaId == empresaId && x.MetodoRecurso == metodoRecurso && x.ExpiraEm <= agora)
+                    .Where(x => x.Key == key && x.EmpresaId == empresaId && x.MetodoRecurso == metodoRecurso && x.ExpiraEm <= agoraUtc)
                     .ExecuteDeleteAsync(ct);
             }
         }

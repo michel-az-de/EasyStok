@@ -25,6 +25,8 @@ namespace EasyStock.Infra.Postgre.Repositories
         private readonly ReceitaAnalyticsQueries   _receita   = new(dbContext, cache);
         private readonly EstoqueAnalyticsQueries   _estoque   = new(dbContext, cache, relogio);
 
+        private DateTime Agora => (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+
         // â”€â”€ Cache helpers (used only by store-intelligence methods below) â”€â”€â”€â”€
 
         private static readonly JsonSerializerOptions JsonOptions = new()

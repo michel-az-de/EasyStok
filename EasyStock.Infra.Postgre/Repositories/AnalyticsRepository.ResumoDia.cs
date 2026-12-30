@@ -15,8 +15,8 @@ namespace EasyStock.Infra.Postgre.Repositories
         {
             // JanelaDiaUtc: meia-noite BRT como UTC (03:00Z). Antes UtcNow.Date
             // (00:00Z) fazia o bucket resetar as 21h BRT (janela 21h-23h59).
-            var (hojeIni, hojeFim) = HorarioBrasil.JanelaDiaUtc();
-            var hojeBrt = HorarioBrasil.Hoje(); // data civil BRT para cache key
+            var hojeBrt = HorarioBrasil.DataOperacional(Agora); // data civil BRT para cache key
+            var (hojeIni, hojeFim) = HorarioBrasil.JanelaDiaUtc(hojeBrt);
 
             // Cache key usa a data BRT — invalida naturalmente ao virar a meia-noite de Brasilia.
             var cacheKey = $"analytics:resumo-dia:{empresaId}:{lojaId?.ToString() ?? "all"}:{hojeBrt:yyyy-MM-dd}";

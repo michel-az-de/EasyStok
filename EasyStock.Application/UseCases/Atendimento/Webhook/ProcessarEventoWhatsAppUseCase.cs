@@ -445,7 +445,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
 
         var mensagemEntidade = Mensagem.Entrada(empresaId, conversa.Id, enviadaEm, tipoConteudo, texto, msg.Wamid, botaoId);
         if (msg.MidiaId is not null)
-            mensagemEntidade.AguardarMidia(msg.MidiaId, DateTime.UtcNow); // #1397: pendência durável
+            mensagemEntidade.AguardarMidia(msg.MidiaId, relogio.GetUtcNow().UtcDateTime); // #1397: pendência durável
         await conversaRepository.AddMensagemAsync(mensagemEntidade, ct);
 
         // #3900: a fala do cliente avisa a assistente pelo outbox, no mesmo commit da mensagem. Só agenda; reação e tipo
@@ -473,9 +473,9 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         // dona (Assumir + nota interna + aviso). O evento entra no outbox deste mesmo commit (ADR-0030).
         if (identificacao?.IdentidadePendente == true)
             await escalador.EscalarAsync(empresaId, conversa,
-                "Telefone compartilhado: confira a pessoa e escolha o cadastro antes de continuar.", DateTime.UtcNow, ct);
+                "Telefone compartilhado: confira a pessoa e escolha o cadastro antes de continuar.", relogio.GetUtcNow().UtcDateTime, ct);
         else if (identificacao?.Cliente is { Bloqueado: true })
-            await escalador.EscalarAsync(empresaId, conversa, EscalarConversaUseCase.MotivoClienteBloqueado(identificacao.Cliente), DateTime.UtcNow, ct);
+            await escalador.EscalarAsync(empresaId, conversa, EscalarConversaUseCase.MotivoClienteBloqueado(identificacao.Cliente), relogio.GetUtcNow().UtcDateTime, ct);
 
         // S42: conversa nova vira o aviso "Contato novo" à equipe (#1807) pelo outbox deste mesmo commit.
         // Cliente bloqueado não gera o aviso (S24), nem entrada só de registro (reação, tipo sem suporte; issue 1285).
@@ -543,7 +543,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             // S38: "SAIR" revoga o marketing do canal e confirma (conformidade). Não vale para vínculo em revisão, contato
             // barrado nem entrada só de registro (reação, sem suporte, sistema).
             if (!conversa.VinculoEmRevisao && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg))
-                await optOut.TentarAsync(empresaId, conversa, mensagem.Texto, DateTime.UtcNow, ct);
+                await optOut.TentarAsync(empresaId, conversa, mensagem.Texto, relogio.GetUtcNow().UtcDateTime, ct);
 
             await eventPublisher.PublicarAsync("conversa.mensagem_recebida", empresaId,
                 new { conversaId = conversa.Id, mensagemId = mensagem.Id }, ct);
@@ -591,7 +591,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             logger.LogWarning("Webhook WhatsApp: a Meta não entregou {Rastro} (código {Codigo}: {Titulo}).",
                 RastroWamid.De(status.Wamid), status.ErroCodigo, status.ErroMensagem);
             mensagem.RegistrarFalhaEnvio(ClassificadorFalhaEnvio.MotivoCodigoMeta(status.ErroCodigo),
-                ClassificadorFalhaEnvio.ClassificarCodigoMeta(status.ErroCodigo), DateTime.UtcNow);
+                ClassificadorFalhaEnvio.ClassificarCodigoMeta(status.ErroCodigo), relogio.GetUtcNow().UtcDateTime);
         }
         else
             mensagem.AtualizarStatusEntrega(novoStatus.Value);

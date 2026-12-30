@@ -556,6 +556,17 @@ public class ProcessarEventoWhatsAppUseCaseTests
             .Replace("image/jpeg", "audio/ogg");
 
     [Fact]
+    public async Task ImagemRecebida_PrazoDaMidiaSaiDoRelogioInjetado()
+    {
+        Mensagem? gravada = null;
+        await _conversaRepository.AddMensagemAsync(Arg.Do<Mensagem>(m => gravada = m), Arg.Any<CancellationToken>());
+
+        await _useCase.ExecuteAsync(PayloadImagem("wamid.relogio1", "media-1"));
+
+        gravada!.ProximaTentativaMidiaEm.Should().Be(_relogio.GetUtcNow().UtcDateTime + Mensagem.PrazoFilaMidia);
+    }
+
+    [Fact]
     public async Task ImagemArmazena()
     {
         await _useCase.ExecuteAsync(PayloadImagem("wamid.imagem1", "media-1"));

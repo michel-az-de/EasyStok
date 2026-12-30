@@ -103,6 +103,46 @@ public class SnapshotReposicaoIntegrationTests(PostgresRlsFixture fixture)
             .Should().Be(7m, "a validade e hoje em Brasilia, mesmo com o relogio UTC ja no dia seguinte");
     }
 
+    [SkippableFact]
+    public async Task GetAlertasValidadeAsync_conta_os_dias_pelo_relogio_injetado()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+
+        // #4141: o corte e a conta de dias saem do mesmo relogio.
+        await fixture.ResetDatabaseAsync();
+        var relogio = new RelogioFixo(new DateTimeOffset(2026, 6, 1, 15, 0, 0, TimeSpan.Zero));
+        var empresaId = Guid.NewGuid();
+
+        await using (var seed = fixture.CreateRlsClientDbContext())
+        {
+            await seed.Database.OpenConnectionAsync();
+            await seed.Database.ExecuteSqlRawAsync("SET app.bypass_rls = 'true'");
+            var categoria = new Categoria { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Geral", CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow };
+            var produto = NovoProduto(empresaId, categoria.Id, "Vence em junho");
+            seed.Empresas.Add(new Empresa { Id = empresaId, Nome = "Empresa Validade", Documento = "66666666666", CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+            seed.Categorias.Add(categoria);
+            seed.Produtos.Add(produto);
+            seed.ItensEstoque.Add(ItemEstoque.CriarParaEntrada(
+                Guid.NewGuid(), empresaId, produto, null,
+                Quantidade.From(7m), Dinheiro.FromDecimal(3m), null,
+                new DateTime(2026, 5, 30, 12, 0, 0, DateTimeKind.Utc), "LOTE-JUNHO", CodigoLote.From("LJ-1"),
+                null, null, null, null, null, null, null,
+                Validade.From(HorarioBrasil.CivilComoInstanteUtc(new DateOnly(2026, 6, 10))), null, DateTime.UtcNow));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var ctx = fixture.CreateRlsClientDbContext();
+        ctx.SetMobileTenantContext(empresaId);
+        await ctx.Database.OpenConnectionAsync();
+        await SetTenantAsync(ctx, empresaId);
+
+        var repo = new AnalyticsRepository(ctx, new CaixaSaldoCalculator(new CaixaRepository(ctx)), relogio: relogio);
+
+        var (alertas, _) = await repo.GetAlertasValidadeAsync(empresaId, dias: 30);
+
+        alertas.Should().ContainSingle().Which.DiasAteVencimento.Should().Be(9);
+    }
+
     private sealed class RelogioFixo(DateTimeOffset agora) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => agora;

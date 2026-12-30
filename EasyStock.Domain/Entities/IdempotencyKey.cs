@@ -60,9 +60,8 @@ public class IdempotencyKey
     /// <summary>Duração do lease de "processando" antes de permitir takeover por outra request.</summary>
     public static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(60);
 
-    public static IdempotencyKey CriarPendente(string key, Guid empresaId, string metodoRecurso, string? payloadHash, TimeSpan ttl)
+    public static IdempotencyKey CriarPendente(string key, Guid empresaId, string metodoRecurso, string? payloadHash, TimeSpan ttl, DateTime agoraUtc)
     {
-        var agora = DateTime.UtcNow;
         return new IdempotencyKey
         {
             Id = Guid.NewGuid(),
@@ -71,11 +70,11 @@ public class IdempotencyKey
             MetodoRecurso = metodoRecurso,
             Status = StatusIdempotencyKey.Pendente,
             PayloadHash = payloadHash,
-            LockedAtUtc = agora,
+            LockedAtUtc = agoraUtc,
             HttpStatus = 0,
             RespostaJson = null,
-            CriadoEm = agora,
-            ExpiraEm = agora.Add(ttl)
+            CriadoEm = agoraUtc,
+            ExpiraEm = agoraUtc.Add(ttl)
         };
     }
 

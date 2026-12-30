@@ -197,7 +197,7 @@ public sealed class IniciarCheckoutGuestUseCase(
             if (!pedido.Itens.Contains(item))
                 pedido.Itens.Add(item);
         pedido.RecalcularTotal();
-        pedido.AlteradoEm = DateTime.UtcNow;
+        pedido.AlteradoEm = timeProvider.GetUtcNow().UtcDateTime;
         await pedidoRepository.UpdateAsync(pedido, ct);
 
         tenantContext.SetCurrentTenant(empresaId);

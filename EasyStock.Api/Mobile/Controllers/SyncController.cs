@@ -255,7 +255,7 @@ public class SyncController(
             // F10-C-3 — Registra mutations processadas (antes do SaveChanges pra mesma tx).
             if (!string.IsNullOrEmpty(req.DeviceId))
             {
-                var now = DateTime.UtcNow;
+                var now = _relogio.GetUtcNow().UtcDateTime;
                 foreach (var aId in accepted)
                 {
                     if (string.IsNullOrEmpty(aId) || alreadyProcessed.ContainsKey(aId)) continue;

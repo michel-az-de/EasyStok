@@ -307,7 +307,7 @@ public class PedidosControllerTests
         var recibo = new EasyStock.Application.UseCases.Pedidos.PedidoResult(pedido.Id, _empresaId, null, null, null, null, null,
             pedido.Status, 100m, 100m, null, "web", null, null, 0, pedido.CriadoEm, pedido.AlteradoEm, null, null);
         var entradaId = Guid.NewGuid();
-        var entrada = IdempotencyKey.CriarPendente("chave", empresaDoToken, $"POST /api/pedidos/{pedido.Id}/pagamentos", null, TimeSpan.FromHours(1));
+        var entrada = IdempotencyKey.CriarPendente("chave", empresaDoToken, $"POST /api/pedidos/{pedido.Id}/pagamentos", null, TimeSpan.FromHours(1), DateTime.UtcNow);
         entrada.MarcarConcluido(200, System.Text.Json.JsonSerializer.Serialize(
             new ApiResponse<EasyStock.Application.UseCases.Pedidos.PedidoResult>(recibo, null!),
             new Microsoft.AspNetCore.Mvc.JsonOptions().JsonSerializerOptions), DateTime.UtcNow);

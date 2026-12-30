@@ -39,6 +39,8 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
     private static readonly TimeSpan SazonalidadeTtl = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ProjecaoTtl = TimeSpan.FromMinutes(5);
 
+    private DateTime Agora => (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+
     public async Task<(IReadOnlyList<ValidadeAlerta> Items, int TotalCount)> GetAlertasValidadeAsync(
         Guid empresaId, int dias = 30, int page = 1, int pageSize = 20, Guid? lojaId = null)
     {
@@ -46,11 +48,12 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
         var cached = await GetCachedAsync<(List<ValidadeAlerta>, int)>(cacheKey);
         if (cached != default) return cached;
 
-        var cutoff = DateTime.UtcNow.AddDays(dias);
+        var agora = Agora;
+        var cutoff = agora.AddDays(dias);
         // HojeInstanteUtc = data civil BRT como meia-noite UTC (00:00Z).
         // DataValidade tambem e meia-noite UTC (data civil gravada via DataUtc.ParaUtc).
         // JanelaDiaUtc seria errado aqui: 03:00Z marcaria vencido no proprio dia.
-        var hoje = HorarioBrasil.HojeInstanteUtc();
+        var hoje = HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.DataOperacional(agora));
 
         var query = dbContext.ItensEstoque
             .AsNoTracking()
@@ -101,8 +104,8 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
         var cached = await GetCachedAsync<(List<ItemParadoDetalhe>, int)>(cacheKey);
         if (cached != default) return cached;
 
-        var cutoff = DateTime.UtcNow.AddDays(-diasSemMovimento);
-        var hoje = DateTime.UtcNow;
+        var cutoff = Agora.AddDays(-diasSemMovimento);
+        var hoje = Agora;
 
         var query = dbContext.ItensEstoque
             .AsNoTracking()
@@ -152,7 +155,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
         var cached = await GetCachedAsync<List<SazonalidadeMensal>>(cacheKey);
         if (cached is not null) return cached;
 
-        var de = DateTime.UtcNow.AddMonths(-meses);
+        var de = Agora.AddMonths(-meses);
 
         var movQuery = dbContext.MovimentacoesEstoque
             .AsNoTracking()
@@ -209,8 +212,8 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
         var cached = await GetCachedAsync<(List<ProjecaoRuptura>, int)>(cacheKey);
         if (cached != default) return cached;
 
-        var de = DateTime.UtcNow.AddDays(-diasHistorico);
-        var ate = DateTime.UtcNow;
+        var de = Agora.AddDays(-diasHistorico);
+        var ate = Agora;
         var dias = Math.Max(1, diasHistorico);
 
         var taxaQuery = dbContext.MovimentacoesEstoque
@@ -250,7 +253,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
             })
             .ToListAsync();
 
-        var agora = DateTime.UtcNow;
+        var agora = Agora;
 
         var items = raw.Select(x =>
         {
@@ -284,7 +287,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
         int? configMinima, int? configCritica, CancellationToken ct = default)
     {
         var diasHist = Math.Max(1, diasHistorico);
-        var agora = (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var agora = Agora;
         var deVenda = agora.AddDays(-diasHist);
         // "vigente" = lote cuja validade é hoje ou futura, com "hoje" pela data de Brasília (#2561):
         // agora.Date (UTC) já era amanhã das 21h às 24h BRT e tratava o lote de hoje como vencido.

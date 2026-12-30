@@ -44,16 +44,16 @@ Linha de base antes de mexer: build Release sem erro; 12.652 testes sem banco ve
 
 ## 2. O que esta rodada trabalha
 
-| Bloco | Alvo | Princípio | Achados | Issue | Tier |
-|---|---|---|---|---|---|
-| 1 | Toda gravação no Caixa atrás da trava do dia; estorno de parcela com um ajudante só para os dois lados; releitura da conta a pagar | Idempotência, DRY | `solid-2`, parte de `http-1`, `manutencao-testes-5` e `-10` | #378 | baixo |
-| 2 | Conta e baixa com chave de repetição; baixa repetida devolve o mesmo pagamento; todo POST de dinheiro e estoque declara a própria proteção | Idempotência | `http-1`, `http-2`, `http-3` | #917 (S9) | baixo |
-| 3 | `Dinheiro.Arredondar` e status que baixa estoque com um dono só | DRY | `manutencao-testes-3` e `-4` | #2373 (S5) | baixo |
-| 4 | Relógio injetado onde ele já chega | Testabilidade, DIP | `manutencao-testes-7` | #4141 (S6) | baixo |
-| 5 | `SaldoFinanceiroPedido` obrigatório | DIP, uma regra só | A6 | #4142 (S7) | baixo |
-| 6 | Edição de produto sem recriar variação, com o método dividido | SRP, clean code | `limpo-2`, `limpo-3` | #4143 (S8) | baixo |
-| 7 | Aviso reservado um por vez; mensagem programada presa volta a ter desfecho | Idempotência | `async-1`, `async-2` | #4144 | baixo |
-| 8 | Recebimento de fornecedor atrás de trava | Concorrência | `limpo-1` | #4145 | baixo |
+| Bloco | Alvo | Princípio | Achados | Issue | Tier | PR |
+|---|---|---|---|---|---|---|
+| 1 | Toda gravação no Caixa atrás da trava do dia; estorno de parcela com um ajudante só para os dois lados; releitura da conta a pagar | Idempotência, DRY | `solid-2`, parte de `http-1`, `manutencao-testes-5` e `-10` | #378 | baixo | #4148 |
+| 2 | Conta e baixa com chave de repetição; baixa repetida devolve o mesmo pagamento; todo POST de dinheiro e estoque declara a própria proteção | Idempotência | `http-1`, `http-2`, `http-3` | #917 (S9) | baixo | #4152 |
+| 3 | `Dinheiro.Arredondar` e status que baixa estoque com um dono só | DRY | `manutencao-testes-3` e `-4` | #2373 (S5) | baixo | #4151 |
+| 4 | Relógio injetado onde ele já chega | Testabilidade, DIP | `manutencao-testes-7` | #4141 (S6) | baixo | #4157 |
+| 5 | `SaldoFinanceiroPedido` obrigatório | DIP, uma regra só | A6 | #4142 (S7) | baixo | #4154 |
+| 6 | Edição de produto sem recriar variação, com o método dividido | SRP, clean code | `limpo-2`, `limpo-3` | #4143 (S8) | baixo | #4153 |
+| 7 | Aviso reservado um por vez; mensagem programada presa volta a ter desfecho | Idempotência | `async-1`, `async-2` | #4144 | baixo | #4150 |
+| 8 | Recebimento de fornecedor atrás de trava | Concorrência | `limpo-1` | #4145 | baixo | #4155 |
 
 Cada bloco sai em PR própria, com teste que falhava antes (correção) ou guarda executável com lista que só diminui (refactor).
 
