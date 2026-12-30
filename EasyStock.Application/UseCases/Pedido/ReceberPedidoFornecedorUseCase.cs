@@ -24,28 +24,30 @@ public class ReceberPedidoFornecedorUseCase(
 
         // Pedido com itens: só mudar o status deixava o estoque de fora e, como já constava
         // Recebido, o receber-tudo respondia "já recebido" e a entrada nunca acontecia.
-        // Delegar ao recebimento completo dá entrada por item e fecha o status.
+        // Delegar ao recebimento completo dá entrada por item, fecha o status e gera a conta a pagar.
+        // #4145: o rastreio e a exigência de pedido aberto vão junto, para valerem com o pedido travado.
         var temItens = (await itemRepository.GetByPedidoIdAsync(pedido.Id)).Any();
         if (temItens)
         {
-            await receberCompletoUseCase.ExecuteAsync(
-                new ReceberPedidoCompletoCommand(pedido.Id, pedido.EmpresaId, command.DataRecebimento));
-            pedido = await pedidoRepository.GetByIdAsync(command.PedidoId) ?? pedido;
-            await GravarAsync();
+            await receberCompletoUseCase.ExecuteAsync(new ReceberPedidoCompletoCommand(
+                pedido.Id, pedido.EmpresaId, command.DataRecebimento, command.Tracking, ExigirAberto: true));
+            return;
         }
-        else
+
+        // #4145: sem itens não há recebimento completo para travar; a trava recarrega o pedido e o status é reconferido.
+        await unitOfWork.ExecuteInTransactionSemRetryAsync(async ct =>
         {
-            // #4145: sem itens não há recebimento completo para travar; a trava recarrega o pedido e o status é reconferido.
-            await unitOfWork.ExecuteInTransactionSemRetryAsync(async ct =>
-            {
-                await pedidoRepository.TravarAsync(command.EmpresaId, command.PedidoId, ct);
-                RecusarSeNaoPodeReceber(pedido);
-                pedido.Status = StatusPedidoFornecedor.Recebido;
-                pedido.DataRecebimento = command.DataRecebimento ?? DateTime.UtcNow;
-                await GravarAsync();
-                return true;
-            });
-        }
+            await pedidoRepository.TravarAsync(command.EmpresaId, command.PedidoId, ct);
+            RecusarSeNaoPodeReceber(pedido);
+            pedido.Status = StatusPedidoFornecedor.Recebido;
+            pedido.DataRecebimento = command.DataRecebimento ?? DateTime.UtcNow;
+            if (!string.IsNullOrWhiteSpace(command.Tracking))
+                pedido.Tracking = command.Tracking;
+            pedido.AlteradoEm = DateTime.UtcNow;
+            await pedidoRepository.UpdateAsync(pedido);
+            await unitOfWork.CommitAsync();
+            return true;
+        });
 
         logger.LogInformation("Pedido {PedidoId} marcado como recebido.", pedido.Id);
 
@@ -62,19 +64,9 @@ public class ReceberPedidoFornecedorUseCase(
                 "Falha ao gerar ContaPagar automatica pra PedidoFornecedor {PedidoId} — recebimento mantido.",
                 pedido.Id);
         }
-
-        async Task GravarAsync()
-        {
-            if (!string.IsNullOrWhiteSpace(command.Tracking))
-                pedido.Tracking = command.Tracking;
-            pedido.AlteradoEm = DateTime.UtcNow;
-
-            await pedidoRepository.UpdateAsync(pedido);
-            await unitOfWork.CommitAsync();
-        }
     }
 
-    private static void RecusarSeNaoPodeReceber(PedidoFornecedor pedido)
+    internal static void RecusarSeNaoPodeReceber(PedidoFornecedor pedido)
     {
         if (pedido.Status == StatusPedidoFornecedor.Cancelado)
             throw new RegraDeDominioVioladaException("Pedido cancelado não pode ser recebido.");

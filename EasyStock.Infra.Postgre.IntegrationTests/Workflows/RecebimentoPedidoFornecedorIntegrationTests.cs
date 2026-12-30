@@ -309,23 +309,57 @@ public class RecebimentoPedidoFornecedorIntegrationTests(PostgreSqlDatabaseFixtu
         }
     }
 
-    [SkippableFact]
-    public async Task Receber_pelo_caminho_simples_depois_de_esperar_a_trava_nao_reabre_o_pedido()
+    [SkippableTheory]
+    [InlineData(10, 5, "Pedido já foi recebido.")]
+    [InlineData(3, 0, "*recebimento parcial*")]
+    public async Task Receber_pelo_caminho_simples_e_recusado_quando_outro_recebeu_na_frente(
+        int quantidade1, int quantidade2, string recusa)
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         await fixture.ResetDatabaseAsync();
-        var (empresaId, produtoId1, produtoId2, pedidoId, itemId1, itemId2) = await SemearPedidoDeDoisItensAsync();
+        var (empresaId, _, _, pedidoId, itemId1, itemId2) = await SemearPedidoDeDoisItensAsync();
         await using var provider = BuildProductionProvider();
+
+        var simples = await ReceberSimplesAtrasDeAsync(provider, empresaId, pedidoId, "BR2", sp =>
+            sp.GetRequiredService<ProcessarRecebimentoPedidoFornecedorUseCase>().ExecuteAsync(
+                new ProcessarRecebimentoPedidoFornecedorCommand(pedidoId, empresaId, null,
+                    new Dictionary<Guid, decimal> { { itemId1, quantidade1 }, { itemId2, quantidade2 } })));
+
+        await simples.Should().ThrowAsync<RegraDeDominioVioladaException>().WithMessage(recusa);
+        var (_, recebidas, estoque) = await LerAsync(empresaId, pedidoId);
+        recebidas.Should().BeEquivalentTo(
+            new Dictionary<Guid, decimal> { { itemId1, quantidade1 }, { itemId2, quantidade2 } });
+        estoque.Values.Sum().Should().Be(quantidade1 + quantidade2, "só o primeiro deu entrada");
+        (await RastreioAsync(empresaId, pedidoId)).Should().BeNull("quem foi recusado não grava o rastreio");
+    }
+
+    [SkippableFact]
+    public async Task Dois_recebimentos_simples_ao_mesmo_tempo_guardam_o_rastreio_de_quem_recebeu()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var (empresaId, _, _, pedidoId, _, _) = await SemearPedidoDeDoisItensAsync();
+        await using var provider = BuildProductionProvider();
+
+        var segundo = await ReceberSimplesAtrasDeAsync(provider, empresaId, pedidoId, null, sp =>
+            sp.GetRequiredService<ReceberPedidoFornecedorUseCase>()
+                .ExecuteAsync(new ReceberPedidoFornecedorCommand(pedidoId, empresaId, null, "BR1")));
+
+        await segundo.Should().ThrowAsync<RegraDeDominioVioladaException>().WithMessage("Pedido já foi recebido.");
+        (await LerAsync(empresaId, pedidoId)).Estoque.Values.Sum().Should().Be(15m, "o estoque entra uma vez só");
+        (await RastreioAsync(empresaId, pedidoId)).Should().Be("BR1");
+    }
+
+    /// <summary>O primeiro grava e segura o commit (e a trava) até o caminho simples entrar na fila.</summary>
+    private async Task<Func<Task>> ReceberSimplesAtrasDeAsync(
+        ServiceProvider provider, Guid empresaId, Guid pedidoId, string? rastreio, Func<IServiceProvider, Task> primeiro)
+    {
         var gravou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var liberarCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        // O primeiro grava e segura o commit (e a trava) até o caminho simples entrar na fila.
         var naFrente = Task.Run(() => NoEscopoAsync(provider, empresaId, sp =>
             sp.GetRequiredService<IUnitOfWork>().ExecuteInTransactionSemRetryAsync(async _ =>
             {
-                await sp.GetRequiredService<ProcessarRecebimentoPedidoFornecedorUseCase>().ExecuteAsync(
-                    new ProcessarRecebimentoPedidoFornecedorCommand(pedidoId, empresaId, null,
-                        new Dictionary<Guid, decimal> { { itemId1, 10m }, { itemId2, 5m } }));
+                await primeiro(sp);
                 gravou.SetResult();
                 await liberarCommit.Task.WaitAsync(TimeSpan.FromSeconds(30));
                 return true;
@@ -334,23 +368,22 @@ public class RecebimentoPedidoFornecedorIntegrationTests(PostgreSqlDatabaseFixtu
         var simples = Task.Run(() => NoEscopoAsync(provider, empresaId, async sp =>
         {
             await sp.GetRequiredService<ReceberPedidoFornecedorUseCase>()
-                .ExecuteAsync(new ReceberPedidoFornecedorCommand(pedidoId, empresaId, null, "BR1"));
+                .ExecuteAsync(new ReceberPedidoFornecedorCommand(pedidoId, empresaId, null, rastreio));
             return true;
         }));
         bool naFila;
         try { naFila = await EsperamNaFilaAsync(1, simples); }
         finally { liberarCommit.TrySetResult(); }
         await naFrente;
-        await simples;
-
         naFila.Should().BeTrue("o caminho simples leu o pedido em aberto e esperou o primeiro");
-        var (status, recebidas, estoque) = await LerAsync(empresaId, pedidoId);
-        status.Should().Be(StatusPedidoFornecedor.Recebido);
-        recebidas.Should().BeEquivalentTo(new Dictionary<Guid, decimal> { { itemId1, 10m }, { itemId2, 5m } });
-        estoque.Should().BeEquivalentTo(new Dictionary<Guid, decimal> { { produtoId1, 10m }, { produtoId2, 5m } });
-        await using var conferir = fixture.CreateDbContext();
-        conferir.SetMobileTenantContext(empresaId);
-        (await conferir.MovimentacoesEstoque.CountAsync()).Should().Be(2, "o estoque entra uma vez só");
+        return () => simples;
+    }
+
+    private async Task<string?> RastreioAsync(Guid empresaId, Guid pedidoId)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresaId);
+        return await db.PedidosFornecedor.Where(p => p.Id == pedidoId).Select(p => p.Tracking).SingleAsync();
     }
 
     /// <summary>Segura a linha do pedido por outra conexão até as duas operações entrarem na fila.</summary>

@@ -50,9 +50,10 @@ public class ReceberPedidoFornecedorUseCaseTests
         await Build().ExecuteAsync(new ReceberPedidoFornecedorCommand(pedido.Id, _empresaId, null, "BR123"));
 
         await _receberCompleto.Received(1).ExecuteAsync(
-            Arg.Is<ReceberPedidoCompletoCommand>(c => c.PedidoId == pedido.Id && c.EmpresaId == _empresaId),
+            Arg.Is<ReceberPedidoCompletoCommand>(c => c.PedidoId == pedido.Id && c.EmpresaId == _empresaId
+                && c.Tracking == "BR123" && c.ExigirAberto),
             Arg.Any<CancellationToken>());
-        pedido.Tracking.Should().Be("BR123");
+        await _uow.DidNotReceive().CommitAsync(); // #4145: nada se grava fora da trava do recebimento
     }
 
     [Fact]
@@ -67,5 +68,10 @@ public class ReceberPedidoFornecedorUseCaseTests
         pedido.Status.Should().Be(StatusPedidoFornecedor.Recebido);
         await _receberCompleto.DidNotReceive().ExecuteAsync(Arg.Any<ReceberPedidoCompletoCommand>(), Arg.Any<CancellationToken>());
         await _uow.Received(1).CommitAsync();
+        Received.InOrder(() =>
+        {
+            _pedidoRepo.TravarAsync(_empresaId, pedido.Id, Arg.Any<CancellationToken>());
+            _pedidoRepo.UpdateAsync(pedido);
+        });
     }
 }

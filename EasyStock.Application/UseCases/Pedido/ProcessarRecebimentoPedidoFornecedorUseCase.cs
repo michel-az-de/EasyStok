@@ -5,11 +5,14 @@ using EasyStock.Domain.Events;
 
 namespace EasyStock.Application.UseCases.Pedido;
 
+/// <param name="ExigirAberto">Recusa pedido já recebido, mesmo em parte, em vez de completar o que falta.</param>
 public sealed record ProcessarRecebimentoPedidoFornecedorCommand(
     Guid PedidoId,
     Guid EmpresaId,
     DateTime? DataRecebimento,
-    IDictionary<Guid, decimal> ItensRecebidos);
+    IDictionary<Guid, decimal> ItensRecebidos,
+    string? Tracking = null,
+    bool ExigirAberto = false);
 
 public sealed record ProcessarRecebimentoPedidoFornecedorResult(
     string Mensagem,
@@ -88,6 +91,9 @@ public class ProcessarRecebimentoPedidoFornecedorUseCase(
 
         if (pedido.EmpresaId != command.EmpresaId)
             throw new UseCaseValidationException("Pedido não pertence à empresa.");
+
+        if (command.ExigirAberto)
+            ReceberPedidoFornecedorUseCase.RecusarSeNaoPodeReceber(pedido);
 
         if (pedido.Status == Domain.Enums.StatusPedidoFornecedor.Cancelado)
             throw new RegraDeDominioVioladaException("Pedido cancelado não pode ser recebido.");
@@ -230,6 +236,8 @@ public class ProcessarRecebimentoPedidoFornecedorUseCase(
             ? Domain.Enums.StatusPedidoFornecedor.Recebido
             : Domain.Enums.StatusPedidoFornecedor.RecebidoParcial;
         pedido.DataRecebimento = dataRecebimento;
+        if (!string.IsNullOrWhiteSpace(command.Tracking))
+            pedido.Tracking = command.Tracking;
         pedido.AlteradoEm = DateTime.UtcNow;
         await pedidoRepository.UpdateAsync(pedido);
         await unitOfWork.CommitAsync();
