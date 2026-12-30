@@ -26,9 +26,10 @@ namespace EasyStock.Infra.Postgre.Repositories
         {
             var skuObj = CodigoSku.From(sku.Trim());
 
+            // #4143: inativa não prende o código.
             return dbContext.ProdutosVariacao
                 .AsNoTracking()
-                .Where(v => v.EmpresaId == empresaId && v.Sku == skuObj)
+                .Where(v => v.EmpresaId == empresaId && v.Ativa && v.Sku == skuObj)
                 .Where(v => !ignoreVariacaoId.HasValue || v.Id != ignoreVariacaoId.Value)
                 .Where(v => !ignoreProdutoId.HasValue || v.ProdutoId != ignoreProdutoId.Value)
                 .AnyAsync();
@@ -53,7 +54,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                      (v.DescricaoComercial != null && EF.Functions.ILike(v.DescricaoComercial, pattern, PadraoILike.Escape)) ||
                      (skuExato != null && v.Sku == skuExato) ||
                      (v.CodigoBarras != null && EF.Functions.ILike(v.CodigoBarras, pattern, PadraoILike.Escape))))
-                .OrderByDescending(v => skuExato != null && v.Sku == skuExato).ThenBy(v => v.Nome).ThenBy(v => v.Id)
+                .OrderByDescending(v => skuExato != null && v.Sku == skuExato).ThenByDescending(v => v.Ativa).ThenBy(v => v.Nome).ThenBy(v => v.Id)
                 .Take(maxResults)
                 .ToListAsync();
         }
@@ -75,10 +76,5 @@ namespace EasyStock.Infra.Postgre.Repositories
             if (entity is not null)
                 dbContext.ProdutosVariacao.Remove(entity);
         }
-
-        public async Task DeleteByProdutoAsync(Guid empresaId, Guid produtoId) =>
-            await dbContext.ProdutosVariacao
-                .Where(v => v.EmpresaId == empresaId && v.ProdutoId == produtoId)
-                .ExecuteDeleteAsync();
     }
 }

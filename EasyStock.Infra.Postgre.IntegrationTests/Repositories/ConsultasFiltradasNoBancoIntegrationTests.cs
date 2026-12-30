@@ -173,4 +173,46 @@ public sealed class ConsultasFiltradasNoBancoIntegrationTests(PostgreSqlDatabase
         (await repo.ProdutoEstaNoCardapioAsync(empresa.Id, refrigerante.Id)).Should().BeFalse("revenda fora do cardápio");
         (await repo.ProdutoEstaNoCardapioAsync(outraEmpresa.Id, lasanha.Id)).Should().BeFalse("vitrine de outra empresa");
     }
+
+    [SkippableFact]
+    public async Task VariacaoEstaNoCardapio_olha_as_porcoes_so_da_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresa = new Empresa { Id = Guid.NewGuid(), Nome = "Porções", Documento = Guid.NewGuid().ToString("N")[..14],
+            CriadoEm = Agora, AlteradoEm = Agora };
+        var categoria = new Categoria { Id = Guid.NewGuid(), EmpresaId = empresa.Id, Nome = "Massas", CriadoEm = Agora, AlteradoEm = Agora };
+        var produto = new Produto { Id = Guid.NewGuid(), EmpresaId = empresa.Id, CategoriaId = categoria.Id, Nome = "Lasanha",
+            Tipo = TipoProduto.Fisico, Status = StatusProduto.Ativo, CriadoEm = Agora, AlteradoEm = Agora };
+        ProdutoVariacao Variacao(string nome) => new()
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresa.Id, ProdutoId = produto.Id, Nome = nome, Ativa = true,
+            CriadoEm = Agora, AlteradoEm = Agora,
+        };
+        var meia = Variacao("Meia");
+        var inteira = Variacao("Inteira");
+        var vitrine = Domain.Entities.Storefront.Storefront.Criar(empresa.Id, $"sf-{Guid.NewGuid():N}", "Loja", 0m);
+        var item = CardapioItem.CriarAvulso(vitrine.Id, produto.Nome, 30m);
+        var porcao = CardapioItemVariacao.Criar(item.Id, "Meia", 20m);
+        porcao.VincularProdutoVariacao(meia.Id);
+        await using (var seed = fixture.CreateDbContext())
+        {
+            seed.SetMobileTenantContext(empresa.Id);
+            seed.Empresas.Add(empresa);
+            seed.Categorias.Add(categoria);
+            seed.Produtos.Add(produto);
+            seed.ProdutosVariacao.AddRange(meia, inteira);
+            seed.Storefronts.Add(vitrine);
+            seed.CardapioItens.Add(item);
+            seed.CardapioItemVariacoes.Add(porcao);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa.Id);
+        var repo = new CardapioItemRepository(db);
+
+        (await repo.VariacaoEstaNoCardapioAsync(empresa.Id, meia.Id)).Should().BeTrue();
+        (await repo.VariacaoEstaNoCardapioAsync(empresa.Id, inteira.Id)).Should().BeFalse("sem porção");
+        (await repo.VariacaoEstaNoCardapioAsync(Guid.NewGuid(), meia.Id)).Should().BeFalse("vitrine de outra empresa");
+    }
 }

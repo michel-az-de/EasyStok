@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.GerenciarVariacaoProduto;
@@ -42,7 +43,9 @@ public sealed class GerenciarVariacaoProdutoUseCase(
     IProdutoRepository produtoRepository,
     IProdutoVariacaoRepository produtoVariacaoRepository,
     IItemEstoqueRepository itemEstoqueRepository,
+    ICardapioItemRepository cardapioItemRepository,
     IUnitOfWork unitOfWork,
+    IProdutoCacheInvalidator produtoCacheInvalidator,
     ILogger<GerenciarVariacaoProdutoUseCase> logger)
 {
     public async Task<VariacaoProdutoResult> CriarAsync(CriarVariacaoProdutoCommand command)
@@ -74,6 +77,7 @@ public sealed class GerenciarVariacaoProdutoUseCase(
 
         await produtoVariacaoRepository.InsertAsync(variacao);
         await unitOfWork.CommitAsync();
+        await produtoCacheInvalidator.InvalidarSaldoAsync(command.EmpresaId, [command.ProdutoId]);
 
         logger.LogInformation("Variacao {VariacaoId} criada para produto {ProdutoId}.", variacao.Id, command.ProdutoId);
 
@@ -88,6 +92,9 @@ public sealed class GerenciarVariacaoProdutoUseCase(
 
         var variacao = await produtoVariacaoRepository.GetByIdAsync(command.EmpresaId, command.ProdutoId, command.VariacaoId)
             ?? throw new UseCaseValidationException("Variacao nao encontrada.");
+
+        if (variacao.Ativa && !command.Ativa)
+            await EnsurePodeInativarAsync(command.EmpresaId, command.ProdutoId, variacao);
 
         await ValidarSkuAsync(command.EmpresaId, command.Sku, command.VariacaoId);
         ValidarCodigoBarras(command.CodigoBarras);
@@ -105,6 +112,7 @@ public sealed class GerenciarVariacaoProdutoUseCase(
 
         await produtoVariacaoRepository.UpdateAsync(variacao);
         await unitOfWork.CommitAsync();
+        await produtoCacheInvalidator.InvalidarSaldoAsync(command.EmpresaId, [command.ProdutoId]);
 
         logger.LogInformation("Variacao {VariacaoId} atualizada com sucesso.", command.VariacaoId);
 
@@ -120,13 +128,12 @@ public sealed class GerenciarVariacaoProdutoUseCase(
         var variacao = await produtoVariacaoRepository.GetByIdAsync(empresaId, produtoId, variacaoId)
             ?? throw new UseCaseValidationException("Variacao nao encontrada.");
 
-        if (await itemEstoqueRepository.ExisteEstoqueDaVariacaoAsync(empresaId, produtoId, variacaoId))
-            throw new UseCaseValidationException("Nao e permitido inativar variacao com estoque disponivel.");
+        await EnsurePodeInativarAsync(empresaId, produtoId, variacao);
 
-        variacao.Ativa = false;
-        variacao.AlteradoEm = DateTime.UtcNow;
+        InativacaoDeVariacao.Inativar(variacao, DateTime.UtcNow);
         await produtoVariacaoRepository.UpdateAsync(variacao);
         await unitOfWork.CommitAsync();
+        await produtoCacheInvalidator.InvalidarSaldoAsync(empresaId, [produtoId]);
 
         logger.LogInformation("Variacao {VariacaoId} inativada com sucesso.", variacaoId);
     }
@@ -138,13 +145,21 @@ public sealed class GerenciarVariacaoProdutoUseCase(
         var variacao = await produtoVariacaoRepository.GetByIdAsync(empresaId, produtoId, variacaoId)
             ?? throw new UseCaseValidationException("Variacao nao encontrada.");
 
+        // #4143: inativa não prende o SKU, que pode ter sido tomado.
+        await ValidarSkuAsync(empresaId, variacao.Sku?.Value, variacaoId);
+
         variacao.Ativa = true;
         variacao.AlteradoEm = DateTime.UtcNow;
         await produtoVariacaoRepository.UpdateAsync(variacao);
         await unitOfWork.CommitAsync();
+        await produtoCacheInvalidator.InvalidarSaldoAsync(empresaId, [produtoId]);
 
         logger.LogInformation("Variacao {VariacaoId} restaurada com sucesso.", variacaoId);
     }
+
+    private Task EnsurePodeInativarAsync(Guid empresaId, Guid produtoId, ProdutoVariacao variacao) =>
+        InativacaoDeVariacao.EnsurePodeInativarAsync(itemEstoqueRepository, cardapioItemRepository,
+            empresaId, produtoId, variacao, "Nao e permitido inativar variacao com estoque disponivel.");
 
     private async Task<Produto> ValidarProdutoAtivoAsync(Guid empresaId, Guid produtoId)
     {

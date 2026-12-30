@@ -45,4 +45,7 @@ public interface ICardapioItemRepository
 
     /// <summary>#1776: o produto está ligado a algum item do cardápio de uma vitrine da empresa (inclusive arquivado).</summary>
     Task<bool> ProdutoEstaNoCardapioAsync(Guid empresaId, Guid produtoId, CancellationToken ct = default);
+
+    /// <summary>#4143: alguma porção do cardápio da empresa aponta para a variação.</summary>
+    Task<bool> VariacaoEstaNoCardapioAsync(Guid empresaId, Guid variacaoId, CancellationToken ct = default);
 }

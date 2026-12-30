@@ -35546,6 +35546,11 @@
           },
           "ativa": {
             "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false

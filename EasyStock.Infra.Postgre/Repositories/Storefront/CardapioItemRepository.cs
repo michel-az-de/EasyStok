@@ -154,4 +154,12 @@ public sealed class CardapioItemRepository(EasyStockDbContext db) : ICardapioIte
             .IgnoreQueryFilters()
             .AnyAsync(c => c.ProdutoId == produtoId
                 && db.Storefronts.Any(s => s.Id == c.StorefrontId && s.EmpresaId == empresaId), ct);
+
+    public Task<bool> VariacaoEstaNoCardapioAsync(Guid empresaId, Guid variacaoId, CancellationToken ct = default) =>
+        db.CardapioItemVariacoes
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .AnyAsync(p => p.ProdutoVariacaoId == variacaoId
+                && db.CardapioItens.Any(c => c.Id == p.CardapioItemId
+                    && db.Storefronts.Any(s => s.Id == c.StorefrontId && s.EmpresaId == empresaId)), ct);
 }

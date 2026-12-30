@@ -68,7 +68,7 @@ public class DependenciaOpcionalNaApplicationTests
         ["UseCases.Financeiro.Pagamentos.ReconciliarPixParcelaReceberUseCase"] = 3,
         ["UseCases.Financeiro.Pagamentos.RegistrarPagamentoParcelaReceberUseCase"] = 2,
         ["UseCases.GerenciarProduto.Comandos.AtualizarLimiaresProdutoUseCase"] = 1,
-        ["UseCases.GerenciarProduto.Comandos.AtualizarProdutoUseCase"] = 4,
+        ["UseCases.GerenciarProduto.Comandos.AtualizarProdutoUseCase"] = 3,
         ["UseCases.GerenciarProduto.Comandos.RemoverProdutoUseCase"] = 3,
         ["UseCases.GerenciarProduto.Comandos.ReordenarFotosProdutoUseCase"] = 1,
         ["UseCases.GerenciarProduto.Comandos.RestaurarProdutoUseCase"] = 2,

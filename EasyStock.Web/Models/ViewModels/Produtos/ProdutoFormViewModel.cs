@@ -86,6 +86,8 @@ public class ProdutoFormViewModel
 
 public class VariacaoFormItem
 {
+    /// <summary>#4143: variação já gravada; nulo = linha nova.</summary>
+    public Guid? Id { get; set; }
     public string Nome { get; set; } = string.Empty;
     public string? Cor { get; set; }
     public string? Tamanho { get; set; }
