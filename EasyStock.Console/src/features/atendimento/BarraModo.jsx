@@ -4,8 +4,7 @@ import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
 import { Tooltip } from '../../componentes/Tooltip'
-import { AGUARDANDO_EQUIPE } from '../../dominio/passagem'
-import { apresentacaoDoModo } from '../../dominio/resumoDoModo'
+import { apresentacaoDoModo, quemAtende } from '../../dominio/resumoDoModo'
 import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import css from './atendimento.module.css'
 
@@ -68,7 +67,7 @@ export function BarraModo({ conversa, vencida = false, pausado, bloqueada = fals
 
   return (
     <section className={css.controle} data-controle-conversa aria-label="Quem responde esta conversa">
-      <Tooltip texto={resumo.detalhe}><span className={css.quemAtende}>{vencida && resumo.rotulo === AGUARDANDO_EQUIPE ? 'Vencido' : resumo.rotulo}</span></Tooltip>
+      <Tooltip texto={resumo.detalhe}><span className={css.quemAtende}>{quemAtende(resumo, vencida)}</span></Tooltip>
       {acoes.assumir && (
         <Botao
           ref={botaoAssumir} aria-keyshortcuts="A"

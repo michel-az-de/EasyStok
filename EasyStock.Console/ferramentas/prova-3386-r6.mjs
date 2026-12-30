@@ -138,8 +138,9 @@ try {
       // #4070: quem está atendendo, escrito no cabeçalho da conversa (o ponto de status saiu).
       for (const nome of ['Sandra', 'Bianca', 'Marcelo']) {
         await abrirConversa(p, nome)
+        // #3437: recortado em 1 px o rótulo é só do leitor de tela, e o Playwright ainda o diz visível.
         const quem = p.locator('[data-controle-conversa] [class*=quemAtende]')
-        const texto = await quem.isVisible() ? (await quem.innerText()).trim() : ''
+        const texto = await quem.evaluate((el) => (el.getBoundingClientRect().width > 1 ? el.innerText.trim() : ''))
         cobrar(texto.length > 0, `${w} px: ${nome} diz no cabeçalho quem está atendendo (${texto || 'nada'})`)
         const t = await textoDaFicha(p, w)
         for (const m of t.matchAll(SEPARADOR)) { separadores.add(m[1]); amostrasFaixa += 1 }

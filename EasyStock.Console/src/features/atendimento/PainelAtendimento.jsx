@@ -23,7 +23,8 @@ import { apresentacaoDoNome, nomeDaConversa } from '../../dominio/nomeDoContato'
 import { cargaDaLista } from '../../dominio/cargaDaLista'
 import { NomeDoContato } from '../../componentes/NomeDoContato'
 import { AnfitriaoDeConfirmacao } from './AnfitriaoDeConfirmacao'
-import { apresentacaoDoModo, motivoDaBarra } from '../../dominio/resumoDoModo'
+import { AGUARDANDO_EQUIPE } from '../../dominio/passagem'
+import { apresentacaoDoModo, motivoDaBarra, quemAtende } from '../../dominio/resumoDoModo'
 import { DESKTOP, useTamanhoTela } from '../../hooks/useTamanhoTela'
 import { BarraModo } from './BarraModo'
 import { useAssumirSemRepetir } from './useAssumirSemRepetir'
@@ -254,12 +255,15 @@ function PainelDaConversa({
   const variosCanais = (caminho?.passos.length ?? 0) > 1
   const identificacao = selecionada.numeroComanda ? `Atendimento nº ${String(selecionada.numeroComanda).split('-').at(-1)}` : ''
   const origem = variosCanais ? null : (origemDoContato(selecionada)?.frase ?? canal.nome)
-  const linhaCompleta = [identificacao, origem, esperaDoCabecalho, prazo, variosCanais && textoDoCaminho(caminho)].filter((x) => typeof x === 'string' && x).join(' · ')
-  const capsula = apresentacao.capsula?.texto?.startsWith('#') ? null : apresentacao.capsula
-  const passagem = apresentacaoDoModo(selecionada, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaBarraAtual }).faixa?.linha ?? null
-  const clienteNovo = clienteNovoEsperando(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
-  // #4068: a barra e a fila contam a mesma história; no grupo de baixo ninguém está "aguardando equipe".
   const vencida = !encerrada && grupoDaFila(selecionada, agora, { assumidas, janelas, aberta, expediente: horarioDaLoja }) === GRUPOS.VENCIDOS
+  const { faixa, resumo } = apresentacaoDoModo(selecionada, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaBarraAtual })
+  // #3437: no cabeçalho estreito quem atende não cabe ao lado dos botões e desce para a linha da espera. "Aguardando equipe" o Assumir já diz.
+  const quem = quemAtende(resumo, vencida)
+  const quemNaLinha = quem === AGUARDANDO_EQUIPE ? null : quem
+  const linhaCompleta = [identificacao, origem, quemNaLinha, esperaDoCabecalho, prazo, variosCanais && textoDoCaminho(caminho)].filter((x) => typeof x === 'string' && x).join(' · ')
+  const capsula = apresentacao.capsula?.texto?.startsWith('#') ? null : apresentacao.capsula
+  const passagem = faixa?.linha ?? null
+  const clienteNovo = clienteNovoEsperando(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
   const barraModo = (parte) => (
     <div hidden={editorNotaVisivel} style={editorNotaVisivel ? undefined : { display: 'contents' }}>
       <BarraModo
@@ -309,8 +313,13 @@ function PainelDaConversa({
                     {identificacao && <><span className={css.palavraDoAtendimento}>Atendimento </span>{identificacao.replace('Atendimento ', '')}</>}
                     {origem && `${identificacao ? ' · ' : ''}${origem}`}
                   </span>
-                  {esperaDoCabecalho && <span><span className={css.pontoDoCabecalho}> · </span>{esperaDoCabecalho}</span>}
-                  {prazo && <span><span className={css.pontoDoCabecalho}> · </span><Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
+                  {(quemNaLinha || esperaDoCabecalho || prazo) && (
+                    <span className={css.apoioUrgente}>
+                      {quemNaLinha && <Tooltip texto={resumo.detalhe}><span className={css.quemNaLinha} aria-hidden="true">{quemNaLinha}</span></Tooltip>}
+                      {esperaDoCabecalho && <span><span className={css.pontoDoCabecalho}> · </span>{esperaDoCabecalho}</span>}
+                      {prazo && <span><span className={css.pontoDoCabecalho}> · </span><Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
+                    </span>
+                  )}
                 </span>
                 {variosCanais && (
                   <span className={css.caminhoNaLinha} data-veio-de>

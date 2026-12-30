@@ -32,10 +32,12 @@ const LINHA_DO_PROXIMO = {
   'aguardar-venda': 'Respondido. Venda em andamento: monte o pedido ou aguarde o cliente.',
 }
 
+const nomeDoOutro = (conversa) => (conversa?.responsavel === 'Outro atendente' ? null : conversa?.responsavel)
+
 // #2185: "Aguardando equipe" vale para a barra e o cartão (`modo.rotulo`), e quem é o outro atendente
 // aparece pelo nome. Sem responsável, a conversa nunca diz "Você respondendo".
 function rotuloDoModo(modo, conversa, outro) {
-  if (outro) return conversa?.responsavel && conversa.responsavel !== 'Outro atendente' ? `Com ${conversa.responsavel}` : 'Outro atendente'
+  if (outro) return nomeDoOutro(conversa) ? `Com ${nomeDoOutro(conversa)}` : 'Outro atendente'
   if (modo.chave === MODOS.COM_VOCE) return modo.rotulo === AGUARDANDO_EQUIPE ? AGUARDANDO_EQUIPE : ROTULO[modo.chave]
   if (modo.chave === MODOS.PAUSADO && naFilaSemResponsavel(conversa)) return AGUARDANDO_EQUIPE
   return ROTULO[modo.chave]
@@ -59,7 +61,10 @@ export function resumoDoModo(conversa, pausado = false, bloqueada = false, { pod
     ? proximoPassoDepoisDeResponder(conversa, pausado)
     : null
   const semReabrir = modo.chave === MODOS.ENCERRADO && !podeReabrir
-  const detalhe = [modo.rotulo + '.', semReabrir ? LINHA_ENCERRADA_SEM_PERMISSAO : modo.detalhe, proximo?.texto].filter(Boolean).join(' ')
+  // #3437: a barra corta o nome comprido de uma colega; a dica o diz inteiro.
+  const colega = outro ? nomeDoOutro(conversa) : null
+  const estado = colega ? [`${colega} cuida desta conversa.`] : [modo.rotulo + '.', semReabrir ? LINHA_ENCERRADA_SEM_PERMISSAO : modo.detalhe]
+  const detalhe = [...estado, proximo?.texto].filter(Boolean).join(' ')
   const motivo = conversa?.passagem?.motivo ?? null
 
   let linha = semReabrir ? LINHA_ENCERRADA_SEM_PERMISSAO : LINHA[modo.chave]
@@ -95,6 +100,9 @@ export function resumoDoModo(conversa, pausado = false, bloqueada = false, { pod
     sugereEncerrar: proximo?.chave === 'encerrar-ou-aguardar',
   }
 }
+
+// #4068: a barra e a fila contam a mesma história; no grupo de baixo ninguém está "aguardando equipe".
+export const quemAtende = (resumo, vencida) => (vencida && resumo.rotulo === AGUARDANDO_EQUIPE ? 'Vencido' : resumo.rotulo)
 
 // O que a barra "Quem responde esta conversa" mostra: a faixa da transferência (quem passou e por quê), a frase
 // (à vista ou só para o leitor de tela) e a pílula. #3234 (C5): sem faixa nem frase à vista sobra só a pílula (e o Assumir), que no

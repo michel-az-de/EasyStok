@@ -87,6 +87,8 @@ const medirLinha = (page) => page.locator('[data-cabecalho-conversa] h2 small').
   const cs = getComputedStyle(el)
   return { altura: el.getBoundingClientRect().height, linha: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2 }
 })
+// Quem leva a reticência pode ser um pedaço da linha de apoio (#3437): vale o mesmo critério da dica (`Tooltip.jsx`).
+const comCorte = (linha) => linha.evaluate((el) => [el, ...el.querySelectorAll('*')].some((e) => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth))
 
 try {
   for (const largura of [1280, 1440, 1920]) {
@@ -122,9 +124,10 @@ try {
       const page = await abrir(largura)
       await abrirConversa(page, 'c-sem')
       assert.equal(await page.locator('[data-cabecalho-conversa] [data-veio-de]').count(), 0, 'caminho no cabecalho de conversa sem caminho')
-      const corte = await page.locator('[data-cabecalho-conversa] h2 small').evaluate((el) => ({ falta: el.scrollWidth - el.clientWidth, largura: el.clientWidth, titulo: el.parentElement.clientWidth }))
-      assert.ok(corte.falta <= 1, `linha de apoio curta cortada com espaco sobrando: ${JSON.stringify(corte)}`)
-      assert.ok(corte.largura >= corte.titulo - 1, `linha de apoio nao ocupa o titulo inteiro: ${JSON.stringify(corte)}`)
+      const linha = page.locator('[data-cabecalho-conversa] h2 small')
+      assert.equal(await comCorte(linha), false, 'linha de apoio curta cortada com espaco sobrando')
+      const largo = await linha.evaluate((el) => ({ largura: el.clientWidth, titulo: el.parentElement.clientWidth }))
+      assert.ok(largo.largura >= largo.titulo - 1, `linha de apoio nao ocupa o titulo inteiro: ${JSON.stringify(largo)}`)
       const m = await medirLinha(page)
       assert.ok(m.altura <= m.linha * 1.5, `h2 small com ${m.altura}px para linha de ${m.linha}px`)
     })
@@ -189,7 +192,8 @@ try {
     const r = await page.evaluate(() => {
       const cab = document.querySelector('[data-cabecalho-conversa]'), small = cab.querySelector('h2 small'), veio = small.querySelector('[data-veio-de]'), apoio = small.firstElementChild
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, altura: b.height } }
-      const [ident, espera, prazo] = [...apoio.children].map((el) => ({ ...caixa(el), sobra: el.scrollWidth - el.clientWidth, texto: el.innerText }))
+      // Quem atende só entra na linha a partir de 760 px (#3437); aqui ele está no DOM, escondido.
+      const [ident, espera, prazo] = [apoio.firstElementChild, ...[...apoio.lastElementChild.children].filter((el) => el.getClientRects().length)].map((el) => ({ ...caixa(el), sobra: el.scrollWidth - el.clientWidth, texto: el.innerText }))
       const linha = parseFloat(getComputedStyle(small).lineHeight) || parseFloat(getComputedStyle(small).fontSize) * 1.2, jan = window.innerWidth
       return { texto: small.innerText, linha, jan, cab: caixa(cab), apoio: { ...caixa(apoio), texto: apoio.innerText }, ident, espera, prazo, veio: veio && { ...caixa(veio), sobra: veio.scrollWidth - veio.clientWidth, texto: veio.innerText },
         estouro: [...cab.querySelectorAll('*')].filter((el) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().right > jan + 1).map((el) => el.tagName + '.' + el.className) }
@@ -210,7 +214,7 @@ try {
     await abrirConversa(page, 'c-atraso')
     const r = await page.evaluate(() => {
       const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
-      const [ident, espera] = [...apoio.children]
+      const [ident, espera] = [apoio.firstElementChild, ...[...apoio.lastElementChild.children].filter((el) => el.getClientRects().length)]
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
       return { apoio: caixa(apoio), ident: caixa(ident), espera: espera && { ...caixa(espera), texto: espera.innerText } }
     })
@@ -220,7 +224,7 @@ try {
     // Espera longa e prazo juntos: os dois ficam inteiros, cada um na sua linha (#4158).
     const l = await page.evaluate(() => {
       const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
-      const [, espera, prazo] = [...apoio.children]
+      const [espera, prazo] = [...apoio.lastElementChild.children].filter((el) => el.getClientRects().length)
       espera.lastChild.textContent = 'Cliente espera há 12 h 40 min'
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
       return { apoio: caixa(apoio), espera: caixa(espera), prazo: caixa(prazo) }
@@ -247,13 +251,13 @@ try {
     assert.ok(inicio.length >= 8, `linha de apoio curta demais para a prova: "${inicio}"`)
     assert.equal(await dicas(), 0, 'a dica fechada repete no DOM o texto que ja esta na tela')
     assert.equal(await linha.getAttribute('aria-describedby'), null, 'a linha de apoio se descreve com o proprio texto')
-    assert.equal(await linha.evaluate((el) => el.scrollWidth > el.clientWidth), false, 'linha curta cortada em 1440')
+    assert.equal(await comCorte(linha), false, 'linha curta cortada em 1440')
     await linha.hover()
     await page.waitForTimeout(900)
     assert.equal(await dicas(), 0, 'a dica abriu com a linha inteira a vista')
     await page.mouse.move(2, 2)
     await linha.evaluate((el) => { el.style.maxWidth = '90px' })
-    assert.equal(await linha.evaluate((el) => el.scrollWidth > el.clientWidth), true, 'a linha nao ficou cortada com 90 px')
+    assert.equal(await comCorte(linha), true, 'a linha nao ficou cortada com 90 px')
     await linha.hover()
     await page.waitForFunction((t) => [...document.querySelectorAll('[data-dica]')].some((d) => d.matches(':popover-open') && d.textContent.includes(t)), inicio, { timeout: 3000 })
     await page.mouse.move(2, 2)
@@ -264,7 +268,7 @@ try {
     const page = await abrir(1440)
     await abrirConversa(page, 'c-atraso') // tem espera, prazo e, depois, o caminho
     const linha = page.locator('[data-cabecalho-conversa] h2 small')
-    const prazo = linha.locator('[aria-describedby]').first()
+    const prazo = linha.locator('[aria-describedby]').filter({ visible: true }).first() // #3437: o nome de quem atende tem dica e, aqui, fica fora da linha
     await prazo.waitFor()
     const abertas = () => page.locator('[role="tooltip"]:popover-open').allInnerTexts()
     await prazo.hover({ position: { x: 4, y: 4 } })
@@ -274,9 +278,9 @@ try {
     assert.match(soPrazo[0], /janela/i, `a dica do prazo explica a janela do canal: ${soPrazo[0]}`)
     await page.mouse.move(700, 500)
     await page.waitForTimeout(250)
-    // Corta a linha logo antes do fim do prazo: a dica de fora (a linha inteira) passaria a abrir junto com a de dentro.
-    await linha.evaluate((el) => { const p = el.querySelector('[aria-describedby]'); el.style.maxWidth = `${Math.round(p.getBoundingClientRect().right - el.getBoundingClientRect().left - 6)}px` })
-    assert.ok(await linha.evaluate((el) => el.scrollWidth > el.clientWidth), 'a linha de apoio precisa estar cortada neste passo')
+    // A linha acaba 6 px antes do fim do prazo e o caminho fica em reticência: a dica de fora (a linha inteira) passaria a abrir junto com a de dentro.
+    await prazo.evaluate((p) => { const el = p.closest('small'); el.style.maxWidth = `${Math.round(p.getBoundingClientRect().right - el.getBoundingClientRect().left - 6)}px` })
+    assert.ok(await comCorte(linha), 'a linha de apoio precisa estar cortada neste passo')
     await prazo.hover({ position: { x: 4, y: 4 } })
     await page.waitForTimeout(900)
     assert.deepEqual(await abertas(), soPrazo, 'com a linha cortada, so a dica de dentro abre')
