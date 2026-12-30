@@ -23,34 +23,35 @@
    sumir atrás do prazo. Na linha de apoio só desce o que não cabe ao lado: quebrar a linha toda dobrava o cabeçalho. */
 @media (max-width: 759px) {
   .cabecalho h2 small { white-space: normal; overflow: visible; }
-  .palavraDoAtendimento { display: none; }
   /* #4026: a coluna de 190 px cortava o atraso da espera atrás das reticências. Quem encolhe e leva a reticência é a identificação; o atraso e o prazo ficam inteiros.
      #4158: o que não cabe ao lado desce inteiro para a linha de baixo. O ponto mora no vão entre os pedaços: no começo da linha não há vão, e ele cai fora do recorte. */
   .apoioPrincipal { display: flex; flex-wrap: wrap; column-gap: var(--e-2); overflow: hidden; }
   .identificacaoDoCabecalho { flex: 1 1 7ch; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .apoioUrgente { display: contents; }
-  .apoioUrgente > * { flex: none; max-width: 100%; }
-  .pontoDoCabecalho { display: inline-block; width: var(--e-2); margin-left: calc(-1 * var(--e-2)); text-align: center; }
   .separadorDoCaminho { display: none; }
 }
+.apoioUrgente > * { flex: none; max-width: 100%; }
+.pontoDoCabecalho { display: inline-block; width: var(--e-2); margin-left: calc(-1 * var(--e-2)); text-align: center; }
+/* Em duas regras: numa lista só, o pacote as junta com `:is()`, que dá às duas o peso do `:has`, e a linha que mostra o nome perde. */
+.quemNaLinha { display: none; }
+.apoioUrgente:has(> .quemNaLinha:only-child) { display: none; }
 /* #3437: no tablet e no computador a espera e o prazo têm linha própria, que corre por baixo dos botões. Ao lado da identificação
-   só cabiam inteiros sem o Assumir e a partir de 1024 px. Sem espera nem prazo o cabeçalho segue em duas linhas. */
+   só cabiam inteiros sem o Assumir e a partir de 1024 px. Sem espera nem prazo o cabeçalho segue em duas linhas, e o que está
+   nelas (avatar, nome, botões) não anda de uma conversa para outra. */
 @media (min-width: 760px) {
   .cabecalho:has(.apoioUrgente), .cabecalho:has(.apoioUrgente) .identidade { align-items: flex-start; }
-  .cabecalho h2 small:has(.apoioUrgente) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--e-1); overflow: visible; }
+  .cabecalho:has(.apoioUrgente) .direita { min-height: calc(var(--altura-regiao) - 2 * var(--e-1)); }
+  .cabecalho:has(.apoioUrgente) .identidade > span:first-child { top: calc((var(--altura-regiao) - 36px) / 2 - var(--e-1)); }
+  .cabecalho h2 small:has(.apoioUrgente) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--e-1); overflow: visible; text-overflow: clip; }
   small:has(.apoioUrgente) .apoioPrincipal { display: contents; }
   small:has(.apoioUrgente) .identificacaoDoCabecalho, small:has(.apoioUrgente) .caminhoNaLinha { grid-row: 1; overflow: hidden; text-overflow: ellipsis; }
-  .apoioUrgente { grid-column: 1 / -1; }
-  .apoioUrgente > :first-child > .pontoDoCabecalho { display: none; }
+  /* A largura toda do cabeçalho, descontado o avatar; o que não couber nela desce inteiro. */
+  .apoioUrgente { grid-column: 1 / -1; display: flex; flex-wrap: wrap; column-gap: var(--e-2); width: max-content; max-width: calc(100cqi - var(--recuo-da-linha, calc(36px + var(--e-2)))); overflow: hidden; }
 }
 /* O botão de toque é mais alto: a linha desce para começar depois dele. */
 @media (min-width: 760px) and (pointer: coarse) {
-  .cabecalho:has(.apoioUrgente) { padding-top: var(--e-2); }
-  .cabecalho h2 small:has(.apoioUrgente) { row-gap: var(--e-3); }
-}
-@container topo-conversa (max-width: 639px) {
-  .palavraDoAtendimento { display: none; }
-  .controle:has(.assumir) .quemAtende { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cabecalho:has(.apoioUrgente) h2 { margin-top: var(--e-2); }
+  .cabecalho h2 small:has(.apoioUrgente) { row-gap: var(--e-2); }
 }
 .cabecalho h2 > :not(small):not(.nomeCliente) { justify-self: start; }
 .cabecalho h2 small svg { display: inline-block; vertical-align: -3px; margin-right: var(--e-1); }
@@ -670,7 +671,27 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
 .avisoDaConversa { margin: var(--e-2) var(--e-4) 0; padding: var(--e-1) var(--e-3); text-align: center; font-size: var(--t-apoio); color: var(--tinta-2); border-radius: var(--r-2); }
 .avisoDeRisco { background: var(--erro-pastel); color: var(--erro); font-weight: 600; }
 .linhaDaPassagem { align-self: center; margin: var(--e-3) 0; font-size: var(--t-apoio); color: var(--tinta-2); text-align: center; }
-@media (max-width: 759px) { .quemAtende { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 759px) { .quemAtende, .palavraDoAtendimento { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* #3437: cabeçalho estreito. Primeiro sai a palavra "Atendimento", e colega de nome comprido leva a reticência (a dica traz o
+   nome todo) para não cobrir o nome do cliente. No tablet em pé, a 1180 px e com o cardápio aberto, quem atende não cabe ao lado do
+   Assumir e desce para a linha da espera; escondido, a conversa de uma colega parecia livre. Só "Aguardando equipe" sai de vista:
+   o botão já diz. Abaixo de 400 px fica como no celular, sem avatar nem a dica da tecla A. */
+@media (min-width: 760px) {
+  @container topo-conversa (max-width: 639px) {
+    .palavraDoAtendimento { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .quemAtende { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; }
+  }
+  @container topo-conversa (max-width: 589px) {
+    .controle:has(.assumir) .quemAtende { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .quemNaLinha { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--tinta-2); }
+    .apoioUrgente:has(> .quemNaLinha:only-child) { display: flex; }
+  }
+  @container topo-conversa (max-width: 399px) {
+    .quemAtende { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .identidade { --recuo-da-linha: 0px; }
+    .cabecalho .identidade > span:first-child, .assumir kbd { display: none; }
+  }
+}
 /* #4070: tela estreita ou toque; o nome sai inteiro e a tecla some. */
 @media (max-width: 759px) {
   .cabecalho h2 .nomeCliente { white-space: normal; overflow: visible; overflow-wrap: anywhere; }

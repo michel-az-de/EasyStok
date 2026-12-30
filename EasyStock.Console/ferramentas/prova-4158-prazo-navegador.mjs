@@ -5,7 +5,10 @@
 //   o ponto só aparece entre dois pedaços da mesma linha; a identificação encolhe, mas o número dela fica à vista.
 // #3437: de 768 a 1440 px, com mouse e com toque, a espera e o prazo têm linha própria embaixo da identificação, que corre por
 // baixo dos botões: inteiros dentro do cabeçalho, nenhum texto por cima de outro nem de botão. Sem os dois, a altura não muda.
+// Quem atende fica à vista em toda largura: no cabeçalho estreito com Assumir desce para a linha da espera, porque ao lado do
+// botão não cabe e, escondido, a conversa de uma colega parecia livre. Só "Aguardando equipe" sai de vista: o Assumir já diz.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { abrirFilaInteira } from './apoio-fila.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -15,7 +18,11 @@ const INSTAGRAM = { plataforma: 'meta', via: 'site_chat', fonte: 'instagram', me
 
 const HORAS = { tarde: '2026-12-29T14:13:00-03:00', noite: '2026-12-29T23:13:00-03:00' }
 const LARGURAS = [320, 360, 390, 430, 560, 740]
-const LARGAS = [768, 1024, 1180, 1440]
+// O que conta é o que sobra dentro do cabeçalho: abaixo de 640 px sai a palavra "Atendimento"; abaixo de 590, quem atende desce.
+// A 890 e a 1280 sobram 590 e 592, o aperto maior com quem atende ainda ao lado do botão; a 870 sobram 570, e ele já desceu.
+// `ESPREMIDA`: 1180 px com o cardápio aberto ou com a lista e a ficha alargadas; sobram 320 px para a conversa.
+const ESPREMIDA = 'espremida', LARGAS = [768, 870, 890, 1024, 1180, 1280, 1440, ESPREMIDA]
+const COLEGA = '99999999-9999-4999-8999-999999999999'
 // `ha`: minutos desde a fala do cliente. Quando a faixa da conversa diz outra coisa (restrição, passagem), é o cabeçalho que diz a espera.
 // `linhas`: por largura, quem divide a linha com quem. i = identificação, e = espera, p = prazo, "/" = desceu, 2 = o pedaço ocupa
 // duas linhas, ? = a menos de 8 px de mudar de linha, onde a fonte da máquina decide e valem só as outras regras.
@@ -29,21 +36,31 @@ const CASOS = [
   { id: 'c-mil', nome: 'Cliente Numero Grande', numero: 1234, ha: 1380, respondida: true, prazo: { tarde: '15h13', noite: 'amanhã 0h13' },
     linhas: { tarde: '? ip ip ip ip ip', noite: 'i/p ? ip ip ip ip' } },
   { id: 'c-passada', nome: 'Cliente Passado', numero: 62, ha: 1330, dono: null, espera: '22 h 10', prazo: { tarde: '16h03', noite: 'amanhã 1h03' },
-    linhas: { tarde: 'i/e2/p2 i/e2/p ? i/e/p ? iep', noite: 'i/e2/p2 i/e2/p2 ? i/e/p ie/p iep' } },
+    quem: 'Aguardando equipe', linhas: { tarde: 'i/e2/p2 i/e2/p ? i/e/p ? iep', noite: 'i/e2/p2 i/e2/p2 ? i/e/p ie/p iep' } },
   { id: 'c-aberta', nome: 'Cliente Sem Dono', numero: 63, ha: 1380, dono: null, situacao: 'Aberta', fala: 'Vocês entregam hoje?', prazo: { tarde: '15h13', noite: 'amanhã 0h13' },
-    linhas: { tarde: 'i/p2 i/p i/p ip ip ip', noite: 'i/p2 i/p2 ? i/p ip ip' } },
+    quem: 'Precisa de você', linhas: { tarde: 'i/p2 i/p i/p ip ip ip', noite: 'i/p2 i/p2 ? i/p ip ip' } },
 ]
 // Respondida há pouco: a janela está longe do fim e o cabeçalho não mostra espera nem hora.
 const LIMPA = { id: 'c-limpa', nome: 'Cliente Sem Hora', numero: 64, ha: 30, respondida: true }
-const TODOS = [...CASOS, LIMPA]
+// Conversas de colega, só do tablet para cima (no celular o cabeçalho não diz quem atende).
+const LONGO = { id: 'c-longo', nome: 'Cliente de Nome Longo', numero: 1066, ha: 30, respondida: true, dono: COLEGA, donoNome: 'Maria Fernanda Albuquerque', quem: 'Com Maria Fernanda Albuquerque' }
+const DE_COLEGA = [
+  { id: 'c-ana', nome: 'Cliente da Colega', numero: 1065, ha: 1330, espera: '22 h 10', dono: COLEGA, donoNome: 'Ana Lima', quem: 'Com Ana Lima', prazo: { tarde: '16h03', noite: 'amanhã 1h03' } }, LONGO,
+]
+const TODOS = [...CASOS, LIMPA, ...DE_COLEGA], SEM_HORA = [LIMPA, LONGO]
+
+// O pacote troca a lista que mistura seletores com e sem `:has` por `:is(...)`, com o peso do mais forte: `.quemNaLinha` nessa lista
+// ficava escondido no ar e à vista aqui, que serve a fonte. Medido no pacote de 30/12/2026.
+const css = readFileSync(new URL('../src/features/atendimento/atendimento.module.css', import.meta.url), 'utf8')
+assert.match(css, /^\.quemNaLinha \{ display: none; \}/m, 'quem atende some da linha por regra própria, fora de lista com :has')
 
 const browser = await chromium.launch({ headless: true })
 const erros = [], falhas = []
 async function abrir(hora, opcoes = {}) {
   const agora = Date.parse(HORAS[hora]), antes = (min) => new Date(agora - min * 60000).toISOString()
-  const resumo = ({ id, nome, numero, ha, respondida = false, dono = usuario, situacao = 'Assumida', fala = 'Pode ser sem lactose?' }, canal = 'WhatsApp') => ({ id, canal, contatoNome: nome,
+  const resumo = ({ id, nome, numero, ha, respondida = false, dono = usuario, donoNome = 'Dona de teste', situacao = 'Assumida', fala = 'Pode ser sem lactose?' }, canal = 'WhatsApp') => ({ id, canal, contatoNome: nome,
     contatoIdExterno: `55119900000${TODOS.findIndex((c) => c.nome === nome)}0`, clienteId: `33333333-3333-4333-8333-33333333330${TODOS.findIndex((c) => c.nome === nome)}`, temPedido: false,
-    situacao, assumidaPorUsuarioId: dono, assumidaPorNome: dono && 'Dona de teste', naoLidas: 0, slaRespostaMinutos: 5, dentroDaJanela: canal === 'WhatsApp', origem: canal === 'WhatsApp' ? INSTAGRAM : null,
+    situacao, assumidaPorUsuarioId: dono, assumidaPorNome: dono && donoNome, naoLidas: 0, slaRespostaMinutos: 5, dentroDaJanela: canal === 'WhatsApp', origem: canal === 'WhatsApp' ? INSTAGRAM : null,
     numeroComanda: numero, aguardaResposta: !respondida, ultimaMensagemEntradaEm: antes(ha), ultimaMensagemEm: antes(respondida ? ha - 5 : ha), iniciadaEm: antes(ha), ultimaMensagemTexto: respondida ? 'Pode sim, já separo.' : fala })
   // A mesma pessoa com uma conversa antiga no chat do site: aí o caminho entre os canais ganha a linha dele.
   const conversas = [...TODOS.map((c) => resumo(c)), resumo({ ...CASOS[0], id: 'c-site', numero: null, ha: 3000, respondida: true }, 'ChatSite')]
@@ -76,23 +93,25 @@ async function abrir(hora, opcoes = {}) {
   await abrirFilaInteira(page)
   return page
 }
-async function abrirConversa(page, { id, nome, dono }) {
+async function abrirConversa(page, { id, nome, numero, dono }) {
+  // Só no celular a conversa aberta toma o lugar da lista e ganha o Voltar: espera a tela da largura nova, senão clica no botão que está saindo.
+  await page.waitForFunction(() => !document.querySelector('[data-cabecalho-conversa]') || !document.querySelector('[data-voltar-conversas]') === innerWidth >= 760)
   const voltar = page.locator('[data-voltar-conversas]')
-  if (await voltar.count()) await voltar.click()
+  if (await voltar.isVisible()) await voltar.click()
   await page.locator(`button[data-conversa-id="${id}"]`).click()
   const cabecalho = page.locator('[data-cabecalho-conversa]')
   await cabecalho.locator('h2').filter({ hasText: nome }).waitFor()
   const apoio = cabecalho.locator('[data-linha-apoio]')
-  await (id === LIMPA.id ? apoio.filter({ hasText: `nº ${LIMPA.numero}` }) : apoio.getByText(/aberto até/).last()).waitFor()
-  assert.equal(await cabecalho.getByRole('button', { name: /^Assumir/ }).count(), dono === null ? 1 : 0, `botão Assumir em ${id}`)
+  await (SEM_HORA.some((c) => c.id === id) ? apoio.filter({ hasText: `nº ${numero}` }) : apoio.getByText(/aberto até/).last()).waitFor()
+  assert.equal(await cabecalho.getByRole('button', { name: /^Assumir/ }).count(), dono === undefined ? 0 : 1, `botão Assumir em ${id}`)
   await page.evaluate(() => document.fonts.ready)
 }
 // Lê a linha pelo texto, letra a letra, para não depender de como ela é montada: de cada pedaço, as linhas que ocupa, o que a tela
 // mostra dele (`vista`, já descontadas as caixas que escondem a sobra) e se o ponto antes dele está à vista.
-const medir = (page) => page.locator('[data-linha-apoio]').evaluate((small) => {
+const medir = (page, quem = null) => page.locator('[data-linha-apoio]').evaluate((small, quem) => {
   const apoio = small.firstElementChild, nos = [], passos = document.createTreeWalker(apoio, NodeFilter.SHOW_TEXT)
   let texto = ''
-  while (passos.nextNode()) { nos.push([texto.length, passos.currentNode]); texto += passos.currentNode.data }
+  while (passos.nextNode()) if (passos.currentNode.parentElement.checkVisibility()) { nos.push([texto.length, passos.currentNode]); texto += passos.currentNode.data }
   const ponta = (i) => { const [inicio, no] = nos.findLast(([n]) => n <= i); return [no, Math.min(i - inicio, no.length)] }
   const vista = (no) => {
     const v = { esq: 0, dir: window.innerWidth }
@@ -121,18 +140,20 @@ const medir = (page) => page.locator('[data-linha-apoio]').evaluate((small) => {
   const desenho = (no) => { const f = document.createRange(); f.selectNodeContents(no); return f.getClientRects() }
   const letra = document.createElement('canvas').getContext('2d')
   letra.font = getComputedStyle(ponta(texto.indexOf('nº'))[0].parentElement).font
-  const fora = [...small.closest('[data-cabecalho-conversa]').querySelectorAll('button')].filter((b) => { const { left, right, width } = b.getBoundingClientRect(); return width > 0 && (left < 0 || right > window.innerWidth) })
-  const cab = small.closest('[data-cabecalho-conversa]').getBoundingClientRect()
-  const topos = [...small.closest('[data-cabecalho-conversa]').querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0).map((b) => b.top - cab.top)
-  return { alt: Math.round(cab.height), topoDosBotoes: Math.round(Math.min(...topos)), palavra: pedaco(/Atendimento/), cabecalho: { esq: cab.left, dir: cab.right }, coluna: { esq: small.getBoundingClientRect().left, dir: small.getBoundingClientRect().right }, i: pedaco(/nº \d+( · (?!Cliente espera|aberto até)[^·]+)?/), numero: pedaco(/nº \d+/), e: pedaco(/Cliente espera há [^·]*[^· ]/), p: pedaco(/aberto até .+/),
+  const topo = small.closest('[data-cabecalho-conversa]'), cab = topo.getBoundingClientRect(), estilo = getComputedStyle(topo)
+  const botoes = [...topo.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0)
+  const fora = botoes.filter((b) => { const { left, right } = b.getBoundingClientRect(); return left < cab.left || right > cab.right + 1 })
+  const noTopo = (el) => el.getBoundingClientRect().width > 0 ? el.getBoundingClientRect().top - cab.top : null
+  const alturas = { avatar: noTopo(topo.querySelector('h2').previousElementSibling), nome: noTopo(topo.querySelector('h2').firstElementChild), botoes: Math.min(...botoes.map(noTopo)) }
+  return { alt: Math.round(cab.height), alturas, dentro: cab.width - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight), palavraLida: texto.includes('Atendimento'), cabecalho: { esq: cab.left, dir: cab.right }, coluna: { esq: small.getBoundingClientRect().left, dir: small.getBoundingClientRect().right }, i: pedaco(new RegExp(`nº \\d+( · (?!Cliente espera|aberto até)[^·]+?(?=${quem ? `${quem}|` : ''}Cliente espera|aberto até| · |$))?`)), numero: pedaco(/nº \d+/), q: quem && pedaco(new RegExp(quem)), e: pedaco(/Cliente espera há [^·]*[^· ]/), p: pedaco(/aberto até .+/),
     base: c.bottom, caminho: veio && [...desenho(veio)].find((b) => b.width > 0)?.top, reticencias: letra.measureText('…').width, fora: fora.map((b) => b.getAttribute('aria-label') ?? b.innerText) }
-})
-// Texto à vista por cima de outro texto (nós diferentes) ou de um botão.
-const cruzamentos = (page) => page.locator('[data-cabecalho-conversa]').evaluate((cab) => {
+}, quem)
+// Os textos à vista no cabeçalho e os que passam por cima de outro texto (nós diferentes) ou de um botão.
+const textosDoCabecalho = (page) => page.locator('[data-cabecalho-conversa]').evaluate((cab) => {
   const c = cab.getBoundingClientRect(), textos = [], passos = document.createTreeWalker(cab, NodeFilter.SHOW_TEXT)
   while (passos.nextNode()) {
     const no = passos.currentNode, pai = no.parentElement
-    if (!no.data.trim() || pai.closest('.sr, [aria-hidden="true"], [role="tooltip"]')) continue
+    if (!no.data.trim() || pai.closest('.sr, [role="tooltip"]')) continue
     let e = c.left, d = c.right
     for (let p = pai; p !== cab.parentElement; p = p.parentElement) {
       const s = getComputedStyle(p), b = p.getBoundingClientRect()
@@ -140,14 +161,17 @@ const cruzamentos = (page) => page.locator('[data-cabecalho-conversa]').evaluate
       else if (s.overflowX !== 'visible') { e = Math.max(e, b.left); d = Math.min(d, b.right) }
     }
     const f = document.createRange(); f.selectNodeContents(no)
-    for (const r of f.getClientRects()) textos.push({ no, left: Math.max(r.left, e), right: Math.min(r.right, d), top: r.top, bottom: r.bottom })
+    for (const r of f.getClientRects()) textos.push({ no, inteiro: r.left >= e - 1 && r.right <= d + 1, left: Math.max(r.left, e), right: Math.min(r.right, d), top: r.top, bottom: r.bottom })
+    // Texto nas reticências vem em duas caixas na mesma linha: a do texto todo e a do pedaço à vista. Vale a segunda.
+    const nele = textos.filter((x) => x.no === no), cortada = nele.find((x) => nele.some((y) => y !== x && Math.abs(y.top - x.top) < 4 && y.right > x.right))
+    if (cortada) textos.splice(textos.indexOf(nele[0]), nele.length, { ...cortada, inteiro: false })
   }
   const vistos = textos.filter((x) => x.right - x.left > 1), botoes = [...cab.querySelectorAll('button')]
   const sobre = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4
-  return vistos.flatMap((a, n) => [
+  return { vistos: vistos.map((v) => ({ texto: v.no.data.trim(), inteiro: v.inteiro, largura: Math.round(v.right - v.left) })), cruza: vistos.flatMap((a, n) => [
     ...vistos.slice(n + 1).filter((b) => b.no !== a.no && sobre(a, b)).map((b) => `${a.no.data} x ${b.no.data}`),
     ...botoes.filter((b) => !b.contains(a.no) && sobre(a, b.getBoundingClientRect())).map((b) => `${a.no.data} x [${b.getAttribute('aria-label') ?? b.innerText}]`),
-  ])
+  ]) }
 })
 const mapa = (r) => {
   let linha = null
@@ -195,42 +219,83 @@ async function conferirCelular(page, hora, c) {
   }
 }
 // Entre 759 e 760 px a tela é montada de novo: a medida espera dois quadros.
-async function redimensionar(page, width) {
-  await page.setViewportSize({ width, height: 900 })
-  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+async function redimensionar(page, largura) {
+  await page.setViewportSize({ width: largura === ESPREMIDA ? 1180 : largura, height: 900 })
+  await page.evaluate(async (espremida) => {
+    const palco = document.querySelector('[class*="palcoTres"]')?.style
+    for (const [nome, px] of [['--largura-balcao', '430px'], ['--largura-ficha', '390px']]) {
+      if (!palco || (!espremida && !window.antes)) break
+      window.antes ??= {}
+      window.antes[nome] ??= palco.getPropertyValue(nome)
+      palco.setProperty(nome, espremida ? px : window.antes[nome])
+    }
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+  }, largura === ESPREMIDA)
 }
-async function conferirLargas(page, cena, hora, c) {
+async function conferirLargas(page, cena, hora, c, parado) {
   await redimensionar(page, 1440)
   await abrirConversa(page, c)
   for (const largura of LARGAS) {
     await redimensionar(page, largura)
     await page.locator('[data-cabecalho-conversa]').waitFor()
-    const r = { ...await medir(page), cruza: await cruzamentos(page) }
+    const r = { ...await medir(page, c.quem), ...await textosDoCabecalho(page) }
+    if (c === LIMPA) parado[largura] = r.alturas
     caso(`${c.id} ${cena} ${largura}`, r, () => {
+      const espremida = largura === ESPREMIDA, estreito = r.dentro < 590
+      assert.equal(r.dentro < 400, espremida, 'coluna da conversa com outra largura:')
       assert.deepEqual(r.cruza, [], 'texto por cima de texto ou de botão:')
       assert.ok(inteiro(r.numero, { esq: r.cabecalho.esq, dir: Math.min(r.i.vista.dir, r.cabecalho.dir) - (inteiro(r.i, r.cabecalho) ? 0 : r.reticencias) }), 'número do atendimento cortado:')
       assert.deepEqual(r.fora, [], 'botão do cabeçalho fora da tela:')
       assert.equal(r.caminho != null, c.id === 'c-dois', 'caminho entre os canais:')
-      // Cabeçalho estreito perde a palavra "Atendimento" e fica só com o número.
-      assert.equal(r.palavra.linhas.length > 0, r.cabecalho.dir - r.cabecalho.esq >= 640, 'palavra "Atendimento":')
-      // No toque o botão fica a 8 px do topo, onde já está sem espera nem hora: não anda de uma conversa para outra.
-      if (cena === 'toque') assert.equal(r.topoDosBotoes, 8, 'botões mudaram de altura:')
+      // Cabeçalho estreito mostra só o número; a palavra "Atendimento" fica para quem ouve a tela.
+      assert.equal(r.vistos.some((v) => v.texto === 'Atendimento'), r.dentro >= 640, 'palavra "Atendimento":')
+      assert.ok(r.palavraLida, 'o leitor de tela perdeu a palavra "Atendimento":')
+      const quem = r.vistos.filter((v) => v.texto === (c.quem ?? 'Você respondendo'))
+      // Espremida, a coluna fica como no celular: na conversa que já é minha, nada diz quem atende.
+      const semRotulo = estreito && c.quem === 'Aguardando equipe' || espremida && !c.quem
+      assert.equal(quem.length, semRotulo ? 0 : 1, 'quem atende à vista:')
+      // Só o nome comprido de uma colega leva a reticência, ao lado do botão no cabeçalho apertado: inteiro, cobria o nome do cliente.
+      if (!semRotulo) assert.ok(quem[0].inteiro || c === LONGO && !estreito && r.dentro < 640 && quem[0].largura >= 100, 'quem atende cortado:')
+      const naLinha = estreito && !!c.quem && c.quem !== 'Aguardando equipe'
+      assert.equal(!!r.q, naLinha, 'quem atende na linha errada:')
+      // Avatar, nome e botões não andam de uma conversa para outra.
+      for (const [parte, y] of Object.entries(r.alturas)) assert.ok(Math.abs(y - parado[largura][parte]) <= 1, `${parte} mudou de altura (${parado[largura][parte]} para ${y}):`)
       if (r.caminho != null) assert.ok(Math.abs(r.caminho - r.i.linhas[0].topo) < 8, 'o caminho saiu da linha da identificação:')
-      if (c === LIMPA) {
+      if (SEM_HORA.includes(c)) {
         assert.ok(!r.e && !r.p, 'espera ou hora onde não devia:')
-        assert.equal(r.alt, cena === 'toque' ? 64 : 48, 'altura do cabeçalho sem espera nem hora:')
-        return
+        assert.equal(r.alt, (cena === 'toque' ? 64 : 48) + (naLinha ? 16 : 0), 'altura do cabeçalho sem espera nem hora:')
+      } else {
+        assert.equal(r.p?.texto, `aberto até ${c.prazo[hora]}`)
+        assert.equal(r.e?.texto, c.espera && `Cliente espera há ${c.espera}`)
       }
-      assert.equal(r.p?.texto, `aberto até ${c.prazo[hora]}`)
-      assert.equal(r.e?.texto, c.espera && `Cliente espera há ${c.espera}`)
-      assert.ok(inteiro(r.p, r.cabecalho), 'prazo cortado:')
-      assert.ok(!r.e || inteiro(r.e, r.cabecalho), 'espera cortada:')
-      assert.equal(mapa(r), c.espera ? 'i/ep' : 'i/p', 'pedaço na linha errada:')
-      const primeiro = r.e ?? r.p
-      assert.equal(primeiro.ponto.visivel, false, 'ponto abre a linha:')
-      assert.ok(Math.abs(primeiro.linhas[0].esq - r.coluna.esq) <= 1, 'o que desceu não abre a linha:')
-      if (r.e) assert.ok(r.p.ponto.visivel && r.p.ponto.meio > r.e.linhas[0].dir && r.p.ponto.meio < r.p.linhas[0].esq, 'sem ponto entre a espera e o prazo:')
+      // Quem atende, a espera e o prazo, nesta ordem, inteiros embaixo da identificação; a linha só dobra quando o próximo não cabe.
+      let anterior = null
+      for (const k of [r.q, r.e, r.p].filter(Boolean)) {
+        assert.ok(k.linhas.length === 1 && inteiro(k, r.cabecalho), `"${k.texto}" cortado:`)
+        const [l] = k.linhas, aoLado = !!anterior && anterior.dir + 8 + l.dir - l.esq <= r.cabecalho.dir - 12
+        if (!anterior) assert.ok(l.topo - r.i.linhas[0].topo > 8, `"${k.texto}" na linha da identificação:`)
+        else assert.equal(Math.abs(l.topo - anterior.topo) < 4, aoLado, `"${k.texto}" na linha errada:`)
+        assert.ok(Math.abs(l.esq - (aoLado ? anterior.dir + 8 : r.coluna.esq)) <= 1, `"${k.texto}" fora do lugar:`)
+        if (k !== r.q) assert.equal(k.ponto.visivel, aoLado, `ponto antes de "${k.texto}":`)
+        if (k !== r.q && aoLado) assert.ok(k.ponto.meio > anterior.dir && k.ponto.meio < l.esq, 'ponto fora do vão:')
+        anterior = l
+      }
     })
+  }
+}
+// A dica da linha de apoio repete a linha inteira: abre quando algo está nas reticências e fica calada quando tudo está à vista,
+// mesmo com a linha da espera passando por baixo dos botões, mais larga que a coluna do nome.
+async function conferirDica(page) {
+  const dica = page.locator('[role="tooltip"]:popover-open')
+  for (const [c, largura, esperada] of [[DE_COLEGA[0], 1180, null], [LONGO, 768, LONGO.quem]]) {
+    await redimensionar(page, 1440)
+    await abrirConversa(page, c)
+    await redimensionar(page, largura)
+    await page.mouse.move(5, 5)
+    await page.locator('[data-linha-apoio]').getByText(`nº ${c.numero}`).hover()
+    await page.waitForTimeout(800)
+    const texto = await dica.count() ? await dica.first().innerText() : null
+    caso(`dica de ${c.id} a ${largura}`, { texto }, () => esperada ? assert.match(texto ?? '', new RegExp(esperada)) : assert.equal(texto, null, 'a dica repete o que está inteiro na tela:'))
   }
 }
 const CENAS = [
@@ -243,10 +308,12 @@ try {
   await Promise.all(CENAS.map(async ({ cena, hora, celular, opcoes }) => {
     const page = await abrir(hora, opcoes)
     assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), cena === 'toque', `ponteiro da cena ${cena}`)
-    for (const c of TODOS) {
-      if (celular && c !== LIMPA) await conferirCelular(page, hora, c)
-      await conferirLargas(page, cena, hora, c)
+    const parado = {}
+    for (const c of [LIMPA, ...CASOS, ...DE_COLEGA]) {
+      if (celular && CASOS.includes(c)) await conferirCelular(page, hora, c)
+      await conferirLargas(page, cena, hora, c, parado)
     }
+    if (cena === 'tarde') await conferirDica(page)
     await page.context().close()
   }))
 } finally { await browser.close() }

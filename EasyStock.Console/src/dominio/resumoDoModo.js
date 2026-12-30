@@ -96,6 +96,9 @@ export function resumoDoModo(conversa, pausado = false, bloqueada = false, { pod
   }
 }
 
+// #4068: a barra e a fila contam a mesma história; no grupo de baixo ninguém está "aguardando equipe".
+export const quemAtende = (resumo, vencida) => (vencida && resumo.rotulo === AGUARDANDO_EQUIPE ? 'Vencido' : resumo.rotulo)
+
 // O que a barra "Quem responde esta conversa" mostra: a faixa da transferência (quem passou e por quê), a frase
 // (à vista ou só para o leitor de tela) e a pílula. #3234 (C5): sem faixa nem frase à vista sobra só a pílula (e o Assumir), que no
 // desktop cabe no cabeçalho como selo, em vez de ocupar uma faixa de 40 px.
