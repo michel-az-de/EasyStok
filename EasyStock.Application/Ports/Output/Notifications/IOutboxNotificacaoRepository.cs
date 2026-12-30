@@ -19,8 +19,8 @@ public interface IOutboxNotificacaoRepository
     /// <summary>
     /// Quarentena (N1): as mensagens <c>Pendente</c> sem tentativa cujo prazo de validade (pelo tipo do evento, contado de
     /// <c>ProximaTentativaEm</c>) passou viram <c>Expirado</c>, até <paramref name="limitePorPrazo"/> por grupo de prazo.
-    /// Roda antes da reserva, na mesma transação: não há janela em que o backlog velho seja elegível. Cross-tenant: o
-    /// chamador liga o bypass pela porta; o commit é dele.
+    /// Roda antes da reserva: quem chama repete até vir menos que o limite, para o backlog velho não ficar elegível.
+    /// Cross-tenant: o chamador liga o bypass pela porta; o commit é dele.
     /// </summary>
     /// <returns>As mensagens que expiraram, com o tipo do evento (#2875).</returns>
     Task<IReadOnlyList<NotificacaoExpirada>> ExpirarPendentesAsync(PoliticaValidadeNotificacao politica, int limitePorPrazo, CancellationToken ct = default);

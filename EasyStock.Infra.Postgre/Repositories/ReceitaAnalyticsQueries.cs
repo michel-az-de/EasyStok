@@ -59,10 +59,10 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
                 return new ReceitaPorPeriodo(
                     Ano: g.Key.Year,
                     Mes: g.Key.Month,
-                    ReceitaBruta: Math.Round(receita, 2),
+                    ReceitaBruta: Dinheiro.Arredondar(receita),
                     TotalVendas: g.Count(),
                     TotalItensVendidos: g.Sum(l => l.Itens),
-                    TicketMedio: Math.Round(receita / g.Count(), 2));
+                    TicketMedio: Dinheiro.Arredondar(receita / g.Count()));
             })
             .OrderBy(x => x.Ano).ThenBy(x => x.Mes)
             .ToList();
@@ -131,9 +131,9 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
                 return new MargemPorProduto(
                     ProdutoId: g.Key.ProdutoId,
                     NomeProduto: g.Key.NomeProduto,
-                    CustoMedio: Math.Round(custoMedio, 2),
-                    PrecoMedioVenda: Math.Round(precoMedio, 2),
-                    MargemAbsoluta: Math.Round(margemAbs, 2),
+                    CustoMedio: Dinheiro.Arredondar(custoMedio),
+                    PrecoMedioVenda: Dinheiro.Arredondar(precoMedio),
+                    MargemAbsoluta: Dinheiro.Arredondar(margemAbs),
                     MargemPercentual: Math.Round(margemPct, 2),
                     QuantidadeVendida: qtdVendida);
             })
@@ -167,8 +167,8 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
                     Canal: g.Key,
                     TotalVendas: totalVendas,
                     TotalItensVendidos: totalItens,
-                    ReceitaTotal: Math.Round(receita, 2),
-                    TicketMedio: totalVendas > 0 ? Math.Round(receita / totalVendas, 2) : 0m,
+                    ReceitaTotal: Dinheiro.Arredondar(receita),
+                    TicketMedio: totalVendas > 0 ? Dinheiro.Arredondar(receita / totalVendas) : 0m,
                     PercentualReceita: totalReceita > 0 ? Math.Round(receita / totalReceita * 100m, 2) : 0m);
             })
             .OrderByDescending(x => x.ReceitaTotal)

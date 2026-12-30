@@ -1,3 +1,5 @@
+using EasyStock.Domain.ValueObjects;
+
 namespace EasyStock.Domain.Sales;
 
 /// <summary>
@@ -83,7 +85,7 @@ public static class DesempenhoDoProduto
 
     /// <summary>Preço médio praticado: receita sobre unidades, 2 casas. Variações dividem o produto e não têm preço próprio.</summary>
     public static decimal? PrecoVendido(decimal receita, decimal unidades) =>
-        receita <= 0m || unidades <= 0m ? null : Math.Round(receita / unidades, 2, MidpointRounding.AwayFromZero);
+        receita <= 0m || unidades <= 0m ? null : Dinheiro.Arredondar(receita / unidades);
 
     /// <summary>Margem sobre o preço, em %, 1 casa. Sem custo informado (nulo ou zero) ou sem preço, não há margem.</summary>
     public static decimal? Margem(decimal preco, decimal? custo) =>

@@ -3,6 +3,7 @@ using EasyStock.Domain.Sales;
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Domain.Defaults;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using Microsoft.Extensions.Caching.Distributed;
 using System.Linq.Expressions;
@@ -134,13 +135,13 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             Periodo: periodoDias,
             TotalSkus: totalSkus,
             QuantidadeTotalEmEstoque: totalQtd,
-            ValorTotalEstoque: Math.Round(valorVenda, 2),
-            ValorCustoEstoque: Math.Round(valorCusto, 2),
+            ValorTotalEstoque: Dinheiro.Arredondar(valorVenda),
+            ValorCustoEstoque: Dinheiro.Arredondar(valorCusto),
             MediaVendasDiaria: Math.Round(mediaVendasDiaria, 2),
             // Arredondamento explicito AwayFromZero — default ToEven (banker's) seria
             // contraintuitivo num KPI de projeção de vendas para o usuário final.
             ProjecaoVendasPeriodo: Math.Round(mediaVendasDiaria * periodoDias, 0, MidpointRounding.AwayFromZero),
-            ReceitaEstimadaPeriodo: Math.Round(receitaEstimada, 2),
+            ReceitaEstimadaPeriodo: Dinheiro.Arredondar(receitaEstimada),
             AlertasEstoqueBaixo: alertasBaixo,
             AlertasVencimento: alertasValidade,
             AlertasItensParados: alertasParados,
@@ -207,7 +208,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         }).SingleOrDefaultAsync();
 
         var itensEmEstoque = estoqueAgg?.Total ?? 0;
-        var custoEstoque = Math.Round(estoqueAgg?.Custo ?? 0m, 2);
+        var custoEstoque = Dinheiro.Arredondar(estoqueAgg?.Custo ?? 0m);
         var pctCritico = estoqueAgg?.Count > 0
             ? Math.Round((decimal)(estoqueAgg.Critico) / estoqueAgg.Count * 100m, 1) : 0m;
 
@@ -226,7 +227,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             .CountAsync();
 
         return new DashboardKpis(
-            Receita: Math.Round(receita, 2),
+            Receita: Dinheiro.Arredondar(receita),
             TicketMedio: ticketMedio,
             Pedidos: pedidosTotal,
             PedidosEntregues: pedidosEntregues,
@@ -452,9 +453,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         var result = buckets.Select(kvp => new ReceitaCustoDia(
             Label: kvp.Key.ToString(fmtLabel),
-            Receita: Math.Round(kvp.Value.Receita, 2),
-            Custo: Math.Round(kvp.Value.Custo, 2),
-            Lucro: Math.Round(kvp.Value.Receita - kvp.Value.Custo, 2)
+            Receita: Dinheiro.Arredondar(kvp.Value.Receita),
+            Custo: Dinheiro.Arredondar(kvp.Value.Custo),
+            Lucro: Dinheiro.Arredondar(kvp.Value.Receita - kvp.Value.Custo)
         )).ToList();
 
         await SetCachedAsync(cacheKey, result, DashboardTtl);
@@ -489,9 +490,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             saldoAcum += entradas - saidas;
             return new FluxoCaixaDia(
                 Label: f.Data.ToString("dd/MM"),
-                Entradas: Math.Round(entradas, 2),
-                Saidas: Math.Round(saidas, 2),
-                SaldoAcumulado: Math.Round(saldoAcum, 2));
+                Entradas: Dinheiro.Arredondar(entradas),
+                Saidas: Dinheiro.Arredondar(saidas),
+                SaldoAcumulado: Dinheiro.Arredondar(saldoAcum));
         }).ToList();
 
         await SetCachedAsync(cacheKey, result, DashboardTtl);
@@ -600,7 +601,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 ProdutoId: g.Key,
                 Nome: nomes.TryGetValue(g.Key, out var n) ? n : "Produto",
                 Quantidade: g.Sum(m => m.Quantidade),
-                Receita: Math.Round(g.Sum(m => m.Valor), 2)))
+                Receita: Dinheiro.Arredondar(g.Sum(m => m.Valor))))
             .OrderByDescending(x => x.Quantidade)
             .Take(top)
             .ToList();
@@ -641,9 +642,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             .Select(g => new TopClienteDashboard(
                 ClienteId: g.Key.ClienteId,
                 Nome: g.Key.ClienteNome ?? "Cliente",
-                TotalPago: Math.Round(g.Sum(p => p.TotalPago), 2),
+                TotalPago: Dinheiro.Arredondar(g.Sum(p => p.TotalPago)),
                 Pedidos: g.Count(),
-                TicketMedio: g.Count() > 0 ? Math.Round(g.Sum(p => p.TotalPago) / g.Count(), 2) : 0m))
+                TicketMedio: g.Count() > 0 ? Dinheiro.Arredondar(g.Sum(p => p.TotalPago) / g.Count()) : 0m))
             .OrderByDescending(x => x.TotalPago)
             .Take(top)
             .ToList();
@@ -726,8 +727,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var result = buckets
             .Select(kvp => new EntradasSaidasSemana(
                 Label: $"Sem {kvp.Key}",
-                Entradas: Math.Round(kvp.Value.Entradas, 2),
-                Saidas: Math.Round(kvp.Value.Saidas, 2)))
+                Entradas: Dinheiro.Arredondar(kvp.Value.Entradas),
+                Saidas: Dinheiro.Arredondar(kvp.Value.Saidas)))
             .ToList();
 
         await SetCachedAsync(cacheKey, result, DashboardTtl);
@@ -838,7 +839,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 Tipo: g.Key.Tipo,
                 TotalMovimentacoes: g.Count(),
                 QuantidadeTotal: g.Sum(m => m.Quantidade),
-                ValorTotal: Math.Round(g.Sum(m => m.Valor), 2)))
+                ValorTotal: Dinheiro.Arredondar(g.Sum(m => m.Valor))))
             .OrderBy(x => x.Ano).ThenBy(x => x.Mes).ThenBy(x => x.Dia).ThenBy(x => x.Tipo)
             .ToList();
 

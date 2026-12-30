@@ -3,24 +3,25 @@
 // retificar) e só abre a loja depois que o caixa abriu. Fechar dentro do horário pede justificativa,
 // que a API grava na auditoria e avisa os donos. Quem pede o gesto é `alternarLoja`
 // (`aplicacao/api/expediente.js`); fora do horário, fechar segue direto, sem este modal.
-import { useState } from 'react'
+import { useImperativeHandle, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
 import { CampoArea } from '../../componentes/Campo'
 import { CampoReais } from '../../componentes/CampoReais'
 import { DiferencaDaGaveta } from '../../componentes/DiferencaDaGaveta'
 import { EsqueletoDeLista } from '../../componentes/Esqueleto'
-import { Modal } from '../../componentes/Modal'
+import { Modal, PerguntaNoRodape } from '../../componentes/Modal'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useCaixaDoDiaApi } from '../../aplicacao/useCaixaDoDiaApi'
 import { FALHA_AO_FECHAR, useFechamentoDoCaixa } from '../../aplicacao/fechamentoDoCaixa'
 import { useConfirmacaoDaAbertura } from '../../aplicacao/useConfirmacaoDaAbertura'
+import { useConfirmacaoDoFechamento } from '../../aplicacao/useConfirmacaoDoFechamento'
 import {
   DIFERENCA_GRANDE_NA_ABERTURA, JUSTIFICATIVA_MINIMA, ROTULO_GAVETA_CONTADA_AGORA, avisoAoFecharCaixa, dataDoCaixaAberto, avisoDaAberturaAConfirmar, caixaAoFecharLoja, diaMes, dicaDoSaldoInicial,
   gavetaDoFechamento, justificativaValida, observacaoDaAbertura, observacaoDaConfirmacao, retificacaoDoSaldo, situacaoDoCaixaParaAbrirLoja,
 } from '../../dominio/aberturaDaLoja'
 import {
-  ROTULO_CONTADO_DO_ESQUECIDO, ROTULO_ENTROU_DEPOIS, conferenciaDaGaveta, conferenciaDoFechamento,
+  ROTULO_CONTADO_DO_ESQUECIDO, ROTULO_DIAS_DO_MEIO, ROTULO_ENTROU_DEPOIS, conferenciaDaGaveta,
 } from '../../dominio/caixa'
 import { falhaDeEscrita } from '../../dominio/falha'
 import {
@@ -67,15 +68,22 @@ function Erro({ texto }) {
 // O caixa de um dia anterior ficou aberto: confere a gaveta e fecha aquele dia antes de abrir hoje.
 // #1474: confere só o dinheiro da gaveta (Pix e cartão não estão nela) e o campo nasce vazio: o
 // botão só libera depois que ela digitar o que contou.
-function FecharEsquecido({ situacao, ocupado, erro, aoConfirmar }) {
+function FecharEsquecido({ ref, situacao, ocupado, erro, aoConfirmar }) {
   const [contado, setContado] = useState(null)
   const [hoje] = useState(() => dataIsoNoFuso(Date.now()))
   // #2113 (D1 da #2084): o esperado do dia da abertura e, à parte, o que entrou depois e fica no caixa de hoje.
   const { esquecido } = situacao
-  const conferencia = conferenciaDoFechamento(contado, situacao.naGaveta, esquecido)
+  const conferencia = conferenciaDaGaveta(contado, situacao.naGaveta)
+  const confirmacao = useConfirmacaoDoFechamento(contado, conferencia, situacao.naGaveta)
+  const { pergunta } = confirmacao
+  const blocoRef = useRef(null)
+  const voltarAContar = () => { confirmacao.desfazer(); blocoRef.current?.querySelector('input')?.focus() }
+  const fechar = () => { if (pergunta) blocoRef.current?.focus(); confirmacao.desfazer(); aoConfirmar(contado / 100, pergunta?.esperadoVisto) }
+  // #4133: com a pergunta aberta, Esc e clique fora da janela voltam para a contagem, como no Caixa do dia.
+  useImperativeHandle(ref, () => ({ voltar: pergunta ? voltarAContar : null }))
 
   return (
-    <div className={css.bloco}>
+    <div ref={blocoRef} tabIndex={-1} className={css.bloco}>
       <p className={css.alerta}>
         O caixa de <strong>{diaMes(situacao.desde)}</strong> ficou aberto. Feche aquele dia antes de abrir o de hoje.
       </p>
@@ -84,6 +92,7 @@ function FecharEsquecido({ situacao, ocupado, erro, aoConfirmar }) {
           <>
             <div><dt>Esperado no fechamento de {diaMes(situacao.desde)}</dt><dd>{moeda(esquecido.esperado)}</dd></div>
             <div><dt>{ROTULO_ENTROU_DEPOIS}</dt><dd>{moeda(esquecido.entrouDepois)}</dd></div>
+            {Boolean(esquecido.noMeio) && <div><dt>{ROTULO_DIAS_DO_MEIO}</dt><dd>{moeda(esquecido.noMeio)}</dd></div>}
           </>
         ) : <div><dt>Na gaveta (dinheiro)</dt><dd>{moeda(situacao.naGaveta)}</dd></div>}
       </dl>
@@ -96,18 +105,23 @@ function FecharEsquecido({ situacao, ocupado, erro, aoConfirmar }) {
         centavos={contado}
         ler={lerMoeda}
         erro={moedaAltaDemais(contado) ? 'Valor alto demais' : null}
-        aoMudar={setContado}
+        aoMudar={(valor) => { setContado(valor); confirmacao.desfazer() }}
       />
       <DiferencaDaGaveta conferencia={conferencia} className={css.diferenca} />
       <Erro texto={erro} />
-      <Botao
-        variante="secundario"
-        icone="log-out"
-        disabled={ocupado || !conferencia.pronta || moedaAltaDemais(contado)}
-        onClick={() => aoConfirmar(contado / 100)}
-      >
-        Fechar o caixa de {diaMes(situacao.desde)}
-      </Botao>
+      {pergunta ? (
+        <PerguntaNoRodape className={css.pergunta} titulo={pergunta.titulo} detalhe={pergunta.texto}
+          voltar="Contar de novo" aoVoltar={voltarAContar} confirmar="Fechar mesmo assim" aoConfirmar={fechar} />
+      ) : (
+        <Botao
+          variante="secundario"
+          icone="log-out"
+          disabled={ocupado || !conferencia.pronta || moedaAltaDemais(contado)}
+          onClick={() => { if (!confirmacao.segurar()) fechar() }}
+        >
+          {ocupado ? 'Fechando o caixa…' : `Fechar o caixa de ${diaMes(situacao.desde)}`}
+        </Botao>
+      )}
     </div>
   )
 }
@@ -178,16 +192,25 @@ function AbrirLojaComCaixa({ aoFechar }) {
   const dataEsquecida = caixa.dia?.esquecidoAberto ? dataDoCaixaAberto(caixa.dia) : null
   // Com o desfecho dito, o formulário sai mesmo que a leitura seguinte caia: fica só o caminho de reler.
   const resolvido = Boolean(janela?.frase) && janela.data === dataEsquecida
-  if (dataEsquecida && (!janela || (janela.data !== dataEsquecida && janela.frase))) fechamento.abrir(dataEsquecida)
-  const fecharEsquecido = (contado) => {
+  // O esquecido trocou de dia com a janela aberta: o desfecho do anterior segue dito acima do formulário do novo.
+  const [anterior, setAnterior] = useState(null)
+  if (dataEsquecida && (!janela || (janela.data !== dataEsquecida && janela.frase))) { setAnterior(janela); fechamento.abrir(dataEsquecida) }
+  const dito = janela?.frase ? janela : anterior
+  const fecharEsquecido = (contado, esperadoVisto = situacao.naGaveta) => {
     setSemConferir(null)
     return fechamento.confirmar({
       contado,
-      esperadoVisto: situacao.naGaveta,
+      esperadoVisto,
       enviar: (fn) => enviarFechamento(fn).then((ok) => ok && caixa.recarregar()),
       gravar: (naGaveta, data) => fecharCaixa(agora, contado, naGaveta, 'Fechado ao abrir a loja.', data),
       aoNaoConferir: setSemConferir,
     })
+  }
+  const formularioRef = useRef(null)
+  const sair = () => {
+    if (fechamento.ocupado) return
+    const voltar = formularioRef.current?.voltar
+    if (voltar) voltar(); else aoFechar()
   }
   const saldoCentavos = centavos ?? Math.round((situacao?.saldoSugerido ?? 0) * 100)
   const saldoInicial = saldoCentavos / 100
@@ -224,7 +247,7 @@ function AbrirLojaComCaixa({ aoFechar }) {
       titulo="Abrir a loja"
       descricao="Abrir a loja é abrir o caixa. Confira a gaveta antes."
       segurarFechamento={fechamento.ocupado}
-      aoFechar={() => { if (!fechamento.ocupado) aoFechar() }}
+      aoFechar={sair}
       rodape={(
         <>
           <Botao variante="texto" disabled={fechamento.ocupado} onClick={aoFechar}>Cancelar</Botao>
@@ -251,12 +274,14 @@ function AbrirLojaComCaixa({ aoFechar }) {
           </div>
         )}
 
-        {janela?.frase && (
-          <p className={janela.desfecho === 'meu' ? css.apoio : css.alerta} role={janela.desfecho === 'meu' ? 'status' : 'alert'}>{janela.frase}</p>
+        {dito && (
+          <p className={dito.desfecho === 'meu' ? css.apoio : css.alerta} role={dito.desfecho === 'meu' ? 'status' : 'alert'}>{dito.frase}</p>
         )}
 
         {situacao?.tipo === 'esquecido' && !resolvido && (
           <FecharEsquecido
+            key={dataEsquecida}
+            ref={formularioRef}
             situacao={situacao}
             ocupado={fechamento.ocupado}
             erro={semConferir ?? fechando.erro}

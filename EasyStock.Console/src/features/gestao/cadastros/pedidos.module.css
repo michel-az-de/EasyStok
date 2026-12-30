@@ -70,7 +70,6 @@
 .formReceber { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--e-3); align-items: end; width: 100%; }
 .formReceber > [role='alert'], .acoesReceber { grid-column: 1 / -1; }
 .acoesReceber { display: flex; flex-wrap: wrap; gap: var(--e-3); }
-.recusa { margin: 0; color: var(--alerta); font-weight: 600; }
 /* #3076 (E4, L2): quando entregar, na coluna própria (no celular vai para baixo do número). */
 .entrega { white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Entre o celular e a mesa os itens saem e a entrega vai para baixo do número: nome, situação e total cabem sem quebrar. */

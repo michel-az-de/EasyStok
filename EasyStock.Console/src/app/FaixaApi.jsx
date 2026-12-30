@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAcoes, useAtendimento, useCatalogoOpcional } from '../aplicacao/contextos'
 import { gravarDispensaDaLoja, lerDispensaDaLoja } from '../aplicacao/dispensaDaLoja'
 import { useAcessoModulos } from '../aplicacao/acessoModulos'
+import { FICHA_NAO_CARREGOU } from '../aplicacao/api/cliente'
 import { podeVerIntegracoes } from '../dominio/acessoModulos'
 import { avisoDeVencimento } from '../dominio/sessao'
 import { useHash } from '../hooks/useHash'
@@ -48,7 +49,7 @@ export function AvisoDaAcaoApi() {
 // uma linha da tela ("Conversas ao vivo", quem está logado e Sair). Lá o Sair mora no menu Mais
 // (celular) e no avatar do topo (tablet largo).
 export function FaixaApi() {
-  const { fonteApi, sincronizacao, sessao, agora } = useAtendimento()
+  const { fonteApi, sincronizacao, sessao, agora, janelaDoPedido } = useAtendimento()
   const { fecharAvisoApi } = useAcoes()
   // #1921: a lista de integrações é da policy Admin; sem a ação, nem a primeira leitura (era 403 a cada carga).
   const { acoes: acoesDoPerfil } = useAcessoModulos()
@@ -68,7 +69,9 @@ export function FaixaApi() {
   const falhou = sincronizacao?.estado === 'erro'
   const carregando = sincronizacao?.estado === 'carregando'
   // O aviso de ação vem na frente; fechado ele, aparece o persistente, que só sai pelo botão.
-  const avisoDeAcao = sincronizacao?.aviso ?? null
+  // #4133: com o Novo pedido aberto, o aviso da ficha fica só dentro dele.
+  const soNaJanela = Boolean(janelaDoPedido && sincronizacao?.aviso?.startsWith(FICHA_NAO_CARREGOU))
+  const avisoDeAcao = (soNaJanela ? null : sincronizacao?.aviso) ?? null
   const avisoFixo = sincronizacao?.avisoFixo && sincronizacao.avisoFixo !== dispensado ? sincronizacao.avisoFixo : null
   const aviso = !carregando && !falhou ? avisoDeAcao ?? avisoFixo : null
   if (!falhou && !aviso && !integracaoParada && !vencimento) return null

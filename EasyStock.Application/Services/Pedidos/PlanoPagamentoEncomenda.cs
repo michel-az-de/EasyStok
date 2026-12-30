@@ -1,3 +1,5 @@
+using EasyStock.Domain.ValueObjects;
+
 namespace EasyStock.Application.Services.Pedidos;
 
 public static class PlanoPagamentoEncomenda
@@ -15,7 +17,7 @@ public static class PlanoPagamentoEncomenda
             >= HorarioBrasil.DataOperacional(agora).AddDays(DiasDeAntecedenciaDoSinal);
 
     public static decimal Sinal(decimal total) =>
-        Math.Round(total / 2m, 2, MidpointRounding.AwayFromZero);
+        Dinheiro.Arredondar(total / 2m);
 
     /// <summary>
     /// #2018: quanto do sinal ainda falta receber: o sinal do <paramref name="total"/> menos o que já foi pago

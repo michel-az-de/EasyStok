@@ -1,3 +1,5 @@
+using EasyStock.Domain.ValueObjects;
+
 namespace EasyStock.Application.UseCases.Pedidos;
 
 /// <summary>
@@ -53,7 +55,7 @@ public sealed class ResumoPedidosUseCase(IPedidosResumoQuery consulta, TimeProvi
 
         return new ResumoPedidosResult(
             r.Pedidos, r.Vendas, r.Vendido,
-            r.Vendas == 0 ? 0m : Math.Round(r.Vendido / r.Vendas, 2, MidpointRounding.AwayFromZero),
+            r.Vendas == 0 ? 0m : Dinheiro.Arredondar(r.Vendido / r.Vendas),
             new ValorEPedidos(r.AReceberValor, r.AReceberPedidos),
             r.AguardandoPagamento, r.AguardandoAprovacao, r.EmAndamento, r.Atrasados,
             new ValorEPedidos(r.CanceladosValor, r.CanceladosPedidos),

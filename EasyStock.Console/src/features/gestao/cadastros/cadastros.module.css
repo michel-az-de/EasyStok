@@ -275,3 +275,10 @@ dialog p.erro:not(:last-child) { margin-bottom: var(--e-3); }
 @media (max-width: 700px) {
   .linhasDeModelo li > div:first-of-type { flex-basis: 100%; }
 }
+/* #4133: a faixa de repetido fica presa ao campo dela; nome comprido quebra a linha dentro do botão. */
+.campoComFaixa { display: flex; flex-direction: column; gap: var(--e-2); min-width: 0; }
+.campoComFaixa button, .avisoDoEditor button { max-width: 100%; white-space: normal; }
+.perguntaDoRepetido > p ~ button { min-width: 0; white-space: normal; }
+@media (max-width: 639px) { .perguntaDoRepetido > p ~ button { flex: 1 1 100%; } }
+.travaDoRodape { order: -1; flex: 1 1 100%; margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); line-height: var(--lh-compacto); }
+dialog div.avisoDoEditor:not(:last-child) { margin-bottom: var(--e-3); }

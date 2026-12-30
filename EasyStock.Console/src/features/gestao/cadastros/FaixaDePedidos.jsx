@@ -40,9 +40,13 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
       <Explicacao rotulo="Como estes números são contados" alinhamento="esquerda"><p>Vendido e valor médio contam só compras: sem cancelado, rascunho e aguardando pagamento.</p><p>A receber é o saldo das compras ainda não quitadas; o Financeiro conta pelo vencimento.</p><p>Estes números não mudam com o filtro de situação.</p></Explicacao></div>}
     <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ folgada, aberta: e.currentTarget.open }) }}>
     <summary className={css.resumoMovel}>
-      <span><span className="sr">Indicadores: </span>{moeda(resumo.vendido)} vendido · {moeda(aReceber.valor)} a receber</span>
-      {resumo.atrasados > 0 && <span className={css.perigo}>{resumo.atrasados === 1 ? '1 atrasado' : `${resumo.atrasados} atrasados`}</span>}
-      {!aberta && <span className={css.recorte}>{doRecorte}</span>}
+      {aberta ? <span>Indicadores</span> : <>
+        <span><span className="sr">Indicadores: </span>{moeda(resumo.vendido)} vendido · {moeda(aReceber.valor)} a receber</span>
+        {/* #4133: o botão filtra sem abrir o painel (o `preventDefault` segura o `summary`). */}
+        {(resumo.atrasados > 0 || atrasadosLigado) && <button type="button" className={`${css.perigo} ${css.atalho}`} aria-pressed={atrasadosLigado}
+          onClick={(e) => { e.preventDefault(); aoVerAtrasados(!atrasadosLigado) }}><span>{resumo.atrasados === 1 ? '1 atrasado' : `${resumo.atrasados} atrasados`}</span></button>}
+        <span className={css.recorte}>{doRecorte}</span>
+      </>}
       <span className={css.abrir}>{aberta ? 'Fechar' : 'Ver tudo'}<Icone nome={aberta ? 'chevron-up' : 'chevron-down'} tamanho={16} /></span>
     </summary>
     <div className={css.grupos}>
@@ -57,7 +61,7 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
         <strong className={`${css.numero} ${aReceber.valor > 0 ? css.atencao : ''}`.trim()}>{moeda(aReceber.valor)}</strong>
         <small>{aReceber.pedidos ? plural(aReceber.pedidos, 'compra com saldo', 'compras com saldo') : 'Nenhuma compra com saldo'}</small>
         <Filtro {...filtro} valor="cancelado" quantidade={cancelados.pedidos}>
-          {cancelados.pedidos === 1 ? 'cancelado' : 'cancelados'}{cancelados.valor > 0 ? ` · ${moeda(cancelados.valor)}` : ''}
+          {cancelados.pedidos === 1 ? 'cancelado' : 'cancelados'}
         </Filtro>
       </div>
       <div className={css.grupo}>

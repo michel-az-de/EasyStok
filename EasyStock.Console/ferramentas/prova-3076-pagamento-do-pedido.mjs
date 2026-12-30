@@ -70,6 +70,27 @@ let testes = 0
   const r = await t.registrar({ pedidoId, pedido: operacional, valor: 100, metodo: 'pix' })
   assert.equal(r.erro, 'Pagamento não registrado: Valor do pagamento (R$ 100,00) excede o pendente (R$ 80,00).'); testes++
 }
+// #4133. Repetir o que não entrou reusa a chave; outro recebimento igual, depois de um que entrou, leva chave nova.
+{
+  const queda = erro('Failed to fetch')
+  const t = montar([queda, queda, queda, queda, queda])
+  const envio = { pedidoId, pedido: operacional, valor: 30, metodo: 'pix' }
+  for (const iguaisAntes of [0, 0, 1, undefined, undefined]) await t.registrar({ ...envio, iguaisAntes })
+  const [um, repetido, outro, conversa, conversaDeNovo] = t.chamadas.map((c) => c.chave)
+  assert.equal(repetido, um, 'nada entrou entre os dois: é o mesmo recebimento'); testes++
+  assert.notEqual(outro, um, 'um igual já entrou: este é outro'); testes++
+  assert.equal(conversaDeNovo, conversa, 'na conversa, sem a contagem, a repetição segue com a mesma chave'); testes++
+}
+// R5 (#4133). 409 de envio em andamento não é recusa: o primeiro ainda pode gravar.
+{
+  const t = montar([erro('em andamento', { status: 409, codigo: 'IDEMPOTENCY_IN_FLIGHT' }), {}])
+  const envio = { pedidoId, pedido: operacional, valor: 30, metodo: 'pix' }
+  const r = await t.registrar(envio)
+  assert.equal(r.semConfirmacao, true, 'R5 sem confirmação')
+  assert.equal(r.erro, SEM_CONFIRMACAO_DO_PAGAMENTO, 'R5 frase de quem não sabe')
+  await t.registrar(envio)
+  assert.equal(t.chamadas[0].chave, t.chamadas[1].chave, 'R5 a chave continua aberta'); testes++
+}
 // 6. Um caminho só: a conversa e o detalhe usam a função; nenhum dos dois chama o POST de pagamento direto.
 {
   const raiz = new URL('../src/', import.meta.url)

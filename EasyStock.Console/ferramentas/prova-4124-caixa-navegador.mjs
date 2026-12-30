@@ -147,15 +147,17 @@ try {
         await botao(page.getByRole('dialog', { name: 'Mais opções da tela' }), 'Fechar o caixa').click()
       }
       const dialogo = page.getByRole('dialog')
+      // #4133: os R$ 10.000,00 contados são diferença grande, e a tela pergunta antes de gravar.
+      const fecharMesmoAssim = async (d) => { await botao(d, 'Fechar o caixa').click(); await botao(d, 'Fechar mesmo assim').click() }
       await texto(dialogo, 'Conte o dinheiro e digite o valor.').waitFor()
       await cena_foto(dialogo, 'f10')
       await dialogo.getByPlaceholder('Digite o que contou').pressSequentially('10000')
       assert.equal(await texto(dialogo, 'Conte o dinheiro e digite o valor.').count(), 0)
-      await botao(dialogo, 'Fechar o caixa').click()
+      await fecharMesmoAssim(dialogo)
       await alerta(page, dialogo, `O caixa não foi fechado. ${RECUSA} ${AQUI}`)
       // Cada tentativa relê o caixa antes de gravar: repetir não fecha duas vezes.
       mock.falha.escrita = INTERNO
-      await botao(dialogo, 'Fechar o caixa').click()
+      await fecharMesmoAssim(dialogo)
       await alerta(page, dialogo, 'Não deu para saber se o caixa foi fechado. Pode tentar de novo: não vai duplicar.')
     })
     await caso('F11 o lançamento diz só o que falta', largura, async ({ page }) => {

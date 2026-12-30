@@ -1,5 +1,6 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Infra.Postgre.Repositories
 {
@@ -106,10 +107,10 @@ namespace EasyStock.Infra.Postgre.Repositories
                     NomeLoja: loja.Nome,
                     HealthScore: score,
                     HealthClassificacao: classificacao,
-                    ReceitaPeriodo: Math.Round(receita, 2),
+                    ReceitaPeriodo: Dinheiro.Arredondar(receita),
                     TotalSkus: totalSkus,
                     QuantidadeEstoque: quantidadeEstoque,
-                    ValorEstoque: Math.Round(valorEstoque, 2),
+                    ValorEstoque: Dinheiro.Arredondar(valorEstoque),
                     AlertasTotal: alertasTotal,
                     AlertasCriticos: alertasCriticos,
                     AlertasVencimento: alertasVencimento,
@@ -261,7 +262,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                     ProdutoId: l.ProdutoId,
                     NomeProduto: l.NomeProduto,
                     QuantidadeVendida: l.QuantidadeVendida,
-                    ReceitaGerada: Math.Round(l.ReceitaGerada, 2),
+                    ReceitaGerada: Dinheiro.Arredondar(l.ReceitaGerada),
                     TaxaSaidaDiaria: Math.Round(l.QuantidadeVendida / dias, 2)))
                 .ToList();
 

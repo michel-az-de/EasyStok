@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Inteligencia.Board;
 
@@ -23,7 +24,7 @@ public class GetBoardUseCase(
         stopwatch.Stop();
 
         var projecaoVendas = Math.Round(taxaDiaria * cmd.Periodo, 0);
-        var projecaoReceita = Math.Round(taxaDiaria * cmd.Periodo * resumoEstoque.TicketMedioSugerido, 2);
+        var projecaoReceita = Dinheiro.Arredondar(taxaDiaria * cmd.Periodo * resumoEstoque.TicketMedioSugerido);
 
         logger.LogInformation(
             "Board retrieved in {Ms}ms for empresa {EmpresaId} | "
@@ -42,7 +43,7 @@ public class GetBoardUseCase(
             cmd.EmpresaId,
             cmd.Periodo,
             resumoEstoque.QuantidadeEmEstoque,
-            Math.Round(resumoEstoque.ValorTotalEstoque, 2),
+            Dinheiro.Arredondar(resumoEstoque.ValorTotalEstoque),
             Math.Round(taxaDiaria, 2),
             projecaoVendas,
             projecaoReceita);

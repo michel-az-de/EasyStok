@@ -195,7 +195,9 @@ try {
       console.log(largura, 'cadastro lento (antes/durante/depois):', JSON.stringify({ antes, durante, depois, status: caixa }))
       assert.equal(durante.campos, 4, 'os 4 campos continuam na tela durante o carregamento')
       assert.equal(durante.desab, true, 'e desabilitados')
-      assert.equal(durante.alt, antes.alt, 'a faixa do cliente não pula ao começar a carregar')
+      // #4133: no celular e sem cliente os campos não aparecem; a altura vale do carregamento em diante.
+      if (largura > 559) assert.equal(durante.alt, antes.alt, 'a faixa do cliente não pula ao começar a carregar')
+      else assert.equal(depois.alt, durante.alt, 'a faixa do cliente não pula ao terminar de carregar')
       assert.ok(caixa && caixa.w <= 2 && caixa.h <= 2, `status só para leitor de tela (1px): ${JSON.stringify(caixa)}`)
       assert.equal(depois.campos, 4)
     })

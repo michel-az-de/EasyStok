@@ -423,7 +423,97 @@ public class DispatcherDesfechoTests(PostgreSqlDatabaseFixture fixture) : IClass
         log.StatusHttp.Should().Be(503);
     }
 
-    // ----- Seguranca -----
+    // ----- reinício no meio da rodada -----
+
+    [SkippableFact]
+    public async Task Parada_do_processo_no_meio_da_rodada_termina_a_mensagem_em_curso_e_deixa_as_outras_pendentes()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var s = await SemearAsync();
+        var mensagens = new List<OutboxMensagemNotificacao>();
+        for (var i = 0; i < 3; i++)
+            mensagens.Add(await SemearMensagemAsync(s, CanalNotificacao.WhatsApp, CategoriaConteudoNotificacao.Seguranca,
+                ajustar: m => m.IdempotencyKey = Guid.NewGuid().ToString("N")));
+        using var parada = new CancellationTokenSource();
+        var whatsapp = new CanalFalso(CanalNotificacao.WhatsApp, m =>
+        {
+            if (m.EmpresaId == s.EmpresaId) parada.Cancel();
+            return new ResultadoEnvio(true, "meta");
+        });
+        await using var provider = ConstruirProvider(whatsapp);
+
+        var erro = await Record.ExceptionAsync(() => provider.GetRequiredService<INotificacoesDispatcherOrchestrator>()
+            .ExecutarRodadaAsync(shardCount: 4, batchSize: 50, parada.Token));
+
+        (await LerMensagensDoEventoAsync(s.EventoId)).Select(m => m.Status).Should().BeEquivalentTo(
+            [StatusOutbox.Enviado, StatusOutbox.Pendente, StatusOutbox.Pendente]);
+        whatsapp.ChamadasDaEmpresa(s.EmpresaId).Should().Be(1);
+        erro.Should().BeNull();
+
+        await RodarAsync(provider);
+
+        (await LerMensagensDoEventoAsync(s.EventoId)).Should().OnlyContain(m => m.Status == StatusOutbox.Enviado);
+        mensagens.Should().OnlyContain(m => whatsapp.ChamadasDe(m.Id) == 1);
+    }
+
+    [SkippableFact]
+    public async Task Mensagem_que_vence_durante_a_rodada_expira_em_vez_de_sair()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var s = await SemearAsync();
+        var primeira = await SemearMensagemAsync(s, CanalNotificacao.WhatsApp, CategoriaConteudoNotificacao.Seguranca);
+        var segunda = await SemearMensagemAsync(s, CanalNotificacao.WhatsApp, CategoriaConteudoNotificacao.Seguranca,
+            ajustar: m => m.IdempotencyKey = Guid.NewGuid().ToString("N"));
+        var whatsapp = new CanalFalso(CanalNotificacao.WhatsApp, m =>
+        {
+            if (m.OutboxId == primeira.Id)
+            {
+                // O envio lento: quando ele acaba, o prazo da outra já passou.
+                using var db = fixture.CreateDbContext();
+                using var _ = db.UseRowLevelSecurityBypass();
+                db.NotifOutboxMensagens.IgnoreQueryFilters().Where(x => x.Id == segunda.Id)
+                    .ExecuteUpdate(set => set.SetProperty(x => x.ProximaTentativaEm, DateTime.UtcNow.AddDays(-30)));
+            }
+            return new ResultadoEnvio(true, "meta");
+        });
+        await using var provider = ConstruirProvider(whatsapp);
+
+        await provider.GetRequiredService<INotificacoesDispatcherOrchestrator>().ExecutarRodadaAsync(shardCount: 4, batchSize: 1);
+
+        (await LerMensagemAsync(segunda.Id)).Status.Should().Be(StatusOutbox.Expirado);
+        whatsapp.ChamadasDe(segunda.Id).Should().Be(0);
+    }
+
+    [SkippableFact]
+    public async Task Backlog_vencido_maior_que_o_teto_de_uma_passada_expira_inteiro_e_nada_sai()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var s = await SemearAsync();
+        await using (var db = fixture.CreateDbContext())
+        {
+            using var _ = db.UseRowLevelSecurityBypass();
+            for (var i = 0; i < 501; i++)
+            {
+                var m = OutboxMensagemNotificacao.Criar(s.EventoId, s.TemplateId, s.EmpresaId, CanalNotificacao.WhatsApp,
+                    "+5511999990001", "Redefinir senha", "Seu codigo: 482913", CategoriaConteudoNotificacao.Seguranca);
+                m.IdempotencyKey = Guid.NewGuid().ToString("N");
+                db.NotifOutboxMensagens.Add(m);
+            }
+            await db.SaveChangesAsync();
+            // AgendarPara só adia: o atraso tem de ser gravado direto.
+            await db.NotifOutboxMensagens.IgnoreQueryFilters().Where(m => m.EventoId == s.EventoId)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.ProximaTentativaEm, DateTime.UtcNow.AddDays(-30)));
+        }
+        var whatsapp = new CanalFalso(CanalNotificacao.WhatsApp, _ => new ResultadoEnvio(true, "meta"));
+        await using var provider = ConstruirProvider(whatsapp);
+
+        await RodarAsync(provider);
+
+        (await LerMensagensDoEventoAsync(s.EventoId)).Should().HaveCount(501).And.OnlyContain(m => m.Status == StatusOutbox.Expirado);
+        whatsapp.ChamadasDaEmpresa(s.EmpresaId).Should().Be(0);
+    }
+
+    // ----- reinício no meio da rodada -----
 
     private static readonly Func<MensagemPronta, ResultadoEnvio> Enviou = _ => new ResultadoEnvio(true, "smtp");
 

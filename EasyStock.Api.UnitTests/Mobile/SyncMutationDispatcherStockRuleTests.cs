@@ -284,6 +284,20 @@ public sealed class SyncMutationDispatcherStockRuleTests : IDisposable
     }
 
     [Fact]
+    public async Task StatusComMaiusculaOuEspaco_BaixaECriaAVendaComoOCanonico()
+    {
+        SemearProduto(estoque: 10, comVinculo: true);
+        var lote = SemearItemEstoque(10);
+
+        await Push("dev-a", PedidoEm("Entregue ", 2));
+
+        SaldoDoLote(lote).Should().Be(8m);
+        var pedido = _db.Set<Order>().AsNoTracking().Single(o => o.Id == Pedido);
+        pedido.Status.Should().Be("entregue");
+        pedido.ErpVendaId.Should().NotBeNull("estoque baixado sem Venda deixa o faturamento para trás");
+    }
+
+    [Fact]
     public async Task VendaNaoTocaOLoteDeOutraLoja()
     {
         SemearProduto(estoque: 5, comVinculo: true);

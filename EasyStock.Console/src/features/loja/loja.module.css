@@ -4,6 +4,9 @@
 .corpo { display: grid; gap: var(--e-4); }
 
 .bloco { display: grid; gap: var(--e-2); }
+.bloco:focus { outline: none; } /* recebe o foco só por código, depois do sim */
+/* #4133: dentro do bloco a pergunta não é rodapé, então não tem o recuo de rodapé. */
+.bloco > .pergunta { padding: 0; }
 
 .apoio { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); }
 

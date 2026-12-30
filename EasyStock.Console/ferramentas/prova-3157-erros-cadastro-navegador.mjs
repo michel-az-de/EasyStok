@@ -181,6 +181,7 @@ try {
     await semRolagemLateral(largura)
     if (largura === 1440) {
       await salvar(editor).click()
+      await editor.getByRole('button', { name: 'Cadastrar mesmo assim', exact: true }).click()
       for (let i = 0; i < 50 && !escritas.length; i++) await pagina.waitForTimeout(100)
       assert.equal(escritas.length, 1, 'Salvar com telefone repetido chega à API')
       escritas.length = 0
