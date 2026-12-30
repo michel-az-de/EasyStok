@@ -109,11 +109,11 @@ public class FecharCaixaUseCase(
         // snapshot datado em ontem e deixa o caixa de hoje livre para abrir.
         var dia = HorarioBrasil.DataOperacional(pendente.DataMovimento);
 
-        // Data explícita do cliente tem que casar com a sessão aberta — não confiar cegamente
-        // (evita gravar fechamento para data arbitrária; a UI nem manda data).
+        // A tela manda o dia que mostrou. Se não é o da sessão aberta, o pedido é de outro caixa: responde com o
+        // fechamento dele, se já existe, e nunca fecha o que está aberto no lugar (#4159).
         if (cmd.Data != null && cmd.Data != dia)
-            throw new UseCaseValidationException(
-                "A data informada não corresponde à sessão de caixa aberta.");
+            return await FechamentoRepetidoAsync(cmd, hoje)
+                ?? throw new UseCaseValidationException("A data informada não corresponde à sessão de caixa aberta.");
 
         var existente = await repo.GetFechamentoDoDiaAsync(cmd.EmpresaId, dia, cmd.LojaId);
         if (existente != null) return Map(existente);

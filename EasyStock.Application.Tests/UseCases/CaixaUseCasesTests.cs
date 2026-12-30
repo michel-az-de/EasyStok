@@ -367,6 +367,32 @@ public class CaixaUseCasesTests
             .WithMessage("*Não há caixa aberto*");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FecharCaixa_ComADataDeOutroCaixa_NuncaFechaOQueEstaAberto(bool jaFechado)
+    {
+        // Tela parada no caixa de ontem: outro aparelho já o fechou e abriu o de hoje.
+        var empresaId = Guid.NewGuid();
+        var ontem = HorarioBrasil.Hoje().AddDays(-1);
+        var fechamentoDeOntem = FechamentoCaixa.Criar(empresaId, ontem, 100, 500, 0, 0, 0);
+        _repo.GetAberturaPendenteAsync(empresaId, null)
+            .Returns(MovimentoCaixa.Criar(empresaId, "abertura", 50m, DateTime.UtcNow));
+        _repo.GetFechamentoDoDiaAsync(empresaId, ontem, null).Returns(jaFechado ? fechamentoDeOntem : null);
+
+        var useCase = new FecharCaixaUseCase(_repo, _uow,
+            Substitute.For<ILogger<FecharCaixaUseCase>>());
+
+        var act = () => useCase.ExecuteAsync(new FecharCaixaCommand(empresaId, ontem));
+
+        if (jaFechado)
+            (await act()).Id.Should().Be(fechamentoDeOntem.Id);
+        else
+            await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*não corresponde*");
+        await _repo.DidNotReceive().AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
     [Fact]
     public async Task FecharCaixa_DeveDatarNoDiaDaAbertura_QuandoSessaoCrossDay()
     {
