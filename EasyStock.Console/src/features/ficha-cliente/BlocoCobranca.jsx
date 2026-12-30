@@ -195,10 +195,10 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape em qualquer campo cancela a baixa; o form é o único ancestral comum.
-    <form ref={formulario} className={css.baixaDivergente} onKeyDown={teclaDaBaixa} onSubmit={(evento) => {
+    <form className={css.baixaDivergente} onKeyDown={teclaDaBaixa} onSubmit={(evento) => {
       evento.preventDefault()
       return valido && !enviando ? registrar() : undefined
-    }}>
+    }} ref={formulario}>
       {/* #2232 (F6): tocar em "Marcar pago" abre a pergunta com o valor que vai ser lançado. */}
       <p className={css.perguntaDaBaixa}>{perguntaDaBaixa(centavos / 100, { sinal: aguardaSinalManual(pedido) })}</p>
       {baixaCancelaCobrancaOnline(pedido) && (
