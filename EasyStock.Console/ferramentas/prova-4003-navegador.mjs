@@ -87,6 +87,8 @@ const medirLinha = (page) => page.locator('[data-cabecalho-conversa] h2 small').
   const cs = getComputedStyle(el)
   return { altura: el.getBoundingClientRect().height, linha: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2 }
 })
+// Quem leva a reticência pode ser um pedaço da linha de apoio (#3437): vale o mesmo critério da dica (`Tooltip.jsx`).
+const comCorte = (linha) => linha.evaluate((el) => [el, ...el.querySelectorAll('*')].some((e) => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth))
 
 try {
   for (const largura of [1280, 1440, 1920]) {
@@ -122,9 +124,10 @@ try {
       const page = await abrir(largura)
       await abrirConversa(page, 'c-sem')
       assert.equal(await page.locator('[data-cabecalho-conversa] [data-veio-de]').count(), 0, 'caminho no cabecalho de conversa sem caminho')
-      const corte = await page.locator('[data-cabecalho-conversa] h2 small').evaluate((el) => ({ falta: el.scrollWidth - el.clientWidth, largura: el.clientWidth, titulo: el.parentElement.clientWidth }))
-      assert.ok(corte.falta <= 1, `linha de apoio curta cortada com espaco sobrando: ${JSON.stringify(corte)}`)
-      assert.ok(corte.largura >= corte.titulo - 1, `linha de apoio nao ocupa o titulo inteiro: ${JSON.stringify(corte)}`)
+      const linha = page.locator('[data-cabecalho-conversa] h2 small')
+      assert.equal(await comCorte(linha), false, 'linha de apoio curta cortada com espaco sobrando')
+      const largo = await linha.evaluate((el) => ({ largura: el.clientWidth, titulo: el.parentElement.clientWidth }))
+      assert.ok(largo.largura >= largo.titulo - 1, `linha de apoio nao ocupa o titulo inteiro: ${JSON.stringify(largo)}`)
       const m = await medirLinha(page)
       assert.ok(m.altura <= m.linha * 1.5, `h2 small com ${m.altura}px para linha de ${m.linha}px`)
     })
@@ -239,8 +242,6 @@ try {
     await linha.evaluate((el) => { el.style.maxWidth = '120px' })
     assert.equal(await linha.evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1), false, 'o motivo foi cortado')
   })
-  // Quem leva a reticência pode ser um pedaço da linha de apoio (#3437): vale o mesmo critério da dica (`Tooltip.jsx`).
-  const comCorte = (linha) => linha.evaluate((el) => [el, ...el.querySelectorAll('*')].some((e) => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth))
   await caso('K: dica de texto cortado: fechada fica fora do DOM, abre so com a linha cortada e some ao sair', async () => {
     const page = await abrir(1440)
     await abrirConversa(page, 'c-sem')
@@ -277,7 +278,7 @@ try {
     assert.match(soPrazo[0], /janela/i, `a dica do prazo explica a janela do canal: ${soPrazo[0]}`)
     await page.mouse.move(700, 500)
     await page.waitForTimeout(250)
-    // Mais estreita que o prazo, com o caminho em reticência: a dica de fora (a linha inteira) passaria a abrir junto com a de dentro.
+    // A linha acaba 6 px antes do fim do prazo e o caminho fica em reticência: a dica de fora (a linha inteira) passaria a abrir junto com a de dentro.
     await prazo.evaluate((p) => { const el = p.closest('small'); el.style.maxWidth = `${Math.round(p.getBoundingClientRect().right - el.getBoundingClientRect().left - 6)}px` })
     assert.ok(await comCorte(linha), 'a linha de apoio precisa estar cortada neste passo')
     await prazo.hover({ position: { x: 4, y: 4 } })
