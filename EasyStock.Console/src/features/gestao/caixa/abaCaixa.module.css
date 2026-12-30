@@ -133,8 +133,10 @@
 .corpoDiferenca { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); font-size: var(--t-apoio); }
 /* #2078 (B12): corpo do modal em grade; o aviso de devolução colava no rótulo do campo. */
 .corpoModal { display: grid; gap: var(--e-4); }
+.corpoModal:focus { outline: none; } /* recebe o foco só por código, depois do sim */
 /* #3862: na grade do modal o rótulo quebra linha (sem reticências) e o valor desce ao pé da célula, alinhado na linha. Só o modal. */
 .resumoModal div { justify-content: space-between; }
+.contaDoFechamento summary { width: fit-content; min-height: var(--toque); align-content: center; font-size: var(--t-apoio); cursor: pointer; }
 .resumoModal dt { white-space: normal; overflow: visible; text-overflow: clip; }
 /* #3862: o repasse do iFood é informação, não parte da grade: linha inteira, valor em corpo e tinta secundária. */
 .resumoPagoNoIfoodModal { margin: 0; }

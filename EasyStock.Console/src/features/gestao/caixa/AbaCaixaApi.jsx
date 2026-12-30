@@ -19,6 +19,7 @@ import { useFluxoDeCaixaApi } from '../../../aplicacao/useFluxoDeCaixaApi'
 import { FALHA_AO_FECHAR, relerParaFechar, useFechamentoDoCaixa } from '../../../aplicacao/fechamentoDoCaixa'
 import { useAviso } from '../../../componentes/Aviso'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
+import { useMidia } from '../../../hooks/useMidia'
 import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendentes'
 import {
   ROTULO_GAVETA_CONTADA_AGORA, avisoDaAberturaAConfirmar, diaMes, dicaDoSaldoInicial, gavetaDoFechamento, observacaoDaAbertura,
@@ -43,6 +44,7 @@ import { descricaoDoMovimento } from '../../../dominio/financeiro'
 import { Linha, Linhas } from '../../../componentes/Linhas'
 import { Secao } from '../../../componentes/Secao'
 import { TopoDaTela } from '../../../componentes/TopoDaTela'
+import { Explicacao } from '../../../componentes/Explicacao'
 import { PromptEstorno } from './PromptEstorno'
 import { ModalFecharCaixa } from './ModalFecharCaixa'
 import { valorDoResumo } from './ValorDoResumo'
@@ -50,6 +52,8 @@ import css from './abaCaixa.module.css'
 import cssPainel from './painelDoCaixa.module.css'
 
 const OPCOES_METODO = METODOS_CAIXA.map((id) => ({ valor: id, rotulo: nomeDoMetodoCaixa(id) }))
+
+const EXPLICACAO_DA_GAVETA = <Explicacao rotulo="O que entra na gaveta">Na gaveta é só dinheiro. Pix e cartão aparecem à parte. Suprimento é pôr troco; sangria é tirar dinheiro para guardar.</Explicacao>
 
 // #4124: o que a tela diz quando a ação de cada origem falha. A chave do lançamento vence em 2 minutos
 // (chaveDeEnvio.js): repetir depois pode duplicar, então a tela diz onde conferir em vez de prometer.
@@ -532,6 +536,7 @@ function FluxoDaSemana({ hoje, anteriores }) {
 export function AbaCaixaApi() {
   const { acoes } = useAcessoModulos()
   const podeGerenciar = acoes.gerenciarCaixa === true
+  const celular = useMidia('(max-width: 640px)')
   const { agora } = useAtendimento()
   const { fecharCaixa } = useAcoes()
   const caixa = useCaixaDoDiaApi({ fechamentos: 7 })
@@ -576,6 +581,7 @@ export function AbaCaixaApi() {
     <div className={`${css.painel} ${css.caixaApi}`}>
       {/* Os botões do topo ficam no lugar, parados, enquanto o dia não chega. */}
       <TopoDaTela>
+        {(!celular || podeGerenciar) && EXPLICACAO_DA_GAVETA}
         <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled />
         {podeGerenciar && <Botao variante="texto" icone="lock" disabled>Fechar o caixa</Botao>}
         <Botao variante="primario" icone="mais" disabled>Lançamento</Botao>
@@ -648,12 +654,12 @@ export function AbaCaixaApi() {
   }
   // #2078 (B12): cada tentativa começa sem o erro da anterior (o erro velho da API vencia o aviso
   // novo da releitura).
-  const confirmarFechamento = (contado) => {
+  const confirmarFechamento = (contado, esperadoVisto = gaveta.naGaveta) => {
     limparErro()
     setAvisoDoFechamento(null)
     return fechamento.confirmar({
       contado,
-      esperadoVisto: gaveta.naGaveta,
+      esperadoVisto,
       enviar: (fn) => executar(fn, 'fechamento'),
       gravar: (naGaveta, data) => fecharCaixa(agora, contado, naGaveta, undefined, data),
       aoNaoConferir: setAvisoDoFechamento,
@@ -665,6 +671,8 @@ export function AbaCaixaApi() {
   return (
     <div className={`${css.painel} ${css.caixaApi}`}>
       <TopoDaTela>
+        {/* #4133: no celular, duas ações além da principal viram menu. Sem o "Fechar o caixa", o "?" tiraria o Atualizar da barra. */}
+        {(!celular || (podeGerenciar && podeLancar)) && EXPLICACAO_DA_GAVETA}
         <BotaoIcone rotulo="Atualizar" icone="refresh-cw" disabled={acao.enviando} onClick={caixa.recarregar} />
         {/* #2512 (Q07): no caixa esquecido aberto o botão de fechar é o do alerta, um só na vista. */}
         {podeGerenciar && dia.aberto && !dia.fechado && !dia.esquecidoAberto && (

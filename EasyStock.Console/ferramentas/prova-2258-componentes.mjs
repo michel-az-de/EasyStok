@@ -29,17 +29,20 @@ caso('F4/T17: o Modal pergunta antes de descartar o que foi digitado', () => {
   const modal = ler('componentes/Modal.jsx')
   assert.match(modal, /confirmarDescarte = false/)
   assert.match(modal, /Sair sem salvar\?/)
-  assert.match(modal, />Continuar<\/Botao>/)
-  assert.match(modal, /variante="perigo"[\s\S]{0,120}>Sair<\/Botao>/)
+  // #4133: a pergunta é a `PerguntaNoRodape`; a opção segura tem o foco e o "sim" nasce como perigo.
+  assert.match(modal, /varianteDoSim = 'perigo'/)
+  assert.match(modal, /autoFocus onClick=\{aoVoltar\}>\{voltar\}<\/Botao>/)
+  assert.match(modal, /voltar="Continuar"/)
+  assert.match(modal, /confirmar="Sair"/)
   // Esc (evento cancel/close do <dialog>) e o × passam pela mesma pergunta.
   assert.match(modal, /if \(descarteRef\.current && !perguntandoRef\.current\) \{ abrirPergunta\(\)/)
   // banca a11y: "Continuar" devolve o foco ao campo que estava em edição.
-  assert.match(modal, /onClick=\{voltarAEdicao\}>Continuar</)
+  assert.match(modal, /voltar="Continuar" aoVoltar=\{voltarAEdicao\}/)
   assert.match(modal, /campo\?\.focus\(/)
 })
 
 caso('F4/T17: fechar caixa e lançar entrada/saída usam a pergunta', () => {
-  assert.match(ler('features/gestao/caixa/ModalFecharCaixa.jsx'), /confirmarDescarte=\{centavosContado != null\}/)
+  assert.match(ler('features/gestao/caixa/ModalFecharCaixa.jsx'), /confirmarDescarte=\{centavosContado != null && !pergunta\}/)
   assert.match(ler('features/gestao/caixa/AbaCaixaApi.jsx'), /confirmarDescarte=\{digitado\}/)
 })
 

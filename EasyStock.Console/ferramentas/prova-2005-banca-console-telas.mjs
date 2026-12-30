@@ -241,7 +241,7 @@ const botaoDe = (tela, texto) => {
 const clicarUltimo = (tela, texto) => {
   const botoes = descendentes(tela.recipiente).filter((no) => no.localName === 'button' && no.textContent.trim() === texto)
   assert.ok(botoes.length > 0, `botão "${texto}" não está na tela`)
-  flushSync(() => propsDe(botoes.at(-1)).onClick({ preventDefault() {} }))
+  flushSync(() => propsDe(botoes.at(-1)).onClick({ preventDefault() {}, detail: 1 }))
 }
 const clicar = (tela, texto) => { flushSync(() => propsDe(botaoDe(tela, texto)).onClick({ preventDefault() {} })) }
 const textoDe = (tela) => tela.recipiente.textContent.replaceAll(' ', ' ')
@@ -499,6 +499,9 @@ await confere('02. fechar o caixa relê o dia e, se entrou dinheiro enquanto ela
     assert.deepEqual(fechamentos, [], 'o esperado mudou: nada foi fechado com o de antes')
     assert.match(textoDe(tela), /O esperado na gaveta agora é R\$ 150,00/)
     clicarUltimo(tela, 'Fechar o caixa')
+    await esperar()
+    // #4133: a falta de R$ 50,00 pergunta antes de gravar.
+    clicarUltimo(tela, 'Fechar mesmo assim')
     await esperar()
     assert.equal(fechamentos.length, 1)
     assert.deepEqual([fechamentos[0][1], fechamentos[0][2]], [100, 150], 'contado e o esperado relido, não o da carga da manhã')

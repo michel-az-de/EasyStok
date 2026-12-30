@@ -40,6 +40,19 @@ export const LARGURAS_DO_MODAL = Object.freeze({ sm: 'var(--modal-sm)', md: 'var
 export const pedirFechamento = (evento) => evento.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
 const CAMPO = 'input, textarea, select, [contenteditable="true"]'
 
+// A pergunta que ocupa o lugar dos botões: "Sair sem salvar?" (#4071) e a ação sem volta que pede um segundo sim (#4133).
+// O duplo clique que abriu a pergunta não a responde: o "sim" nasce no lugar do botão que acabou de ser clicado.
+export function PerguntaNoRodape({ titulo, detalhe, className, voltar, confirmar, aoVoltar, aoConfirmar, varianteDoSim = 'perigo' }) {
+  return (
+    <div className={[css.pergunta, className].filter(Boolean).join(' ')} role="alert">
+      <p className={detalhe ? css.perguntaLonga : undefined}>{titulo}{detalhe && <span>{detalhe}</span>}</p>
+      {/* eslint-disable-next-line jsx-a11y/no-autofocus -- o foco vai para a opção que não perde nada */}
+      <Botao variante="secundario" autoFocus onClick={aoVoltar}>{voltar}</Botao>
+      <Botao variante={varianteDoSim} onClick={(evento) => { if (evento.detail <= 1) aoConfirmar() }}>{confirmar}</Botao>
+    </div>
+  )
+}
+
 // #3556: `voltarFecha` (a `ligarVoltarDaJanela`, passada por quem usa: componente não importa de aplicacao) dá à janela uma entrada no histórico, e o Voltar do navegador faz o que o Esc faz. Com outra
 //   janela por cima, fecha só a de cima. A janela que fica liga de novo no mesmo popstate (a ligação anterior se gastou).
 //
@@ -220,12 +233,8 @@ export function Modal({
         <div className={css.pe}>
           {rodape && <div className={`${css.rodape} ${perguntaValida ? css.encoberto : ''}`}>{rodape}</div>}
           {perguntaValida && (
-            <div className={css.pergunta} role="alert">
-              <p>Sair sem salvar?</p>
-              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- o foco vai para a opção que não perde nada */}
-              <Botao variante="secundario" autoFocus onClick={voltarAEdicao}>Continuar</Botao>
-              <Botao variante="perigo" onClick={() => { setPerguntando(false); aoFechar?.() }}>Sair</Botao>
-            </div>
+            <PerguntaNoRodape titulo="Sair sem salvar?" voltar="Continuar" aoVoltar={voltarAEdicao}
+              confirmar="Sair" aoConfirmar={() => { setPerguntando(false); aoFechar?.() }} />
           )}
         </div>
       )}

@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { encerrar, ITENS_DO_PEDIDO, escolherSemItens, pagoAgoraDebito, conferir, trava, abrir, aberta, somarLasanha, reabrirAna, CLIENTES, PEDIDOS, PRINTS } from './apoio-3537-formulario.mjs'
 
 const posts = (a) => a.mock.escritas.filter((e) => /^POST .*conv-cli-0\/pedido$/.test(e)).length
-const SEM_CONFIRMACAO = /pode já ter virado pedido/
+const SEM_CONFIRMACAO = /Não deu para saber se o pedido foi registrado/
 
 // Registrar sem confirmação; o pedido aparece em andamento e depois é entregue: a montagem volta.
 async function registrarSemConfirmacaoEVoltar() {
@@ -19,7 +19,7 @@ async function registrarSemConfirmacaoEVoltar() {
   const receber = await pagoAgoraDebito(ana, a)
   a.mock.respostaPerdida = true; a.mock.falharLerPedido = true
   await receber.click()
-  await a.page.getByText(/Não foi possível confirmar se o pedido foi criado/).first().waitFor({ timeout: 15000 })
+  await a.page.getByText(SEM_CONFIRMACAO).first().waitFor({ timeout: 15000 })
   a.mock.emAndamento = true; a.mock.itensDoPedido = ITENS_DO_PEDIDO; a.mock.falharLerPedido = false
   await a.page.getByRole('button', { name: 'Abrir o pedido em andamento' }).waitFor({ timeout: 40000 })
   a.mock.status = 'entregue'
