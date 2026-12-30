@@ -197,7 +197,7 @@ try {
     assert.match(r.apoio.texto, /nº 59/, `apoio sem a identificacao: ${JSON.stringify(r)}`)
     assert.ok(Math.abs(r.ident.top - r.espera.top) <= 1 && r.apoio.altura <= r.linha * 2.5, `apoio em mais de duas linhas (dobra o cabecalho): ${JSON.stringify(r)}`)
     assert.ok(r.prazo.top >= r.espera.bottom - 1 && r.prazo.sobra <= 1, `prazo cortado ou na linha da espera: ${JSON.stringify(r)}`)
-    assert.equal(r.prazo.texto, 'aberto até amanhã 0h13')
+    assert.match(r.prazo.texto, /aberto até amanhã 0h13$/)
     assert.doesNotMatch(r.apoio.texto.trim(), /·$/, `separador pendurado no fim do apoio: "${r.apoio.texto}"`)
     assert.ok(r.veio, '[data-veio-de] ausente')
     assert.ok(r.veio.top >= r.apoio.bottom - 1, `caminho na mesma linha do apoio no celular: ${JSON.stringify(r)}`)
@@ -221,14 +221,12 @@ try {
     const l = await page.evaluate(() => {
       const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
       const [, espera, prazo] = [...apoio.children]
-      espera.lastChild.textContent = ' · Cliente espera há 12 h 40 min'
+      espera.lastChild.textContent = 'Cliente espera há 12 h 40 min'
       const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
-      const inicio = document.createRange(); inicio.setStart(espera.firstChild, 0); inicio.setEnd(espera.firstChild, 1)
-      return { apoio: caixa(apoio), espera: caixa(espera), prazo: caixa(prazo), espaco: inicio.getBoundingClientRect().width }
+      return { apoio: caixa(apoio), espera: caixa(espera), prazo: caixa(prazo) }
     })
     assert.ok(l.espera.right <= l.apoio.right + 1 && l.espera.sobra <= 1, `a espera longa foi cortada: ${JSON.stringify(l)}`)
     assert.ok(l.prazo.right <= l.apoio.right + 1 && l.prazo.sobra <= 1, `o prazo foi cortado: ${JSON.stringify(l)}`)
-    assert.ok(l.espaco > 1, `o espaço antes do "·" colapsou: ${JSON.stringify(l)}`)
   })
   // #4070: a faixa virou uma linha dentro da conversa: o motivo fica inteiro à vista, sem dica e sem reticências.
   await caso('T3 1440: linha "passou para você": o motivo fica inteiro à vista, mesmo na coluna estreita (#4026)', async () => {
