@@ -17,7 +17,10 @@ public class ArredondamentoDeDinheiroTemUmDonoTests
         "EasyStock.Application",
         "EasyStock.Infra.Postgre",
         "EasyStock.Infra.Async",
+        "EasyStock.Infra.Integrations",
+        "EasyStock.Infra.Notifications",
         "EasyStock.Api",
+        "EasyStock.Worker",
     };
 
     private const string Dono = "EasyStock.Domain/ValueObjects/Dinheiro.cs";
@@ -44,6 +47,7 @@ public class ArredondamentoDeDinheiroTemUmDonoTests
         ["EasyStock.Infra.Postgre/Repositories/EstoqueAnalyticsQueries.cs"] = (2, "quantidade por dia ou média de quantidade"),
         ["EasyStock.Infra.Postgre/Repositories/PedidoFornecedorRepository.cs"] = (2, "frequência de compra e prazo em dias"),
         ["EasyStock.Infra.Postgre/Repositories/ReceitaAnalyticsQueries.cs"] = (2, "percentual"),
+        ["EasyStock.Infra.Integrations/Geocoding/PhotonSugestaoEnderecoClient.cs"] = (2, "coordenada"),
         ["EasyStock.Api/Mobile/Services/LegacySnapshotImportService.cs"] = (1, "área que sai na #3710"),
         ["EasyStock.Api/Mobile/Services/Linkers/OrderLinker.Ajuste.cs"] = (1, "área que sai na #3710"),
     };
@@ -72,9 +76,9 @@ public class ArredondamentoDeDinheiroTemUmDonoTests
             "dinheiro se arredonda por Dinheiro.Arredondar; o que não é dinheiro ou vai para o SQL entra na lista com o motivo");
     }
 
-    /// <summary>Conta as chamadas cujo segundo argumento é o literal 2, mesmo com parênteses ou quebra de linha.</summary>
+    /// <summary>Conta as chamadas cujo segundo argumento é o literal 2, com ou sem nome, mesmo com parênteses ou quebra de linha.</summary>
     private static int ContarDuasCasas(string codigo) =>
-        Chamada.Matches(codigo).Count(m => SegundoArgumento(codigo, m.Index + m.Length) == "2");
+        Chamada.Matches(codigo).Count(m => SegundoArgumento(codigo, m.Index + m.Length) is "2" or "decimals: 2" or "digits: 2");
 
     private static string? SegundoArgumento(string codigo, int inicio)
     {

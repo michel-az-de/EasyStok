@@ -291,7 +291,7 @@ public sealed partial class OrderLinker(
                 // ter sido ligado ao ERP so agora (nasceu no mesmo envio); a baixa que nao pode sair no
                 // envio sai aqui, em qualquer status que ja desconta. Pedido que o ERP nao acompanhou (cancelado
                 // no meio do envio) nao baixa de novo o que o cancelamento estornou (#3836).
-                if (!nasceuNoErp && erpAcompanhou && SyncMutationDispatcher.StatusDescontaEstoque((mobileO.Status ?? "").ToLowerInvariant()))
+                if (!nasceuNoErp && erpAcompanhou && SyncMutationDispatcher.StatusDescontaEstoque(mobileO.Status))
                     await EnsureStockSaidaAsync(mobileO);
             }
             catch (Exception ex)

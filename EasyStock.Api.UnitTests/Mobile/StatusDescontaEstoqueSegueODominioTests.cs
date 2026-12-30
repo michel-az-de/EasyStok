@@ -15,6 +15,12 @@ public class StatusDescontaEstoqueSegueODominioTests
     }
 
     [Theory]
+    [InlineData("Pronto ")]
+    [InlineData("ENTREGUE")]
+    public void Maiuscula_e_espaco_nao_mudam_a_resposta(string status)
+        => SyncMutationDispatcher.StatusDescontaEstoque(status).Should().BeTrue();
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
