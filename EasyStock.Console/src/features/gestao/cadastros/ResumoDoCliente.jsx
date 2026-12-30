@@ -13,6 +13,7 @@ import { quadroDoCliente } from '../../../dominio/fichaCliente'
 import { falhaDeEscrita, falhaDeLeitura, saidaDaFalha } from '../../../dominio/falha'
 import { avisoDeCelularBr } from '../../../dominio/validacaoDoCadastro'
 import { mesPorExtenso } from '../../../dominio/formato'
+import { AvisoDeFalha } from './AvisoDeFalha'
 import css from './cadastros.module.css'
 import perfil from './perfilDoCliente.module.css'
 
@@ -20,7 +21,7 @@ import perfil from './perfilDoCliente.module.css'
 // números (com as palavras da Ficha do Atendimento) e os dados de contato. O formulário fica atrás de
 // "Editar dados"; quem abre a ficha quer ver a pessoa antes de mexer nela. Foto e PDF, que só existiam no
 // modal do Atendimento, são daqui: valem em Cadastros, no Buscar na Casa e no Atendimento.
-export function ResumoDoCliente({ dados, relacionamento, carregando, editando, aoEditar, aoMudarFoto }) {
+export function ResumoDoCliente({ dados, relacionamento, carregando, erroDasCompras, aoReler, editando, aoEditar, aoMudarFoto }) {
   // Com o relacionamento lido, a foto é a dele: removida lá, não volta pela cópia do cadastro.
   const fotoUrl = relacionamento ? relacionamento.fotoUrl ?? null : dados.fotoUrl ?? dados.detalhe?.fotoUrl ?? null
   const foto = useFotoCliente(fotoUrl)
@@ -76,13 +77,14 @@ export function ResumoDoCliente({ dados, relacionamento, carregando, editando, a
     </div>
     {(erro || foto.erro) && <p role="alert" className={css.erro}>{erro || foto.erro}</p>}
     {carregando && <p role="status" className={css.legenda}>Carregando os números do cliente…</p>}
+    {erroDasCompras && !carregando && <AvisoDeFalha oQue="As compras não carregaram." erro={erroDasCompras} aoRepetir={aoReler} />}
     {quadro.length > 0 && <dl className={`${css.quadroCliente} ${perfil.quadro}`} aria-label="Números do cliente">
       {/* #3387: o total comprado é o número grande do cartão; compras e ticket ficam lado a lado abaixo dele. */}
       {quadro.map(n => <div key={n.rotulo} data-destaque={n.rotulo === 'total comprado' || undefined}><dt>{n.rotulo}</dt><dd>{n.valor}</dd></div>)}
     </dl>}
     {!editando && <dl className={`${css.contatoCliente} ${perfil.contatos}`} aria-label="Dados de contato">
       {dadosDeContato(dados).map(d => <div key={d.rotulo}><dt>{d.rotulo}</dt><dd className={d.valor ? undefined : css.naoInformado}>{d.valor ?? 'Não informado'}</dd>
-        {d.rotulo === 'Telefone' && avisoDoTelefone && <dd className={perfil.selo}><Pilula tom="aviso" fina titulo={avisoDoTelefone}>Não abre pedido</Pilula></dd>}
+        {d.rotulo === 'Telefone' && avisoDoTelefone && <dd className={perfil.selo}><Pilula tom="aviso" fina titulo={avisoDoTelefone}>Sem celular para pedido</Pilula></dd>}
       </div>)}
     </dl>}
     {!editando && avisoDoTelefone && <p className={css.legenda}>{avisoDoTelefone}</p>}

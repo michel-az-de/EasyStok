@@ -44,7 +44,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
   const doSelo = useCadastroComSelo(visto)
   const temSelo = doSelo && (doSelo.ehCliente !== undefined || doSelo.orderCount !== undefined)
   return (
-    <section className={css.cliente} aria-label="Cliente do pedido">
+    <section className={css.cliente} aria-label="Cliente do pedido" data-sem-cliente={(semCliente && !semCelular) || undefined}>
       <div className={css.busca}>
         <BuscaComSugestoes autoFocus={focarCombo} rotulo="Buscar cliente" placeholder="Nome, telefone ou documento" valor={termo} aoMudar={digitar}
           opcoes={busca.opcoes} carregando={busca.carregando} aoEscolher={escolher} />
@@ -55,7 +55,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
         {semCelular && (
           <div className={css.semCelular}>
             <p className={css.apoio} role="status">{nomeExibido(semCelular)} está sem celular no cadastro.</p>
-            {campoDoCelular(semCelular.id, novoPedido)}
+            {campoDoCelular(semCelular, novoPedido)}
           </div>
         )}
         {novoPedido.falha && <div ref={novoPedido.refDoErro} tabIndex={-1} className={css.falhou} role="alert">
@@ -63,6 +63,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
           {novoPedido.repetir && <Botao onClick={novoPedido.repetir}>Tentar de novo</Botao>}
         </div>}
       </div>
+      {semCliente && !semCelular && !novoPedido.abrindo && !novoPedido.falha && <p className={css.semEscolha}>Escolha o cliente para preencher o cadastro e o endereço.</p>}
       {/* #3537 F10: sem cliente o cadastro e o endereço aparecem, desabilitados; o motivo é um só, ao lado do combo. */}
       <div className={css.dados}>
         {cadastro.erro && <FalhaDeLeitura oQue="O cadastro do cliente não carregou." erro={cadastro.falha} repetir={cadastro.recarregar} />}

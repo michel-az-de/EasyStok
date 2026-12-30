@@ -20,9 +20,9 @@
 
 /* --- Ritmo por hora -------------------------------------------------------------------------------- */
 .ritmo, .tipos { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
-.ritmo { --altura: clamp(132px, 16cqi, 196px); display: flex; align-items: stretch; gap: 4px; min-width: 0; }
+.ritmo { --altura: clamp(132px, 16cqi, 196px); position: relative; display: flex; align-items: stretch; gap: 4px; min-width: 0; }
 .coluna {
-  position: relative; flex: 1 1 0; min-width: 0; display: grid; grid-template-rows: var(--altura) auto; gap: var(--e-1);
+  flex: 1 1 0; min-width: 0; display: grid; grid-template-rows: var(--altura) auto; gap: var(--e-1);
   padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
 }
 .coluna:disabled { cursor: default; }
@@ -44,19 +44,16 @@
 .coluna[aria-pressed='true'] .barra { background: var(--marca); }
 .coluna[aria-pressed='true'] .hora { color: var(--tinta); font-weight: 700; }
 .ritmo:has([aria-pressed='true']) .coluna:not([aria-pressed='true']) .barra { opacity: .45; }
-/* Dica da barra: aparece ao passar o mouse ou focar, acima da barra, sem sair da área do gráfico. */
+/* Dica da barra: aparece ao passar o mouse ou focar, acima da barra. Anda com a coluna, da ponta esquerda à direita do gráfico,
+   e por isso não sai dele com nenhum número de horas (#4133). */
 .dica {
-  position: absolute; left: 50%; bottom: calc(100% - var(--altura) + 8px); z-index: 2; translate: -50% 4px;
+  position: absolute; left: calc(var(--lugar) * 100%); bottom: calc(100% - var(--altura) + 8px); z-index: 2; translate: calc(var(--lugar) * -100%) 4px;
   width: max-content; max-width: 220px; padding: var(--e-1) var(--e-2); border-radius: var(--r-1);
   background: var(--tinta); color: var(--papel); font-size: var(--t-micro); line-height: var(--lh-compacto); text-align: left;
   font-variant-numeric: tabular-nums; box-shadow: var(--sombra-media); pointer-events: none;
   opacity: 0; transition: opacity var(--dur-curta) var(--ease-padrao), translate var(--dur-curta) var(--ease-saida);
 }
-.coluna:first-child .dica, .coluna:nth-child(2) .dica { left: 0; translate: 0 4px; }
-.coluna:last-child .dica, .coluna:nth-last-child(2) .dica { left: auto; right: 0; translate: 0 4px; }
-.coluna:hover .dica, .coluna:focus-visible .dica { opacity: 1; translate: -50% 0; }
-.coluna:first-child:hover .dica, .coluna:first-child:focus-visible .dica, .coluna:nth-child(2):hover .dica, .coluna:nth-child(2):focus-visible .dica,
-.coluna:last-child:hover .dica, .coluna:last-child:focus-visible .dica, .coluna:nth-last-child(2):hover .dica, .coluna:nth-last-child(2):focus-visible .dica { translate: 0 0; }
+.coluna:hover .dica, .coluna:focus-visible .dica { opacity: 1; translate: calc(var(--lugar) * -100%) 0; }
 .chaveBarra, .chaveMedia, .chaveEntrou, .chaveSaiu { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
 .chaveBarra, .chaveEntrou { background: var(--sucesso); }
 .chaveSaiu { background: var(--erro); margin-left: var(--e-2); }

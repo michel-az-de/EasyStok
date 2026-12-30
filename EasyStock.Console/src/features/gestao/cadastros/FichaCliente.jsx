@@ -212,7 +212,7 @@ export function FichaCliente({ cliente, detalhe, contexto, podeEditar, relaciona
       {telefones.length === 0 ? <Vazio variante="linha" titulo="Nenhum telefone extra." />
         : <ul className={css.itensFicha}>{telefones.map(t => { const numero = telefoneNaTela(t.numero) || t.numero; return <li key={t.id}>
           <span><strong>{numero}</strong></span>
-          <span className={css.acoes}>{t.principal && <Pilula fina>Principal</Pilula>}{t.principal && avisoDeCelularBr(t.numero) && <Pilula tom="aviso" fina>Não abre pedido</Pilula>}{t.whatsapp && <Pilula fina>WhatsApp</Pilula>}{podeEditar && t.removivel && <Botao variante="texto" aria-label={`Remover telefone ${numero}`} onClick={() => abrir('removerTelefone', t)}>Remover</Botao>}</span>
+          <span className={css.acoes}>{t.principal && <Pilula fina>Principal</Pilula>}{t.principal && avisoDeCelularBr(t.numero) && <Pilula tom="aviso" fina>Sem celular para pedido</Pilula>}{t.whatsapp && <Pilula fina>WhatsApp</Pilula>}{podeEditar && t.removivel && <Botao variante="texto" aria-label={`Remover telefone ${numero}`} onClick={() => abrir('removerTelefone', t)}>Remover</Botao>}</span>
         </li> })}</ul>}
       {telefones.some(t => t.principal) && <p className={css.legenda}>O telefone principal identifica a pessoa no Atendimento e não sai por esta lista.</p>}
       {/* #3155: o principal que o Novo pedido recusa (fixo, de outro país) ganha selo e a frase do motivo. */}

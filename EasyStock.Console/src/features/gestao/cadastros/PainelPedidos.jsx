@@ -102,7 +102,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
     const controle = new AbortController(); leitura.current?.abort(); leitura.current = controle
     try {
       const dados = await obterPedido(item.id, contexto, controle.signal)
-      if (!controle.signal.aborted) mostrar(dados)
+      if (!controle.signal.aborted) mostrar({ ...dados, atrasado: item.atrasado })
     } catch (e) { if (!controle.signal.aborted) falhar({ item, falha: e }) }
     finally { if (!controle.signal.aborted) abrir(null) }
   }
@@ -120,8 +120,13 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
       avisar(resposta?.avisos?.[0] ?? null)
       if (!resposta?.avisos?.[0]) confirmarNaTela({ texto: 'Pedido cancelado.', tom: 'sucesso' })
     } catch (e) {
-      cancelar({ ...cancelando, ocupado: false, erro: falhaDeEscrita('O pedido não foi cancelado.', e, { fica: CONTINUA_AQUI, onde: 'na lista' }) })
-      if (semConfirmacao(e)) consulta.recarregar()
+      // #4133: sem resposta ele pode já estar cancelado; a saída segura é abrir o pedido, não "manter".
+      const duvida = semConfirmacao(e)
+      const texto = duvida
+        ? [e.codigo === 'SEM_CONEXAO' && e.message, 'Não deu para saber se o pedido foi cancelado. Veja a situação dele antes de tentar de novo.'].filter(Boolean).join(' ')
+        : falhaDeEscrita('O pedido não foi cancelado.', e, { fica: CONTINUA_AQUI })
+      cancelar({ ...cancelando, ocupado: false, duvida, erro: texto })
+      if (duvida) consulta.recarregar()
     }
   }
 
@@ -193,7 +198,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
               const motivoSemCancelar = semCancelar(item)
               return <tr key={item.id} className={`${base.clicavel} ${item.id === consulta.novoId ? css.linhaNova : ''}`.trim()} onClick={(e) => { if (e.currentTarget.contains(e.target) && !e.target.closest('button, a')) verPedido(item) }}>
                 {/* O menu abre num portal: o clique nele sobe pela árvore do React até aqui, mas não está dentro da linha. */}
-                <td><strong>{numeroDoPedido(item)}</strong><small>{[item.criadoEm && horaCurta(item.criadoEm), canal].filter(Boolean).join(' · ')}</small>
+                <td><strong>{numeroDoPedido(item)}</strong><small>{[item.criadoEm && horaCurta(item.criadoEm), canal !== 'Painel' && canal].filter(Boolean).join(' · ')}</small>
                   <span className={css.soCelular}><small className={css.cliente}>{nome}{seloDaCompra}</small><small className={css.situacao}>{situacaoNaLinha}{celular && tempo}{atrasado}</small><small>Entrega: {quandoEntregar(item)}</small></span></td>
                 <td><span className={css.cliente}><span>{nome}</span>{seloDaCompra}</span>{(telefone || item.clienteApt) && <small>{[telefone, complementoNaTela(item.clienteApt)].filter(Boolean).join(' · ')}</small>}</td>
                 <td>{itens ? <span className={css.itensDaLinha} title={itens.texto}><span>{itens.texto}</span>{itens.resto && <span className={`${base.selo} ${css.restoDosItens}`}>{itens.resto}</span>}</span> : <small>Sem itens</small>}</td>
@@ -222,7 +227,8 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
       aoFechar={cancelando.ocupado ? undefined : () => cancelar(null)} segurarFechamento={cancelando.ocupado}
       rodape={<>
         <Botao variante="perigo" disabled={cancelando.ocupado || !motivoDoCancelamentoValido(cancelando.motivo)} motivo={cancelando.ocupado ? 'Cancelando…' : 'Informe o motivo (3 a 500 caracteres)'} onClick={confirmarCancelamento}>{cancelando.ocupado ? 'Cancelando…' : 'Cancelar pedido'}</Botao>
-        <Botao disabled={cancelando.ocupado} onClick={() => cancelar(null)}>Manter pedido</Botao>
+        {cancelando.duvida ? <Botao disabled={cancelando.ocupado} onClick={() => { cancelar(null); verPedido(cancelando.item) }}>Ver o pedido</Botao>
+          : <Botao disabled={cancelando.ocupado} onClick={() => cancelar(null)}>Manter pedido</Botao>}
       </>}>
       {cancelando.erro && <p className={base.erro} role="alert">{cancelando.erro}</p>}
       <CampoTexto rotulo="Motivo do cancelamento" limite={MOTIVO_CANCELAMENTO_MAXIMO} value={cancelando.motivo} onChange={(e) => cancelar({ ...cancelando, motivo: e.target.value })} />

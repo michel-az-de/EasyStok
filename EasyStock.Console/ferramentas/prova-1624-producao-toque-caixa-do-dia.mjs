@@ -44,6 +44,7 @@ const hooks = {
     return atual.valores[i].valor
   },
   useCallback: (fn, deps) => hooks.useMemo(() => fn, deps),
+  useImperativeHandle(ref, criar) { if (ref) ref.current = criar() },
   useEffect(fn, deps) {
     const atual = host, i = atual.i++, antes = atual.valores[i]
     if (antes && deps && !deps.some((d, j) => !Object.is(d, antes.deps[j]))) return
@@ -60,7 +61,7 @@ const inline = (source) => ({ format: 'module', shortCircuit: true, source })
 
 registerHooks({
   resolve(especificador, contexto, proximo) {
-    if (especificador === 'react') return { url: `data:text/javascript,export const {useState,useRef,useId,useMemo,useCallback,useEffect}=${DE_FORA}.hooks`, shortCircuit: true }
+    if (especificador === 'react') return { url: `data:text/javascript,export const {useState,useRef,useId,useMemo,useCallback,useEffect,useImperativeHandle}=${DE_FORA}.hooks`, shortCircuit: true }
     if (especificador === 'react/jsx-runtime') return { url: 'data:text/javascript,export const jsx=(type,props,key)=>({type,props,key});export const jsxs=jsx;export const Fragment="fragment"', shortCircuit: true }
     if (especificador.startsWith('.') && !/\.[a-z]+$/i.test(especificador)) {
       for (const ext of ['.js', '.jsx']) { try { return proximo(especificador + ext, contexto) } catch { /* próxima extensão */ } }
@@ -77,7 +78,7 @@ registerHooks({
     if (url.endsWith('.css')) return inline('export default new Proxy({},{get:(_,p)=>String(p)})')
     if (url.endsWith('.json')) return inline('export default ' + readFileSync(new URL(url), 'utf8'))
     // Componente de fora das telas (Botao, Chip, CampoTexto) vira o próprio nome: aparece na árvore sem rodar.
-    if (url.endsWith('/componentes/Aviso.jsx')) return { format: 'module', shortCircuit: true, source: "export const useAviso=()=>({mostrar(){},dispensar(){}})" }
+    if (url.endsWith('/componentes/Aviso.jsx')) return { format: 'module', shortCircuit: true, source: "export const useAviso=()=>({mostrar(a){(globalThis.avisosDaTela??=[]).push(a.texto)},dispensar(){}})" }
     if (url.endsWith('.jsx')) {
       const nomes = [...readFileSync(new URL(url), 'utf8').matchAll(/export (?:function|const) (\w+)/g)].map((m) => m[1])
       return inline(nomes.map((n) => `export const ${n}='${n}'`).join('\n'))
@@ -1131,7 +1132,12 @@ await confere('#2078 B12: sem conexão no fechamento não culpa o valor e a nova
   await doTipo(t.arvore, 'Botao').find((b) => texto(b) === 'Fechar o caixa').props.onClick()
   const modal = () => doTipo(t.renderizar(), 'Modal')[0]
   const alerta = () => andar(modal(), (n) => n.props?.role === 'alert').map(limpo).join(' | ')
-  const confirmar = () => doTipo(modal().props.rodape, 'Botao').find((b) => texto(b) === 'Fechar o caixa').props.onClick()
+  // #4133: com diferença grande o rodapé pergunta antes de gravar, e a prova responde que sim.
+  const confirmar = async () => {
+    await doTipo(modal().props.rodape, 'Botao').find((b) => texto(b) === 'Fechar o caixa').props.onClick()
+    await modal().props.rodape.props.aoConfirmar?.()
+    await t.assentar()
+  }
   andar(modal(), (n) => n.type === 'CampoReais')[0].props.aoMudar(26210)
   await confirmar()
   assert.equal(fechamentos, 1)
@@ -1141,11 +1147,14 @@ await confere('#2078 B12: sem conexão no fechamento não culpa o valor e a nova
   c.recarregar = async () => null
   await confirmar()
   assert.equal(alerta(), 'Não deu para conferir o caixa agora. Tente de novo antes de fechar.')
-  // Ela tenta de novo e o fechamento sem resposta tinha gravado: a releitura vê o dia fechado e o modal diz (#4134).
-  c.recarregar = async () => { c.dia = fechadoAgora; return fechadoAgora }
+  // Ela tenta de novo e o fechamento sem resposta tinha gravado: a releitura vê o dia fechado com a contagem dela,
+  // e a janela sai com o aviso, sem mandar fechar de novo nem dizer que não gravou (#4134).
+  const gravado = { ...fechadoAgora, fechamento: { ...fechadoAgora.fechamento, valorContado: 262.1 } }
+  c.recarregar = async () => { c.dia = gravado; return gravado }
   await confirmar()
   assert.equal(fechamentos, 1, 'não manda fechar de novo')
-  assert.match(alerta(), /^O caixa de \d\d\/\d\d já foi fechado( às \d\d:\d\d)?\. A sua contagem não foi gravada\.$/)
+  assert.equal(modal(), undefined, 'a janela sai')
+  assert.match(globalThis.avisosDaTela?.at(-1) ?? '', /fechado com R\$\s262,10 na gaveta\.$/)
 })
 
 await confere('#2078 B12: recusa da API diz que o caixa não fechou, sem culpar o valor; esperado que mudou aparece uma vez', async () => {
@@ -1158,7 +1167,12 @@ await confere('#2078 B12: recusa da API diz que o caixa não fechou, sem culpar 
   await doTipo(t.arvore, 'Botao').find((b) => texto(b) === 'Fechar o caixa').props.onClick()
   const modal = () => doTipo(t.renderizar(), 'Modal')[0]
   const alerta = () => andar(modal(), (n) => n.props?.role === 'alert').map(limpo).join(' | ')
-  const confirmar = () => doTipo(modal().props.rodape, 'Botao').find((b) => texto(b) === 'Fechar o caixa').props.onClick()
+  // #4133: com diferença grande o rodapé pergunta antes de gravar, e a prova responde que sim.
+  const confirmar = async () => {
+    await doTipo(modal().props.rodape, 'Botao').find((b) => texto(b) === 'Fechar o caixa').props.onClick()
+    await modal().props.rodape.props.aoConfirmar?.()
+    await t.assentar()
+  }
   andar(modal(), (n) => n.type === 'CampoReais')[0].props.aoMudar(26210)
   await confirmar()
   assert.equal(alerta(), 'O caixa não foi fechado. O caixa de hoje já foi fechado. O que você digitou continua aqui.')

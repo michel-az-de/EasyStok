@@ -9,12 +9,17 @@ const INTERNO = { status: 500, json: { error: { code: 'INTERNAL_ERROR', message:
 const recusado = (message) => ({ status: 400, json: { error: { code: 'VALIDATION_ERROR', message } } })
 const GENERICA = /Erro interno|Não deu certo|CorrelationId/
 
+// O teto do rodar-provas.mjs é de 180 s por arquivo: P15, P18 e P19 rodam na prova-4124-novo-pedido-busca-navegador.mjs, noutro processo.
+const PARTES = { registrar: /^P0[67] /, busca: /^P1[589] / }
+const PARTE = process.env.PARTE_4124 ?? 'registrar'
 async function caso(nome, largura, fn, opcoes = {}) {
+  assert.equal(Object.values(PARTES).filter((parte) => parte.test(nome)).length, 1, `${nome}: cada caso roda em uma parte, e só uma`)
+  if (!PARTES[PARTE].test(nome)) return
   const a = await abrir({ viewport: { width: largura, height: largura < 700 ? 844 : 900 }, ...opcoes })
   try { await fn(a); console.log(`ok    ${largura} ${nome}`) } catch (e) {
     const motivo = e.message.split('\n').filter(Boolean).slice(0, 5).join(' | ').slice(0, 420)
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${motivo}`)
-    await a.page.screenshot({ path: `${PRINTS}/4124-novo-pedido-${falhas.length}.png` }).catch(() => {})
+    await a.page.screenshot({ path: `${PRINTS}/4124-novo-pedido-${PARTE}-${falhas.length}.png` }).catch(() => {})
   } finally { await a.contexto.close() }
 }
 // `erro` é a resposta da vez; sem ela, a rota do apoio responde.

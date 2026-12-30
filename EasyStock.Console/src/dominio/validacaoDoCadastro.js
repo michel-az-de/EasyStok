@@ -1,7 +1,7 @@
 // #2258 (auditoria de UX, T12, T14 e T16): regras do cadastro rápido do cliente, uma mensagem por
 // campo, para a tela mostrar o erro no próprio campo em vez de deixar o botão mudo.
 
-import { LIMITE_DO_NOME_DO_CLIENTE, partesDoTelefone } from './cadastros.js'
+import { LIMITE_DO_NOME_DO_CLIENTE, partesDoTelefone, semZeroNemDdi } from './cadastros.js'
 import { soDigitos } from './formato.js'
 
 // #2734 (A11): o mesmo limite (e a mesma frase) de Cadastros: a coluna do servidor tem 150.
@@ -41,10 +41,10 @@ export function erroDoTelefone(telefone, { aceitaDeFora = false } = {}) {
 // (Anatel). Todo número que não casa (fixo, 0800, de outro país, "12" gravado antes da regra) avisa sem bloquear; quem
 // mostra o aviso decide quando (o editor, só depois de sair do campo e sem erro por cima).
 export const CELULAR_BR = /^[1-9][0-9]9[6-9]\d{7}$/
-export const AVISO_NAO_CELULAR = 'Este número não abre pedido. Cadastre um celular do Brasil com DDD.'
+export const AVISO_NAO_CELULAR = 'O pedido vai pelo WhatsApp. Para abrir um, cadastre um celular do Brasil com DDD.'
 export function avisoDeCelularBr(telefone) {
-  const { digitos, deFora, nacional } = partesDoTelefone(telefone)
-  return !digitos.length || (!deFora && CELULAR_BR.test(nacional)) ? null : AVISO_NAO_CELULAR
+  const { digitos, deFora } = partesDoTelefone(telefone)
+  return !digitos.length || (!deFora && CELULAR_BR.test(semZeroNemDdi(digitos))) ? null : AVISO_NAO_CELULAR
 }
 
 // O CEP é opcional; preenchido, tem 8 dígitos.

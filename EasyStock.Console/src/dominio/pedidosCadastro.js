@@ -76,7 +76,9 @@ const CANAIS = {
   web: 'Painel',
   console: 'Painel',
   storefront: 'Site',
+  'storefront-guest': 'Site',
   mobile: 'Aplicativo',
+  'mobile-import': 'Aplicativo',
   kds: 'Cozinha',
   producao: 'Produção',
   whatsapp: 'WhatsApp',
@@ -134,7 +136,9 @@ export const ENTREGAS_PEDIDO = [
 // #3457: o Radar do Início leva a um recorte da lista pelo terceiro segmento da rota,
 // `#/m/cadastros/pedidos/abertos-de-dias-anteriores`. O roteador lê só módulo e tela; a lista lê o resto. A data não
 // vai na URL: "ontem" é recalculado na hora, e o link guardado não envelhece.
+// #4133: "Ver em Pedidos", depois de um registro sem resposta, abre sem os filtros que sobraram: eles esconderiam o pedido.
 const RECORTES_PEDIDO = {
+  'mais-recentes': { busca: '', pagina: 1, situacao: '', periodo: 'tudo', entrega: 'tudo', ordem: 'mais-recentes', posicao: 0 },
   'abertos-de-dias-anteriores': { busca: '', pagina: 1, situacao: SITUACAO_EM_ABERTO.valor, periodo: 'tudo', entrega: 'ate-ontem', ordem: 'entrega', posicao: 0 },
 }
 export const hashDoRecorteDePedidos = (id) => `${hashDoModulo('cadastros', 'pedidos')}/${id}`
@@ -290,6 +294,10 @@ export function pagamentoNoDetalhe(pedido) {
   const motivo = MOTIVOS_SEM_BAIXA_NO_DETALHE[pedido.status]
   return { texto: `Falta receber ${moeda(falta)}`, falta, botao: motivo ? { ligado: false, motivo } : { ligado: true, valor: falta } }
 }
+
+// #4133: quantos lançamentos têm este valor e esta forma; um a mais na releitura é o pagamento que ficou sem resposta.
+export const lancamentosIguais = (pagamentos = [], { valor, metodo }) =>
+  pagamentos.filter((p) => centavos(p.valor) === centavos(valor) && rotuloDoMetodo(p.metodo) === rotuloDoMetodo(metodo)).length
 
 // #3294: os indicadores da tela (`GET api/pedidos/resumo`) usam os mesmos filtros da lista, menos situação, página e
 // ordem: a faixa mede o recorte inteiro, e a situação vira filtro ao clicar no número dela.

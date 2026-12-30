@@ -43,4 +43,17 @@ public sealed class MensagemProgramadaRepository(EasyStockDbContext db) : IMensa
                 """)
             .IgnoreQueryFilters()
             .ToListAsync(ct);
+
+    // AlteradaEm é a hora da reserva: enquanto está em Enviando nada mais mexe na linha.
+    public async Task<IReadOnlyList<MensagemProgramada>> ListarEnviandoSemDesfechoComLockAsync(DateTime reservadasAte, int limite, CancellationToken ct = default) =>
+        await db.MensagensProgramadas
+            .FromSqlInterpolated($"""
+                SELECT * FROM mensagens_programadas
+                WHERE "Situacao" = {(int)SituacaoMensagemProgramada.Enviando} AND "AlteradaEm" <= {reservadasAte}
+                ORDER BY "AlteradaEm"
+                LIMIT {limite}
+                FOR UPDATE SKIP LOCKED
+                """)
+            .IgnoreQueryFilters()
+            .ToListAsync(ct);
 }

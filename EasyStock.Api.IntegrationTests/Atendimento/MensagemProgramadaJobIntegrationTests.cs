@@ -1,4 +1,6 @@
 using DotNet.Testcontainers.Builders;
+using EasyStock.Api.BackgroundServices;
+using EasyStock.Application.UseCases.Atendimento.Programadas;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
@@ -11,6 +13,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using NSubstitute;
 
 namespace EasyStock.Api.IntegrationTests.Atendimento;
@@ -107,6 +110,65 @@ public sealed class MensagemProgramadaJobIntegrationTests : IAsyncLifetime
         (await db.AtendimentoMensagens.IgnoreQueryFilters()
             .CountAsync(m => m.ConversaId == conversaId && m.Direcao == DirecaoMensagem.Saida))
             .Should().Be(0, "mensagem que não saiu não entra no histórico");
+    }
+
+    [SkippableFact]
+    public async Task Job_ParadaNoMeioDoEnvio_TerminaAReservadaEDeixaASeguinteAgendada()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        var canal = CanalFalso();
+        WebApplicationFactory<Program>? api = null;
+        var parada = new TaskCompletionSource<Task>();
+        canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(async chamada =>
+            {
+                var job = api!.Services.GetServices<IHostedService>().OfType<MensagensProgramadasBackgroundService>().Single();
+                parada.TrySetResult(job.StopAsync(CancellationToken.None));
+                await Task.Delay(500, chamada.Arg<CancellationToken>());
+                return "ext-parada";
+            });
+        await using var factory = api = CriarFactory(canal);
+        var (primeira, conversaId) = await SemearAsync(factory, "Primeiro aviso", venceEmSegundos: 3);
+        Guid seguinte;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            db.SetMobileTenantContext(EmpresaId);
+            var clienteId = (await db.AtendimentoConversas.IgnoreQueryFilters().SingleAsync(c => c.Id == conversaId)).ClienteId!.Value;
+            var agora = DateTime.UtcNow;
+            var mensagem = MensagemProgramada.Agendar(EmpresaId, clienteId, conversaId, CanalConversa.Email,
+                FinalidadeContato.Transacional, "Segundo aviso", null, agora.AddSeconds(3), UsuarioId, agora);
+            db.MensagensProgramadas.Add(mensagem);
+            await db.SaveChangesAsync();
+            seguinte = mensagem.Id;
+        }
+
+        await (await parada.Task.WaitAsync(TimeSpan.FromSeconds(30))).WaitAsync(TimeSpan.FromSeconds(30));
+
+        (await LerAsync(factory, primeira)).Situacao.Should().Be(SituacaoMensagemProgramada.Enviada);
+        (await LerAsync(factory, seguinte)).Situacao.Should().Be(SituacaoMensagemProgramada.Agendada);
+    }
+
+    [SkippableFact]
+    public async Task Job_PresaEmEnviandoHa11Minutos_ViraFalhaSemReenvio()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        var canal = CanalFalso();
+        await using var factory = CriarFactory(canal);
+        var (mensagemId, _) = await SemearAsync(factory, "Aviso interrompido", venceEmSegundos: 3600);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            db.SetMobileTenantContext(EmpresaId);
+            var mensagem = await db.MensagensProgramadas.IgnoreQueryFilters().SingleAsync(m => m.Id == mensagemId);
+            mensagem.Reservar(DateTime.UtcNow.AddMinutes(-11));
+            await db.SaveChangesAsync();
+        }
+
+        var falhou = await AguardarAsync(factory, mensagemId, m => m.Situacao == SituacaoMensagemProgramada.Falhou);
+
+        falhou.Erro.Should().Be(EncerrarProgramadasSemDesfechoUseCase.MotivoEnvioIncerto);
+        await canal.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);
     }
 
     private static ICanalMensageria CanalFalso()

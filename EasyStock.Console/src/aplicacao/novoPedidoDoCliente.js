@@ -58,7 +58,7 @@ export function useNovoPedidoDoCliente({ aoAbrir, daMontagem = false } = {}) {
     } catch (e) {
       if (abertura.vale()) falhar({
         erro: e.message || 'Não consegui abrir o pedido deste cliente. Tente de novo.',
-        falha: falhaDeLeitura('O pedido deste cliente não abriu.', e),
+        falha: falhaDeLeitura(nome ? `O pedido de ${nome} não abriu.` : 'O pedido deste cliente não abriu.', e),
         repetir: semConfirmacao(e) ? () => iniciar(clienteId, { celular, nome }) : null,
       })
       return false
