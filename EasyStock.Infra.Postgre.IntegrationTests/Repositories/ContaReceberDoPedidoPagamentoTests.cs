@@ -69,7 +69,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         return (empresaId, pedido, conta.Id);
     }
 
-    private static async Task PagarAsync(EasyStockDbContext db, Guid empresaId, Pedido pedido, decimal valor)
+    private static async Task PagarAsync(EasyStockDbContext db, Guid empresaId, Pedido pedido, decimal valor, bool permitirExcedente = false)
     {
         var repo = Substitute.For<IPedidoRepository>();
         repo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
@@ -80,8 +80,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         var uc = new RegistrarPagamentoPedidoUseCase(repo, new UowDoBanco(db), NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
             new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), quitacao,
             SaldoDeTeste.Real(db), contaReceberRepo: new ContaReceberRepository(db));
-        // #4142: pagar o pedido inteiro depois da baixa parcial da conta é excedente para o saldo real.
-        await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", valor, PermitirExcedente: true));
+        await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", valor, PermitirExcedente: permitirExcedente));
     }
 
     private async Task<ContaReceber> LerAsync(Guid empresaId, Guid contaId)
@@ -237,7 +236,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         await using (var db = fixture.CreateDbContext())
         {
             db.SetMobileTenantContext(empresaId);
-            await PagarAsync(db, empresaId, pedido, 100m);
+            await PagarAsync(db, empresaId, pedido, 100m, permitirExcedente: true); // a baixa parcial da conta já conta no saldo
         }
 
         var fechada = await LerAsync(empresaId, contaId);
@@ -266,7 +265,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         await using (var db = fixture.CreateDbContext())
         {
             db.SetMobileTenantContext(empresaId);
-            await PagarAsync(db, empresaId, pedido, 100m);
+            await PagarAsync(db, empresaId, pedido, 100m, permitirExcedente: true); // a baixa parcial da conta já conta no saldo
         }
         var parcelaId = (await LerAsync(empresaId, contaId)).Parcelas.Single().Id;
 

@@ -30,7 +30,7 @@ public sealed record PedidoConversaResult(
     long NumeroComanda = 0,
     string? Observacoes = null,
     decimal Desconto = 0m,
-    // #3611: o servidor decide; o console lê. Nulos sem o saldo financeiro (o console usa a conta dele).
+    // #3611: o servidor decide; o console lê. Nulos só na comanda que vai ao cliente.
     decimal? AReceber = null,
     bool? ExigeGerenciaParaCancelar = null);
 

@@ -31,6 +31,7 @@ public class DependenciaOpcionalNaApplicationTests
         ["Services.Pedidos.SaldoFinanceiroPedido"] = 1,
         ["UseCases.AbrirCaixa.AbrirCaixaUseCase"] = 2,
         ["UseCases.Acervo.AcervoUseCase"] = 2,
+        ["UseCases.Admin.CriarTenantPorAdmin.CriarTenantPorAdminUseCase"] = 1,
         ["UseCases.Admin.Storefront.Cardapio.RemoverCardapioItemAdmin.RemoverCardapioItemAdminUseCase"] = 2,
         ["UseCases.Atendimento.AtualizarConfiguracaoAtendimentoUseCase"] = 2,
         ["UseCases.Atendimento.Avisos.EnviarReciboClienteUseCase"] = 3,
@@ -110,12 +111,13 @@ public class DependenciaOpcionalNaApplicationTests
     [Fact]
     public void Saldo_financeiro_do_pedido_nunca_e_dependencia_opcional()
     {
-        var nulidade = new NullabilityInfoContext();
+        const BindingFlags todos = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        var infratoras = Parametros
-            .Where(x => x.Parametro.ParameterType == typeof(SaldoFinanceiroPedido)
-                && (x.Parametro.HasDefaultValue || nulidade.Create(x.Parametro).WriteState == NullabilityState.Nullable))
-            .Select(x => x.Classe.Name)
+        var infratoras = typeof(SaldoFinanceiroPedido).Assembly.GetTypes()
+            .SelectMany(t => t.GetConstructors(todos).Concat<MethodBase>(t.GetMethods(todos)))
+            .Where(m => m.GetParameters().Any(p => p.ParameterType == typeof(SaldoFinanceiroPedido) && EhOpcional(p)))
+            .Select(m => $"{m.DeclaringType!.Name}{(m.IsConstructor ? "" : "." + m.Name)}")
             .Order(StringComparer.Ordinal);
 
         string.Join(", ", infratoras).Should().BeEmpty("sem o serviço o saldo ignora estorno, cupom e baixa da conta (#4142)");
@@ -125,7 +127,7 @@ public class DependenciaOpcionalNaApplicationTests
     public void Dependencias_opcionais_por_classe_so_diminuem()
     {
         var atuais = Parametros
-            .Where(x => x.Parametro.HasDefaultValue && EhDependencia(x.Parametro.ParameterType))
+            .Where(x => EhDependencia(x.Parametro.ParameterType) && EhOpcional(x.Parametro))
             .GroupBy(x => x.Classe.FullName!.Replace("EasyStock.Application.", ""))
             .ToDictionary(g => g.Key, g => g.Count());
 
@@ -137,6 +139,9 @@ public class DependenciaOpcionalNaApplicationTests
         string.Join(Environment.NewLine, divergencias).Should().BeEmpty(
             "dependência nova é obrigatória (#4142); se a contagem caiu, atualize a lista com o número novo");
     }
+
+    private static bool EhOpcional(ParameterInfo parametro) =>
+        parametro.HasDefaultValue || new NullabilityInfoContext().Create(parametro).WriteState == NullabilityState.Nullable;
 
     private static bool EhDependencia(Type tipo) =>
         (tipo.IsInterface || tipo.IsClass)

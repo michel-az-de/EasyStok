@@ -1,4 +1,3 @@
-using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.ObterPedidoDetalhes;
 using EasyStock.Domain.ValueObjects;
@@ -20,8 +19,8 @@ public class ObterPedidoDetalhesAReceberTests
         return f;
     }
 
-    private static async Task<EasyStock.Application.UseCases.Pedidos.PedidoResult> DetalheAsync(CobrancaPedidoFixture f, bool comSaldos) =>
-        (await new ObterPedidoDetalhesUseCase(f.PedidoRepo, comSaldos ? f.Saldos() : SaldoComBaixaDaConta.SemEstorno(f.PedidoRepo))
+    private static async Task<EasyStock.Application.UseCases.Pedidos.PedidoResult> DetalheAsync(CobrancaPedidoFixture f) =>
+        (await new ObterPedidoDetalhesUseCase(f.PedidoRepo, f.Saldos())
             .ExecuteAsync(new ObterPedidoDetalhesQuery(f.EmpresaId, f.Pedido.Id)))!.Pedido;
 
     [Fact]
@@ -30,7 +29,7 @@ public class ObterPedidoDetalhesAReceberTests
         var f = PedidoDeCem();
         f.Creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 20m));
 
-        (await DetalheAsync(f, comSaldos: true)).AReceber.Should().Be(80m);
+        (await DetalheAsync(f)).AReceber.Should().Be(80m);
     }
 
     [Fact]
@@ -41,16 +40,7 @@ public class ObterPedidoDetalhesAReceberTests
         f.Creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
         f.Pedido.MarcarQuitadoHistorico(CobrancaPedidoFixture.Agora);
 
-        (await DetalheAsync(f, comSaldos: true)).AReceber.Should().Be(0m);
-    }
-
-    [Fact]
-    public async Task Sem_o_saldo_financeiro_o_detalhe_segue_com_a_conta_pelos_pagamentos()
-    {
-        var f = PedidoDeCem();
-        f.Creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 20m));
-
-        (await DetalheAsync(f, comSaldos: false)).AReceber.Should().Be(f.Pedido.AReceberPelosPagamentos).And.Be(100m);
+        (await DetalheAsync(f)).AReceber.Should().Be(0m);
     }
 
     [Theory]
@@ -61,7 +51,7 @@ public class ObterPedidoDetalhesAReceberTests
         var f = PedidoDeCem();
         if (percentual > 0) f.Pedido.AplicarDescontoPrimeiroPedido(100m, percentual, "chave");
 
-        (await DetalheAsync(f, comSaldos: false)).Desconto.Should().Be(esperado);
+        (await DetalheAsync(f)).Desconto.Should().Be(esperado);
     }
 
     [Fact]
@@ -70,6 +60,6 @@ public class ObterPedidoDetalhesAReceberTests
         var f = PedidoDeCem();
         f.Pedido.EnderecoEntrega = "Rua A, 10";
 
-        (await DetalheAsync(f, comSaldos: false)).EnderecoEntrega.Should().Be("Rua A, 10");
+        (await DetalheAsync(f)).EnderecoEntrega.Should().Be("Rua A, 10");
     }
 }
