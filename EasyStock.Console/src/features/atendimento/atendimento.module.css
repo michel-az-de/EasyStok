@@ -28,9 +28,16 @@
   .apoioPrincipal { display: flex; overflow: hidden; white-space: pre; }
   .identificacaoDoCabecalho { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .apoioPrincipal > :not(.identificacaoDoCabecalho) { flex: none; }
-  /* A espera não some; o prazo, se não couber, leva reticências em vez de corte seco. */
-  .apoioPrincipal > .prazoDoCabecalho { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* Só o aviso de canal sem regra passa da coluna, a 320 px: aí leva reticências em vez de corte seco. */
+  .apoioPrincipal > .prazoDoCabecalho { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .separadorDoCaminho { display: none; }
+}
+/* #4158: com o telefone em pé, a espera e o prazo não cabem na mesma linha, e a hora sumia nas reticências. O prazo desce inteiro, sem o ponto. */
+@media (max-width: 520px) {
+  .apoioPrincipal { flex-wrap: wrap; }
+  .identificacaoDoCabecalho { flex: 1 1 0; max-width: max-content; }
+  .esperaDoCabecalho + .prazoDoCabecalho { flex-basis: 100%; }
+  .esperaDoCabecalho + .prazoDoCabecalho > .separadorDoPrazo { display: none; }
 }
 .cabecalho h2 > :not(small):not(.nomeCliente) { justify-self: start; }
 .cabecalho h2 small svg { display: inline-block; vertical-align: -3px; margin-right: var(--e-1); }
