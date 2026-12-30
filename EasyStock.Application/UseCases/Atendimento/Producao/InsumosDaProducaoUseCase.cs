@@ -1,6 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.CadastrarProduto;
 using EasyStock.Application.UseCases.RegistrarEntradaEstoque;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Atendimento.Producao;
 
@@ -107,7 +108,7 @@ public sealed class InsumosDaProducaoUseCase(
         }
         if (dados.SaldoInicial is > 0 and var saldo)
             await registrarEntrada.ExecuteAsync(new RegistrarEntradaEstoqueCommand(
-                empresaId, r.ProdutoId, null, saldo, Math.Round(dados.Custo ?? 0m, 2, MidpointRounding.AwayFromZero), null, DateTime.UtcNow,
+                empresaId, r.ProdutoId, null, saldo, Dinheiro.Arredondar(dados.Custo ?? 0m), null, DateTime.UtcNow,
                 NaturezaMovimentacaoEstoque.Ajuste, null, null, null, null, null, null, null, null, ObservacaoSaldoInicial,
                 null, null, null, null));
         return r.ProdutoId;

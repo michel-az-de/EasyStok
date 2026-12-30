@@ -372,7 +372,7 @@ namespace EasyStock.Domain.Entities
                 throw new RegraDeDominioVioladaException($"Percentual do desconto deve estar entre 0 (exclusivo) e 100 (recebido: {percentual}).");
             if (subtotalDosPratos < 0m)
                 throw new RegraDeDominioVioladaException($"Subtotal dos pratos não pode ser negativo (recebido: {subtotalDosPratos}).");
-            return Math.Round(subtotalDosPratos * percentual / 100m, 2, MidpointRounding.AwayFromZero);
+            return Dinheiro.Arredondar(subtotalDosPratos * percentual / 100m);
         }
 
         /// <summary>
@@ -634,7 +634,7 @@ namespace EasyStock.Domain.Entities
         {
             // #1506: centavos como a coluna numeric(14,2) grava. Sem arredondar, 0,35 kg x 47,90
             // (16,765) somava 33,53 no Total em memoria e 33,54 depois de recarregar do banco.
-            Subtotal = Math.Round(Quantidade * PrecoUnitario, 2, MidpointRounding.AwayFromZero);
+            Subtotal = Dinheiro.Arredondar(Quantidade * PrecoUnitario);
         }
     }
 
