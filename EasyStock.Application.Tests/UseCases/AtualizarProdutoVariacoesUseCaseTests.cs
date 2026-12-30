@@ -1,9 +1,12 @@
+using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.GerenciarProduto;
 using EasyStock.Application.UseCases.GerenciarProduto.Comandos;
+using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Application.UseCases.GerenciarVariacaoProduto;
+using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.TestHelpers;
 using Microsoft.Extensions.Logging;
@@ -18,6 +21,7 @@ public class AtualizarProdutoVariacoesUseCaseTests
     private readonly IProdutoVariacaoRepository _variacoes = Substitute.For<IProdutoVariacaoRepository>();
     private readonly IItemEstoqueRepository _itens = Substitute.For<IItemEstoqueRepository>();
     private readonly ICardapioItemRepository _cardapio = Substitute.For<ICardapioItemRepository>();
+    private readonly IProdutoCacheInvalidator _cacheProdutos = Substitute.For<IProdutoCacheInvalidator>();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly List<ProdutoVariacao> _atualizadas = [];
     private readonly List<ProdutoVariacao> _inseridas = [];
@@ -70,8 +74,110 @@ public class AtualizarProdutoVariacoesUseCaseTests
             null, null, enviadas);
 
     private GerenciarVariacaoProdutoUseCase Avulso() =>
-        new(_produtos, _variacoes, _itens, _cardapio, _unitOfWork,
+        new(_produtos, _variacoes, _itens, _cardapio, _unitOfWork, _cacheProdutos,
             Substitute.For<ILogger<GerenciarVariacaoProdutoUseCase>>());
+
+    [Fact]
+    public async Task Inativa_e_ativa_com_o_mesmo_sku_no_mesmo_envio_grava()
+    {
+        var antiga = Atual("Meia", "LAS-M", ativa: false);
+        Gravadas(antiga);
+
+        await Atualizar(Enviada("Meia", "LAS-M") with { Id = antiga.Id, Ativa = false }, Enviada("Meia", "LAS-M"));
+
+        _unitOfWork.CommitCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Sku_base_igual_ao_de_uma_inativa_grava()
+    {
+        Gravadas(Atual("Meia", "LAS-M", ativa: false));
+        var comando = Comando([Enviada("Meia", "LAS-M") with { Ativa = false }]) with { SkuBase = "LAS-M" };
+
+        await Editor().ExecuteAsync(comando);
+
+        _unitOfWork.CommitCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Duas_ativas_com_o_mesmo_sku_continuam_recusadas()
+    {
+        Gravadas();
+
+        var act = () => Atualizar(Enviada("Meia", "LAS-M"), Enviada("Inteira", "las-m"));
+
+        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*mesmo SKU*");
+        NadaGravado();
+    }
+
+    [Theory]
+    [InlineData("criar")]
+    [InlineData("alterar")]
+    [InlineData("excluir")]
+    [InlineData("restaurar")]
+    public async Task Operacao_avulsa_derruba_o_cache_do_produto_depois_de_gravar(string operacao)
+    {
+        var atual = Atual("Meia");
+        _produtos.GetByIdAsync(_empresaId, _produtoId).Returns(new Produto { Id = _produtoId, Status = StatusProduto.Ativo });
+        _variacoes.GetByIdAsync(_empresaId, _produtoId, atual.Id).Returns(atual);
+        var gravacoesAntes = new List<int>();
+        _cacheProdutos.When(c => c.InvalidarSaldoAsync(_empresaId, Arg.Is<IEnumerable<Guid>>(ids => ids.Single() == _produtoId)))
+            .Do(_ => gravacoesAntes.Add(_unitOfWork.CommitCount));
+        var sut = Avulso();
+
+        await (operacao switch
+        {
+            "criar" => sut.CriarAsync(new(_empresaId, _produtoId, "Inteira", null, null, null, null, null, null, null)),
+            "alterar" => sut.AtualizarAsync(Alteracao(atual, ativa: true)),
+            "excluir" => sut.RemoverAsync(_empresaId, _produtoId, atual.Id),
+            _ => sut.RestaurarVariacaoAsync(_empresaId, _produtoId, atual.Id),
+        });
+
+        gravacoesAntes.Should().Equal(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Alterar_para_inativa_segue_a_regra_da_exclusao(bool comEstoque)
+    {
+        var atual = Atual("Inteira");
+        _produtos.GetByIdAsync(_empresaId, _produtoId).Returns(new Produto { Id = _produtoId, Status = StatusProduto.Ativo });
+        _variacoes.GetByIdAsync(_empresaId, _produtoId, atual.Id).Returns(atual);
+        _itens.ExisteEstoqueDaVariacaoAsync(_empresaId, _produtoId, atual.Id).Returns(comEstoque);
+        _cardapio.VariacaoEstaNoCardapioAsync(_empresaId, atual.Id).Returns(!comEstoque);
+
+        var act = () => Avulso().AtualizarAsync(Alteracao(atual, ativa: false));
+
+        await act.Should().ThrowAsync<UseCaseValidationException>()
+            .WithMessage(comEstoque ? "*com estoque disponivel*" : "*prato do cardápio, ativo ou arquivado*");
+        atual.Ativa.Should().BeTrue();
+        NadaGravado();
+    }
+
+    [Fact]
+    public async Task Porcao_nao_se_liga_a_variacao_inativa()
+    {
+        var inativa = Atual("Meia", ativa: false);
+        Gravadas(inativa);
+        var prato = CardapioItem.CriarAvulso(Guid.NewGuid(), "Lasanha", 30m);
+        prato.VincularProduto(_produtoId);
+        var porcao = CardapioItemVariacao.Criar(prato.Id, "Meia", 20m, produtoVariacaoId: inativa.Id);
+        prato.AdicionarVariacao(porcao);
+
+        await new VincularPorcoesAoEstoqueUseCase(_variacoes).ExecuteAsync(_empresaId, prato);
+
+        var criada = _inseridas.Should().ContainSingle().Subject;
+        porcao.ProdutoVariacaoId.Should().Be(criada.Id);
+    }
+
+    private AtualizarVariacaoProdutoCommand Alteracao(ProdutoVariacao atual, bool ativa) =>
+        new(_empresaId, _produtoId, atual.Id, atual.Nome, null, null, null, null, null, null, null, ativa);
+
+    private AtualizarProdutoUseCase Editor() => new(
+        _produtos, _categorias, _variacoes,
+        Substitute.For<IProdutoCaracteristicaRepository>(), Substitute.For<IProdutoEmbalagemRepository>(),
+        _unitOfWork, _itens, _cardapio);
 
     private void NadaGravado()
     {
@@ -139,7 +245,7 @@ public class AtualizarProdutoVariacoesUseCaseTests
         var act = () => Atualizar(Enviada("Meia"));
 
         await act.Should().ThrowAsync<UseCaseValidationException>()
-            .WithMessage("Não é permitido inativar a variação \"Inteira\": ela está no cardápio.");
+            .WithMessage("Não é permitido inativar a variação \"Inteira\": ela está em um prato do cardápio, ativo ou arquivado.");
         NadaGravado();
     }
 
@@ -154,7 +260,7 @@ public class AtualizarProdutoVariacoesUseCaseTests
         var act = () => Avulso().RemoverAsync(_empresaId, _produtoId, atual.Id);
 
         await act.Should().ThrowAsync<UseCaseValidationException>()
-            .WithMessage("Não é permitido inativar a variação \"Inteira\": ela está no cardápio.");
+            .WithMessage("Não é permitido inativar a variação \"Inteira\": ela está em um prato do cardápio, ativo ou arquivado.");
         NadaGravado();
     }
 

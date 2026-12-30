@@ -15,7 +15,7 @@ internal static class InativacaoDeVariacao
         // Inativa recusa entrada de estoque, e a porção do cardápio seguiria apontando para ela.
         if (await cardapioItemRepository.VariacaoEstaNoCardapioAsync(empresaId, variacao.Id))
             throw new UseCaseValidationException(
-                $"Não é permitido inativar a variação \"{variacao.Nome}\": ela está no cardápio.");
+                $"Não é permitido inativar a variação \"{variacao.Nome}\": ela está em um prato do cardápio, ativo ou arquivado.");
     }
 
     public static void Inativar(ProdutoVariacao variacao, DateTime agora)

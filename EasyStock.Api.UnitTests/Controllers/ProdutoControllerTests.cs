@@ -74,6 +74,7 @@ public class ProdutoControllerTests
             _itemEstoqueRepository,
             Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.ICardapioItemRepository>(),
             _unitOfWork,
+            Substitute.For<EasyStock.Application.Ports.Output.IProdutoCacheInvalidator>(),
             Substitute.For<ILogger<GerenciarVariacaoProdutoUseCase>>());
 
         var gerenciarUploadsUseCase = new GerenciarUploadsUseCase(

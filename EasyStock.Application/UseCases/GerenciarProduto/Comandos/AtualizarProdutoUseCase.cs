@@ -232,23 +232,20 @@ public sealed class AtualizarProdutoUseCase(
 
         // #2606: mesma checagem do cadastro (duplicado no comando, igual ao SKU base, ja usado por outro produto).
         var skus = command.Variacoes
+            .Where(v => v.Ativa) // inativa não prende o SKU (#4143)
             .Select(v => v.Sku?.Trim())
             .Where(sku => !string.IsNullOrWhiteSpace(sku))
-            .Select(sku => sku!.ToUpperInvariant())
+            .Cast<string>()
             .ToArray();
 
-        if (skus.Length != skus.Distinct().Count())
+        if (skus.Length != skus.Distinct(StringComparer.OrdinalIgnoreCase).Count())
             throw new UseCaseValidationException("Nao e permitido cadastrar variacoes com o mesmo SKU.");
 
         if (!string.IsNullOrWhiteSpace(command.SkuBase) &&
-            skus.Contains(command.SkuBase.Trim().ToUpperInvariant()))
+            skus.Contains(command.SkuBase.Trim(), StringComparer.OrdinalIgnoreCase))
             throw new UseCaseValidationException("SKU base do produto nao pode ser igual ao SKU de uma variacao.");
 
-        foreach (var skuVariacao in command.Variacoes
-                     .Where(v => v.Ativa) // inativa não prende o SKU (#4143)
-                     .Select(v => v.Sku?.Trim())
-                     .Where(sku => !string.IsNullOrWhiteSpace(sku))
-                     .Cast<string>())
+        foreach (var skuVariacao in skus)
         {
             if (await produtoRepository.ExistsSkuBaseAsync(command.EmpresaId, skuVariacao, command.ProdutoId) ||
                 await produtoVariacaoRepository.ExistsSkuAsync(command.EmpresaId, skuVariacao, null, command.ProdutoId))

@@ -15,7 +15,8 @@ public sealed class VincularPorcoesAoEstoqueUseCase(IProdutoVariacaoRepository v
     {
         if (item.ProdutoId is not { } produtoId || item.Variacoes.Count == 0) return;
 
-        var doProduto = (await variacaoRepository.GetByProdutoAsync(empresaId, produtoId)).ToList();
+        // #4143: variação inativa recusa produção; a porção ganha uma ativa.
+        var doProduto = (await variacaoRepository.GetByProdutoAsync(empresaId, produtoId)).Where(v => v.Ativa).ToList();
         foreach (var porcao in item.Variacoes)
         {
             var atual = porcao.ProdutoVariacaoId is { } id ? doProduto.FirstOrDefault(v => v.Id == id) : null;

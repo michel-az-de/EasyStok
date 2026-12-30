@@ -57,6 +57,33 @@ public class ProdutoVariacaoRepositoryIntegrationTests(PostgreSqlDatabaseFixture
     }
 
     [SkippableFact]
+    public async Task SearchAsync_traz_a_ativa_antes_da_inativa_de_mesmo_sku()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = Guid.NewGuid();
+        var categoriaId = Guid.NewGuid();
+        var produtoId = Guid.NewGuid();
+        var agora = DateTime.UtcNow;
+        ProdutoVariacao Variacao(string nome, bool ativa) => new()
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produtoId, Nome = nome, Sku = CodigoSku.From("DUP-1"),
+            Ativa = ativa, CriadoEm = agora, AlteradoEm = agora,
+        };
+        await using var context = fixture.CreateDbContext();
+        context.SetMobileTenantContext(empresaId);
+        context.Empresas.Add(new Empresa { Id = empresaId, Nome = "Busca", Documento = empresaId.ToString("N")[..14], CriadoEm = agora, AlteradoEm = agora });
+        context.Categorias.Add(new Categoria { Id = categoriaId, EmpresaId = empresaId, Nome = "Massas", CriadoEm = agora, AlteradoEm = agora });
+        context.Produtos.Add(new Produto { Id = produtoId, EmpresaId = empresaId, CategoriaId = categoriaId, Nome = "Lasanha",
+            Tipo = Domain.Enums.TipoProduto.Fisico, Status = Domain.Enums.StatusProduto.Ativo, CriadoEm = agora, AlteradoEm = agora });
+        context.ProdutosVariacao.AddRange(Variacao("Antiga", ativa: false), Variacao("Nova", ativa: true));
+        await context.SaveChangesAsync();
+
+        var achadas = await new ProdutoVariacaoRepository(context).SearchAsync(empresaId, "DUP-1");
+
+        achadas.Select(v => v.Nome).Should().Equal("Nova", "Antiga");
+    }
+
+    [SkippableFact]
     public async Task SearchAsync_mantem_o_sku_exato_quando_os_acertos_por_nome_passam_do_limite()
     {
         // #3635: com o OrderBy por Nome, a variação do SKU digitado não pode sair do recorte.
