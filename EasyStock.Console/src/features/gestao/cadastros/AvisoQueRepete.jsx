@@ -1,10 +1,11 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { Botao } from '../../../componentes/Botao'
 import css from './cadastros.module.css'
 
-// #4168: sem este mínimo, repetir e falhar de novo em 20 ms não dava sinal nenhum.
+// #4168: sem este mínimo, repetir e falhar de novo em 20 ms não dava sinal nenhum. Conta do quadro em que o sinal aparece: do
+// toque, o aparelho lento passaria dele ainda desenhando.
 const MS_TENTANDO = 600
+const minimoNaTela = () => new Promise((pronto) => requestAnimationFrame(() => setTimeout(pronto, MS_TENTANDO)))
 
 export function AvisoQueRepete({ texto, aoRepetir, ocupado = false, focoDepois, ref }) {
   const faixa = useRef(null)
@@ -25,9 +26,9 @@ export function AvisoQueRepete({ texto, aoRepetir, ocupado = false, focoDepois, 
 
   async function repetir() {
     faixa.current.focus()
-    // Desenha antes de contar: em aparelho lento, o mínimo passaria sem o sinal na tela.
-    flushSync(() => { congelar(texto); esperar(true) })
-    try { await Promise.all([aoRepetir(), new Promise((pronto) => setTimeout(pronto, MS_TENTANDO))]) } finally { esperar(false) }
+    congelar(texto)
+    esperar(true)
+    try { await Promise.all([aoRepetir(), minimoNaTela()]) } finally { esperar(false) }
   }
 
   return <div ref={faixa} tabIndex={-1} className={`${css.erro} ${css.avisoDoEditor} ${css.erroComBotao}`} role="alert">

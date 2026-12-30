@@ -68,19 +68,23 @@ const comFoco = (alvo) => alvo.evaluate((el) => el === document.activeElement).c
 const medirTentativa = (faixa) => faixa.evaluate((el) => {
   const nota = window.tentativaMedida = { ms: null, desligado: null }
   let inicio = null
-  // Aparelho lento leva centenas de milésimos para desenhar: o mínimo conta de quando o sinal aparece.
+  // Aparelho lento leva centenas de milésimos para desenhar a faixa e o resto da tela: o mínimo conta do quadro em que o sinal aparece.
   const { setAttribute } = Element.prototype
+  const lentos = new Set()
   Element.prototype.setAttribute = function desenharDevagar(nome, valor) {
-    if (nome === 'disabled' && el.contains(this)) {
-      Element.prototype.setAttribute = setAttribute
+    const onde = el.contains(this)
+    if (nome === 'disabled' && !lentos.has(onde)) {
+      lentos.add(onde)
       for (const fim = performance.now() + 400; performance.now() < fim;);
     }
     setAttribute.call(this, nome, valor)
   }
   new MutationObserver((_, observador) => {
     const tentando = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tentando…')
-    if (tentando && inicio === null) { inicio = performance.now(); nota.desligado = tentando.disabled }
-    if (!tentando && inicio !== null) { nota.ms = performance.now() - inicio; observador.disconnect() }
+    if (tentando && nota.desligado === null) { nota.desligado = tentando.disabled; requestAnimationFrame(() => { inicio = performance.now() }) }
+    if (tentando || nota.desligado === null) return
+    nota.ms = inicio === null ? 0 : performance.now() - inicio
+    observador.disconnect(); Element.prototype.setAttribute = setAttribute
   }).observe(el, { attributes: true, characterData: true, childList: true, subtree: true })
 })
 // #4168 (I3): repetir que falha em 20 ms ainda mostra que tentou.
