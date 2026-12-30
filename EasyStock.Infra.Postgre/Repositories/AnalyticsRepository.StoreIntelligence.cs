@@ -28,7 +28,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             if (lojas.Count == 0)
                 return [];
 
-            var ate = DateTime.UtcNow;
+            var ate = Agora;
             var de = ate.AddDays(-periodoDias);
             var dias = Math.Max(1, periodoDias);
             var cutoffValidade = ate.AddDays(30);
@@ -73,7 +73,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 })
                 .ToDictionaryAsync(x => x.LojaId);
 
-            var (faturadoDe, faturadoAte) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias);
+            var (faturadoDe, faturadoAte) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias, ate);
             var faturamento = await dbContext.FaturamentoAsync(empresaId, faturadoDe, faturadoAte, lojaUnica);
 
             // Company-wide average daily sales for velocity scoring
@@ -139,7 +139,7 @@ namespace EasyStock.Infra.Postgre.Repositories
 
             var dashboard = await _dashboard.GetDashboardResumoAsync(empresaId, periodoDias, lojaId);
 
-            var ate = DateTime.UtcNow;
+            var ate = Agora;
             var de = ate.AddDays(-periodoDias);
             var dias = Math.Max(1, periodoDias);
             var cutoffValidade = ate.AddDays(30);
@@ -224,8 +224,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             var cached = await GetCachedAsync<List<ProdutoTurnover>>(cacheKey);
             if (cached is not null) return cached;
 
-            var de = DateTime.UtcNow.AddDays(-periodoDias);
-            var ate = DateTime.UtcNow;
+            var ate = Agora;
+            var de = ate.AddDays(-periodoDias);
             var dias = Math.Max(1, periodoDias);
 
             var grouped = dbContext.MovimentacoesEstoque.AsNoTracking()

@@ -102,7 +102,7 @@ public sealed class IdempotencyMiddleware(
 
         var payloadHash = await ComputePayloadHashAsync(context.Request, context.RequestAborted);
 
-        var (entrada, reservado) = await repo.TryBeginAsync(key, empresaId, metodoRecurso, payloadHash, Ttl, context.RequestAborted);
+        var (entrada, reservado) = await repo.TryBeginAsync(key, empresaId, metodoRecurso, payloadHash, Ttl, _relogio.GetUtcNow().UtcDateTime, context.RequestAborted);
 
         Guid idParaFinalizar;
         if (reservado)

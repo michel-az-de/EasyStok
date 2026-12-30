@@ -12,7 +12,11 @@ public class RelogioInjetadoTests
 {
     private static readonly Regex RecebeRelogio = new(@"\bTimeProvider\??\s+\w+\s*[,);=]", RegexOptions.Compiled);
 
-    private static readonly Regex LeHoraDaMaquina = new(@"\bDateTime(Offset)?\.(UtcNow|Now)\b", RegexOptions.Compiled);
+    // DateTime direto ou pelo auxiliar do HorarioBrasil que lê a máquina; a forma que recebe o instante passa.
+    private static readonly Regex LeHoraDaMaquina = new(
+        @"\bDateTime(Offset)?\.(UtcNow|Now)\b|\bHorarioBrasil\.(Hoje|Agora|HojeInstanteUtc|JanelaDiaUtc)\(\s*\)"
+        + @"|\bHorarioBrasil\.JanelaUltimosDiasUtc\(\s*(?:[^,()]|\([^()]*\))+\)",
+        RegexOptions.Compiled);
 
     // Na ordem: texto bruto, verbatim, texto comum, caractere, comentário de linha e de bloco.
     private static readonly Regex TextoOuComentario = new(
@@ -21,45 +25,49 @@ public class RelogioInjetadoTests
         """",
         RegexOptions.Compiled);
 
-    /// <summary>Caminho relativo à raiz e o motivo. A lista só diminui.</summary>
-    private static readonly Dictionary<string, string> Excecoes = new(StringComparer.Ordinal)
+    /// <summary>Caminho relativo à raiz, leituras toleradas e motivo. A contagem só diminui.</summary>
+    private static readonly Dictionary<string, (int Leituras, string Motivo)> Excecoes = new(StringComparer.Ordinal)
     {
         ["EasyStock.Domain/Entities/Cliente.cs"] =
-            "os métodos que leem a hora não recebem relógio; mudar a assinatura espalha para todos os chamadores",
+            (8, "os métodos que leem a hora não recebem relógio; mudar a assinatura espalha para todos os chamadores"),
     };
 
     [Fact]
     public void QuemRecebeTimeProvider_NaoLeAHoraDaMaquina()
     {
-        string.Join(", ", LeemAHoraDaMaquina().Except(Excecoes.Keys)).Should().BeEmpty(
-            "o arquivo já recebe TimeProvider: use GetUtcNow() dele em vez de DateTime/DateTimeOffset.UtcNow ou Now");
+        var achados = LeiturasDeQuemRecebeORelogio();
+
+        var divergencias = achados.Keys.Union(Excecoes.Keys)
+            .Select(c => (Caminho: c, Achadas: achados.GetValueOrDefault(c), Toleradas: Excecoes.GetValueOrDefault(c).Leituras))
+            .Where(d => d.Achadas != d.Toleradas)
+            .Select(d => $"{d.Caminho}: {d.Achadas} no código, {d.Toleradas} na lista")
+            .Order(StringComparer.Ordinal);
+
+        string.Join(Environment.NewLine, divergencias).Should().BeEmpty(
+            "a classe já recebe TimeProvider: use GetUtcNow() dele, e passe o instante aos auxiliares do HorarioBrasil. "
+            + "Quem diminuiu as leituras de um arquivo da lista diminui o número ou tira a entrada");
     }
 
-    [Fact]
-    public void Excecoes_SoContemArquivoQueAindaLeAHoraDaMaquina()
-    {
-        Excecoes.Keys.Except(LeemAHoraDaMaquina()).Should().BeEmpty(
-            "entrada que não vale mais (arquivo limpo, sem TimeProvider ou inexistente) sai da lista");
-    }
-
-    private static List<string> LeemAHoraDaMaquina()
+    private static Dictionary<string, int> LeiturasDeQuemRecebeORelogio()
     {
         var root = RepoPaths.FindRepoRoot();
         return Directory.GetDirectories(root, "EasyStock.Infra.*")
             .Where(d => !d.EndsWith("Tests", StringComparison.Ordinal))
-            .Concat(new[] { "EasyStock.Domain", "EasyStock.Application", "EasyStock.Api" }.Select(p => Path.Combine(root, p)))
+            .Concat(new[] { "EasyStock.Domain", "EasyStock.Application", "EasyStock.Api", "EasyStock.Worker" }.Select(p => Path.Combine(root, p)))
             .SelectMany(d => Directory.GetFiles(d, "*.cs", SearchOption.AllDirectories))
             .Select(f => Path.GetRelativePath(root, f).Replace(Path.DirectorySeparatorChar, '/'))
             .Where(r => !r.Split('/').Any(parte => parte is "Migrations" or "obj" or "bin" or ".nuget"))
-            .Where(r => LeSemUsarORelogio(File.ReadAllText(Path.Combine(root, r))))
-            .Order(StringComparer.Ordinal)
-            .ToList();
+            .Select(r => (Caminho: r, Codigo: SoCodigo(File.ReadAllText(Path.Combine(root, r)))))
+            // Classe parcial (Nome.cs, Nome.Assunto.cs) conta junta: o relógio chega num arquivo e é lido em outro.
+            .GroupBy(a => $"{Path.GetDirectoryName(a.Caminho)}/{Path.GetFileName(a.Caminho).Split('.')[0]}")
+            .Where(classe => classe.Any(a => RecebeRelogio.IsMatch(a.Codigo)))
+            .SelectMany(classe => classe)
+            .Select(a => (a.Caminho, Leituras: LeHoraDaMaquina.Matches(a.Codigo).Count))
+            .Where(a => a.Leituras > 0)
+            .ToDictionary(a => a.Caminho, a => a.Leituras);
     }
 
-    private static bool LeSemUsarORelogio(string fonte)
-    {
-        // Texto interpolado fica: a leitura dentro das chaves é código.
-        var codigo = TextoOuComentario.Replace(fonte, m => m.Value.StartsWith('$') ? m.Value : " ");
-        return RecebeRelogio.IsMatch(codigo) && LeHoraDaMaquina.IsMatch(codigo);
-    }
+    // Texto interpolado fica: a leitura dentro das chaves é código.
+    private static string SoCodigo(string fonte) =>
+        TextoOuComentario.Replace(fonte, m => m.Value.StartsWith('$') ? m.Value : " ");
 }

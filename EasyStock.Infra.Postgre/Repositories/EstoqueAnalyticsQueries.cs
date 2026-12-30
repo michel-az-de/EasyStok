@@ -48,11 +48,12 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
         var cached = await GetCachedAsync<(List<ValidadeAlerta>, int)>(cacheKey);
         if (cached != default) return cached;
 
-        var cutoff = Agora.AddDays(dias);
+        var agora = Agora;
+        var cutoff = agora.AddDays(dias);
         // HojeInstanteUtc = data civil BRT como meia-noite UTC (00:00Z).
         // DataValidade tambem e meia-noite UTC (data civil gravada via DataUtc.ParaUtc).
         // JanelaDiaUtc seria errado aqui: 03:00Z marcaria vencido no proprio dia.
-        var hoje = HorarioBrasil.HojeInstanteUtc();
+        var hoje = HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.DataOperacional(agora));
 
         var query = dbContext.ItensEstoque
             .AsNoTracking()

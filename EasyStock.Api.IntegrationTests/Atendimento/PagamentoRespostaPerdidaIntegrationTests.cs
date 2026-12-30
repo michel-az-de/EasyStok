@@ -141,8 +141,8 @@ public sealed partial class PedidoConversaConcorrenciaTests
         public Task<IdempotencyKey?> ObterConcluidoAsync(Guid id, Guid empresaId, CancellationToken ct = default) =>
             repo.ObterConcluidoAsync(id, empresaId, ct);
         public Task<(IdempotencyKey Entry, bool Reservado)> TryBeginAsync(string key, Guid empresaId,
-            string metodoRecurso, string? payloadHash, TimeSpan ttl, CancellationToken ct = default) =>
-            repo.TryBeginAsync(key, empresaId, metodoRecurso, payloadHash, ttl, ct);
+            string metodoRecurso, string? payloadHash, TimeSpan ttl, DateTime agoraUtc, CancellationToken ct = default) =>
+            repo.TryBeginAsync(key, empresaId, metodoRecurso, payloadHash, ttl, agoraUtc, ct);
         public async Task<bool> TryTakeoverAsync(Guid id, DateTime esperado, DateTime novoLock, CancellationToken ct = default)
         {
             var resultado = await repo.TryTakeoverAsync(id, esperado, novoLock, ct);

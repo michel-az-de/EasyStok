@@ -80,9 +80,9 @@ public static class HorarioBrasil
         (InicioRealDoDiaUtc(de), InicioRealDoDiaUtc(ate.AddDays(1)));
 
     /// <summary>#3792: janela UTC [ini, fim) dos ultimos <paramref name="dias"/> dias civis de Brasilia, hoje incluido, ate agora. Um dia = hoje.</summary>
-    public static (DateTime IniUtc, DateTime FimUtc) JanelaUltimosDiasUtc(int dias)
+    public static (DateTime IniUtc, DateTime FimUtc) JanelaUltimosDiasUtc(int dias, DateTime? agoraUtc = null)
     {
-        var agora = DateTime.UtcNow;
+        var agora = agoraUtc ?? DateTime.UtcNow;
         return (InicioRealDoDiaUtc(DataOperacional(agora).AddDays(1 - Math.Max(1, dias))), agora);
     }
 

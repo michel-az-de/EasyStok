@@ -78,7 +78,7 @@ public class IdempotencyMiddlewareTests
 
         called[0].Should().Be(1);
         await repo.DidNotReceiveWithAnyArgs().TryBeginAsync(
-            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class IdempotencyMiddlewareTests
 
         called[0].Should().Be(1);
         await repo.DidNotReceiveWithAnyArgs().TryBeginAsync(
-            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class IdempotencyMiddlewareTests
 
         called[0].Should().Be(1);
         await repo.DidNotReceiveWithAnyArgs().TryBeginAsync(
-            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class IdempotencyMiddlewareTests
         ctx.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
         called[0].Should().Be(0);
         await repo.DidNotReceiveWithAnyArgs().TryBeginAsync(
-            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class IdempotencyMiddlewareTests
 
         called[0].Should().Be(1);
         await repo.DidNotReceiveWithAnyArgs().TryBeginAsync(
-            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -150,8 +150,8 @@ public class IdempotencyMiddlewareTests
             c.Response.StatusCode = StatusCodes.Status201Created;
             await c.Response.WriteAsync("{\"ok\":true}");
         });
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24));
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24), DateTime.UtcNow);
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, true));
 
         await mw.InvokeAsync(ctx);
@@ -178,8 +178,8 @@ public class IdempotencyMiddlewareTests
             await conexao.CancelAsync();
         });
         ctx.RequestAborted = conexao.Token;
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24));
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24), DateTime.UtcNow);
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, true));
 
         await mw.InvokeAsync(ctx);
@@ -194,8 +194,8 @@ public class IdempotencyMiddlewareTests
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId,
             nextBody: c => { c.Response.StatusCode = StatusCodes.Status400BadRequest; return Task.CompletedTask; });
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24));
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24), DateTime.UtcNow);
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, true));
 
         await mw.InvokeAsync(ctx);
@@ -211,8 +211,8 @@ public class IdempotencyMiddlewareTests
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId,
             nextBody: _ => throw new InvalidOperationException("boom"));
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24));
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24), DateTime.UtcNow);
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, true));
 
         var act = () => mw.InvokeAsync(ctx);
@@ -228,9 +228,9 @@ public class IdempotencyMiddlewareTests
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId, body: DefaultBody);
         var hash = Sha256Hex(DefaultBody);
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", hash, TimeSpan.FromHours(24));
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", hash, TimeSpan.FromHours(24), DateTime.UtcNow);
         entry.MarcarConcluido(201, "{\"cached\":true}", DateTime.UtcNow);
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, false));
 
         await mw.InvokeAsync(ctx);
@@ -248,9 +248,9 @@ public class IdempotencyMiddlewareTests
     {
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId, body: DefaultBody);
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", "hash-de-outra-requisicao", TimeSpan.FromHours(24));
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", "hash-de-outra-requisicao", TimeSpan.FromHours(24), DateTime.UtcNow);
         entry.MarcarConcluido(201, "{\"cached\":true}", DateTime.UtcNow);
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, false));
 
         await mw.InvokeAsync(ctx);
@@ -269,10 +269,10 @@ public class IdempotencyMiddlewareTests
         var (mwA, ctxA, repoA, _) = Setup(empresaId: empresaId, usuarioId: usuarioA);
         var (mwB, ctxB, repoB, _) = Setup(empresaId: empresaId, usuarioId: usuarioB);
         string? escopoA = null, escopoB = null;
-        repoA.TryBeginAsync(DefaultKey, empresaId, Arg.Do<string>(m => escopoA = m), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
-            .Returns(c => (IdempotencyKey.CriarPendente(DefaultKey, empresaId, c.ArgAt<string>(2), null, TimeSpan.FromHours(24)), true));
-        repoB.TryBeginAsync(DefaultKey, empresaId, Arg.Do<string>(m => escopoB = m), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
-            .Returns(c => (IdempotencyKey.CriarPendente(DefaultKey, empresaId, c.ArgAt<string>(2), null, TimeSpan.FromHours(24)), true));
+        repoA.TryBeginAsync(DefaultKey, empresaId, Arg.Do<string>(m => escopoA = m), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(c => (IdempotencyKey.CriarPendente(DefaultKey, empresaId, c.ArgAt<string>(2), null, TimeSpan.FromHours(24), DateTime.UtcNow), true));
+        repoB.TryBeginAsync(DefaultKey, empresaId, Arg.Do<string>(m => escopoB = m), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(c => (IdempotencyKey.CriarPendente(DefaultKey, empresaId, c.ArgAt<string>(2), null, TimeSpan.FromHours(24), DateTime.UtcNow), true));
 
         await mwA.InvokeAsync(ctxA);
         await mwB.InvokeAsync(ctxB);
@@ -287,8 +287,8 @@ public class IdempotencyMiddlewareTests
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, _) = Setup(empresaId: empresaId, usuarioId: Guid.Empty);
         string? escopo = null;
-        repo.TryBeginAsync(DefaultKey, empresaId, Arg.Do<string>(m => escopo = m), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
-            .Returns(c => (IdempotencyKey.CriarPendente(DefaultKey, empresaId, c.ArgAt<string>(2), null, TimeSpan.FromHours(24)), true));
+        repo.TryBeginAsync(DefaultKey, empresaId, Arg.Do<string>(m => escopo = m), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(c => (IdempotencyKey.CriarPendente(DefaultKey, empresaId, c.ArgAt<string>(2), null, TimeSpan.FromHours(24), DateTime.UtcNow), true));
 
         await mw.InvokeAsync(ctx);
 
@@ -302,9 +302,9 @@ public class IdempotencyMiddlewareTests
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId);
         ctx.Request.ContentLength = 300 * 1024;
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24));
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24), DateTime.UtcNow);
         entry.MarcarConcluido(201, "{\"cached\":true}", DateTime.UtcNow);
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", null, Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", null, Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, false));
 
         await mw.InvokeAsync(ctx);
@@ -319,9 +319,9 @@ public class IdempotencyMiddlewareTests
     {
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId);
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24));
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24), DateTime.UtcNow);
         // LockedAtUtc = agora (recem criado) -> lease de 60s ainda vale.
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, false));
 
         await mw.InvokeAsync(ctx);
@@ -336,9 +336,9 @@ public class IdempotencyMiddlewareTests
     {
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId);
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24));
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24), DateTime.UtcNow);
         entry.LockedAtUtc = DateTime.UtcNow.AddSeconds(-120); // lease de 60s expirado
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, false));
         repo.TryTakeoverAsync(entry.Id, entry.LockedAtUtc, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(true);
@@ -354,9 +354,9 @@ public class IdempotencyMiddlewareTests
     {
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId);
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24));
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", null, TimeSpan.FromHours(24), DateTime.UtcNow);
         entry.LockedAtUtc = DateTime.UtcNow.AddSeconds(-120);
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, false));
         // Outro concorrente ja tomou o lease entre o SELECT e este CAS.
         repo.TryTakeoverAsync(entry.Id, entry.LockedAtUtc, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
@@ -373,9 +373,9 @@ public class IdempotencyMiddlewareTests
     {
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId);
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", "hash-antigo", TimeSpan.FromHours(24));
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", "hash-antigo", TimeSpan.FromHours(24), DateTime.UtcNow);
         entry.MarcarFalhou(DateTime.UtcNow);
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, false));
         repo.TryReabrirAsync(entry.Id, Arg.Any<string?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(true);
@@ -391,9 +391,9 @@ public class IdempotencyMiddlewareTests
     {
         var empresaId = Guid.NewGuid();
         var (mw, ctx, repo, called) = Setup(empresaId: empresaId);
-        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", "hash-antigo", TimeSpan.FromHours(24));
+        var entry = IdempotencyKey.CriarPendente(DefaultKey, empresaId, $"POST {DefaultPath}", "hash-antigo", TimeSpan.FromHours(24), DateTime.UtcNow);
         entry.MarcarFalhou(DateTime.UtcNow);
-        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+        repo.TryBeginAsync(DefaultKey, empresaId, $"POST {DefaultPath}", Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns((entry, false));
         repo.TryReabrirAsync(entry.Id, Arg.Any<string?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(false);
@@ -406,12 +406,12 @@ public class IdempotencyMiddlewareTests
     // #1578: a tabela nunca era limpa. A requisição idempotente apaga as chaves expiradas da própria
     // empresa, no máximo uma vez por hora, com o tenant que ela já tem.
     private static (IdempotencyMiddleware mw, IIdempotencyKeyRepository repo, Func<Guid, string, Task<HttpContext>> pedir) SetupLimpeza(
-        TimeProvider relogio)
+        TimeProvider relogio, RequestDelegate? proximo = null)
     {
         var repo = Substitute.For<IIdempotencyKeyRepository>();
-        repo.TryBeginAsync(Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
-            .Returns(c => (IdempotencyKey.CriarPendente(c.ArgAt<string>(0), c.ArgAt<Guid>(1), c.ArgAt<string>(2), c.ArgAt<string?>(3), c.ArgAt<TimeSpan>(4)), true));
-        RequestDelegate next = c => { c.Response.StatusCode = StatusCodes.Status200OK; return Task.CompletedTask; };
+        repo.TryBeginAsync(Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(c => (IdempotencyKey.CriarPendente(c.ArgAt<string>(0), c.ArgAt<Guid>(1), c.ArgAt<string>(2), c.ArgAt<string?>(3), c.ArgAt<TimeSpan>(4), c.ArgAt<DateTime>(5)), true));
+        RequestDelegate next = proximo ?? (c => { c.Response.StatusCode = StatusCodes.Status200OK; return Task.CompletedTask; });
         var mw = new IdempotencyMiddleware(
             next, new IdempotencyOptions().Add("/api/pedidos"), NullLogger<IdempotencyMiddleware>.Instance, relogio);
 
@@ -435,6 +435,33 @@ public class IdempotencyMiddlewareTests
         }
 
         return (mw, repo, Pedir);
+    }
+
+    // #4141: quem reserva e quem confere o prazo da reserva leem o mesmo relógio.
+    [Fact]
+    public async Task Segunda_requisicao_durante_a_primeira_recebe_409_com_o_relogio_adiantado()
+    {
+        var relogio = new FakeTimeProvider(DateTimeOffset.UtcNow.AddMinutes(5));
+        var empresaId = Guid.NewGuid();
+        Func<Guid, string, Task<HttpContext>> pedir = null!;
+        HttpContext? segunda = null;
+        var rodadas = 0;
+        var (_, repo, pedirNoMiddleware) = SetupLimpeza(relogio, async c =>
+        {
+            if (++rodadas == 1) segunda = await pedir(empresaId, "k-1");
+            c.Response.StatusCode = StatusCodes.Status200OK;
+        });
+        pedir = pedirNoMiddleware;
+        IdempotencyKey? reserva = null;
+        repo.TryBeginAsync(Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<TimeSpan>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(c => reserva is null
+                ? (reserva = IdempotencyKey.CriarPendente(c.ArgAt<string>(0), c.ArgAt<Guid>(1), c.ArgAt<string>(2), c.ArgAt<string?>(3), c.ArgAt<TimeSpan>(4), c.ArgAt<DateTime>(5)), true)
+                : (reserva, false));
+
+        await pedir(empresaId, "k-1");
+
+        segunda!.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        await repo.DidNotReceiveWithAnyArgs().TryTakeoverAsync(default, default, default, default);
     }
 
     [Fact]
