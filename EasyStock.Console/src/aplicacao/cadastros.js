@@ -1,9 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import * as api from '../infra/api/cadastrosApi'
 import { contextoVisualEsquecidoAoSair } from '../dominio/cadastros'
+import { mesclarCadastro } from '../dominio/novoPedido'
 import { colherPaginas } from './colherPaginas'
 export { sugerirEnderecos } from '../infra/api/cadastrosApi'
 export { adicionarEnderecoCliente, adicionarNotaCadastro, adicionarTagCadastro, adicionarTelefoneCliente, alternarAtividadeCadastro, obterRelacionamentoCliente, removerTagCadastro, removerEnderecoCliente, removerTelefoneCliente, atualizarCategoriaCadastro, buscarClientesParecidos, contextoCadastro, criarCategoriaCadastro, excluirCategoriaCadastro, obterCadastro, listarCategoriasCadastro, salvarCadastro, ativarMetodoCadastro, previaModeloCadastro, variaveisDoModeloCadastro, aprovarModeloCadastro, definirEtiquetaPadrao, duplicarEtiquetaCadastro, editarEtiquetaCadastro } from '../infra/api/cadastrosApi'
+
+// #4168: a edição salva sem resposta volta com 409 na repetição, e a "outra edição" é a da própria pessoa. Relê: se já
+// está como na tela, é a salva; se está como no envio sem resposta, o que mudou depois vai por cima.
+export async function repetirEdicaoDoCliente(dados, enviados, contexto) {
+  try {
+    return await api.salvarCadastro('clientes', dados, contexto)
+  } catch (e) {
+    if (e.codigo !== 'CLIENTE_ALTERADO') throw e
+    const lido = await api.obterCadastro('clientes', dados.id, contexto).catch(() => { throw e })
+    const igual = (tela) => mesclarCadastro({ visto: lido, tela, detalhe: lido }) === null
+    if (igual(dados)) return lido
+    if (igual(enviados)) return api.salvarCadastro('clientes', { ...dados, revisao: lido.revisao }, contexto)
+    throw e
+  }
+}
 
 // Preferências visuais da visita, sem entidades nem dados para persistir. Não contam como formulário sujo.
 const contextosVisuais = new Map()

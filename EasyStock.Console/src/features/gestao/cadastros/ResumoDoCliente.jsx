@@ -8,6 +8,7 @@ import { estaNoApp } from '../../../componentes/aplicativo'
 import { Avatar } from '../../../componentes/Avatar'
 import { Botao } from '../../../componentes/Botao'
 import { Pilula } from '../../../componentes/Pilula'
+import { AvisoQueRepete } from './AvisoQueRepete'
 import { baixarPdf } from '../../../componentes/pdfNoNavegador'
 import { dadosDeContato, situacaoDaLinha, telefoneCadastro } from '../../../dominio/cadastros'
 import { nomeExibido } from '../../../dominio/nomeDoContato'
@@ -32,22 +33,25 @@ export function ResumoDoCliente({ dados, relacionamento, carregando, erroDasComp
   const { acoes } = useAcessoModulos()
   const atalhoDosPedidos = acoes.verPedidos === true && dados.orderCount > 0
   const arquivo = useRef(null)
+  const refDoPdf = useRef(null)
   const situacao = situacaoDaLinha('clientes', dados, false)
   const quadro = quadroDoCliente(relacionamento)
   const nome = nomeExibido({ nome: dados.nome, telefone: telefoneCadastro(dados) })
 
-  async function executar(tipo, acao, descrever) {
+  // #4168: na repetição a faixa fica na tela até o resultado.
+  async function executar(tipo, acao, descrever, repetindo = false) {
     if (ocupado) return
-    ocupar(tipo); falhar(null)
-    try { await acao() } catch (e) { falhar(descrever(e)) } finally { ocupar(null) }
+    ocupar(tipo)
+    if (!repetindo) falhar(null)
+    try { await acao(); falhar(null) } catch (e) { falhar(descrever(e)) } finally { ocupar(null) }
   }
   const mudarFoto = (escolhido = null) => executar('foto', async () => {
     if (escolhido) await enviarFotoCliente(dados.id, escolhido)
     else await removerFotoCliente(dados.id)
     aoMudarFoto()
   }, (e) => ({ texto: falhaDeEscrita(escolhido ? 'A foto não foi salva.' : 'A foto não foi removida.', e) }))
-  const baixar = () => executar('pdf', async () => baixarPdf(await gerarFichaClientePdf(dados.id)),
-    (e) => ({ texto: falhaDeLeitura('A ficha em PDF não foi baixada.', e), repete: saidaDaFalha(e) === 'repetir' && !estaNoApp() }))
+  const baixar = (repetindo) => executar('pdf', async () => baixarPdf(await gerarFichaClientePdf(dados.id)),
+    (e) => ({ texto: falhaDeLeitura('A ficha em PDF não foi baixada.', e), repete: saidaDaFalha(e) === 'repetir' && !estaNoApp() }), repetindo)
 
   // #4168: o histórico fica bem abaixo no celular; o atalho abre a aba Pedidos, rola até ela e leva o foco.
   function verPedidos(evento) {
@@ -86,9 +90,9 @@ export function ResumoDoCliente({ dados, relacionamento, carregando, erroDasComp
           </>
           : <Botao variante="texto" disabled={Boolean(ocupado)} onClick={() => removerFoto(true)}>Remover foto</Botao>)}
       </>}
-      <Botao variante="texto" icone="download" disabled={Boolean(ocupado)} onClick={baixar}>{ocupado === 'pdf' ? 'Preparando PDF…' : 'Baixar PDF'}</Botao>
+      <Botao ref={refDoPdf} variante="texto" icone="download" disabled={Boolean(ocupado)} onClick={() => baixar(false)}>{ocupado === 'pdf' ? 'Preparando PDF…' : 'Baixar PDF'}</Botao>
     </div>
-    {erro?.repete ? <div role="alert" className={`${css.erro} ${css.erroComBotao}`}><p>{erro.texto}</p><Botao onClick={baixar}>Tentar de novo</Botao></div>
+    {erro?.repete ? <AvisoQueRepete texto={erro.texto} aoRepetir={() => baixar(true)} focoDepois={refDoPdf} />
       : (erro || foto.erro) && <p role="alert" className={css.erro}>{erro?.texto || foto.erro}</p>}
     {carregando && <p role="status" className={css.legenda}>Carregando os números do cliente…</p>}
     {erroDasCompras && !carregando && <p className={css.legenda}>As compras não carregaram.</p>}

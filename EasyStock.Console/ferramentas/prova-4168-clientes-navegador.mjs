@@ -24,11 +24,10 @@ const PROIBIDO = erroDaApi(403, 'FORBIDDEN', 'Sem permissão.')
 
 const browser = await chromium.launch({ headless: true })
 const falhas = []
-async function abrir(largura, { acoes = ACOES, favorito } = {}) {
-  const toque = largura < 700
+async function abrir(largura, { acoes = ACOES, favorito, toque = largura < 700 } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: toque ? 844 : 900 }, deviceScaleFactor: FOTOS ? 2 : 1, isMobile: toque, hasTouch: toque, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.addInitScript((expiraEm) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { id: 'dona', nome: 'Pessoa de teste' } })), AGORA.getTime() + 3600000)
-  const mock = { falha: {}, segura: {}, lidos: {}, escrita: { json: { data: { ...MARINA, revisao: 2 } } }, chaves: [], gravacoes: 0 }
+  const mock = { falha: {}, segura: {}, lidos: {}, escrita: { json: { data: { ...MARINA, revisao: 2 } } }, chaves: [], corpos: [], escritas: [], parecidos: [], gravacoes: 0 }
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -37,15 +36,17 @@ async function abrir(largura, { acoes = ACOES, favorito } = {}) {
     if (req.method() !== 'GET') {
       mock.gravacoes++
       mock.chaves.push(req.headers()['idempotency-key'])
+      mock.corpos.push(req.postDataJSON())
       await mock.segura.escrita
-      return mock.escrita === 'queda' ? route.abort() : route.fulfill(mock.escrita)
+      const escrita = mock.escritas.shift() ?? mock.escrita
+      return escrita === 'queda' ? route.abort() : route.fulfill(escrita)
     }
-    if (/pdf/i.test(path)) return ler('pdf', {})
+    if (/pdf/i.test(path)) return mock.pdf && !mock.falha.pdf ? route.fulfill({ body: mock.pdf, contentType: 'application/pdf' }) : ler('pdf', {})
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros', 'pedidos'].map((id) => ({ id, liberado: true })), acoes })
-    if (path === '/api/clientes') return url.searchParams.get('pageSize') === '10' ? ok([]) : ok(CLIENTES, { meta: { total: 3, totalCount: 3, page: 1, limit: 20, gastoTotalDaCarteira: 360 } })
+    if (path === '/api/clientes') return url.searchParams.get('pageSize') === '10' ? ok(mock.parecidos) : ok(CLIENTES, { meta: { total: 3, totalCount: 3, page: 1, limit: 20, gastoTotalDaCarteira: 360 } })
     const c = CLIENTES.find((p) => path.startsWith(`/api/clientes/${p.id}`))
     if (c && path.endsWith('/dossie')) return ler('compras', { cliente: { id: c.id, nome: c.nome, telefone: c.telefone, email: null, observacoes: null, motivoBloqueio: null, fotoUrl: null }, enderecos: [], tags: [], notas: [], ultimosPedidos: [], itemFavorito: favorito ?? null, ultimaCompraEm: c.ultimaCompraEm ?? null, totalPedidos: c.compras, totalGasto: c.gastoTotal, bloqueado: false, conversasRecentes: [], pedidoEmAndamento: null, contatoInformado: null })
-    if (c) return ok({ cliente: c, enderecos: [], telefones: [], documentos: [], alteracoes: [] })
+    if (c) return ok({ cliente: c.id === ID.marina ? mock.salvo ?? c : c, enderecos: [], telefones: [], documentos: [], alteracoes: [] })
     if (path === '/api/pedidos') return ler('pedidos', url.search.includes(ID.marina) ? PEDIDOS : [], { meta: { total: 3, totalCount: 3 } })
     if (path.startsWith('/api/pedidos/')) return ok({ pedido: PEDIDOS[0], itens: [], eventos: [], pagamentos: [] })
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
@@ -61,6 +62,36 @@ async function abrir(largura, { acoes = ACOES, favorito } = {}) {
 
 const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })
 const repetir = (onde) => botao(onde, 'Tentar de novo')
+const tentando = (onde) => botao(onde, 'Tentando…')
+const comFoco = (alvo) => alvo.evaluate((el) => el === document.activeElement).catch(() => false)
+// Quem mede é a página: de fora, a máquina cheia atrasa a conta e a prova cai sem defeito.
+const medirTentativa = (faixa) => faixa.evaluate((el) => {
+  const nota = window.tentativaMedida = { ms: null, desligado: null }
+  let inicio = null
+  new MutationObserver((_, observador) => {
+    const tentando = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tentando…')
+    if (tentando && inicio === null) { inicio = performance.now(); nota.desligado = tentando.disabled }
+    if (!tentando && inicio !== null) { nota.ms = performance.now() - inicio; observador.disconnect() }
+  }).observe(el, { attributes: true, characterData: true, childList: true, subtree: true })
+})
+// #4168 (I3): repetir que falha em 20 ms ainda mostra que tentou.
+async function repetiuEFalhou(page, faixa, cena, largura) {
+  await faixa.scrollIntoViewIfNeeded()
+  await foto(page, cena, largura)
+  await medirTentativa(faixa)
+  await repetir(faixa).click()
+  await page.waitForFunction(() => window.tentativaMedida.ms !== null, null, { timeout: 10000 })
+  const { ms, desligado } = await page.evaluate(() => window.tentativaMedida)
+  assert.equal(desligado, true, 'desligado enquanto tenta')
+  assert.ok(ms >= 500, `"Tentando…" ficou ${Math.round(ms)} ms`)
+  await repetir(faixa).waitFor({ timeout: 2000 })
+  assert.equal(await comFoco(faixa), true, 'o foco fica na faixa')
+  // A foto atrasa o relógio da medida acima: a de "Tentando…" sai num clique à parte.
+  if (!FOTOS) return
+  await repetir(faixa).click()
+  await foto(page, `${cena}-tentando`, largura)
+  await repetir(faixa).waitFor({ timeout: 2000 })
+}
 const alertas = (d) => d.getByRole('alert')
 const foto = async (page, cena, largura) => { if (FOTOS) await page.screenshot({ path: `${FOTOS}${cena}-${largura}.png` }) }
 const ate = async (page, condicao, mensagem) => {
@@ -102,10 +133,11 @@ for (const largura of [1440, 390]) {
     const trava = presa(); mock.segura.escrita = trava.promessa
     await repetir(faixa).click()
     await ate(page, async () => mock.gravacoes === 2, 'repetiu a gravação')
-    assert.equal(await repetir(faixa).isDisabled(), true, 'desligado enquanto salva')
+    assert.equal(await tentando(faixa).isDisabled(), true, 'desligado enquanto salva')
     trava.soltar()
     await ate(page, async () => await faixa.evaluate((el) => el === document.activeElement).catch(() => false), 'o foco fica no aviso')
-    await ate(page, async () => !(await repetir(faixa).isDisabled()), 'religa depois da falha')
+    await repetir(faixa).waitFor({ timeout: 2000 })
+    assert.equal(await repetir(faixa).isDisabled(), false, 'religa depois da falha')
     mock.escrita = { json: { data: { ...MARINA, nome: 'Marina Exemplo Silva', revisao: 2 } } }
     await repetir(faixa).click()
     await ate(page, async () => mock.gravacoes === 3 && (await faixa.count()) === 0, 'grava e a faixa sai')
@@ -141,7 +173,7 @@ for (const largura of [1440, 390]) {
     await repetir(faixa).click()
     await ate(page, async () => mock.lidos.compras > antes.compras && mock.lidos.pedidos >= antes.pedidos + 2, 'buscou as três de novo')
     assert.equal(await faixa.isVisible(), true, 'não pisca')
-    assert.equal(await repetir(faixa).isDisabled(), true, 'desligado enquanto busca')
+    assert.equal(await tentando(faixa).isDisabled(), true, 'desligado enquanto busca')
     trava.soltar()
     await faixa.waitFor({ state: 'detached' })
   })
@@ -175,8 +207,8 @@ caso('C2 a 768, faixa sem rolagem lateral', 768, async ({ page, mock }) => {
   Object.assign(mock.falha, { compras: INTERNO, pedidos: INTERNO })
   const d = await ficha(page)
   await alertas(d).filter({ hasText: 'compras, sugestões e pedidos' }).waitFor({ timeout: 2000 })
-  assert.ok((await repetir(d).boundingBox()).height >= 44 || page.viewportSize().width > 700, 'alvo de toque')
-})
+  assert.ok((await repetir(d).boundingBox()).height >= 44, 'alvo de toque')
+}, { toque: true })
 caso('C1 recusa 409 fica sem botão', 1440, async ({ page, mock }) => {
   const d = await editarNome(page)
   mock.escrita = erroDaApi(409, 'CONFLICT', 'Este cadastro mudou.')
@@ -193,7 +225,7 @@ caso('C1 cadastro novo repete com a mesma chave; 400 sem botão', 1440, async ({
   await repetir(d).click()
   await ate(page, async () => mock.gravacoes === 2, 'repetiu')
   assert.ok(mock.chaves[0], 'tem chave'); assert.equal(mock.chaves[1], mock.chaves[0], 'a mesma chave')
-  await ate(page, async () => !(await repetir(d).isDisabled()), 'voltou')
+  await repetir(d).waitFor({ timeout: 2000 })
   mock.escrita = erroDaApi(400, 'VALIDATION_ERROR', 'O limite deste cadastro acabou.')
   await repetir(d).click()
   await alertas(d).filter({ hasText: 'O limite' }).waitFor()
@@ -238,13 +270,147 @@ caso('C4 sem atalho sem pedidos', 390, async ({ page }) => {
   assert.equal(await botao(d, 'Ver pedidos').count(), 0)
 })
 
+for (const largura of [768, 390]) {
+  caso('C1 salvar: a segunda falha rápida dá sinal', largura, async ({ page, mock }) => {
+    const d = await editarNome(page)
+    mock.escrita = INTERNO
+    await salvar(d)
+    const faixa = alertas(d).filter({ has: page.locator('p') }).first()
+    await repetir(faixa).waitFor()
+    await repetiuEFalhou(page, faixa, 'i3-salvar', largura)
+  })
+  caso('C2 ficha: a segunda falha rápida dá sinal', largura, async ({ page, mock }) => {
+    Object.assign(mock.falha, { compras: INTERNO, pedidos: INTERNO })
+    const d = await ficha(page)
+    const faixa = alertas(d).filter({ hasText: 'compras, sugestões e pedidos' })
+    await faixa.waitFor()
+    await repetiuEFalhou(page, faixa, 'i3-ficha', largura)
+  })
+  caso('C1 PDF: a segunda falha mantém o foco e o sucesso volta ao botão', largura, async ({ page, mock }) => {
+    const d = await ficha(page)
+    mock.falha.pdf = INTERNO
+    await botao(d, 'Baixar PDF').click()
+    const faixa = alertas(d).filter({ hasText: 'A ficha em PDF não foi baixada.' })
+    await faixa.waitFor()
+    await repetiuEFalhou(page, faixa, 'i3-pdf', largura)
+    delete mock.falha.pdf
+    mock.pdf = '%PDF-1.4 teste'
+    await repetir(faixa).click()
+    await faixa.waitFor({ state: 'detached' })
+    await ate(page, () => comFoco(botao(d, 'Baixar PDF')), 'o foco vai para "Baixar PDF"')
+  })
+}
+caso('C2 uma parte carrega antes: a frase não muda no meio', 1440, async ({ page, mock }) => {
+  Object.assign(mock.falha, { compras: INTERNO, pedidos: INTERNO })
+  const d = await ficha(page)
+  const faixa = alertas(d)
+  await faixa.filter({ hasText: 'compras, sugestões e pedidos' }).waitFor()
+  const antes = await faixa.locator('p').innerText()
+  const lidas = mock.lidos.compras
+  const trava = presa(); mock.segura.pedidos = trava.promessa
+  delete mock.falha.compras
+  await repetir(faixa).click()
+  await ate(page, async () => mock.lidos.compras > lidas, 'buscou as compras')
+  await page.waitForTimeout(900)
+  assert.equal(await faixa.locator('p').innerText(), antes, 'a frase não muda enquanto ainda lê')
+  trava.soltar()
+  await repetir(faixa).waitFor({ timeout: 3000 })
+  assert.match(await faixa.locator('p').innerText(), /sugestões e pedidos\./)
+  assert.doesNotMatch(await faixa.locator('p').innerText(), /compras,/)
+})
+caso('C2 tudo carregou: a faixa sai e o foco vai para o título', 1440, async ({ page, mock }) => {
+  Object.assign(mock.falha, { compras: INTERNO, pedidos: INTERNO })
+  const d = await ficha(page)
+  const faixa = alertas(d).filter({ hasText: 'compras, sugestões e pedidos' })
+  await faixa.waitFor()
+  mock.falha = {}
+  await repetir(faixa).click()
+  await faixa.waitFor({ state: 'detached' })
+  await ate(page, () => comFoco(d.locator('[data-titulo-do-dialogo]')), 'o foco vai para o título da janela')
+})
+caso('C2 o motivo só entra quando é o mesmo em todas as partes', 1440, async ({ page, mock }) => {
+  const SO_O_QUE = 'Parte da ficha não carregou: compras, sugestões e pedidos.'
+  const frase = async (compras, pedidos) => {
+    Object.assign(mock.falha, { compras, pedidos })
+    const d = await ficha(page)
+    await alertas(d).filter({ hasText: 'compras, sugestões e pedidos' }).waitFor()
+    const texto = await alertas(d).locator('p').innerText()
+    await botao(d, 'Fechar').last().click()
+    await d.waitFor({ state: 'detached' })
+    return texto
+  }
+  assert.equal(await frase(PROIBIDO, INTERNO), SO_O_QUE, 'motivos diferentes: sem motivo')
+  assert.notEqual(await frase(PROIBIDO, PROIBIDO), SO_O_QUE, 'o mesmo motivo: diz qual')
+})
+// #4168 (I1): trocar telefone ou documento depois de "Cadastrar mesmo assim" volta a perguntar.
+for (const troca of [true, false]) {
+  caso(`C1 repetido sem resposta: ${troca ? 'com o documento trocado pergunta de novo' : 'sem troca grava sem perguntar'}`, 1440, async ({ page, mock }) => {
+    mock.parecidos = [{ ...LIA, documento: '39053344705' }, OTAVIO]
+    await botao(page, 'Novo cliente').click()
+    const d = page.getByRole('dialog', { name: 'Novo cliente', exact: true })
+    await d.getByLabel(/^Nome/).first().fill('Carla Teste')
+    await d.getByLabel(/^Telefone/).first().fill('1130000000')
+    mock.escrita = INTERNO
+    await salvar(d)
+    await botao(d, 'Cadastrar mesmo assim').click()
+    await repetir(d).waitFor()
+    assert.equal(mock.gravacoes, 1)
+    if (troca) await d.getByLabel(/^(CPF|CNPJ|Documento)/).first().fill('39053344705')
+    await repetir(d).click()
+    if (troca) {
+      await botao(d, 'Cadastrar mesmo assim').waitFor({ timeout: 2000 })
+      assert.equal(mock.gravacoes, 1, 'não grava sem perguntar')
+    } else {
+      await ate(page, async () => mock.gravacoes === 2, 'repetiu')
+      assert.equal(mock.chaves[1], mock.chaves[0], 'a mesma chave')
+      assert.equal(await botao(d, 'Cadastrar mesmo assim').count(), 0, 'sem perguntar')
+    }
+  })
+}
+// #4168: a edição salva sem resposta volta com 409 na repetição; a outra edição é a dela mesma.
+const ALTERADO = erroDaApi(409, 'CLIENTE_ALTERADO', 'Outra edição foi salva para esta pessoa.')
+const SALVA = { ...MARINA, nome: 'Marina Exemplo Silva', revisao: 2 }
+const caiuDepoisDeGravar = async (page, mock, gravado) => {
+  const d = await editarNome(page)
+  mock.escrita = 'queda'
+  await salvar(d)
+  await repetir(d).waitFor()
+  mock.salvo = gravado
+  mock.escrita = ALTERADO
+  return d
+}
+caso('C4 salvo sem resposta: repetir fecha como salvo', 1440, async ({ page, mock }) => {
+  const d = await caiuDepoisDeGravar(page, mock, SALVA)
+  await repetir(d).click()
+  await d.waitFor({ state: 'detached', timeout: 3000 })
+  await page.getByText('Cadastro salvo.').first().waitFor()
+  assert.equal(mock.gravacoes, 2)
+})
+caso('C4 outra pessoa editou no meio: o conflito aparece', 1440, async ({ page, mock }) => {
+  const d = await caiuDepoisDeGravar(page, mock, { ...MARINA, nome: 'Marina de Outra Mesa', revisao: 3 })
+  await repetir(d).click()
+  await alertas(d).filter({ hasText: 'Este cadastro mudou.' }).waitFor()
+  assert.equal(mock.gravacoes, 2)
+})
+caso('C4 mudou mais um campo depois da queda: salva por cima com a revisão nova', 1440, async ({ page, mock }) => {
+  const d = await caiuDepoisDeGravar(page, mock, SALVA)
+  await d.getByLabel(/^Nome/).first().fill('Marina Exemplo Souza')
+  mock.escritas = [ALTERADO]
+  mock.escrita = { json: { data: { ...SALVA, nome: 'Marina Exemplo Souza', revisao: 3 } } }
+  await repetir(d).click()
+  await d.waitFor({ state: 'detached', timeout: 3000 })
+  assert.equal(mock.gravacoes, 3)
+  assert.equal(mock.corpos[2].revisao, 2)
+  assert.equal(mock.corpos[2].nome, 'Marina Exemplo Souza')
+})
+
 async function rodar({ nome, largura, fn, opcoes }) {
   const cena = await abrir(largura, opcoes)
   try {
     await cena.page.goto(`${URL_CONSOLE}/#/m/cadastros/clientes`, { timeout: 40000 })
     await cena.page.getByRole('button', { name: `Abrir ficha de ${MARINA.nome}` }).waitFor({ timeout: 30000 })
     await fn(cena)
-    assert.equal(await cena.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'sem rolagem lateral')
+    assert.equal(await cena.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll('dialog[open]')].every((el) => el.scrollWidth <= el.clientWidth)), true, 'sem rolagem lateral')
     console.log(`ok    ${largura} ${nome}`)
   } catch (e) {
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${e.message.split('\n').filter(Boolean).slice(0, 4).join(' | ').slice(0, 300)}`)

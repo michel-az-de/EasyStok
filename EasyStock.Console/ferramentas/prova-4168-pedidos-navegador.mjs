@@ -152,6 +152,9 @@ await emTrios([
     assert.match(texto, /54 das 104 compras são de quem já comprou antes/)
     assert.match(texto, /Mais pedidos: 20× Panqueca.*20× Ravioli de Abóbora.*20× Ravioli de Ricota/)
   }),
+  caso('P2 com venda de balcão, sem cliente, a frase diz de quais compras fala', 1440, async ({ faixa }) => {
+    assert.match(await limpo(faixa), /54 das 104 compras com cliente são de quem já comprou antes/)
+  }, { resumo: { ...RESUMO, vendas: 110 } }),
   caso('P2 sem jargão quando não há venda nem cliente', 1440, async ({ faixa }) => {
     const texto = await limpo(faixa)
     assert.match(texto, /Nenhuma venda nestes filtros/)
@@ -185,16 +188,16 @@ await emTrios([
     await duasLinhas(c)
     await semRolagem(c.page)
   }),
-  caso('P4 valores grandes e filtrado, duas linhas', 390, async (c) => {
+  ...[360, 390].map((largura) => caso('P4 valores grandes e filtrado, duas linhas', largura, async (c) => {
     await verAtrasados(c)
     await c.faixa.getByText('13 de 114 pedidos').waitFor()
     await duasLinhas(c)
     await semRolagem(c.page)
-  }, { resumo: GRANDES }),
+  }, { resumo: GRANDES })),
   caso('P4 acima de 700 px a linha segue com o recorte', 768, async ({ faixa }) => {
     assert.match((await limpo(faixa.locator('summary'))).replace(/\s+/g, ' '), /Em todo o período · 114 pedidos/)
   }),
-  ...[360, 390, 768, 1440].map((largura) => caso('sem rolagem lateral, valores grandes', largura, async (c) => {
+  ...[320, 360, 390, 768, 1440].map((largura) => caso('sem rolagem lateral, valores grandes', largura, async (c) => {
     await verAtrasados(c)
     await semRolagem(c.page)
   }, { resumo: GRANDES })),

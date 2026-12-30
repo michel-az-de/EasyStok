@@ -81,7 +81,7 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
         <h3>Clientes que voltaram</h3>
         {voltaram ? <>
           <strong className={css.numero}>{voltaram.percentual}%</strong>
-          <small>{fraseDeQuemVoltou(voltaram)}</small>
+          <small>{fraseDeQuemVoltou(voltaram, resumo.vendas)}</small>
         </> : <small>Nenhuma compra com cliente nestes filtros</small>}
         {maisVendidos.length > 0 && <small className={css.itens}>Mais pedidos: {maisVendidos.map(textoDoItem).join(', ')}</small>}
       </div>

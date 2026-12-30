@@ -51,6 +51,7 @@
   .valores { flex: 0 0 100%; }
   .resumoMovel .quando { display: none; }
 }
+@media (max-width: 380px) { .resumoMovel { padding-inline: var(--e-2); font-size: var(--t-micro); } }
 /* #3490: na mesa, título e número na mesma linha e "Para resolver agora" em duas colunas: a faixa ocupa metade da altura. */
 @media (min-width: 1101px) {
   /* As ações ganham largura para os rótulos não quebrarem em 1366. */

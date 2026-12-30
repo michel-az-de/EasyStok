@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { enderecoDeEntregaDoCadastro, erroDoEnderecoDoCadastro, erroDoTelefoneExtra, gravaEnderecoDoCadastro } from '../../../dominio/fichaCliente'
 import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, semConfirmacao as semResposta } from '../../../dominio/falha'
 import { avisoDeCelularBr, avisoDoDocumentoDoCadastro, erroDoDocumentoDoCadastro, erroDoEmailDoCadastro } from '../../../dominio/validacaoDoCadastro'
-import { adicionarEnderecoCliente, alternarAtividadeCadastro, buscarClientesParecidos, listarCategoriasCadastro, obterCadastro, relerListas, salvarCadastro, useRelacionamentoCliente } from '../../../aplicacao/cadastros'
+import { adicionarEnderecoCliente, alternarAtividadeCadastro, buscarClientesParecidos, listarCategoriasCadastro, obterCadastro, relerListas, repetirEdicaoDoCliente, salvarCadastro, useRelacionamentoCliente } from '../../../aplicacao/cadastros'
 import { useSugestaoCadastro } from '../../../aplicacao/useSugestaoCadastro'
 import { useGravacaoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
 import { CampoArea, CampoTexto } from '../../../componentes/Campo'
@@ -16,6 +16,7 @@ import { ResumoDoCliente } from './ResumoDoCliente'
 import { RelacionamentoCliente } from './RelacionamentoCliente'
 import { LeituraDoCliente } from './LeituraDoCliente'
 import { FalhasDaFicha } from './FalhasDaFicha'
+import { AvisoQueRepete } from './AvisoQueRepete'
 import { useFalhasDaFicha, useRelatarFalha } from './useFalhasDaFicha'
 import { lerMoeda } from '../../../dominio/formato'
 import { avisoDeDuplicado, duplicadosDoCliente, recusaDeTelefoneRepetido, termoDeDuplicado } from '../../../dominio/clienteDuplicado'
@@ -93,6 +94,8 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     if (campo === 'telefone') liberarAvisoDoTelefone(false)
     // Mudar o campo tira o aviso e cancela a busca em voo: resposta velha não avisa.
     if (campo === 'telefone' || campo === 'documento') {
+      // #4168: com outro telefone ou documento, o "Cadastrar mesmo assim" de antes não vale mais.
+      marcarRepetivel(atual => atual && { ...atual, mesmoAssim: false })
       esquecerBusca(campo); definirDonos(atual => ({ ...atual, [campo]: null }))
       if (pergunta?.campo === campo || pergunta?.outro) perguntar(null)
       if (campo === 'telefone') definirDonoRecusado(null)
@@ -214,7 +217,8 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
         const outro = porTelefone && porDocumento?.id !== porTelefone.id ? porDocumento : null
         if (porTelefone || porDocumento) { falhar(null); perguntar({ campo: porTelefone ? 'telefone' : 'documento', cliente: porTelefone ?? porDocumento, outro }); return }
       }
-      const atual = await salvarCadastro(tela, dados, contexto)
+      const atual = tela === 'clientes' && id && repetivel ? await repetirEdicaoDoCliente(dados, repetivel.dados, contexto)
+        : await salvarCadastro(tela, dados, contexto)
       if (montado.current) falhar(null)
       // #3076 (#2776): o pedido entrega no endereço estruturado; o cadastro já salvo não volta atrás se só este falhar.
       // A Ficha abaixo do formulário pode ter gravado um endereço depois que o editor abriu: relê antes de decidir o Padrão.
@@ -258,7 +262,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
         : e.status === 409 && id ? conflitoCliente ? 'Este cadastro mudou. O que você digitou continua aqui. Confira a versão atual antes de salvar novamente.' : 'Este cadastro mudou. Feche e abra novamente para conferir a versão atual. O que você digitou continua aqui.'
         : falhaDeEscrita('O cadastro não foi salvo.', { status: e.status, codigo: e.codigo, message: motivo }, { fica: CONTINUA_AQUI, comChave: true })
       falhar(frase)
-      marcarRepetivel(semResposta(e) ? { frase, mesmoAssim } : null)
+      marcarRepetivel(semResposta(e) ? { frase, mesmoAssim, dados } : null)
       if (conflitoCliente) { aoMudar({ ...editor, conflito: true, reconferido: false }); definirVersaoAtual(null) }
       if (semConfirmacao) aoMudar({ ...editor, semConfirmacao: true })
     } finally { concluir() }
@@ -300,11 +304,8 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     <Botao onClick={e => e.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))} disabled={salvando}>{podeEditar && formularioAberto ? 'Cancelar' : 'Fechar'}</Botao>
     {podeEditar && formularioAberto && <Botao tipo="submit" form={idForm} variante="primario" disabled={salvando || editor.semConfirmacao || editor.conflito || !alterado || Boolean(erroDoEmailNaTela || erroDoDocumentoNaTela)} motivo={editor.conflito ? 'Confira a versão atual antes de salvar novamente.' : editor.semConfirmacao ? 'Confira a lista antes de repetir um cadastro sem confirmação.' : erroDoEmailNaTela ? 'Corrija o e-mail para salvar.' : erroDoDocumentoNaTela ? 'Corrija o documento para salvar.' : !alterado ? id ? 'Nada mudou para salvar.' : motivoDoCadastroVazio(tela) : undefined}>{salvando ? 'Salvando…' : 'Salvar cadastro'}</Botao>}
   </>}>
-    {erro && (repetivel?.frase === erro
-      ? <div ref={refDoAviso} tabIndex={-1} className={`${css.erro} ${css.avisoDoEditor} ${css.erroComBotao}`} role="alert"><p>{erro}</p>
-        <Botao disabled={salvando} onClick={(evento) => { evento.currentTarget.parentElement.focus(); salvar(null, repetivel.mesmoAssim, true) }}>Tentar de novo</Botao>
-      </div>
-      : <p ref={refDoAviso} tabIndex={-1} className={css.erro} role="alert">{erro}</p>)}
+    {erro && <AvisoQueRepete ref={refDoAviso} texto={erro} ocupado={salvando}
+      aoRepetir={repetivel?.frase === erro ? () => salvar(null, repetivel.mesmoAssim, true) : undefined} />}
     {donoRecusado && <div ref={refDoAviso} tabIndex={-1} className={`${css.erro} ${css.avisoDoEditor}`} role="alert">
       <p>O cadastro não foi salvo: este telefone já é de {donoRecusado.nome.trim()}.</p>
       <Botao onClick={() => pedirAbrirOutro(donoRecusado)}>Abrir cadastro de {donoRecusado.nome.trim()}</Botao>
