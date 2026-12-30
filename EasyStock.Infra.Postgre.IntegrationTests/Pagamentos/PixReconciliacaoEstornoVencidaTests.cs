@@ -42,7 +42,7 @@ public class PixReconciliacaoEstornoVencidaTests(PostgreSqlDatabaseFixture fixtu
                 .Where(p => p.GatewayTransactionId == txid).Select(p => p.Id).SingleAsync();
             var estornar = new EstornarPagamentoParcelaReceberUseCase(
                 new ContaReceberRepository(db), new CaixaRepository(db), db,
-                NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance);
+                NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, SaldoDeTeste.Real(db));
             (await estornar.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(
                 empresaId, parcelaId, pagamentoId, "cliente pediu"))).Should().BeTrue();
         }

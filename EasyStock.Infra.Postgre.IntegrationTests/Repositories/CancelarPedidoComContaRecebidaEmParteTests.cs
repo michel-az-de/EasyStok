@@ -73,7 +73,7 @@ public sealed class CancelarPedidoComContaRecebidaEmParteTests(PostgreSqlDatabas
         var pedido = await db.Pedidos.SingleAsync(p => p.Id == s.PedidoId);
         pedido.Cancelar();
         var efeitos = new EfeitosCancelamentoPedido(new ContaReceberRepository(db), new VagaOcupadaRepository(db),
-            NullLogger<EfeitosCancelamentoPedido>.Instance);
+            NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoDeTeste.Real(db));
         var resultado = await efeitos.AplicarAsync(pedido, motivo, Usuario);
         await db.SaveChangesAsync();
         return resultado;
@@ -170,7 +170,7 @@ public sealed class CancelarPedidoComContaRecebidaEmParteTests(PostgreSqlDatabas
             var saldos = new SaldoFinanceiroPedido(new PedidoRepository(db), new EstornoOnlineRepository(db),
                 new CreditoClienteComandaRepository(db), new ContaReceberRepository(db));
             var uc = new EstornarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), new CaixaRepository(db), db,
-                NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, new PedidoRepository(db), saldos);
+                NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, saldos, new PedidoRepository(db));
             (await uc.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(s.EmpresaId, s.ParcelaIds[0], s.PagamentoId,
                 "Devolvi ao cliente", Usuario))).Should().BeTrue();
         }

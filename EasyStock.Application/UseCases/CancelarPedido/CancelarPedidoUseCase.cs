@@ -32,7 +32,7 @@ public class CancelarPedidoUseCase(
     ICobrancaPedidoRepository cobrancaRepo,
     IPublicadorEventoIntegracao publicadorEventos,
     IOperacaoEventPublisher operacaoEventos,
-    SaldoFinanceiroPedido? saldos = null,
+    SaldoFinanceiroPedido saldos,
     ExpiracaoPreferenciaMercadoPago? expiracao = null,
     Atendimento.Entregas.CancelarCorridaDoPedidoUseCase? corridaDoPedido = null,
     Lazy<Financeiro.Pagamentos.RemocaoCobrancaPix>? remocaoPix = null)
@@ -70,9 +70,9 @@ public class CancelarPedidoUseCase(
             var cobrancas = await cobrancaRepo.ListarDoPedidoAsync(cmd.EmpresaId, cmd.Id, ct);
             if (cobrancas.Any(c => c.EmpresaId != cmd.EmpresaId || c.PedidoId != cmd.Id))
                 throw new UseCaseValidationException("Cobrança não pertence ao pedido.");
-            var saldo = saldos is null ? null : await saldos.ConsultarAsync(pedido, ct);
+            var saldo = await saldos.ConsultarAsync(pedido, ct);
             EfeitosCancelamentoPedido.ExigirPermissao(EfeitosCancelamentoPedido.TemPagamento(
-                pedido.TotalPago, cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), saldo?.Alocado), cmd.NivelSolicitante);
+                pedido.TotalPago, cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), saldo.Alocado), cmd.NivelSolicitante);
             if (pedido.StatusEnum == StatusPedido.Cancelado) return CriarPedidoUseCase.Map(pedido);
 
             statusAntigo = pedido.Status;
@@ -139,10 +139,10 @@ public class CancelarPedidoUseCase(
     /// estorna nada: a devolução é registrada depois em Devoluções (manual ou estorno online).
     /// </summary>
     private async Task RegistrarDevolucaoAFazerAsync(Domain.Entities.Pedido pedido, CancelarPedidoCommand cmd,
-        SaldoFinanceiroComanda? saldo, DateTime ocorridoEm)
+        SaldoFinanceiroComanda saldo, DateTime ocorridoEm)
     {
         // F1.6 (#3862): o que o iFood recebeu não é devolução da loja.
-        var aDevolver = pedido.TotalDevolvivelPelaLoja(saldo?.DinheiroDisponivel ?? pedido.TotalPago, saldo?.DevolvidoDoIfood ?? 0m);
+        var aDevolver = pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel, saldo.DevolvidoDoIfood);
         if (aDevolver <= 0m) return;
         await pedidoRepo.AddEventoAsync(EventoDevolucaoAFazerDe(pedido, aDevolver, cmd.UsuarioId, cmd.UsuarioNome, cmd.Origem, ocorridoEm));
     }

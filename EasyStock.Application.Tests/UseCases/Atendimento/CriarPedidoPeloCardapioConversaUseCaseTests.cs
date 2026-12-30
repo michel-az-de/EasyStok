@@ -9,6 +9,7 @@ using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.Tests.Services.Atendimento;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.Tests.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Endereco;
@@ -89,11 +90,11 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
                 .Returns(new PreferenceCriadaResult("pref-1", "https://mp.test/pref-1"));
 
             var gerar = new GerarCobrancaPedidoUseCase(Pedidos, Checkout.StorefrontRepo,
-                cobrancaRepo, Mp, Checkout.Servico(), Uow, TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance);
+                cobrancaRepo, Mp, Checkout.Servico(), Uow, TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance, SaldoComBaixaDaConta.SemEstorno(Pedidos));
             var trocar = new TrocarFormaPagamentoPedidoUseCase(Checkout.PedidoRepo, cobrancaRepo, gerar,
                 new AvisoCobrancaConversa(ConversaRepo, new ResolvedorCanal([]), Uow, NullLogger<AvisoCobrancaConversa>.Instance),
                 Substitute.For<IPublicadorEventoIntegracao>(), Mp, Uow, TimeProvider.System,
-                NullLogger<TrocarFormaPagamentoPedidoUseCase>.Instance, new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), Substitute.For<IOperacaoEventPublisher>(), QuitacaoPedidoTeste.Criar(Substitute.For<IPedidoRepository>()), Substitute.For<IConferenciaPagamentoPedido>());
+                NullLogger<TrocarFormaPagamentoPedidoUseCase>.Instance, new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), Substitute.For<IOperacaoEventPublisher>(), QuitacaoPedidoTeste.Criar(Substitute.For<IPedidoRepository>()), Substitute.For<IConferenciaPagamentoPedido>(), SaldoComBaixaDaConta.SemEstorno());
 
             LinkService = new LinkCardapioConversaService(Links,
                 Checkout.StorefrontRepo, new ConfigurationBuilder().Build());

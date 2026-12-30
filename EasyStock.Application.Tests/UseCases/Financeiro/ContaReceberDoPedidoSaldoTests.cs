@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Financeiro.ContasReceber;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
 using EasyStock.Domain.Entities.Financeiro;
@@ -37,7 +38,7 @@ public class ContaReceberDoPedidoSaldoTests
         var criar = new CriarContaReceberUseCase(contas, categorias, Substitute.For<ICentroCustoRepository>(),
             Substitute.For<IUnitOfWork>(), Substitute.For<ILogger<CriarContaReceberUseCase>>());
         var sut = new GerarContaReceberDePedidoUseCase(contas, categorias, config, criar,
-            Substitute.For<ILogger<GerarContaReceberDePedidoUseCase>>(), saldos);
+            Substitute.For<ILogger<GerarContaReceberDePedidoUseCase>>(), saldos ?? SaldoComBaixaDaConta.SemEstorno());
         return (sut, () => gravada);
     }
 

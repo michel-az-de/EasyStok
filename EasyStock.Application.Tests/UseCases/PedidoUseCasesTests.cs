@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Atendimento;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Application.Services;
@@ -61,14 +62,14 @@ public class PedidoUseCasesTests
         Substitute.For<EasyStock.Application.Ports.Output.Persistence.ILojaRepository>());
     private CancelarPedidoUseCase CancelarUC() => new(_pedidoRepo, EstoqueSvc(),
         new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(_contaReceberRepo, _vagaRepo,
-            Substitute.For<ILogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>>()),
-        _uow, Substitute.For<ILogger<CancelarPedidoUseCase>>(), _cobrancaRepo, _publicador, _operacaoEventos);
+            Substitute.For<ILogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>>(), SaldoComBaixaDaConta.SemEstorno(contas: _contaReceberRepo)),
+        _uow, Substitute.For<ILogger<CancelarPedidoUseCase>>(), _cobrancaRepo, _publicador, _operacaoEventos, SaldoComBaixaDaConta.SemEstorno(_pedidoRepo));
     private RegistrarPagamentoPedidoUseCase PagamentoUC() => new(_pedidoRepo, _uow,
-        Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(), new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_pedidoRepo));
+        Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(), new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_pedidoRepo), SaldoComBaixaDaConta.SemEstorno(_pedidoRepo));
     private AdicionarItemPedidoUseCase AdicionarItemUC() => new(_pedidoRepo, _produtoRepo, EstoqueSvc(), _uow,
         Substitute.For<ILogger<AdicionarItemPedidoUseCase>>());
     private RemoverItemPedidoUseCase RemoverItemUC() => new(_pedidoRepo, EstoqueSvc(), _uow,
-        Substitute.For<ILogger<RemoverItemPedidoUseCase>>());
+        Substitute.For<ILogger<RemoverItemPedidoUseCase>>(), SaldoComBaixaDaConta.SemEstorno(_pedidoRepo));
 
     private static Produto ProdutoComStatus(Guid empresaId, Guid id, StatusProduto status) => new()
     {

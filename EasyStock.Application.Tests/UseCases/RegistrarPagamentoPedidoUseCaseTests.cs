@@ -1,6 +1,7 @@
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.RegistrarPagamentoPedido;
 using EasyStock.TestHelpers;
 using Microsoft.Extensions.Logging;
@@ -33,7 +34,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         metodo.Configurar(0, Guid.NewGuid(), false, Guid.NewGuid());
         cadastros.ObterMetodoAsync(empresa, "pix", Arg.Any<CancellationToken>()).Returns(metodo);
         var caso = new RegistrarPagamentoPedidoUseCase(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
-            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), cadastrosFinanceiros: cadastros);
+            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo), cadastrosFinanceiros: cadastros);
         var manual = () => caso.ExecuteAsync(new(empresa, pedido.Id, "pix", 10));
         await manual.Should().ThrowAsync<EasyStock.Application.UseCases.Common.UseCaseValidationException>();
         pedido.TotalPago.Should().Be(0);
@@ -49,7 +50,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
     private RegistrarPagamentoPedidoUseCase UC(bool comCaixa = true) =>
         new(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
             new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo),
-            comCaixa ? _caixaRepo : null);
+            SaldoComBaixaDaConta.SemEstorno(_repo), comCaixa ? _caixaRepo : null);
 
     private Pedido NovoPedidoOperacional(Guid empresaId, Guid? lojaId = null)
     {
@@ -89,7 +90,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var publicador = Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>();
         var uc = new RegistrarPagamentoPedidoUseCase(_repo, _uow,
             Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(), new CalculadoraInicioPrevistoPedido(_prazoQueries),
-            QuitacaoPedidoTeste.Criar(_repo, publicador: publicador, eventos: eventos));
+            QuitacaoPedidoTeste.Criar(_repo, publicador: publicador, eventos: eventos), SaldoComBaixaDaConta.SemEstorno(_repo));
         await uc.ExecuteAsync(new(empresaId, pedido.Id, "dinheiro", 100m, Origem: origemComando));
         pedido.TotalPago.Should().Be(100m);
         publicador.ReceivedCalls().Should().BeEmpty();
@@ -111,7 +112,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         contas.GetByOrigemAsync(empresaId, EasyStock.Domain.Enums.Financeiro.OrigemContaFinanceira.Pedido, pedido.Id, Arg.Any<CancellationToken>())
             .Returns(cr);
         var uc = new RegistrarPagamentoPedidoUseCase(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
-            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), contaReceberRepo: contas);
+            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo, contas: contas), contaReceberRepo: contas);
 
         await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", pago));
 
@@ -131,7 +132,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         contas.GetByOrigemAsync(empresaId, EasyStock.Domain.Enums.Financeiro.OrigemContaFinanceira.Pedido, pedido.Id, Arg.Any<CancellationToken>())
             .Returns(cr);
         var uc = new RegistrarPagamentoPedidoUseCase(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
-            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), contaReceberRepo: contas);
+            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo, contas: contas), contaReceberRepo: contas);
 
         await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", 30m));
 

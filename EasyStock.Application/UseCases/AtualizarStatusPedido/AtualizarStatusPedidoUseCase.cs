@@ -54,9 +54,9 @@ public class AtualizarStatusPedidoUseCase(
     ILogger<AtualizarStatusPedidoUseCase> logger,
     CalculadoraInicioPrevistoPedido inicioPrevisto,
     CancelarPedidoUseCase cancelarPedido,
+    SaldoFinanceiroPedido saldos,
     ICobrancaPedidoRepository? cobrancas = null,
-    Lazy<TrocarFormaPagamentoPedidoUseCase>? trocarForma = null,
-    SaldoFinanceiroPedido? saldos = null)
+    Lazy<TrocarFormaPagamentoPedidoUseCase>? trocarForma = null)
 {
     public async Task<PedidoResult?> ExecuteAsync(AtualizarStatusPedidoCommand cmd)
     {
@@ -116,7 +116,7 @@ public class AtualizarStatusPedidoUseCase(
 
             // #1776 (item 19): o toque de "Marcar entregue" do console (Cozinha, Balcão) confere o saldo; com valor a
             // receber, só com a confirmação de quem marca. Balcão, PWA e mobile seguem como antes (não pedem conferência).
-            if (statusNovo == StatusPedido.Entregue && cmd.ConferirSaldoNaEntrega && saldos is not null)
+            if (statusNovo == StatusPedido.Entregue && cmd.ConferirSaldoNaEntrega)
                 await saldos.ExigirQuitadoParaEntregarAsync(pedido, cmd.SaldoAReceberConfirmado, ct);
 
             statusAntigoStr = pedido.Status;

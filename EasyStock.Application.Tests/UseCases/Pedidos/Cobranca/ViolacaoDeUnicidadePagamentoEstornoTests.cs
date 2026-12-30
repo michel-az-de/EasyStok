@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.RegistrarPagamentoPedido;
@@ -70,7 +71,7 @@ public class ViolacaoDeUnicidadePagamentoEstornoTests
         pedidos.TravarAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns<Task>(_ => throw Corrida);
         var servico = new EstornosOnlineService(pedidos, Substitute.For<IEstornoOnlineRepository>(),
             Substitute.For<ICobrancaPedidoRepository>(), Substitute.For<IMercadoPagoClient>(),
-            Substitute.For<ICaixaRepository>(), uow, Substitute.For<ITenantContextAccessor>(), TimeProvider.System);
+            Substitute.For<ICaixaRepository>(), uow, Substitute.For<ITenantContextAccessor>(), TimeProvider.System, SaldoComBaixaDaConta.SemEstorno(pedidos));
         var input = new SolicitarEstornoOnlineInput(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             10m, "motivo", Guid.NewGuid(), "Dona", NivelAcesso.Gerente);
 
