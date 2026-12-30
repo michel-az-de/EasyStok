@@ -4,8 +4,8 @@ using FluentAssertions;
 namespace EasyStock.ArchitectureTests;
 
 /// <summary>
-/// #4141: quem recebe <c>TimeProvider</c> usa o relógio recebido. Ler a hora da máquina no mesmo arquivo
-/// faz prazo e hora de alteração saírem de dois relógios no mesmo fluxo.
+/// #4141: quem recebe <c>TimeProvider</c> usa o relógio recebido. Ler a hora da máquina na mesma classe
+/// faz prazo e janela saírem de dois relógios no mesmo fluxo.
 /// </summary>
 [Trait("Category", "Architecture")]
 public class RelogioInjetadoTests
