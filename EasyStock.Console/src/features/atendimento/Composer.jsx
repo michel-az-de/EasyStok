@@ -15,7 +15,7 @@ import { useAtalhoBarra } from '../../aplicacao/useAtalhoBarra'
 import { useRascunhoLocal } from '../../aplicacao/useRascunhoLocal'
 import { aceitaFormato, motivoDeAnexo, motivoDeAudio, motivoDeFormato, restricoesDoCanal } from '../../dominio/canal'
 import { motivoDoCampoFechado } from '../../dominio/janela'
-import { anexoSaiu, restoDoEnvio } from '../../dominio/rascunho'
+import { anexoSaiu, juntarAoRascunho, restoDoEnvio, textoDoRascunho } from '../../dominio/rascunho'
 import { anexosEmEspera, chaveDoAnexo } from '../../aplicacao/anexosEmEspera'
 import {
   mensagemDeArquivoAnexado, mensagemDeAudio, mensagemDeImagemAnexada, tipoDeArquivo, validarArquivo,
@@ -77,7 +77,7 @@ export function Composer({
   const respostas = useSaida(visivel && barra.aberto)
   function abrirNotaInterna() {
     // Recolhe as respostas sem apagar um rascunho iniciado por "/".
-    if (!barra.pelaBarra && barra.fechar() === false) return
+    if (barra.recolher() === false) return
     aoAbrirNota?.()
   }
 
@@ -99,9 +99,16 @@ export function Composer({
   const [emojiAberto, setEmojiAberto] = useState(false)
   const emoji = useSaida(emojiAberto)
   const textareaDoCampo = () => campoRef.current?.querySelector('textarea')
+  // #4163: a lista da "/" que a nota recolheu volta com o foco no campo, onde valem as setas e o Enter.
+  function abrirRespostas() {
+    if (barra.pelaBarra) devolverFocoAoCampoDeMensagem()
+    barra.abrir()
+  }
   function inserirEmoji(emoji) {
     const campo = textareaDoCampo()
-    const { texto, cursor } = inserirNoCursor(lerTexto(), campo?.selectionStart, campo?.selectionEnd, emoji)
+    // Com a lista da "/" aberta o emoji segue a busca: trocar o campo fecharia o painel com um formulário por salvar.
+    const atual = barra.aberto ? lerTexto() : textoDoRascunho(lerTexto())
+    const { texto, cursor } = inserirNoCursor(atual, campo?.selectionStart, campo?.selectionEnd, emoji)
     aoMudarRascunho(texto)
     requestAnimationFrame(() => textareaDoCampo()?.setSelectionRange(cursor, cursor))
   }
@@ -111,8 +118,7 @@ export function Composer({
   }
   // #4070: escreve no campo com o cursor no fim; nunca envia. Com texto já escrito, entra depois dele.
   function escreverNoCampo(novo) {
-    const antes = lerTexto().trimEnd()
-    const texto = antes ? `${antes} ${novo}` : novo
+    const texto = juntarAoRascunho(lerTexto(), novo)
     aoMudarRascunho(texto)
     requestAnimationFrame(() => { const campo = textareaDoCampo(); campo?.focus(); campo?.setSelectionRange(texto.length, texto.length) })
   }
@@ -198,6 +204,8 @@ export function Composer({
     // #1474: {pedido} sem valor sairia literal para o cliente (texto ou legenda); o aviso está
     // acima do campo e o Enviar fica desligado até ela trocar.
     if (variavelSobrando || excedeLimite || assumindoRef.current) return false
+    // #4163: a "/" recolhida pela nota não é mensagem; o Enviar traz a lista de volta.
+    if (barra.pelaBarra) { barra.mostrar(); return false }
     // Mídia em voo: um segundo Enter não manda a mesma mídia duas vezes.
     if (enviandoMidia.current) return false
     if (confirmandoEnvio && !jaPerguntou) return false
@@ -358,7 +366,7 @@ export function Composer({
               só agrupa; a .acoes some do layout no CSS. */}
           {/* #3900: o que a conversa pede acima do campo (rascunho da assistente); recebe como ler e escrever no campo. */}
           <div className={css.caixa} data-antes-de-assumir={enviaAssumindo || undefined}>
-            {podeEscrever && acima?.({ ler: lerTexto, escrever: aoMudarRascunho })}
+            {podeEscrever && acima?.({ ler: () => textoDoRascunho(lerTexto()), escrever: aoMudarRascunho })}
             {sugestaoNaTela && <CartaoSugestaoDaClaude sugestao={sugestaoNaTela} aoUsar={usarSugestao} aoDescartar={descartarSugestao} />}
             <div ref={campoRef}>
               <CampoArea
@@ -366,6 +374,7 @@ export function Composer({
                 rotuloOculto
                 value={rascunho}
                 disabled={!podeEscrever}
+                onFocus={barra.mostrar}
                 aria-autocomplete={barra.pelaBarra ? 'list' : undefined}
                 aria-controls={sugestoesNoCampo ? idListaRespostas : undefined}
                 aria-activedescendant={sugestoesNoCampo && barra.itens[barra.destaque] ? `${idListaRespostas}-${barra.destaque}` : undefined}
@@ -463,7 +472,7 @@ export function Composer({
                 aria-expanded={podeEscrever ? barra.aberto : modeloAberto}
                 aria-controls={podeEscrever && barra.aberto && barra.itens.length > 0 ? idListaRespostas : undefined}
                 aria-label="Mensagens" className={css.botaoRespostas}
-                onClick={podeEscrever ? (barra.aberto ? barra.fechar : barra.abrir) : (modeloAberto ? aoFecharModelos : aoAbrirModelos)}
+                onClick={podeEscrever ? (barra.aberto ? barra.fechar : abrirRespostas) : (modeloAberto ? aoFecharModelos : aoAbrirModelos)}
               >
                 <Icone nome="conversa" /><span className={css.rotuloBotao}>Mensagens</span>
               </Botao></Tooltip>
@@ -471,7 +480,8 @@ export function Composer({
                 <Botao
                   aria-label={notaEmRascunho ? 'Retomar nota interna' : 'Nota interna'} className={css.botaoNota}
                   // #4071: um gesto pede o descarte uma vez só; o clique fora somado ao fechar() descartava o formulário.
-                  onPointerDown={(evento) => evento.stopPropagation()}
+                  // #4163: sem a lista aberta o toque segue, senão o menu do "+" fica aberto ao lado da nota.
+                  onPointerDown={(evento) => { if (barra.aberto) evento.stopPropagation() }}
                   onClick={abrirNotaInterna}
                 >
                   <Icone nome="nota" /><span className={css.rotuloBotao}>{notaEmRascunho ? 'Retomar nota' : 'Nota'}</span>
@@ -508,7 +518,7 @@ export function Composer({
         <ModalProgramarMensagem
           conversa={conversa}
           canal={canal}
-          rascunho={rascunho}
+          rascunho={textoDoRascunho(rascunho)}
           // Texto programado a partir do rascunho sai do campo, para não ir de novo agora.
           aoAgendar={(texto) => { if (texto && texto.trim() === rascunho.trim()) aoMudarRascunho('') }}
           aoFechar={() => setProgramarEm(null)}

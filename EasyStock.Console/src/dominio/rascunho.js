@@ -1,9 +1,13 @@
 // Regras do texto que a atendente está escrevendo (#2185). Puro.
+import { termoDaBarra } from './respostas.js'
+
+// #4163: a "/" sozinha no campo é busca de mensagem pronta, não texto para o cliente.
+export const textoDoRascunho = (rascunho) => (termoDaBarra(rascunho) === null ? rascunho ?? '' : '')
 
 // Quem põe texto no campo "de fora" (resposta pronta, rascunho da IA) soma ao que
 // já estava escrito, com um espaço, em vez de apagar. O botão Respostas já fazia assim.
 export function juntarAoRascunho(atual, texto) {
-  const antes = (atual ?? '').trimEnd()
+  const antes = textoDoRascunho(atual).trimEnd()
   return antes ? `${antes} ${texto}` : texto
 }
 

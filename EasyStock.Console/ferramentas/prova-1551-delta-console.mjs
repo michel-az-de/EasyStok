@@ -131,7 +131,7 @@ confere('botão e dica do campo dependem do mesmo sinal: sem o botão, a dica n�
   // #3234 (C2): "Janela fechada" fica só na faixa; a dica do campo guarda a promessa de Respostas.
   assert.match(composer, /podeEnviarModelo \? 'Escolha uma mensagem padrão em Mensagens' : motivoDoCampoFechado\(motivo\)/)
   assert.match(composer, /disabled=\{!podeEscrever && !podeEnviarModelo\}/)
-  assert.match(composer, /onClick=\{podeEscrever \? \(barra\.aberto \? barra\.fechar : barra\.abrir\) : \(modeloAberto \? aoFecharModelos : aoAbrirModelos\)\}/)
+  assert.match(composer, /onClick=\{podeEscrever \? \(barra\.aberto \? barra\.fechar : abrirRespostas\) : \(modeloAberto \? aoFecharModelos : aoAbrirModelos\)\}/)
   assert.match(composer, /aria-expanded=\{podeEscrever \? barra\.aberto : modeloAberto\}/)
   assert.match(composer, /<SeletorRespostas seletor=\{barra\} saindo=\{respostas\.saindo\} aoInserido=\{\(\) => campoRef\.current\?\.querySelector\('textarea'\)\?\.focus\(\)\}/)
 })

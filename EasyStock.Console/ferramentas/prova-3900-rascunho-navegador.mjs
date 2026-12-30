@@ -129,6 +129,21 @@ try {
     assert.equal(JSON.parse(posts[0].corpo).texto, TEXTO)
     assert.equal(await cartao().count(), 0)
     await foto('depois-de-enviar')
+
+    // #4163: a "/" que a nota recolheu é busca, não texto dela: Editar põe o rascunho no campo sem avisar de troca.
+    // Só no computador: no celular a nota cobre o campo e o cartão.
+    if (largura === 1280) {
+      rascunhos.c2 = { ...rascunhos.c2, texto: TEXTO, em: ha(1) }
+      await abrir('Joana')
+      await cartao().waitFor()
+      await campo().fill('/pix')
+      await page.getByRole('button', { name: 'Nota interna' }).click()
+      assert.equal(await campo().inputValue(), '/pix')
+      await cartao().getByRole('button', { name: 'Editar no campo' }).click()
+      assert.equal(await campo().inputValue(), TEXTO)
+      assert.equal(await page.getByRole('button', { name: 'Desfazer' }).count(), 0, 'a busca contou como texto digitado')
+      rascunhos.c2 = { ...rascunhos.c2, texto: null, em: null }
+    }
     await context.close()
   }
   assert.deepEqual(erros, [])

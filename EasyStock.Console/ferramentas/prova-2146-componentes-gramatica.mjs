@@ -5,19 +5,20 @@
 //   1  fonte: os componentes reaproveitam o que existe (Botao, Pilula, Icone), o CSS deles não tem
 //      duração nem curva literal (só os tokens --dur-* e --ease-*), e o Composer não tem mais
 //      `title` nativo em controle nem <button> cru;
-//   2  Composer: todo botão tem nome acessível e todo botão só-ícone é um BotaoIcone;
+//   2  Composer: todo botão tem nome acessível e todo botão só-ícone é um BotaoIcone (#4093: Enviar,
+//      Mensagens e Nota são Botao, e então precisam de Tooltip associado);
 //   3  Tooltip: aparece no hover depois de 500 ms (não antes), também no foco por teclado, e some
 //      no Escape e ao sair; em toque (hasTouch/isMobile) não aparece;
-//   4  alvos do BotaoIcone e do Enviar textual >= 48 x 48 px a 390 px de largura;
+//   4  alvos do BotaoIcone e do Enviar >= 48 x 48 px a 390 px de largura;
 //   5  Aviso: remover o anexo mostra "Desfazer"; um aviso por vez (o novo substitui o anterior);
 //      o Desfazer devolve o anexo; fica no pé da tela, centralizado;
 //   6  movimento: sem preferência a dica usa 150 ms (--dur-curta); com reducedMotion 'reduce' a
 //      duração computada da dica e do aviso é zero (o bloco de base.css).
 //
-// A parte de tela precisa de Chromium: com PLAYWRIGHT_MODULE (a pasta do pacote playwright) a prova
-// compila a demonstração numa pasta temporária e a serve pelo próprio roteiro, sem servidor de pé.
+// A parte de tela precisa de Chromium: a prova compila a demonstração numa pasta temporária e a serve
+// pelo próprio roteiro, sem servidor de pé.
 //
-//   PLAYWRIGHT_MODULE=<pasta do playwright> node ferramentas/prova-2146-componentes-gramatica.mjs
+//   node ferramentas/prova-2146-componentes-gramatica.mjs
 
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -90,11 +91,8 @@ await confere('1. o Composer não tem `title` nativo em controle nem <button> cr
 })
 
 // --- 2 a 6. Tela --------------------------------------------------------------------------------
-const pastaDoPlaywright = process.env.PLAYWRIGHT_MODULE
-if (!pastaDoPlaywright) {
-  console.log('\npulado: sem PLAYWRIGHT_MODULE não há Chromium; Tooltip, alvo, Aviso e movimento ficam sem conferência neste roteiro.')
-} else {
-  const { chromium } = createRequire(import.meta.url)(pastaDoPlaywright)
+{
+  const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
   const { build } = await import('vite')
   const pasta = mkdtempSync(join(tmpdir(), 'prova-2146-'))
   await build({ root: RAIZ, logLevel: 'silent', define: { 'import.meta.env.VITE_FONTE_DADOS': JSON.stringify('demo') }, build: { outDir: pasta, emptyOutDir: true } })
@@ -169,25 +167,36 @@ if (!pastaDoPlaywright) {
             }
             return true
           })
-          .map((b) => ({ nome: b.getAttribute('aria-label'), botaoIcone: b.hasAttribute('data-botao-icone') })))
+          .map((b) => ({ nome: b.getAttribute('aria-label'), botaoIcone: b.hasAttribute('data-botao-icone'),
+            dica: (b.getAttribute('aria-describedby') ?? '').split(' ').some((id) => document.getElementById(id)?.getAttribute('role') === 'tooltip') })))
         assert.ok(soIcone.length >= 1, 'nenhum botão só-ícone no Composer')
-        assert.deepEqual(soIcone.filter((b) => !b.botaoIcone).map((b) => b.nome), [], `botão só-ícone fora do BotaoIcone (${celular ? '390 toque' : 'desktop'})`)
+        // #4093, #4071: estes três são Botao com Tooltip próprio (o nome visível de Mensagens e Nota some na coluna estreita).
+        const comDicaPropria = ['Enviar e assumir a conversa', 'Enviar mensagem', 'Mensagens', 'Nota interna']
+        assert.deepEqual(soIcone.filter((b) => !b.botaoIcone && !(comDicaPropria.includes(b.nome) && b.dica)).map((b) => b.nome), [], `botão só-ícone fora do BotaoIcone ou sem dica (${celular ? '390 toque' : 'desktop'})`)
         const comTitle = await composer.evaluate((raiz) => raiz.querySelectorAll('button[title], label[title]').length)
         assert.equal(comTitle, 0, `${comTitle} controles com title nativo`)
         await contexto.close()
       }
     })
 
+    // #3282: se a conversa não é dela o Enviar avisa que assume; depois do envio passa a ser. #4093: só o ícone, com dica.
     await confere('2. o Enviar se chama "Enviar mensagem" e o atalho Enter aparece na dica', async () => {
       const { contexto, pagina, campo } = await abrir()
-      await campo.fill('Oi, tudo certo?')
-      const enviar = pagina.getByRole('button', { name: 'Enviar mensagem', exact: true })
-      assert.equal(await enviar.innerText(), 'Enviar', 'o Enviar tem rótulo visual')
-      assert.equal(await enviar.getAttribute('data-botao-icone'), null, 'Enviar textual não é BotaoIcone')
-      assert.equal(await enviar.getAttribute('aria-keyshortcuts'), 'Enter')
-      await enviar.hover()
-      await esperar(pagina, 700)
-      assert.match(await dicaVisivel(pagina).innerText(), /Enviar mensagem\s*Enter/)
+      for (const nome of ['Enviar e assumir a conversa', 'Enviar mensagem']) {
+        await campo.fill('Oi, tudo certo?')
+        const enviar = pagina.getByRole('button', { name: nome, exact: true })
+        assert.equal(await enviar.innerText(), '', 'o Enviar é só o ícone')
+        assert.equal(await enviar.locator('svg').count(), 1, 'o Enviar tem o ícone')
+        assert.equal(await enviar.getAttribute('data-botao-icone'), null, 'o Enviar é o Botao primário, não o BotaoIcone')
+        assert.equal(await enviar.getAttribute('aria-keyshortcuts'), 'Enter')
+        await enviar.hover()
+        await esperar(pagina, 700)
+        assert.match(await dicaVisivel(pagina).innerText(), new RegExp(`${nome}\\s*Enter`))
+        await enviar.click()
+        // #2134: na conversa de outra pessoa o primeiro envio pede a confirmação.
+        if (nome !== 'Enviar mensagem') await pagina.getByRole('dialog').getByRole('button', { name: 'Enviar e assumir', exact: true }).click()
+        await pagina.mouse.move(5, 5)
+      }
       await contexto.close()
     })
 
@@ -236,10 +245,15 @@ if (!pastaDoPlaywright) {
       const { contexto, pagina, campo } = await abrir()
       await campo.click()
       await pagina.keyboard.press('Tab')
-      const focado = await pagina.evaluate(() => document.activeElement?.innerText?.trim())
-      assert.equal(focado, 'Respostas', `o Tab foi para "${focado}"`)
+      // #3386 (r9): a ordem do teclado é a da fileira: Emoji, Anexar ou programar, Mensagens, Nota.
+      const focado = () => pagina.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+      assert.equal(await focado(), 'Emoji')
+      await pagina.keyboard.press('Tab')
+      assert.equal(await focado(), 'Anexar ou programar')
+      await pagina.keyboard.press('Tab')
+      assert.equal(await focado(), 'Mensagens')
       await esperar(pagina, 700)
-      assert.equal(await dicaVisivel(pagina).innerText(), 'Respostas prontas (atalho: / no campo)')
+      assert.equal(await dicaVisivel(pagina).innerText(), 'Mensagens prontas (atalho: / no campo)')
       await pagina.keyboard.press('Escape')
       await esperar(pagina, 50)
       assert.equal(await dicaVisivel(pagina).count(), 0, 'o Escape não fechou')
@@ -250,8 +264,7 @@ if (!pastaDoPlaywright) {
       const { contexto, pagina, campo } = await abrir()
       const nota = pagina.getByRole('button', { name: 'Nota interna', exact: true })
       await campo.click()
-      await pagina.keyboard.press('Tab')
-      await pagina.keyboard.press('Tab')
+      for (let tab = 0; tab < 4; tab += 1) await pagina.keyboard.press('Tab')
       assert.equal(await nota.evaluate((el) => document.activeElement === el), true)
       await esperar(pagina, 700)
       assert.equal(await dicaVisivel(pagina).innerText(), 'Anotar para a equipe sem sair da conversa')
@@ -272,17 +285,59 @@ if (!pastaDoPlaywright) {
       await contexto.close()
     })
 
-    for (const [texto, menuAberto] of [['Rascunho interrompido', true], ['/cardapio', false]]) {
-      await confere(`2178. nota preserva "${texto}" e recolhe ferramentas`, async () => {
-        const { contexto, pagina, campo } = await abrir()
-        await campo.fill(texto)
-        if (menuAberto) await abrirFerramentas(pagina)
-        await pagina.getByRole('button', { name: 'Nota interna', exact: true }).click()
-        assert.equal(await campo.inputValue(), texto)
-        assert.equal(await pagina.getByRole('button', { name: 'Anexar ou programar', exact: true }).getAttribute('aria-expanded'), 'false')
+    async function abrirNota(pagina) {
+      await pagina.getByRole('button', { name: 'Nota interna', exact: true }).click()
+      await pagina.getByRole('textbox', { name: /^Texto da nota de / }).waitFor({ timeout: 3000 })
+    }
+
+    await confere('2178. nota preserva "Rascunho interrompido" e recolhe ferramentas', async () => {
+      const { contexto, pagina, campo } = await abrir()
+      await campo.fill('Rascunho interrompido')
+      await abrirFerramentas(pagina)
+      await abrirNota(pagina)
+      assert.equal(await campo.inputValue(), 'Rascunho interrompido')
+      assert.equal(await pagina.getByRole('button', { name: 'Anexar ou programar', exact: true }).getAttribute('aria-expanded'), 'false')
+      await contexto.close()
+    })
+
+    // #4163: a "/" é busca, não mensagem. Recolhida pela nota, ela volta por três caminhos, com as setas e o Enter valendo, e
+    // não sai para o cliente.
+    async function abrirComBarraRecolhida(tela) {
+      const aberta = await abrir(tela)
+      const lista = aberta.pagina.getByRole('group', { name: 'Mensagens', exact: true })
+      await aberta.campo.fill('/cardapio')
+      await lista.waitFor()
+      await abrirNota(aberta.pagina)
+      await lista.waitFor({ state: 'hidden', timeout: 3000 })
+      assert.equal(await aberta.campo.inputValue(), '/cardapio')
+      return { ...aberta, lista }
+    }
+    for (const [caminho, voltar] of [
+      ['o campo', (p, campo) => campo.click()],
+      ['"Mensagens"', (p) => p.getByRole('button', { name: 'Mensagens', exact: true }).click()],
+      ['o Enviar', (p) => p.getByRole('button', { name: /^Enviar (mensagem|e assumir)/ }).click()],
+    ]) {
+      await confere(`2178. nota preserva "/cardapio" e recolhe a lista, que volta com ${caminho}`, async () => {
+        const { contexto, pagina, campo, lista } = await abrirComBarraRecolhida()
+        await voltar(pagina, campo)
+        await lista.waitFor({ timeout: 3000 })
+        assert.equal(await campo.inputValue(), '/cardapio')
+        await pagina.keyboard.press('Enter')
+        await lista.waitFor({ state: 'hidden', timeout: 3000 })
+        assert.match(await campo.inputValue(), /^[^/]/, 'o Enter não escolheu a mensagem destacada')
         await contexto.close()
       })
     }
+
+    await confere('2178. no tablet, "Mensagens" devolve a lista da "/" sem levar o foco ao campo (abriria o teclado)', async () => {
+      const { contexto, pagina, campo, lista } = await abrirComBarraRecolhida({ largura: 1024, altura: 768, celular: true })
+      await pagina.getByRole('button', { name: 'Mensagens', exact: true }).tap()
+      await lista.waitFor({ timeout: 3000 })
+      assert.equal(await campo.evaluate((el) => document.activeElement === el), false)
+      await campo.fill('Bom dia')
+      await lista.waitFor({ state: 'hidden', timeout: 3000 })
+      await contexto.close()
+    })
 
     await confere('3. toque (hasTouch, isMobile): nem hover nem foco mostram a dica', async () => {
       const { contexto, pagina, campo } = await abrir({ largura: 390, altura: 844, celular: true })
@@ -302,7 +357,7 @@ if (!pastaDoPlaywright) {
       await contexto.close()
     })
 
-    await confere('4. celular 390: BotaoIcone e Enviar textual têm alvo de pelo menos 48 x 48 px', async () => {
+    await confere('4. celular 390: BotaoIcone e Enviar têm alvo de pelo menos 48 x 48 px', async () => {
       const { contexto, pagina, composer } = await abrir({ largura: 390, altura: 844, celular: true })
       await composer.locator('input[type="file"]').setInputFiles({ name: 'prova.png', mimeType: 'image/png', buffer: PNG })
       await pagina.getByRole('button', { name: 'Remover anexo prova.png', exact: true }).waitFor()
@@ -311,12 +366,12 @@ if (!pastaDoPlaywright) {
         return { nome: b.getAttribute('aria-label'), largura: Math.round(caixa.width), altura: Math.round(caixa.height) }
       }))
       assert.ok(alvos.some((a) => a.nome === 'Remover anexo prova.png'), 'o Remover anexo é BotaoIcone')
-      const enviar = pagina.getByRole('button', { name: 'Enviar mensagem', exact: true })
+      const enviar = pagina.getByRole('button', { name: 'Enviar e assumir a conversa', exact: true })
       assert.equal(await enviar.getAttribute('data-botao-icone'), null)
-      assert.equal(await enviar.innerText(), 'Enviar')
+      assert.equal(await enviar.innerText(), '')
       const caixaEnviar = await enviar.boundingBox()
       assert.ok(caixaEnviar, 'Enviar tem caixa visível')
-      alvos.push({ nome: 'Enviar mensagem', largura: Math.round(caixaEnviar.width), altura: Math.round(caixaEnviar.height) })
+      alvos.push({ nome: 'Enviar e assumir a conversa', largura: Math.round(caixaEnviar.width), altura: Math.round(caixaEnviar.height) })
       assert.ok(alvos.length >= 2, `só ${alvos.length} alvos (esperado Enviar e Remover anexo)`)
       const pequenos = alvos.filter((a) => a.largura < 48 || a.altura < 48)
       assert.deepEqual(pequenos, [], pequenos.map((a) => `${a.nome}: ${a.largura} x ${a.altura}`).join('; '))

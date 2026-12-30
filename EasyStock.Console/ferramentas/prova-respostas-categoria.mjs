@@ -472,8 +472,9 @@ try {
       async function escutarF2NaJanela(p) {
         await p.evaluate(() => { window.__f2NaJanela = 0; window.addEventListener('keydown', (e) => { if (e.key === 'F2') window.__f2NaJanela += 1 }) })
       }
-      const sujar = async (p) => {
-        await abrirPainel(p)
+      const abrirPelaBarra = async (p) => { await p.getByLabel('Mensagem para o cliente', { exact: true }).fill('/'); await painel(p).waitFor(T) }
+      const sujar = async (p, abrirLista = abrirPainel) => {
+        await abrirLista(p)
         await p.getByRole('button', { name: 'Nova resposta' }).click()
         await painel(p).getByLabel('Título').fill('Rascunho importante')
         return painel(p)
@@ -486,13 +487,59 @@ try {
         assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
         await f.getByText('Sair sem salvar?').waitFor(T)
       })
-      await cenario(`r-nota-interna-nao-apaga-formulario-sujo-${tela}`, async () => {
+      for (const [id, abrirLista] of [['r', abrirPainel], ['r2-pela-barra', abrirPelaBarra]]) {
+        await cenario(`${id}-nota-interna-nao-apaga-formulario-sujo-${tela}`, async () => {
+          const p = await abrir(tela)
+          const f = await sujar(p, abrirLista)
+          await p.getByRole('button', { name: 'Nota interna' }).click()
+          assert.equal(await painel(p).count(), 1, 'a Nota interna fechou o painel com formulário sujo')
+          assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
+          await f.getByText('Sair sem salvar?').waitFor(T)
+        })
+      }
+      // #4163: o seletor de emoji abre com o "Sair sem salvar?" na tela; escolher pelo teclado não leva o formulário junto.
+      await cenario(`r3-pela-barra-emoji-pelo-teclado-nao-apaga-formulario-sujo-${tela}`, async () => {
         const p = await abrir(tela)
-        const f = await sujar(p)
-        await p.getByRole('button', { name: 'Nota interna' }).click()
-        assert.equal(await painel(p).count(), 1, 'a Nota interna fechou o painel com formulário sujo')
-        assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
+        const f = await sujar(p, abrirPelaBarra)
+        await p.getByRole('button', { name: 'Emoji', exact: true }).click()
         await f.getByText('Sair sem salvar?').waitFor(T)
+        const busca = p.getByRole('searchbox', { name: 'Buscar emoji' })
+        await busca.fill('massa')
+        await busca.press('Enter')
+        assert.match(await p.getByLabel('Mensagem para o cliente', { exact: true }).inputValue(), /\p{Extended_Pictographic}/u, 'o emoji não entrou no campo')
+        assert.equal(await painel(p).count(), 1, 'o emoji fechou o painel com formulário sujo')
+        assert.equal(await f.getByLabel('Título').inputValue(), 'Rascunho importante')
+      })
+      // #4163: a "/" recolhida pela nota é busca, não texto: a pergunta do "+", a mensagem programada e o emoji partem do vazio.
+      const comBarraRecolhida = async () => {
+        const p = await abrir(tela)
+        const campo = p.getByLabel('Mensagem para o cliente', { exact: true })
+        await campo.fill('/pix')
+        await painel(p).waitFor(T)
+        await p.getByRole('button', { name: 'Nota interna' }).click()
+        await painel(p).waitFor({ state: 'hidden', ...T })
+        assert.equal(await campo.inputValue(), '/pix')
+        return { p, campo }
+      }
+      await cenario(`s-barra-recolhida-nao-entra-no-texto-${tela}`, async () => {
+        const { p, campo } = await comBarraRecolhida()
+        const doMenu = async (nome) => {
+          await p.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
+          await p.getByRole('menuitem', { name: nome, exact: true }).click()
+        }
+        await doMenu('Programar mensagem')
+        const janela = p.getByRole('dialog', { name: 'Programar mensagem' })
+        assert.equal(await janela.getByLabel('Mensagem', { exact: true }).inputValue(), '', 'a mensagem programada abriu com a busca')
+        await p.keyboard.press('Escape')
+        await janela.waitFor({ state: 'hidden', ...T })
+        await doMenu('Endereço')
+        assert.equal(await campo.inputValue(), 'Qual é o endereço da entrega? Rua, número e bairro, por favor.')
+      })
+      await cenario(`s2-barra-recolhida-nao-soma-ao-emoji-${tela}`, async () => {
+        const { p, campo } = await comBarraRecolhida()
+        await p.getByRole('button', { name: 'Emoji', exact: true }).click()
+        await p.getByRole('button', { name: 'sorriso', exact: true }).click()
+        assert.equal(await campo.inputValue(), '😊', 'o emoji somou à busca')
       })
       await cenario(`p-sem-permissao-nao-edita-${tela}`, async () => {
         const p = await abrir(tela, 'semedicao=1')

@@ -3,6 +3,7 @@ import { useCatalogo } from './contextos'
 import { faixaDoPedido, faixaParaCliente } from '../dominio/entrega'
 import { moverDestaque, normalizarBusca, resolverVariaveis, respostasDoSeletor, termoDaBarra } from '../dominio/respostas'
 import { perguntasQueFaltam } from '../dominio/perguntasSugeridas'
+import { juntarAoRascunho } from '../dominio/rascunho'
 
 // Seletor rápido de respostas do compositor (#1441, homologação de 07/10, comparando
 // com o Lumina: "uma resposta rápida e já bem direta do que tem que ser feito").
@@ -29,7 +30,11 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
   const busca = aberturaPeloBotao?.conversaId === conversa?.id ? aberturaPeloBotao.texto : null
   const setBusca = (texto) => setAberturaPeloBotao(texto === null ? null : { conversaId: conversa?.id, texto })
 
-  const aberto = pelaBarra || busca !== null
+  // #4163: com a nota por cima, a lista da "/" sai da tela e o texto fica. Ela volta com o foco no campo, no Enviar ou em
+  // "Mensagens": a "/" nunca sai como mensagem.
+  const [recolhida, setRecolhida] = useState(false)
+  const mostrar = () => setRecolhida(false)
+  const aberto = (pelaBarra && !recolhida) || busca !== null
   const termo = termoBarra ?? busca ?? ''
   const [escolha, setEscolha] = useState({ termo: '', indice: 0 })
   const destaque = escolha.termo === termo ? escolha.indice : 0
@@ -53,6 +58,12 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
     return true
   }
 
+  function recolher() {
+    if (!pelaBarra || travada.current) return fechar()
+    setRecolhida(true)
+    return true
+  }
+
   // Pela barra, o texto substitui o "/termo"; pelo botão, entra depois do que já estava escrito.
   // #1587: `aoInserido` é de quem desenha a lista. Pelo botão o foco estava na busca, que some
   // com a lista; sem devolver o foco ao campo de texto, o Enter seguinte não envia.
@@ -62,8 +73,7 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
     const faixa = faixaDoPedido(janelas ?? [], conversa?.pedido)
     const extras = faixa ? { faixa: faixaParaCliente(faixa, Date.now()) } : {}
     const texto = resolverVariaveis(item.texto, conversa, extras).texto
-    const antes = pelaBarra ? '' : (rascunho ?? '').trimEnd()
-    aoInserir(antes ? `${antes} ${texto}` : texto)
+    aoInserir(juntarAoRascunho(rascunho, texto))
     setBusca(null)
     aoInserido?.()
   }
@@ -98,8 +108,10 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
     temRespostas,
     destaque,
     destacar: setDestaque,
-    abrir: () => setBusca(''),
+    abrir: () => (pelaBarra ? mostrar() : setBusca('')),
     fechar,
+    recolher,
+    mostrar,
     travar,
     pedidoDescarte,
     inserir,
