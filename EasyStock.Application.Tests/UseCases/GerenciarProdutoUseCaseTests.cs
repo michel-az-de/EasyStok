@@ -23,7 +23,7 @@ public class GerenciarProdutoUseCaseTests
         new EasyStock.Application.UseCases.GerenciarProduto.Comandos.ReordenarFotosProdutoUseCase(_produtoRepository, _unitOfWork),
         new EasyStock.Application.UseCases.GerenciarProduto.Queries.ObterHistoricoProdutoUseCase(_produtoRepository, _movimentacaoRepository),
         new EasyStock.Application.UseCases.GerenciarProduto.Queries.ObterDetalheProdutoUseCase(_produtoRepository, _itemEstoqueRepository, _variacaoRepository),
-        new EasyStock.Application.UseCases.GerenciarProduto.Comandos.AtualizarProdutoUseCase(_produtoRepository, _categoriaRepository, _variacaoRepository, _caracteristicaRepository, _embalagemRepository, _unitOfWork, _itemEstoqueRepository));
+        new EasyStock.Application.UseCases.GerenciarProduto.Comandos.AtualizarProdutoUseCase(_produtoRepository, _categoriaRepository, _variacaoRepository, _caracteristicaRepository, _embalagemRepository, _unitOfWork, _itemEstoqueRepository, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.ICardapioItemRepository>()));
 
     [Fact]
     public async Task Deve_falhar_ao_remover_produto_com_estoque()

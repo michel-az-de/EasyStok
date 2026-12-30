@@ -19,7 +19,9 @@ public class AtualizarProdutoUseCaseTests
     private AtualizarProdutoUseCase Sut() => new(
         _produtos, _categorias, Substitute.For<IProdutoVariacaoRepository>(),
         Substitute.For<IProdutoCaracteristicaRepository>(), Substitute.For<IProdutoEmbalagemRepository>(),
-        new FakeUnitOfWork(), itemEstoqueRepository: _itens, pedidoRepository: _pedidos);
+        new FakeUnitOfWork(), itemEstoqueRepository: _itens,
+        cardapioItemRepository: Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.ICardapioItemRepository>(),
+        pedidoRepository: _pedidos);
 
     private Produto ProdutoAtivo()
     {

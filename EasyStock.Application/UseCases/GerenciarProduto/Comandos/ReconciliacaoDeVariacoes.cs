@@ -8,7 +8,7 @@ internal sealed record PlanoDeVariacoes(
     IReadOnlyList<ProdutoVariacao> Removidas);
 
 /// <summary>
-/// #4143: casa a lista enviada com as variações gravadas, por SKU e depois por nome, cor e tamanho.
+/// #4143: casa a lista enviada com as variações gravadas, por Id; as sem Id, por SKU e depois por nome, cor e tamanho.
 /// O Id precisa sobreviver: lote, movimentação, venda e cardápio apontam para ele.
 /// </summary>
 internal static class ReconciliacaoDeVariacoes
@@ -20,6 +20,7 @@ internal static class ReconciliacaoDeVariacoes
         var livres = gravadas.OrderByDescending(v => v.Ativa).ToList();
         var pares = new ProdutoVariacao?[enviadas.Count];
 
+        CasarPorId(enviadas, pares, livres);
         Casar(enviadas, pares, livres, MesmoSku);
         Casar(enviadas, pares, livres, MesmaDescricao);
 
@@ -42,6 +43,19 @@ internal static class ReconciliacaoDeVariacoes
         destino.Ativa = enviada.Ativa;
         destino.AlteradoEm = agora;
         return destino;
+    }
+
+    // Id de fora do produto ou repetido não vira variação nova: recusa.
+    private static void CasarPorId(
+        IReadOnlyList<ProdutoVariacaoInput> enviadas, ProdutoVariacao?[] pares, List<ProdutoVariacao> livres)
+    {
+        for (var i = 0; i < enviadas.Count; i++)
+        {
+            if (enviadas[i].Id is not { } id) continue;
+            pares[i] = livres.Find(v => v.Id == id)
+                ?? throw new UseCaseValidationException("Variação não encontrada neste produto.");
+            livres.Remove(pares[i]!);
+        }
     }
 
     private static void Casar(

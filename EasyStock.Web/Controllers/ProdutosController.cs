@@ -248,6 +248,7 @@ public class ProdutosController(ProdutosService svc, EntradasService entradasSvc
             DimensoesComprimento = p.Dimensoes?.Comprimento,
             VariacoesRich = p.Variacoes.Select(v => new VariacaoFormItem
             {
+                Id = v.VariacaoId,
                 Nome = v.Nome,
                 Cor = v.Cor,
                 Tamanho = v.Tamanho,

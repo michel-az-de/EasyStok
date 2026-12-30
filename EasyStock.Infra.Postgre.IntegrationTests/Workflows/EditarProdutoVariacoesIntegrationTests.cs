@@ -8,6 +8,7 @@ using EasyStock.Domain.Enums;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.DependencyInjection;
+using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -68,6 +69,38 @@ public sealed class EditarProdutoVariacoesIntegrationTests(PostgreSqlDatabaseFix
         (await leitura.Produtos.SingleAsync(p => p.Id == produtoId)).Nome.Should().Be("Lasanha da casa");
         var variacoes = await leitura.ProdutosVariacao.Where(v => v.ProdutoId == produtoId).ToListAsync();
         variacoes.Should().ContainSingle().Which.Id.Should().Be(variacaoId);
+    }
+
+    [SkippableFact]
+    public async Task Sku_de_variacao_inativa_fica_livre()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = Guid.NewGuid();
+        var categoriaId = Guid.NewGuid();
+        var produtoId = Guid.NewGuid();
+        var agora = DateTime.UtcNow;
+        ProdutoVariacao Variacao(string sku, bool ativa) => new()
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produtoId, Nome = sku, Sku = CodigoSku.From(sku),
+            Ativa = ativa, CriadoEm = agora, AlteradoEm = agora,
+        };
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            db.Empresas.Add(new Empresa { Id = empresaId, Nome = "Sku", Documento = empresaId.ToString("N")[..14],
+                CriadoEm = agora, AlteradoEm = agora });
+            db.Categorias.Add(new Categoria { Id = categoriaId, EmpresaId = empresaId, Nome = "Massas", CriadoEm = agora, AlteradoEm = agora });
+            db.Produtos.Add(new Produto { Id = produtoId, EmpresaId = empresaId, CategoriaId = categoriaId, Nome = "Lasanha",
+                Tipo = TipoProduto.Fisico, Status = StatusProduto.Ativo, CriadoEm = agora, AlteradoEm = agora });
+            db.ProdutosVariacao.AddRange(Variacao("ANTIGO", ativa: false), Variacao("EM-USO", ativa: true));
+            await db.SaveChangesAsync();
+        }
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresaId);
+        var repo = new ProdutoVariacaoRepository(leitura);
+
+        (await repo.ExistsSkuAsync(empresaId, "ANTIGO")).Should().BeFalse("inativa não prende o código");
+        (await repo.ExistsSkuAsync(empresaId, "EM-USO")).Should().BeTrue();
     }
 
     private ServiceProvider BuildProductionProvider()

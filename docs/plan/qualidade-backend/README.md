@@ -128,7 +128,7 @@ Pedido do Felipe em 29/12: diagnóstico, banca de devs, clean code, idempotênci
 ### S8. Editar produto sem recriar as variações (#4143, `limpo-2` e `limpo-3` da banca, fix com divisão de método, tier baixo)
 
 - `AtualizarProdutoUseCase.ExecuteAsync` tem 307 linhas e complexidade 69. O PATCH com variações apaga e recria todas: com variação em uso, a chave estrangeira derruba a edição inteira, e o `catch` genérico devolve 409 com o texto do banco; sem uso, os Ids mudam e somem ficha e dimensões que a tela não manda.
-- A lista enviada passa a ser reconciliada com a atual (mesmo SKU; sem SKU, mesmo nome, cor e tamanho): atualiza, inclui e inativa a que saiu, com a recusa que a rota avulsa já dá para variação com estoque. O `catch` genérico sai.
+- A lista enviada passa a ser reconciliada com a atual (mesmo Id; sem Id, mesmo SKU ou mesmo nome, cor e tamanho): atualiza, inclui e inativa a que saiu, com a recusa que a rota avulsa já dá para variação com estoque. O `catch` genérico sai.
 - O método se divide em validação, aplicação dos campos, variações e auditoria, na própria pasta de `Comandos`.
 - Guarda: o teto de linhas por método da Application só diminui.
 - Aceite: teste no Postgres com variação ligada a lote, que hoje falha.

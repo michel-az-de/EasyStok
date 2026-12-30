@@ -1,6 +1,7 @@
 using System.Text.Json;
 using EasyStock.Application.UseCases.GerenciarVariacaoProduto;
 using EasyStock.Application.Validators;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.GerenciarProduto.Comandos;
@@ -30,6 +31,7 @@ public sealed class AtualizarProdutoUseCase(
     IProdutoEmbalagemRepository embalagemRepository,
     IUnitOfWork unitOfWork,
     IItemEstoqueRepository itemEstoqueRepository,
+    ICardapioItemRepository cardapioItemRepository,
     ICacheService? cacheService = null,
     IProdutoAlteracaoRepository? alteracaoRepository = null,
     IPedidoRepository? pedidoRepository = null)
@@ -65,7 +67,9 @@ public sealed class AtualizarProdutoUseCase(
         // Tudo que recusa a edicao roda antes da transacao (#927).
         if (command.Embalagens is not null && command.Embalagens.Count(e => e.Padrao) > 1)
             throw new UseCaseValidationException("Somente uma embalagem pode ser marcada como padrao.");
+        ValidarTamanhoDasVariacoes(command);
         await ValidarSkusDasVariacoesAsync(command);
+        await ValidarVariacaoDasCaracteristicasAsync(command);
         var variacoes = await PlanejarVariacoesAsync(command);
 
         // Transacao unica (#927): os DELETEs de caracteristicas e embalagens sao imediatos (ExecuteDelete)
@@ -195,6 +199,29 @@ public sealed class AtualizarProdutoUseCase(
         produto.AlteradoEm = DateTime.UtcNow;
     }
 
+    // #4143: limites das colunas (ProdutoVariacaoConfiguration); estourar no banco daria 500.
+    private static void ValidarTamanhoDasVariacoes(AtualizarProdutoCommand command)
+    {
+        foreach (var variacao in command.Variacoes ?? [])
+        {
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.Nome, 120, "Nome da variação");
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.Cor, 60, "Cor da variação");
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.Tamanho, 60, "Tamanho da variação");
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.Sku, 100, "SKU da variação");
+            UseCaseGuards.EnsureTamanhoMaximo(variacao.CodigoBarras, 100, "Código de barras da variação");
+        }
+    }
+
+    private async Task ValidarVariacaoDasCaracteristicasAsync(AtualizarProdutoCommand command)
+    {
+        var apontadas = command.Caracteristicas?.Select(c => c.VariacaoId).OfType<Guid>().ToList();
+        if (apontadas is not { Count: > 0 }) return;
+
+        var gravadas = await produtoVariacaoRepository.GetByProdutoAsync(command.EmpresaId, command.ProdutoId);
+        if (apontadas.Except(gravadas.Select(v => v.Id)).Any())
+            throw new UseCaseValidationException("Variação não encontrada neste produto.");
+    }
+
     private async Task ValidarSkusDasVariacoesAsync(AtualizarProdutoCommand command)
     {
         if (command.Variacoes is null) return;
@@ -218,6 +245,7 @@ public sealed class AtualizarProdutoUseCase(
             throw new UseCaseValidationException("SKU base do produto nao pode ser igual ao SKU de uma variacao.");
 
         foreach (var skuVariacao in command.Variacoes
+                     .Where(v => v.Ativa) // inativa não prende o SKU (#4143)
                      .Select(v => v.Sku?.Trim())
                      .Where(sku => !string.IsNullOrWhiteSpace(sku))
                      .Cast<string>())
@@ -238,7 +266,7 @@ public sealed class AtualizarProdutoUseCase(
         var desmarcadas = plano.Enviadas.Where(p => p.Atual is { Ativa: true } && !p.Enviada.Ativa).Select(p => p.Atual!);
         foreach (var variacao in plano.Removidas.Concat(desmarcadas))
             await InativacaoDeVariacao.EnsurePodeInativarAsync(
-                itemEstoqueRepository, command.EmpresaId, command.ProdutoId, variacao.Id,
+                itemEstoqueRepository, cardapioItemRepository, command.EmpresaId, command.ProdutoId, variacao,
                 $"Não é permitido inativar a variação \"{variacao.Nome}\" com estoque disponível.");
         return plano;
     }

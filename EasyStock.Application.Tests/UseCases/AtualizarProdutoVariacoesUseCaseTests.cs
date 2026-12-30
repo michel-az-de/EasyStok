@@ -1,9 +1,12 @@
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.GerenciarProduto;
 using EasyStock.Application.UseCases.GerenciarProduto.Comandos;
+using EasyStock.Application.UseCases.GerenciarVariacaoProduto;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.TestHelpers;
+using Microsoft.Extensions.Logging;
 
 namespace EasyStock.Application.Tests.UseCases;
 
@@ -14,6 +17,7 @@ public class AtualizarProdutoVariacoesUseCaseTests
     private readonly ICategoriaRepository _categorias = Substitute.For<ICategoriaRepository>();
     private readonly IProdutoVariacaoRepository _variacoes = Substitute.For<IProdutoVariacaoRepository>();
     private readonly IItemEstoqueRepository _itens = Substitute.For<IItemEstoqueRepository>();
+    private readonly ICardapioItemRepository _cardapio = Substitute.For<ICardapioItemRepository>();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly List<ProdutoVariacao> _atualizadas = [];
     private readonly List<ProdutoVariacao> _inseridas = [];
@@ -56,12 +60,211 @@ public class AtualizarProdutoVariacoesUseCaseTests
         new AtualizarProdutoUseCase(
                 _produtos, _categorias, _variacoes,
                 Substitute.For<IProdutoCaracteristicaRepository>(), Substitute.For<IProdutoEmbalagemRepository>(),
-                unitOfWork, itemEstoqueRepository: _itens)
-            .ExecuteAsync(new AtualizarProdutoCommand(
-                _empresaId, _produtoId, _categoriaId, null, "Lasanha",
-                null, null, TipoProduto.Fisico, null, null, false, null,
-                null, 10m, null, null, StatusProduto.Ativo,
-                null, null, enviadas));
+                unitOfWork, itemEstoqueRepository: _itens, cardapioItemRepository: _cardapio)
+            .ExecuteAsync(Comando(enviadas));
+
+    private AtualizarProdutoCommand Comando(ProdutoVariacaoInput[] enviadas) =>
+        new(_empresaId, _produtoId, _categoriaId, null, "Lasanha",
+            null, null, TipoProduto.Fisico, null, null, false, null,
+            null, 10m, null, null, StatusProduto.Ativo,
+            null, null, enviadas);
+
+    private GerenciarVariacaoProdutoUseCase Avulso() =>
+        new(_produtos, _variacoes, _itens, _cardapio, _unitOfWork,
+            Substitute.For<ILogger<GerenciarVariacaoProdutoUseCase>>());
+
+    private void NadaGravado()
+    {
+        _atualizadas.Should().BeEmpty();
+        _inseridas.Should().BeEmpty();
+        _unitOfWork.CommitCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Renomear_variacao_sem_sku_com_id_mantem_o_id()
+    {
+        var atual = Atual("Meia");
+        Gravadas(atual);
+
+        await Atualizar(Enviada("Meia porção") with { Id = atual.Id });
+
+        _inseridas.Should().BeEmpty();
+        var gravada = _atualizadas.Should().ContainSingle().Subject;
+        (gravada.Id, gravada.Nome, gravada.Ativa).Should().Be((atual.Id, "Meia porção", true));
+    }
+
+    [Fact]
+    public async Task Trocar_os_skus_entre_duas_variacoes_mantem_cada_id_com_o_sku_novo()
+    {
+        var meia = Atual("Meia", "LAS-A");
+        var inteira = Atual("Inteira", "LAS-B");
+        Gravadas(meia, inteira);
+
+        await Atualizar(Enviada("Meia", "LAS-B") with { Id = meia.Id }, Enviada("Inteira", "LAS-A") with { Id = inteira.Id });
+
+        _atualizadas.Select(v => (v.Id, v.Sku!.Value)).Should()
+            .BeEquivalentTo(new[] { (meia.Id, "LAS-B"), (inteira.Id, "LAS-A") });
+    }
+
+    [Fact]
+    public async Task Id_de_variacao_de_outro_produto_recusa_sem_gravar()
+    {
+        Gravadas(Atual("Meia"));
+
+        var act = () => Atualizar(Enviada("Meia") with { Id = Guid.NewGuid() });
+
+        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("Variação não encontrada neste produto.");
+        NadaGravado();
+    }
+
+    [Fact]
+    public async Task Id_repetido_no_mesmo_envio_recusa_sem_gravar()
+    {
+        var atual = Atual("Meia");
+        Gravadas(atual);
+
+        var act = () => Atualizar(Enviada("Meia") with { Id = atual.Id }, Enviada("Inteira") with { Id = atual.Id });
+
+        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("Variação não encontrada neste produto.");
+        NadaGravado();
+    }
+
+    [Fact]
+    public async Task Tirar_da_edicao_variacao_que_esta_no_cardapio_recusa()
+    {
+        var sai = Atual("Inteira");
+        Gravadas(sai);
+        _cardapio.VariacaoEstaNoCardapioAsync(_empresaId, sai.Id).Returns(true);
+
+        var act = () => Atualizar(Enviada("Meia"));
+
+        await act.Should().ThrowAsync<UseCaseValidationException>()
+            .WithMessage("Não é permitido inativar a variação \"Inteira\": ela está no cardápio.");
+        NadaGravado();
+    }
+
+    [Fact]
+    public async Task Excluir_variacao_que_esta_no_cardapio_recusa()
+    {
+        var atual = Atual("Inteira");
+        _produtos.GetByIdAsync(_empresaId, _produtoId).Returns(new Produto { Id = _produtoId, Status = StatusProduto.Ativo });
+        _variacoes.GetByIdAsync(_empresaId, _produtoId, atual.Id).Returns(atual);
+        _cardapio.VariacaoEstaNoCardapioAsync(_empresaId, atual.Id).Returns(true);
+
+        var act = () => Avulso().RemoverAsync(_empresaId, _produtoId, atual.Id);
+
+        await act.Should().ThrowAsync<UseCaseValidationException>()
+            .WithMessage("Não é permitido inativar a variação \"Inteira\": ela está no cardápio.");
+        NadaGravado();
+    }
+
+    [Fact]
+    public async Task Restaurar_variacao_com_sku_tomado_recusa()
+    {
+        var atual = Atual("Meia", "LAS-M", ativa: false);
+        _variacoes.GetByIdAsync(_empresaId, _produtoId, atual.Id).Returns(atual);
+        _variacoes.ExistsSkuAsync(_empresaId, "LAS-M", atual.Id).Returns(true);
+
+        var act = () => Avulso().RestaurarVariacaoAsync(_empresaId, _produtoId, atual.Id);
+
+        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("SKU duplicado*");
+        NadaGravado();
+    }
+
+    [Fact]
+    public async Task Inativa_com_sku_tomado_por_outro_produto_nao_trava_a_edicao()
+    {
+        var antiga = Atual("Meia", "LAS-M", ativa: false);
+        Gravadas(antiga);
+        _variacoes.ExistsSkuAsync(_empresaId, "LAS-M", null, _produtoId).Returns(true);
+
+        await Atualizar(Enviada("Meia", "LAS-M") with { Ativa = false });
+
+        _unitOfWork.CommitCount.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("Nome", 121, 120)]
+    [InlineData("Cor", 61, 60)]
+    [InlineData("Tamanho", 61, 60)]
+    [InlineData("SKU", 101, 100)]
+    [InlineData("Código de barras", 101, 100)]
+    public async Task Texto_maior_que_a_coluna_recusa_antes_de_gravar(string campo, int tamanho, int limite)
+    {
+        Gravadas();
+        var texto = new string('A', tamanho);
+        var enviada = campo switch
+        {
+            "Nome" => Enviada(texto),
+            "Cor" => Enviada("Meia", cor: texto),
+            "Tamanho" => Enviada("Meia", tamanho: texto),
+            "SKU" => Enviada("Meia", texto),
+            _ => Enviada("Meia") with { CodigoBarras = texto },
+        };
+
+        var act = () => Atualizar(enviada);
+
+        await act.Should().ThrowAsync<UseCaseValidationException>()
+            .WithMessage($"{campo} da variação deve ter no máximo {limite} caracteres.");
+        NadaGravado();
+    }
+
+    [Fact]
+    public async Task Caracteristica_apontando_variacao_de_fora_do_produto_recusa()
+    {
+        Gravadas(Atual("Meia"));
+        var comando = Comando([Enviada("Meia")]) with
+        {
+            Caracteristicas = [new ProdutoCaracteristicaInput("Molho", null, null, null, 0, Guid.NewGuid())],
+        };
+
+        var act = () => new AtualizarProdutoUseCase(
+                _produtos, _categorias, _variacoes,
+                Substitute.For<IProdutoCaracteristicaRepository>(), Substitute.For<IProdutoEmbalagemRepository>(),
+                _unitOfWork, _itens, _cardapio)
+            .ExecuteAsync(comando);
+
+        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("Variação não encontrada neste produto.");
+        NadaGravado();
+    }
+
+    [Fact]
+    public async Task Sku_vence_o_nome_quando_casam_com_variacoes_diferentes()
+    {
+        var doSku = Atual("Inteira", "LAS-I");
+        var doNome = Atual("Meia");
+        Gravadas(doNome, doSku);
+
+        await Atualizar(Enviada("Meia", "LAS-I"));
+
+        _atualizadas.Single(v => v.Ativa).Id.Should().Be(doSku.Id);
+        doNome.Ativa.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Entre_ativa_e_inativa_de_mesma_descricao_casa_a_ativa()
+    {
+        var inativa = Atual("Meia", ativa: false);
+        var ativa = Atual("Meia");
+        Gravadas(inativa, ativa);
+
+        await Atualizar(Enviada("Meia"));
+
+        _atualizadas.Should().ContainSingle().Which.Id.Should().Be(ativa.Id);
+    }
+
+    [Fact]
+    public async Task Enviar_de_novo_uma_inativa_como_ativa_reativa_a_mesma_linha()
+    {
+        var antiga = Atual("Meia", "LAS-M", ativa: false);
+        Gravadas(antiga);
+
+        await Atualizar(Enviada("Meia", "LAS-M"));
+
+        _inseridas.Should().BeEmpty();
+        var gravada = _atualizadas.Should().ContainSingle().Subject;
+        (gravada.Id, gravada.Ativa).Should().Be((antiga.Id, true));
+    }
 
     [Fact]
     public async Task Variacao_com_o_mesmo_sku_e_atualizada_no_lugar()

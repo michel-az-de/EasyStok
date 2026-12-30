@@ -26,9 +26,10 @@ namespace EasyStock.Infra.Postgre.Repositories
         {
             var skuObj = CodigoSku.From(sku.Trim());
 
+            // #4143: inativa não prende o código.
             return dbContext.ProdutosVariacao
                 .AsNoTracking()
-                .Where(v => v.EmpresaId == empresaId && v.Sku == skuObj)
+                .Where(v => v.EmpresaId == empresaId && v.Ativa && v.Sku == skuObj)
                 .Where(v => !ignoreVariacaoId.HasValue || v.Id != ignoreVariacaoId.Value)
                 .Where(v => !ignoreProdutoId.HasValue || v.ProdutoId != ignoreProdutoId.Value)
                 .AnyAsync();

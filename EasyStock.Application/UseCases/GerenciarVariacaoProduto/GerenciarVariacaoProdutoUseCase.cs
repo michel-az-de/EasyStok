@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.GerenciarVariacaoProduto;
@@ -42,6 +43,7 @@ public sealed class GerenciarVariacaoProdutoUseCase(
     IProdutoRepository produtoRepository,
     IProdutoVariacaoRepository produtoVariacaoRepository,
     IItemEstoqueRepository itemEstoqueRepository,
+    ICardapioItemRepository cardapioItemRepository,
     IUnitOfWork unitOfWork,
     ILogger<GerenciarVariacaoProdutoUseCase> logger)
 {
@@ -120,8 +122,8 @@ public sealed class GerenciarVariacaoProdutoUseCase(
         var variacao = await produtoVariacaoRepository.GetByIdAsync(empresaId, produtoId, variacaoId)
             ?? throw new UseCaseValidationException("Variacao nao encontrada.");
 
-        await InativacaoDeVariacao.EnsurePodeInativarAsync(itemEstoqueRepository, empresaId, produtoId, variacaoId,
-            "Nao e permitido inativar variacao com estoque disponivel.");
+        await InativacaoDeVariacao.EnsurePodeInativarAsync(itemEstoqueRepository, cardapioItemRepository,
+            empresaId, produtoId, variacao, "Nao e permitido inativar variacao com estoque disponivel.");
 
         InativacaoDeVariacao.Inativar(variacao, DateTime.UtcNow);
         await produtoVariacaoRepository.UpdateAsync(variacao);
@@ -136,6 +138,9 @@ public sealed class GerenciarVariacaoProdutoUseCase(
 
         var variacao = await produtoVariacaoRepository.GetByIdAsync(empresaId, produtoId, variacaoId)
             ?? throw new UseCaseValidationException("Variacao nao encontrada.");
+
+        // #4143: inativa não prende o SKU, que pode ter sido tomado.
+        await ValidarSkuAsync(empresaId, variacao.Sku?.Value, variacaoId);
 
         variacao.Ativa = true;
         variacao.AlteradoEm = DateTime.UtcNow;
