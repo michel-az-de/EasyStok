@@ -19,7 +19,7 @@
 #      puxada vai para o historico (digests=), para auditoria.
 #   4. pg_dump -Fc do banco            -> a migration roda no startup da API
 #   5. guarda :vps atual como vps-prev-<ts> e promove vps-<sha> -> vps
-#   6. compose up -d, espera healthy e confere GIT_SHA no ez-api
+#   6. para o worker (ate 30 s), compose up -d, espera healthy e confere GIT_SHA no ez-api
 #   7. se falhar: volta as imagens para vps-prev-<ts> e sobe de novo.
 #      O banco NAO e revertido: o dump do passo 4 fica para restauracao manual.
 #   8. se ficou no ar: faxina (issue #2545). Guarda so as RETEM_PREV imagens
@@ -195,7 +195,8 @@ for s in $SERVICES; do
   docker tag "easystok-$s:vps-$SHA" "easystok-$s:vps"
 done
 
-up() { (cd "$STACK_DIR" && docker compose up -d --force-recreate $SERVICES); }
+# #4144: os 10 s padrao do Docker cortam um envio por SMTP (ate 20 s); o Worker para antes, com prazo maior.
+up() { (cd "$STACK_DIR" && { docker compose stop -t 30 worker || true; } && docker compose up -d --force-recreate $SERVICES); }
 
 healthy() {
   local fim=$(( $(date +%s) + HEALTH_TIMEOUT )) ok c reinicios

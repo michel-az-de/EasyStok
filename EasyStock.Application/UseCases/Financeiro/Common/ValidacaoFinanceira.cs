@@ -1,4 +1,5 @@
 using EasyStock.Domain.Financeiro;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Financeiro.Common;
 
@@ -40,7 +41,7 @@ public static class ValidacaoFinanceira
     /// </summary>
     public static decimal Valor(decimal valor, string campo)
     {
-        var arredondado = Math.Round(valor, 2, MidpointRounding.AwayFromZero);
+        var arredondado = Dinheiro.Arredondar(valor);
         if (arredondado <= 0m)
             throw new UseCaseValidationException($"{campo} deve ser maior que zero.");
         if (arredondado > ValorMaximo)

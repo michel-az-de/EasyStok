@@ -58,8 +58,13 @@ async function abrir(largura) {
   page.on('pageerror', (e) => erros.push(e.message))
   return { contexto, page, mock, tocar: (alvo) => (toque ? alvo.tap() : alvo.click()) }
 }
+// Cada parte roda num processo próprio, para caber no tempo do CI.
+const PARTES = { gravar: /^P0[2-5] /, lista: /^(P0[89]|P1\d|F17) / }
+const PARTE = process.env.PARTE_4124 ?? 'gravar'
 // `antes` liga a falha de leitura antes de a tela abrir.
 const caso = async (nome, largura, fn, antes) => {
+  assert.equal(Object.values(PARTES).filter((parte) => parte.test(nome)).length, 1, `${nome}: cada caso roda em uma parte, e só uma`)
+  if (!PARTES[PARTE].test(nome)) return
   const cena = await abrir(largura)
   try {
     antes?.(cena.mock)
@@ -69,7 +74,7 @@ const caso = async (nome, largura, fn, antes) => {
     await fn(cena); console.log(`ok    ${largura} ${nome}`)
   } catch (e) {
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${e.message.split('\n').filter(Boolean).slice(0, 4).join(' | ').slice(0, 380)}`)
-    await cena.page.screenshot({ path: `${pasta}/falha-pedidos-${largura}-${falhas.length}.png` }).catch(() => {})
+    await cena.page.screenshot({ path: `${pasta}/falha-pedidos-${PARTE}-${largura}-${falhas.length}.png` }).catch(() => {})
   } finally { await cena.contexto.close() }
 }
 const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })
@@ -112,7 +117,7 @@ try {
       cena.mock.falha.cancelar = INTERNO
       const lidas = cena.mock.listas.length
       await cena.tocar(botao(janela, 'Cancelar pedido'))
-      await alerta(janela, 'Não deu para saber se o pedido foi cancelado. Confira na lista antes de repetir.')
+      await alerta(janela, 'Não deu para saber se o pedido foi cancelado. Veja a situação dele antes de tentar de novo.')
       // "Confira na lista" só vale com a lista de agora.
       for (let i = 0; i < 40 && cena.mock.listas.length === lidas; i += 1) await cena.page.waitForTimeout(50)
       assert.ok(cena.mock.listas.length > lidas, 'releu a lista')
@@ -164,7 +169,7 @@ try {
       await cena.page[largura < 700 ? 'touchscreen' : 'mouse'][largura < 700 ? 'tap' : 'click'](x + width / 2, y + height / 2)
       const aviso = janela.getByRole('alert').filter({ hasText: MOTIVO })
       await aviso.waitFor()
-      assert.ok(await aviso.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + 2, r.top + 1)) && el.contains(document.elementFromPoint(r.left + 2, r.bottom - 1)) }), 'visível de cima a baixo')
+      assert.ok(await aviso.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + 16, r.top + 1)) && el.contains(document.elementFromPoint(r.left + 16, r.bottom - 1)) }), 'visível de cima a baixo')
     })
     await caso('P08 lista que não carrega diz isso e tenta de novo', largura, async (cena) => {
       const aviso = await alerta(cena.page, 'Os pedidos não carregaram.')
@@ -220,7 +225,11 @@ try {
       await cena.page.getByRole('dialog', { name: 'Imprimir Pedido Nº 008 de 27/12', exact: true }).waitFor()
     })
     await caso('P13 o número de atrasados filtra em aberto por urgência', largura, async (cena) => {
-      if (largura < 700) await cena.tocar(cena.page.getByText('Ver tudo'))
+      if (largura < 700) {
+        await cena.tocar(cena.page.getByText('Ver tudo'))
+        // Enquanto o quadro abre, o atalho da linha recolhida (#4133) ainda está na tela com o mesmo nome.
+        await cena.page.locator('summary').getByText('Fechar').waitFor()
+      }
       const atrasados = cena.page.getByRole('button', { name: '2 atrasados' })
       assert.equal(await atrasados.getAttribute('title'), 'Mostrar os mais atrasados primeiro')
       await cena.tocar(atrasados)

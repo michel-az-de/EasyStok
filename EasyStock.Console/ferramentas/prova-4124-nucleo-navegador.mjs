@@ -119,11 +119,11 @@ try {
       const cliente = janela.getByRole('region', { name: 'Cliente do pedido' })
       mock.falha.abrir = RECUSADO
       await escolher()
-      const recusa = await alerta(cliente, `O pedido deste cliente não abriu. ${RECUSA}`)
+      const recusa = await alerta(cliente, `O pedido de Ana Paula não abriu. ${RECUSA}`)
       assert.equal(await botao(recusa, 'Tentar de novo').count(), 0, 'número errado não se resolve repetindo')
       mock.falha.abrir = INTERNO
       await escolher()
-      const aviso = await alerta(cliente, 'O pedido deste cliente não abriu.')
+      const aviso = await alerta(cliente, 'O pedido de Ana Paula não abriu.')
       assert.ok(await aviso.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth }), 'o aviso cabe na largura')
       await page.screenshot({ path: `${pasta}/novo-pedido-${largura}.png` })
       mock.falha.abrir = null
@@ -141,7 +141,7 @@ try {
     await cliente.getByRole('textbox', { name: /Celular com DDD/ }).fill('(11) 98888-7777')
     mock.falha.abrir = INTERNO
     await botao(cliente, 'Abrir pedido').click()
-    const aviso = await alerta(cliente, 'O pedido deste cliente não abriu.')
+    const aviso = await alerta(cliente, 'O pedido de Bruno Lima não abriu.')
     mock.falha.abrir = null
     await botao(aviso, 'Tentar de novo').click()
     await aviso.waitFor({ state: 'detached' })
@@ -152,14 +152,14 @@ try {
   await caso('lista de clientes: o pedido que não abre diz o que houve', 1440, CLIENTES, async ({ page, mock }) => {
     mock.falha.abrir = INTERNO
     await botao(page, 'Novo pedido de Ana Paula').click()
-    await alerta(page.locator('main').last(), 'O pedido deste cliente não abriu.')
+    await alerta(page.locator('main').last(), 'O pedido de Ana Paula não abriu.')
   })
   await caso('ficha do cliente: o pedido que não abre diz o que houve', 1440, CLIENTES, async ({ page, mock }) => {
     mock.falha.abrir = INTERNO
     await botao(page, 'Abrir ficha de Ana Paula').click()
     const ficha = page.getByRole('dialog')
     await ficha.getByRole('button', { name: /^(Novo|Continuar) pedido$/ }).click()
-    await alerta(ficha, 'O pedido deste cliente não abriu.')
+    await alerta(ficha, 'O pedido de Ana Paula não abriu.')
   })
   await caso('cliente sem telefone: a recusa do celular mantém o número digitado', 1440, CLIENTES, async ({ page, mock }) => {
     mock.falha.abrir = RECUSADO
@@ -168,7 +168,7 @@ try {
     const campo = janela.getByRole('textbox', { name: /Celular com DDD/ })
     await campo.fill('(11) 98888-7777')
     await botao(janela, 'Abrir pedido').click()
-    await alerta(janela, `O pedido deste cliente não abriu. ${RECUSA}`)
+    await alerta(janela, `O pedido de Bruno Lima não abriu. ${RECUSA}`)
     assert.match(await campo.inputValue(), /98888-?7777/)
   })
   await caso('a prévia do papel diz o que não carregou e volta no Tentar de novo', 1440, PEDIDOS, async ({ page, mock }) => {

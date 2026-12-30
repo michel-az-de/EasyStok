@@ -1,4 +1,5 @@
 using EasyStock.Domain.Enums.Financeiro;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Domain.Entities.Financeiro;
 
@@ -62,7 +63,7 @@ public class ParcelaReceber
             ContaReceberId = contaReceberId,
             EmpresaId = empresaId,
             Numero = numero,
-            Valor = Math.Round(valor, 2, MidpointRounding.AwayFromZero),
+            Valor = Dinheiro.Arredondar(valor),
             DataVencimento = dataVencimento,
             ValorPago = 0m,
             Status = StatusParcela.Pendente,
@@ -145,7 +146,7 @@ public class ParcelaReceber
             throw new RegraDeDominioVioladaException("So a parcela aberta pode ter o valor ajustado.");
         if (novoValor <= ValorPago)
             throw new RegraDeDominioVioladaException("Valor da parcela deve ser maior que o ja recebido.");
-        Valor = Math.Round(novoValor, 2, MidpointRounding.AwayFromZero);
+        Valor = Dinheiro.Arredondar(novoValor);
         AlteradoEm = DateTime.UtcNow;
     }
 
@@ -169,7 +170,7 @@ public class ParcelaReceber
     {
         if (Status != StatusParcela.Paga || aCobrar <= 0m)
             throw new RegraDeDominioVioladaException("So a parcela paga volta a cobrar, e com valor positivo.");
-        Valor = Math.Round(ValorPago + aCobrar, 2, MidpointRounding.AwayFromZero);
+        Valor = Dinheiro.Arredondar(ValorPago + aCobrar);
         Status = StatusParcela.ParcialmentePaga;
         DataPagamentoTotal = null;
         if (DataVencimento < vencimentoMinimo)

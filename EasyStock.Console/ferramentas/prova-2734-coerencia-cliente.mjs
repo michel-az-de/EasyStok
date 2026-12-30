@@ -115,6 +115,8 @@ assert.equal(telefoneNaTela('5511999998888'), '(11) 99999-8888', 'colado com DDI
 assert.equal(telefoneNaTela('+55 11 99999-8888'), '(11) 99999-8888')
 assert.equal(telefoneNaTela('+55 (55) 99999-8888'), '(55) 99999-8888')
 assert.equal(telefoneNaTela('+44 7911 123456'), '+44 7911 123456', 'número de outro país fica como foi digitado, sem virar número do Brasil')
+assert.equal(telefoneNaTela('(+51) 987 654 321'), '(+51) 987 654 321', 'nem com o DDI entre parênteses')
+assert.equal(telefoneNaTela('(+55) 11 99999-8888'), '(11) 99999-8888')
 
 // A validação lê o telefone como a máscara e segue a regra da rota que grava.
 // 1. Ficha do Atendimento (edição em linha e cadastro rápido): grava pela conversa, e essa rota só aceita telefone

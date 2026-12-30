@@ -29,6 +29,31 @@ public sealed class ReservarMensagensProgramadasUseCase(
 }
 
 /// <summary>
+/// #4144 (cross-tenant, o host liga o bypass de RLS): se o processo cai no meio do envio, a mensagem ficaria em
+/// <c>Enviando</c> para sempre. Passado o prazo, vira falha. Nunca reenvia: ninguém sabe se ela saiu.
+/// </summary>
+public sealed class EncerrarProgramadasSemDesfechoUseCase(
+    IMensagemProgramadaRepository repository, IUnitOfWork unitOfWork, TimeProvider relogio)
+{
+    public const string MotivoEnvioIncerto =
+        "O envio foi interrompido e a mensagem pode ter saído. Confira com o cliente antes de programar de novo.";
+
+    private static readonly TimeSpan PrazoSemDesfecho = TimeSpan.FromMinutes(10);
+
+    public Task<int> ExecuteAsync(int limite, CancellationToken ct = default) =>
+        unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            var agora = relogio.GetUtcNow().UtcDateTime;
+            var presas = await repository.ListarEnviandoSemDesfechoComLockAsync(agora - PrazoSemDesfecho, limite, token);
+            foreach (var mensagem in presas)
+                mensagem.RegistrarFalha(MotivoEnvioIncerto, agora);
+            if (presas.Count > 0)
+                await unitOfWork.CommitAsync();
+            return presas.Count;
+        }, ct);
+}
+
+/// <summary>
 /// S39, passo 2 (escopo com o tenant da mensagem): confere de novo destino, janela e consentimento,
 /// envia pela porta do canal (S34/S37) e grava o resultado. Com conversa aberta, a saída entra no
 /// histórico com o selo <see cref="Mensagem.Programada"/>. Nunca lança: falha vira <c>Falhou</c>.

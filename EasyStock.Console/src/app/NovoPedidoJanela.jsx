@@ -5,7 +5,8 @@ import { CampoReais } from '../componentes/CampoReais'
 import { EsqueletoDeLista } from '../componentes/Esqueleto'
 import { Modal } from '../componentes/Modal'
 import { AvisoDaAcaoApi } from './FaixaApi'
-import { anunciarPedidoRegistrado } from '../aplicacao/pedidoRegistrado'
+import { useAcessoModulos } from '../aplicacao/acessoModulos'
+import { anunciarPedidoRegistrado, relerPedidosAbertos } from '../aplicacao/pedidoRegistrado'
 import { ligarVoltarDaJanela } from '../aplicacao/historicoDaJanela'
 import { useAcoes, useAtendimento, useCatalogo } from '../aplicacao/contextos'
 import { useSimulacaoDoPedidoComErro } from '../aplicacao/useSimulacaoDoPedido'
@@ -19,6 +20,7 @@ import { SeletorJanelaApi } from '../features/ficha-cliente/SeletorJanelaApi'
 import { ClienteDoPedido } from '../features/novo-pedido/ClienteDoPedido'
 import { PedidoRegistrado } from '../features/novo-pedido/PedidoRegistrado'
 import { CelularDoPedido } from '../features/gestao/cadastros/CelularDoPedido'
+import { nomeExibido } from '../dominio/nomeDoContato'
 import { EscolhaDoCardapio } from '../features/cardapio/EscolhaDoCardapio'
 import { itemPorSku } from '../dominio/cardapio'
 import { simulacaoVale } from '../dominio/simulacaoPedido'
@@ -39,6 +41,7 @@ import { linhasDaRevisao } from '../dominio/resumoPedido'
 import { falhaDeEscrita } from '../dominio/falha'
 import { apagarRascunhoDoPedido, escolhasDe, gravarRascunhoDoPedido, lerRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 import { hashDoModulo } from '../dominio/modulos'
+import { hashDoRecorteDePedidos } from '../dominio/pedidosCadastro'
 import { PaginaDoPedido, areaDoPedido } from './PaginaDoPedido'
 import { ID_SEM_CLIENTE, JANELA_SEM_CLIENTE, MOTIVO_SEM_CLIENTE, SEM_CLIENTE, somarRascunhos, textoDaMontagem, useAcoesSemCliente, avisoDaComandaVazia, avisoDaSoma, comandaVaziaDeOutraPessoa, escolhasDaComandaVazia, escolhasDaMontagem, soPreenchidas, temEscolhas } from '../aplicacao/montagemSemCliente'
 import css from './novoPedidoJanela.module.css'
@@ -49,7 +52,7 @@ import css from './novoPedidoJanela.module.css'
 // sai pelo `enviarAoCliente` do próprio pedido.
 // #3537: formulário de tela cheia, que abre pelo cliente (combo, cadastro e endereços).
 // #3573: o último Registrar ficou sem confirmação; a montagem que volta não registra de novo sem a conferência explícita.
-const AVISO_SEM_CONFIRMACAO = 'O último Registrar ficou sem confirmação: esta montagem pode já ter virado pedido. Confira em Pedidos antes de registrar de novo.'
+const AVISO_SEM_CONFIRMACAO = 'Não deu para saber se o pedido foi registrado. Confira em Pedidos antes de registrar de novo.'
 const MOTIVO_SEM_CONFIRMACAO = 'Confira em Pedidos se a montagem já virou pedido'
 const AVISO_PEDIDO_EM_ANDAMENTO = 'Esta cliente já tem um pedido em andamento nesta conversa. Veja e ajuste o pedido em Pedidos ou no Atendimento; um novo pedido só pode ser montado depois que ele for concluído.'
 // #3537 F8b: onde está cada coisa no formulário, para o "Alterar" da conferência e para o Registrar parado. Vale o
@@ -175,6 +178,9 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   // #3573: marca do Registrar sem confirmação; vive no rascunho para valer também ao reabrir.
   const [semConfirmacao, setSemConfirmacao] = useState(false)
   const conferenciaRef = useRef(null)
+  // #4133: só a tela de pedido em andamento, sem o quadro, mostra esta frase.
+  const [erroIncerto, setErroIncerto] = useState(null)
+  const { permite } = useAcessoModulos()
   const marcarSemConfirmacao = (marcar) => {
     setSemConfirmacao(marcar)
     const r = lerRascunhoDoPedido(sessao, janela.clienteId)
@@ -458,7 +464,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   async function registrar() {
     if (enviandoRef.current || semCliente) return
     enviandoRef.current = true
-    setRegistrando(true); setErro(null)
+    setRegistrando(true); setErro(null); setErroIncerto(null)
     const resultado = await registrarDaJanela({
       acoes, janela, meio: meioDoPedido(pedido.meio, recebeAgora), enviarAoCliente: aviso.enviarAoCliente, enderecoId, clienteId: janela.clienteId, antesDeGerar: cadastro.salvar,
       aoRegistrar: (pedidoNovo) => {
@@ -475,8 +481,9 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
       },
     })
     // Sem confirmação, o pedido que chegar depois pode ser este: dizer que os itens ficaram de fora levaria a lançar duas vezes.
-    if (resultado.incerto) { doSemCliente.current = false; marcarSemConfirmacao(true) }
-    if (resultado.erro) { enviandoRef.current = false; setErro(resultado.incerto ? resultado.erro : naoRegistrado(resultado.erro)); setRegistrando(false); return }
+    // #4133: sem confirmação quem fala é o quadro; o aviso de ação repetiria o recado.
+    if (resultado.incerto) { doSemCliente.current = false; marcarSemConfirmacao(true); acoes.fecharAvisoApi() }
+    if (resultado.erro) { enviandoRef.current = false; if (resultado.incerto) setErroIncerto(resultado.erro); else setErro(naoRegistrado(resultado.erro)); setRegistrando(false); return }
     const pedidoId = resultado.pedido?.pedidoId
     if (!pedidoId) return
     if (recebeAgora) {
@@ -530,9 +537,12 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     alvo?.scrollIntoView?.({ block: alvo.matches?.('input, select, button') ? 'center' : 'start' })
     alvo?.focus({ preventScroll: true })
   }
+  const mostrarConferencia = () => { conferenciaRef.current?.scrollIntoView?.({ block: 'center' }); conferenciaRef.current?.focus({ preventScroll: true }) }
+  useEffect(() => { if (semConfirmacao && !registrando) mostrarConferencia() }, [semConfirmacao, registrando])
+  const verEmPedidos = () => { fechar(); relerPedidosAbertos(); window.location.hash = hashDoRecorteDePedidos('mais-recentes') }
   // O botão bloqueado leva ao que falta: as escolhas de entrega, à seção delas; o resto, ao próprio destino.
   const irAoQueFalta = () => {
-    if (semConfirmacao) { conferenciaRef.current?.scrollIntoView?.({ block: 'center' }); conferenciaRef.current?.focus({ preventScroll: true }); return }
+    if (semConfirmacao) { mostrarConferencia(); return }
     const campo = campoDoBloqueio(motivoAvancar)
     if (campo === 'entrega') entregaRef.current?.focus()
     else if (campo) irAoCampo(campo)
@@ -564,7 +574,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const topo = (
     <ClienteDoPedido clienteId={janela.clienteId} nome={nome} cadastro={cadastro} endereco={enderecoId} aoEscolherEndereco={setEscolha} ocupado={registrando}
       semCliente={semCliente} focarCombo={semCliente} blocoDoEndereco={blocoDoEndereco}
-      campoDoCelular={(clienteId, novoPedido) => <CelularDoPedido clienteId={clienteId} novoPedido={novoPedido} />} />
+      campoDoCelular={(cliente, novoPedido) => <CelularDoPedido key={cliente.id} clienteId={cliente.id} nome={nomeExibido(cliente)} novoPedido={novoPedido} />} />
   )
   const sair = () => { if (!registrandoRef.current) fechar() }
 
@@ -573,7 +583,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
 
   if (mostrarAvisoDePedidoEmAndamento({ jaTemPedido, registrando })) {
     return (
-      <Casca titulo={titulo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoSair={sair} rodape={<>{erro && <p className={css.erro} role="alert">{erro}</p>}<Botao onClick={fechar}>Entendi</Botao></>} telaCheia>
+      <Casca titulo={titulo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoSair={sair} rodape={<><AvisoDaAcaoApi />{(erro ?? erroIncerto) && <p className={css.erro} role="alert">{erro ?? erroIncerto}</p>}<Botao onClick={fechar}>Entendi</Botao></>} telaCheia>
         <div className={css.recipiente}>
           {topo}
           {[...avisos, foraDoPedido].filter(Boolean).map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
@@ -607,7 +617,10 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
           {semConfirmacao && (
             <section ref={conferenciaRef} className={css.comanda} aria-label="Pedido sem confirmação" tabIndex={-1}>
               <p role="alert">{AVISO_SEM_CONFIRMACAO}</p>
-              <div><Botao variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => marcarSemConfirmacao(false)}>Conferi: não virou pedido</Botao></div>
+              <div>
+                {permite('cadastros') && <Botao disabled={registrando} motivo={motivoRegistrando} onClick={verEmPedidos}>Ver em Pedidos</Botao>}
+                <Botao variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => marcarSemConfirmacao(false)}>Conferi: não virou pedido</Botao>
+              </div>
             </section>
           )}
           {[...avisos, foraDoPedido].filter(Boolean).map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}

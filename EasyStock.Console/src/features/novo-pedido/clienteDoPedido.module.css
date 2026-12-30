@@ -19,7 +19,13 @@
 .apoio { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
 .erro { margin: 0; color: var(--erro); }
 .falhou { display: flex; flex-wrap: wrap; gap: var(--e-2); align-items: center; justify-content: space-between; }
-@container pedido (max-width: 559px) { .dados { grid-template-columns: minmax(0, 1fr); } }
+/* #4133: no celular e sem cliente, os campos travados dão lugar a uma linha e o cardápio sobe. */
+.semEscolha { display: none; margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
+@container pedido (max-width: 559px) {
+  .dados { grid-template-columns: minmax(0, 1fr); }
+  .semEscolha { display: block; }
+  .cliente[data-sem-cliente] :is(.dados, .colunaEndereco) { display: none; }
+}
 @container pedido (min-width: 760px) {
   .cliente { grid-template-columns: minmax(0, 320px) minmax(0, 1fr); }
   .colunaEndereco { grid-column: 1 / -1; }

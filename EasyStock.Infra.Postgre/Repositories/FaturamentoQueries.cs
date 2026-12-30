@@ -1,4 +1,5 @@
 using EasyStock.Domain.Entities.Mobile;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Infra.Postgre.Repositories;
@@ -114,6 +115,6 @@ public static class FaturamentoQueries
     public static decimal TicketMedio(this IReadOnlyList<FaturamentoLoja> faturamento)
     {
         var quantos = faturamento.Sum(f => f.PedidosEntregues + f.VendasAvulsas);
-        return quantos == 0 ? 0m : Math.Round(faturamento.Total() / quantos, 2);
+        return quantos == 0 ? 0m : Dinheiro.Arredondar(faturamento.Total() / quantos);
     }
 }

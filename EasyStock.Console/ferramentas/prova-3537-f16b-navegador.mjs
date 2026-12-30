@@ -127,7 +127,7 @@ await conferir('(Z14) Registrar sem confirmação: o pedido que chega depois nã
   const receber = await pagoAgoraDebito(ana, a)
   a.mock.respostaPerdida = true; a.mock.falharLerPedido = true
   await receber.click()
-  await a.page.getByText(/Não foi possível confirmar se o pedido foi criado/).first().waitFor({ timeout: 15000 })
+  await a.page.getByText(/Não deu para saber se o pedido foi registrado/).first().waitFor({ timeout: 15000 })
   a.mock.emAndamento = true; a.mock.itensDoPedido = ITENS_DO_PEDIDO; a.mock.falharLerPedido = false
   await a.page.getByRole('button', { name: 'Abrir o pedido em andamento' }).waitFor({ timeout: 40000 })
   await a.page.waitForTimeout(500)
@@ -159,7 +159,7 @@ await conferir('(Z16) resposta perdida com o último pedido entregue: o pedido a
   const receber = await pagoAgoraDebito(ana, a)
   a.mock.respostaPerdida = true
   await receber.click()
-  await a.page.getByText(/Não foi possível confirmar se o pedido foi criado/).or(a.aberto('Pedido registrado')).first().waitFor({ timeout: 15000 })
+  await a.page.getByText(/Não deu para saber se o pedido foi registrado/).or(a.aberto('Pedido registrado')).first().waitFor({ timeout: 15000 })
   await a.page.waitForTimeout(800)
   assert.equal(await a.aberto('Pedido registrado').count(), 0, 'mostrou o pedido antigo como registrado')
   assert.deepEqual(a.mock.baixas, [], 'lançou o pagamento no pedido antigo')
@@ -172,7 +172,7 @@ await conferir('(Z17) Registrar sem confirmação e pedido já entregue: a monta
   const receber = await pagoAgoraDebito(ana, a)
   a.mock.respostaPerdida = true; a.mock.falharLerPedido = true
   await receber.click()
-  const naoConfirmado = a.regiaoDoPedido.getByRole('alert').filter({ hasText: /Não foi possível confirmar se o pedido foi criado/ })
+  const naoConfirmado = a.regiaoDoPedido.getByRole('alert').filter({ hasText: /Não deu para saber se o pedido foi registrado/ })
   await naoConfirmado.first().waitFor({ timeout: 15000 })
   a.mock.emAndamento = true; a.mock.itensDoPedido = ITENS_DO_PEDIDO; a.mock.falharLerPedido = false
   await a.page.getByRole('button', { name: 'Abrir o pedido em andamento' }).waitFor({ timeout: 40000 })

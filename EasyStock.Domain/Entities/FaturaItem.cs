@@ -1,3 +1,5 @@
+using EasyStock.Domain.ValueObjects;
+
 namespace EasyStock.Domain.Entities;
 
 /// <summary>
@@ -41,7 +43,7 @@ public class FaturaItem
         if (precoUnitario < 0m && tipo != TipoItemFatura.Desconto)
             throw new RegraDeDominioVioladaException("Preco unitario nao pode ser negativo.");
 
-        var subtotal = Math.Round(quantidade * precoUnitario, 2, MidpointRounding.AwayFromZero);
+        var subtotal = Dinheiro.Arredondar(quantidade * precoUnitario);
         if (tipo == TipoItemFatura.Desconto && subtotal > 0m)
             subtotal = -subtotal;
 

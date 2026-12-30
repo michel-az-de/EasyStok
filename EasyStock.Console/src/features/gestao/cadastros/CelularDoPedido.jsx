@@ -2,17 +2,17 @@ import { useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { CampoTexto } from '../../../componentes/Campo'
 import { Modal } from '../../../componentes/Modal'
-import { erroDoCelular } from '../../../dominio/celularDoPedido'
+import { celularParaEnviar, erroDoCelular } from '../../../dominio/celularDoPedido'
 import css from './pedidos.module.css'
 
 // #2930: Novo pedido de cliente sem telefone no cadastro. O celular é pedido aqui; a API grava no cadastro e abre o pedido.
-export function CelularDoPedido({ clienteId, novoPedido }) {
+export function CelularDoPedido({ clienteId, nome, novoPedido }) {
   const [celular, digitar] = useState({ texto: '', erro: null })
   function abrir(evento) {
     evento.preventDefault()
     const erro = erroDoCelular(celular.texto)
     if (erro) { digitar((atual) => ({ ...atual, erro })); return }
-    novoPedido.iniciar(clienteId, { celular: celular.texto })
+    novoPedido.iniciar(clienteId, { celular: celularParaEnviar(celular.texto), nome })
   }
   return <form className={css.celular} onSubmit={abrir} noValidate>
     <CampoTexto rotulo="Celular com DDD (para enviar o resumo)" tipo="tel" inputMode="tel" autoComplete="off" autoFocus placeholder="(11) 98888-7777"
@@ -29,6 +29,6 @@ export function PedirCelularDoPedido({ cliente, novoPedido, aoFechar }) {
     aoFechar={ocupado ? undefined : aoFechar} segurarFechamento={ocupado} focarCampo
     rodape={<Botao disabled={ocupado} onClick={aoFechar}>Cancelar</Botao>}>
     {novoPedido.falha && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.falta} role="alert">{novoPedido.falha}</p>}
-    <CelularDoPedido clienteId={cliente.id} novoPedido={novoPedido} />
+    <CelularDoPedido clienteId={cliente.id} nome={cliente.nome} novoPedido={novoPedido} />
   </Modal>
 }

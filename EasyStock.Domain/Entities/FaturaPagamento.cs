@@ -1,4 +1,5 @@
 using EasyStock.Domain.Enums.Pagamentos;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Domain.Entities;
 
@@ -96,7 +97,7 @@ public class FaturaPagamento
             EmpresaId = empresaId,
             FaturaId = faturaId,
             Metodo = (metodo ?? "manual").Trim().ToLowerInvariant(),
-            Valor = Math.Round(valor, 2, MidpointRounding.AwayFromZero),
+            Valor = Dinheiro.Arredondar(valor),
             Status = StatusFaturaPagamento.Pendente,
             GatewayProvedor = gatewayProvedor,
             GatewayTransactionId = gatewayTransactionId,

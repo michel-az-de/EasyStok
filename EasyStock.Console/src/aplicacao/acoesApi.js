@@ -221,7 +221,11 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
     },
     // #3537: "Novo pedido" sem cliente: a janela abre na tela cheia com o combo; sem conversa até o cliente ser escolhido.
     abrirJanelaSemCliente: () => despachar({ tipo: acao.ABRIR_JANELA_DO_PEDIDO, janela: { conversaId: null, clienteId: null, nome: '' } }),
-    fecharJanelaDoPedido: () => despachar({ tipo: acao.FECHAR_JANELA_DO_PEDIDO }),
+    // #4133: o aviso da ficha fala desta janela e sai com ela.
+    fecharJanelaDoPedido: () => {
+      clienteApi.recolherAvisoDaFicha(estadoRef.current.janelaDoPedido?.conversaId)
+      despachar({ tipo: acao.FECHAR_JANELA_DO_PEDIDO })
+    },
     // S59: painel "Não entregues", direto da API (não passa pelo reducer).
     listarNaoEntregues: () => listarNaoEntregues().then((linhas) => (linhas ?? []).map(naoEntregueDaApi)),
     selecionar,

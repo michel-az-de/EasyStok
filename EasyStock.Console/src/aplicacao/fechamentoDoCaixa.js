@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { dataDoCaixaAberto, desfechoDoFechamento, fraseDoDesfecho } from '../dominio/aberturaDaLoja'
 import { gavetaDoDia } from '../dominio/caixa'
-import { CONTINUA_AQUI, semConfirmacao } from '../dominio/falha'
+import { CONTINUA_AQUI } from '../dominio/falha'
 import { dataIsoNoFuso, moeda } from '../dominio/formato'
 import { obterCaixaDoDia } from '../infra/api/caixaApi'
 
@@ -40,10 +40,14 @@ export function useFechamentoDoCaixa({ caixa, aoFechado, aoResolver }) {
   const emCurso = useRef(false)
   const aberta = janela && !janela.frase ? janela.data : null
 
-  const abrir = (data) => { enviado.current = null; setJanela(data ? { data } : null) }
+  // Cancelar e abrir de novo o mesmo caixa não esquece o envio sem resposta: ele pode ter gravado.
+  const abrir = (data) => {
+    if (enviado.current?.data !== data) enviado.current = null
+    setJanela(data ? { data } : null)
+  }
 
   const concluir = async (data, dia, gravado) => {
-    const contado = enviado.current
+    const contado = enviado.current?.contado ?? null
     const fechamento = gravado === undefined ? await fechamentoDaData(data, dia) : gravado
     const desfecho = desfechoDoFechamento({ fechamento, contado, enviou: contado != null })
     const frase = fraseDoDesfecho(desfecho, { data, hoje: dataIsoNoFuso(Date.now()), fechamento })
@@ -63,7 +67,8 @@ export function useFechamentoDoCaixa({ caixa, aoFechado, aoResolver }) {
   const confirmar = async ({ contado, esperadoVisto, enviar, gravar, aoNaoConferir }) => {
     if (!aberta || emCurso.current) return
     // Depois de um envio, o que vale para comparar é o que está no campo agora.
-    if (enviado.current != null) enviado.current = contado
+    if (enviado.current) enviado.current = { data: aberta, contado }
+    const antes = enviado.current
     emCurso.current = true
     setOcupado(true)
     try {
@@ -72,11 +77,14 @@ export function useFechamentoDoCaixa({ caixa, aoFechado, aoResolver }) {
       if (lido.erro) { aoNaoConferir(lido.erro); return }
       let resposta, falha
       await enviar(async () => {
-        enviado.current = contado
+        enviado.current = { data: aberta, contado }
         try { resposta = { fechamento: (await gravar(lido.gaveta.naGaveta, aberta)) ?? null } } catch (erro) { falha = erro; throw erro }
       })
       if (resposta) { await concluir(aberta, lido.dia, resposta.fechamento); return }
-      if (!falha || !(semConfirmacao(falha) || falha.status === 400)) return
+      if (!falha) return
+      const recusado = falha.status >= 400 && falha.status < 500
+      if (recusado) enviado.current = antes // a contagem deste envio não foi gravada.
+      if (recusado && falha.status !== 400) return
       const dia = await caixa.recarregar()
       if (dia && dataDoCaixaAberto(dia) !== aberta) await concluir(aberta, dia)
     } finally {

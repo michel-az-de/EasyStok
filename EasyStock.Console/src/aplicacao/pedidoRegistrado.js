@@ -10,6 +10,8 @@ export function criarCanalDePedidoRegistrado(alvo) {
         alvo?.dispatchEvent(new Event('easystok:sincronizar-agora'))
       } catch { /* sem janela */ }
     },
+    // #4133: sem confirmação do Registrar ninguém sabe o número: a lista aberta relê sem destacar nenhum.
+    pedirReleitura() { alvo?.dispatchEvent(new CustomEvent(EVENTO_PEDIDO_REGISTRADO, { detail: { pedidoId: null } })) },
     inscrever(aoRegistrar) {
       const ouvir = (evento) => aoRegistrar(evento.detail?.pedidoId ?? null)
       alvo?.addEventListener(EVENTO_PEDIDO_REGISTRADO, ouvir)
@@ -20,4 +22,5 @@ export function criarCanalDePedidoRegistrado(alvo) {
 
 const canal = criarCanalDePedidoRegistrado(globalThis.window)
 export const anunciarPedidoRegistrado = (pedido) => canal.anunciar(pedido)
+export const relerPedidosAbertos = () => canal.pedirReleitura()
 export const inscreverPedidoRegistrado = (aoRegistrar) => canal.inscrever(aoRegistrar)

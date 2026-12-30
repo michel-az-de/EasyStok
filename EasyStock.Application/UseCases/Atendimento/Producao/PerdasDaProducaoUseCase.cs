@@ -1,6 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Producao;
 using EasyStock.Application.UseCases.RegistrarSaidaEstoque;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Atendimento.Producao;
 
@@ -73,7 +74,7 @@ public sealed class PerdasDaProducaoUseCase(
         var hoje = HorarioBrasil.DataOperacional(relogio.GetUtcNow().UtcDateTime);
         var plano = await PlanoDeSaidaAsync(empresaId, input, permitirVencido, hoje);
 
-        var valor = Math.Round(plano.Sum(p => p.Quantidade * p.Lote.CustoUnitario.Valor), 2, MidpointRounding.AwayFromZero);
+        var valor = Dinheiro.Arredondar(plano.Sum(p => p.Quantidade * p.Lote.CustoUnitario.Valor));
         if (valor > LimiteSemGerente && !podeAcimaDoLimite)
             throw new UseCaseValidationException(CodigoExigeGerente,
                 $"Perda de {Reais(valor)} passa de {Reais(LimiteSemGerente)}: só o Gerente lança.");
@@ -133,7 +134,7 @@ public sealed class PerdasDaProducaoUseCase(
             .Select(i => new LoteVencido(
                 i.Id, i.ProdutoId, i.Produto?.Nome ?? "(produto)", i.CodigoLote?.Value, i.QuantidadeAtual.Value,
                 i.ValidadeEm!.DataValidade, -i.ValidadeEm.DiasAteVencimento(hoje),
-                Math.Round(i.QuantidadeAtual.Value * i.CustoUnitario.Valor, 2, MidpointRounding.AwayFromZero)))
+                Dinheiro.Arredondar(i.QuantidadeAtual.Value * i.CustoUnitario.Valor)))
             .ToList();
     }
 

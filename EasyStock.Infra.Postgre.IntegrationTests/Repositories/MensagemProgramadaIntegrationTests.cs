@@ -88,6 +88,46 @@ public class MensagemProgramadaIntegrationTests(PostgreSqlDatabaseFixture fixtur
     }
 
     [SkippableFact]
+    public async Task Presa_em_Enviando_ha_mais_de_10_minutos_vira_falha_e_a_recente_de_qualquer_empresa_fica()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var presa = await SemearEnviandoAsync("Programadas presas", TimeSpan.FromMinutes(11));
+        var recente = await SemearEnviandoAsync("Programadas em curso", TimeSpan.FromMinutes(2));
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            using var _ = db.UseRowLevelSecurityBypass();
+            await new EncerrarProgramadasSemDesfechoUseCase(new MensagemProgramadaRepository(db), db, TimeProvider.System)
+                .ExecuteAsync(100);
+        }
+
+        await using var leitura = fixture.CreateDbContext();
+        using var bypassLeitura = leitura.UseRowLevelSecurityBypass();
+        var encerrada = await leitura.MensagensProgramadas.IgnoreQueryFilters().SingleAsync(m => m.Id == presa);
+        encerrada.Situacao.Should().Be(SituacaoMensagemProgramada.Falhou);
+        encerrada.Erro.Should().Be(EncerrarProgramadasSemDesfechoUseCase.MotivoEnvioIncerto);
+        (await leitura.MensagensProgramadas.IgnoreQueryFilters().SingleAsync(m => m.Id == recente))
+            .Situacao.Should().Be(SituacaoMensagemProgramada.Enviando);
+    }
+
+    private async Task<Guid> SemearEnviandoAsync(string nomeEmpresa, TimeSpan ha)
+    {
+        var reservadaEm = DateTime.UtcNow - ha;
+        var empresa = Empresa.Criar(nomeEmpresa, null);
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = empresa.Id, Nome = "Teste" };
+        var mensagem = MensagemProgramada.Agendar(empresa.Id, cliente.Id, null, CanalConversa.Email,
+            FinalidadeContato.Transacional, "Aviso", null, reservadaEm, Guid.NewGuid(), reservadaEm.AddMinutes(-1));
+        mensagem.Reservar(reservadaEm);
+        await using var db = fixture.CreateDbContext();
+        using var _ = db.UseRowLevelSecurityBypass();
+        db.Empresas.Add(empresa);
+        db.Clientes.Add(cliente);
+        db.MensagensProgramadas.Add(mensagem);
+        await db.SaveChangesAsync();
+        return mensagem.Id;
+    }
+
+    [SkippableFact]
     public async Task DoisDisparadoresConcorrentesNaoPegamAMesmaMensagem()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");

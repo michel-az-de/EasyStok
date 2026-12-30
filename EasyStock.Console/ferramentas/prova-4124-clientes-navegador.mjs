@@ -67,10 +67,12 @@ async function abrir(largura, tela) {
   return { contexto, page, mock, ir }
 }
 const botao = (onde, nome) => onde.getByRole('button', { name: nome, exact: true })
-// L04 e L05 (gravar e reler) rodam na prova-4124-clientes-gravacao-navegador.mjs, noutro processo: o teto do rodar-provas.mjs é de 180 s por arquivo.
-const GRAVACAO = process.env.PARTE_4124 === 'gravacao'
+// O teto do rodar-provas.mjs é de 180 s por arquivo: cada parte roda num processo próprio, e as prova-4124-clientes-<parte>-navegador.mjs só escolhem qual.
+const PARTES = { lista: /^L0[269] /, ficha: /^(L0[378]|L1[0-2]|F17) /, gravacao: /^L04 /, releitura: /^L05 / }
+const PARTE = process.env.PARTE_4124 ?? 'lista'
 const caso = async (nome, largura, fn, { tela = 'clientes', antes } = {}) => {
-  if (/^L0[45]/.test(nome) !== GRAVACAO) return
+  assert.equal(Object.values(PARTES).filter((parte) => parte.test(nome)).length, 1, `${nome}: cada caso roda em uma parte, e só uma`)
+  if (!PARTES[PARTE].test(nome)) return
   if (process.env.SO && !new RegExp(process.env.SO).test(nome)) return
   const cena = await abrir(largura, tela)
   try {
@@ -82,7 +84,7 @@ const caso = async (nome, largura, fn, { tela = 'clientes', antes } = {}) => {
   } catch (e) {
     const motivo = e.message.split('\n').filter(Boolean).slice(0, 5).join(' | ').slice(0, 420)
     falhas.push(nome); console.log(`FALHA ${largura} ${nome}\n      ${motivo}`)
-    await cena.page.screenshot({ path: `${pasta}/clientes-${GRAVACAO ? 'gravacao-' : ''}${falhas.length}.png` }).catch(() => {})
+    await cena.page.screenshot({ path: `${pasta}/clientes-${PARTE}-${falhas.length}.png` }).catch(() => {})
   } finally { await cena.contexto.close() }
 }
 // O alerta certo, uma vez só, e nenhuma frase genérica ao lado.
@@ -142,11 +144,16 @@ for (const largura of [1440, 390]) {
   await caso('L03 sugestões, pedidos e notas não carregaram', largura, async ({ page, mock }) => {
     Object.assign(mock.falha, { pedidos: INTERNO, dossie: INTERNO })
     const d = await ficha(page)
-    const notas = await alerta(d, 'As notas e as tags não carregaram.')
+    // #4133 (R12): o dossiê avisa uma vez, no cartão da ficha; as notas só dizem, sem alerta nem botão.
+    const compras = await alerta(d, 'As compras não carregaram.')
+    const notas = d.getByText('As notas e as tags não carregaram.', { exact: true })
+    await notas.waitFor()
+    assert.equal(await d.getByRole('alert').filter({ hasText: 'notas e as tags' }).count(), 0)
     const pedidos = await alerta(d, 'Os pedidos não carregaram.')
     const sugestoes = await alerta(d, 'As sugestões não carregaram.')
     assert.doesNotMatch(await d.innerText(), /Sem sugestão de pratos/)
-    for (const [chave, a] of [['dossie', notas], ['pedidos', pedidos]]) { delete mock.falha[chave]; await botao(a, 'Tentar de novo').click(); await a.waitFor({ state: 'detached' }) }
+    for (const [chave, a] of [['dossie', compras], ['pedidos', pedidos]]) { delete mock.falha[chave]; await botao(a, 'Tentar de novo').click(); await a.waitFor({ state: 'detached' }) }
+    await notas.waitFor({ state: 'detached' })
     await botao(sugestoes, 'Tentar de novo').click()
     await sugestoes.waitFor({ state: 'detached' })
   })
@@ -438,10 +445,10 @@ for (const largura of [1440, 1180]) {
 }
 await caso('L12 telefone que não abre pedido', 390, async ({ page }) => {
   await ficha(page, 'Bruno Lima').then(async (d) => {
-    await d.getByText('Não abre pedido', { exact: true }).first().waitFor()
+    await d.getByText('Sem celular para pedido', { exact: true }).first().waitFor()
     await d.getByRole('tab', { name: /Telefones/ }).click()
-    await d.getByText('Este número não abre pedido. Cadastre um celular do Brasil com DDD.').first().waitFor()
-    await d.getByRole('listitem').filter({ hasText: 'Principal' }).getByText('Não abre pedido', { exact: true }).waitFor() // o selo da lista, além do selo do resumo
+    await d.getByText('O pedido vai pelo WhatsApp. Para abrir um, cadastre um celular do Brasil com DDD.').first().waitFor()
+    await d.getByRole('listitem').filter({ hasText: 'Principal' }).getByText('Sem celular para pedido', { exact: true }).waitFor() // o selo da lista, além do selo do resumo
     assert.doesNotMatch(await d.innerText(), /Sem Novo pedido|não recebe Novo pedido/)
   })
 })

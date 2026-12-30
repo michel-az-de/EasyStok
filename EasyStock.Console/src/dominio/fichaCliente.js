@@ -1,6 +1,7 @@
 // #2495 (S6, I4): regras da ficha do cliente no editor de Cadastros. A API só adiciona e remove endereço e
 // telefone extra (`POST` e `DELETE` em /api/clientes/{id}/enderecos e /telefones): não há edição de item gravado.
 import { CONTINUA_AQUI, falhaDeEscrita } from './falha.js'
+import { telefoneLimpo } from './cadastros'
 import { chaveDaTag, recusaDoEndereco } from './cliente'
 import { dataHora, moeda, partesDoEndereco, plural, soDigitos } from './formato'
 import { erroDoCep, erroDoTelefone } from './validacaoDoCadastro'
@@ -52,7 +53,7 @@ export function linhaDoEndereco(e) {
 // Telefone com DDD, como no cadastro rápido (#2258). #2734: a rota do telefone extra aceita número de outro país
 // (Telefone.cs, 7 a 15 dígitos); a da conversa, não.
 export const erroDoTelefoneExtra = (numero) => erroDoTelefone(numero, { aceitaDeFora: true })
-export const corpoDoTelefone = (numero, whatsapp, empresaId) => ({ empresaId, numero: String(numero ?? '').trim(), whatsapp: Boolean(whatsapp) })
+export const corpoDoTelefone = (numero, whatsapp, empresaId) => ({ empresaId, numero: telefoneLimpo(numero), whatsapp: Boolean(whatsapp) })
 
 export function resumoDePedidos(cliente) {
   const quantos = Number(cliente?.orderCount ?? 0)

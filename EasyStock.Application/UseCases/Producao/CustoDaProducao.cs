@@ -1,4 +1,5 @@
 using EasyStock.Application.UseCases.CalcularProducao;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Producao;
 
@@ -34,6 +35,6 @@ internal static class CustoDaProducao
             if (embalagemDaPorcao.CustoDaFicha is not { } custoDaEmbalagem) return null;
             porPorcao += custoDaEmbalagem;
         }
-        return Math.Round(porPorcao, 2, MidpointRounding.AwayFromZero);
+        return Dinheiro.Arredondar(porPorcao);
     }
 }
