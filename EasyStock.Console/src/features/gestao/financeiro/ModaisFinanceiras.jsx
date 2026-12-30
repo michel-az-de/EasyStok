@@ -9,7 +9,6 @@ import { moeda, lerMoeda, moedaAltaDemais } from '../../../dominio/formato'
 import { METODOS_CAIXA, nomeDoMetodoCaixa } from '../../../dominio/caixa'
 import { nomeDoTipoDeCategoria, diaFinanceiro, instanteFinanceiro, parcelasFinanceiras, motivoContaInvalida, palavrasDoLado, mensagemFinanceira, falhaFinanceira, oQueFalta, lerParcelas, corpoDaNovaCategoria, motivoDaNovaCategoria } from '../../../dominio/financeiro'
 import { useOperacaoFinanceira, listarCategoriasFinanceiras, salvarContaFinanceira, registrarParcelaFinanceira, salvarCadastroFinanceiro, adicionarParcelaFinanceira } from '../../../aplicacao/useFinanceiroApi'
-import { criarChaveDeEnvio } from '../../../aplicacao/chaveDeEnvio'
 import { CONTINUA_AQUI, falhaDeEscrita, falhaDeLeitura, saidaDaFalha, semConfirmacao } from '../../../dominio/falha'
 import css from './financeiro.module.css'
 
@@ -31,10 +30,6 @@ const opcoesDaForma = [{ valor: '', rotulo: 'Escolha a forma' }, ...METODOS_CAIX
 
 // #4124: `propria` marca a falha que já chega com a frase inteira (a conta salva sem o pagamento).
 const fraseDaFalha = (operacao, oQue, opcoes) => (!operacao.erro || operacao.falha?.propria ? operacao.erro : falhaDeEscrita(oQue, falhaFinanceira(operacao.falha), opcoes))
-
-// #917: fora dos modais, para a chave valer também se ela fechar e abrir o formulário de novo.
-const envioDaConta = criarChaveDeEnvio()
-const envioDaParcela = criarChaveDeEnvio()
 
 function FormularioFinanceiro({ oQue, fica = CONTINUA_AQUI, comChave = false, onde = '', titulo, aoFechar, operacao, aoEnviar, children, salvar = 'Salvar', fechar = 'Cancelar', valido = true, motivo = null, digitado = false, varianteSalvar = 'primario' }) {
   const id = useId()
@@ -63,6 +58,7 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
   const [jaFeito, setJaFeito] = useState(false)
   const [metodo, setMetodo] = useState('')
   const [dataFeito, setDataFeito] = useState(diaFinanceiro())
+  // #917: um número por formulário aberto, para o pagamento e para a Idempotency-Key da conta nova.
   const [referencia] = useState(() => crypto.randomUUID())
   const criada = useRef(null)
   // Revisão #2105 (3): criada a conta, os campos dela travam; a nova tentativa só registra o pagamento.
@@ -133,9 +129,7 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
     const ok = await operacao.executar(async () => {
       // Se o registro falhar, a conta já existe: a lista recarrega já e a nova tentativa só registra.
       if (!criada.current) {
-        const chave = conta ? null : envioDaConta.para({ lado, ...corpo })
-        criada.current = await salvarContaFinanceira(lado, corpo, conta?.id, chave)
-        envioDaConta.confirmar(chave)
+        criada.current = await salvarContaFinanceira(lado, corpo, conta?.id, conta ? null : referencia)
         if (registrarJunto) { setTravada(true); await aoGravar?.() }
       }
       const parcela = criada.current?.parcelas?.[0]
@@ -235,10 +229,9 @@ export function ModalParcelaFinanceira({ lado, conta, aoFechar, aoGravar }) {
   const [centavos, setCentavos] = useState(0)
   const [vencimento, setVencimento] = useState(diaFinanceiro())
   const operacao = useOperacaoFinanceira(aoGravar)
+  const [chave] = useState(() => crypto.randomUUID())
   const numero = Math.max(0, ...conta.parcelas.map((item) => item.numero)) + 1
   return <FormularioFinanceiro oQue="A parcela não foi salva." comChave motivo={oQueFalta([!(centavos > 0) && 'valor', !vencimento && 'vencimento']) ?? 'Valor alto demais.'} titulo="Adicionar parcela" aoFechar={aoFechar} operacao={operacao} valido={centavos > 0 && vencimento && !moedaAltaDemais(centavos)} aoEnviar={async () => {
-    const parcela = { numero, valor: centavos / 100, dataVencimento: instanteFinanceiro(vencimento) }
-    const chave = envioDaParcela.para({ lado, contaId: conta.id, ...parcela })
-    if (await operacao.executar(() => adicionarParcelaFinanceira(lado, conta.id, parcela, chave))) { envioDaParcela.confirmar(chave); aoFechar() }
+    if (await operacao.executar(() => adicionarParcelaFinanceira(lado, conta.id, { numero, valor: centavos / 100, dataVencimento: instanteFinanceiro(vencimento) }, chave))) aoFechar()
   }}><DinheiroFinanceiro rotulo="Valor da parcela" obrigatorio centavos={centavos} aoMudar={setCentavos} /><CampoTexto rotulo="Vencimento" tipo="date" obrigatorio required value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></FormularioFinanceiro>
 }

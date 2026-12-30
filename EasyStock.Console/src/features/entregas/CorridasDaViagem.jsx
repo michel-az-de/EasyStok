@@ -32,7 +32,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
   // #2792: sem `maxLength`; o motorista passa de 120 e o Salvar fica parado, com a frase no campo.
   const motoristaLongo = form ? algumPassaDoLimite([form.motorista, 120]) : false
 
-  const abrirNova = () => { setAviso(null); setForm({ id: null, empresa: empresaPadraoDaCorrida(viagem, entregadores), custo: '', motorista: '' }) }
+  const abrirNova = () => { setAviso(null); setForm({ id: null, chave: crypto.randomUUID(), empresa: empresaPadraoDaCorrida(viagem, entregadores), custo: '', motorista: '' }) }
   const abrirCorrecao = (corrida) => { setAviso(null); setForm({ id: corrida.id, ...formularioDaCorrida(corrida) }) }
   const salvar = (e) => {
     e.preventDefault()
@@ -42,7 +42,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
     const corpo = corpoCorrida(form)
     const envio = form.id
       ? corrigir(form.id, { custoCentavos: corpo.custoCentavos, motorista: corpo.motorista })
-      : registrar(corpo)
+      : registrar(corpo, form.chave)
     envio.then((ok) => { if (ok) setForm(null) })
   }
 

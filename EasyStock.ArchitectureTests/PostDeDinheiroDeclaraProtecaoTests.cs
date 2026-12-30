@@ -31,7 +31,7 @@ public class PostDeDinheiroDeclaraProtecaoTests
     {
         ["Caixa.Abrir"] = "índice único por loja e dia: a segunda abertura é recusada",
         ["Caixa.Fechar"] = "dia fechado não fecha de novo, atrás da trava do Caixa",
-        ["CategoriasFinanceiras.Criar"] = "nome repetido no mesmo nível é recusado",
+        ["CategoriasFinanceiras.Criar"] = "nome repetido no mesmo nível é recusado no envio em sequência; em paralelo, não",
         ["CategoriasFinanceiras.Inativar"] = GravaOEstadoPedido,
         ["CategoriasFinanceiras.Mover"] = GravaOEstadoPedido,
         ["CategoriasFinanceiras.Reativar"] = GravaOEstadoPedido,
@@ -44,7 +44,6 @@ public class PostDeDinheiroDeclaraProtecaoTests
         ["AtendimentoLogistica.Evento"] = ChaveNoCorpo,
         ["AtendimentoLogistica.Pagar"] = ChaveNoCorpo,
         ["AtendimentoLogistica.PrepararDemonstracao"] = "dados de demonstração",
-        ["EstoqueDesacertos.Ajustar"] = "a contagem é absoluta: a segunda não move saldo",
         ["EtiquetaTemplates.Create"] = "modelo de impressão: não mexe em dinheiro nem em saldo",
         ["EtiquetaTemplates.SetDefault"] = GravaOEstadoPedido,
         ["EtiquetasPdf.Gerar"] = "devolve o PDF, não grava",
@@ -64,6 +63,7 @@ public class PostDeDinheiroDeclaraProtecaoTests
     private static readonly HashSet<string> SemProtecao = new(StringComparer.Ordinal)
     {
         "CadastrosFinanceiros.CriarConta",
+        "EstoqueDesacertos.Ajustar",
         "ItemEstoque.ReporEstoque",
         "Lotes.AddItem",
         "Lotes.Create",

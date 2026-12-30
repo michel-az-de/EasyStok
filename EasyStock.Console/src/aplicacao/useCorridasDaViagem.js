@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../infra/api/entregasApi'
 import { falhaDeEscrita, semConfirmacao } from '../dominio/falha'
-import { criarChaveDeEnvio } from './chaveDeEnvio'
 import { INTERVALO_CORRIDA_MS, corridaEmCurso } from '../dominio/entregasApi'
 
 // Corridas externas de uma viagem: a anotada à mão com o custo (I9.2, #1691) e a chamada pela API da
@@ -75,8 +74,6 @@ export function useCorridasDaViagem(viagemId) {
     }
   }, [emCurso, atualizarAgora])
 
-  const [envioDaCorrida] = useState(() => criarChaveDeEnvio())
-
   // Devolve o resultado (ou true) se deu certo e null se falhou: o formulário só fecha quando a API aceitou.
   // A mensagem da API já diz o que fazer; o prefixo só entra quando ela não explica (erro de rede).
   const gravar = async (chamada, falha, { comChave = false } = {}) => {
@@ -108,12 +105,7 @@ export function useCorridasDaViagem(viagemId) {
     recarregar,
     atualizarAgora,
     // #917: repetir depois de uma resposta perdida não anota a corrida duas vezes.
-    registrar: (corpo) => gravar(async () => {
-      const chave = envioDaCorrida.para({ viagemId, ...corpo })
-      const resposta = await api.registrarCorrida(viagemId, corpo, chave)
-      envioDaCorrida.confirmar(chave)
-      return resposta
-    }, 'A corrida não foi registrada', { comChave: true }),
+    registrar: (corpo, chave) => gravar(() => api.registrarCorrida(viagemId, corpo, chave), 'A corrida não foi registrada', { comChave: true }),
     corrigir: (corridaId, corpo) => gravar(() => api.corrigirCorrida(viagemId, corridaId, corpo), 'A corrida não foi corrigida'),
     cotar: (veiculo) => gravar(() => api.cotarCorrida(viagemId, veiculo), 'A Lalamove não cotou'),
     chamar: (corpo) => gravar(() => api.chamarCorrida(viagemId, corpo), 'A corrida não foi chamada'),

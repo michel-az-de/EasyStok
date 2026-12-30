@@ -133,7 +133,7 @@ const casos = [
     const emVoo = await erroDa(corpo(409, { error: { code: 'IDEMPOTENCY_IN_FLIGHT', message: 'Request with this key is in flight' } }), 'POST')
     assert.equal(falhaDeEscrita('O cadastro não foi salvo.', emVoo, { comChave: true }), 'O envio anterior ainda não terminou. Espere um pouco e tente de novo.')
     const outroCorpo = await erroDa(corpo(422, { error: { code: 'IDEMPOTENCY_PAYLOAD_MISMATCH', message: 'A chave de idempotencia ja foi usada com um corpo diferente. Gere uma nova chave para esta operacao.' } }), 'POST')
-    assert.equal(falhaDeEscrita('O cadastro não foi salvo.', outroCorpo, { comChave: true }), 'Este envio já foi feito com outros dados. Confira antes de salvar de novo.')
+    assert.equal(falhaDeEscrita('O cadastro não foi salvo.', outroCorpo, { comChave: true }), 'O envio anterior já foi salvo com outros dados. Feche e confira antes de criar outro.')
   }],
   ['o cartão do iFood usa a mesma regra', async () => {
     assert.equal(fraseDaFalhaDeLeitura('Não deu certo. Tente de novo.'), 'Não foi possível ler a conexão com o iFood.')

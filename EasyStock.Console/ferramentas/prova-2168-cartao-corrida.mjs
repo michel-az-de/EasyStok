@@ -368,11 +368,13 @@ api = novaApi({ corridas: [corridaApi('Solicitando', { pedidosCancelados: 1, con
 await confere('9h. corrida que a Lalamove não confirmou: cancelar no painel dela', {}, async (t) =>
   assert.match(t.texto(), /O pedido foi cancelado\. Se a corrida estiver no painel da Lalamove, cancele por lá\./))
 
-// #917: sem resposta, repetir a corrida anotada à mão leva a mesma chave.
-let perdidas = 0
-api = novaApi({ respostas: { registrarCorrida: () => { perdidas += 1; if (perdidas < 4) throw erroDaApi(0, 'Sem conexão com o EasyStok.'); return {} } } })
-await confere('10. corrida sem resposta pode ser repetida sem duplicar: mesma chave para o mesmo corpo', {}, async (t) => {
-  const chave = () => api.chamadas.filter((c) => c.rota === 'registrarCorrida').at(-1).args[2]
+// #917: a chave é do formulário aberto; sem resposta, repetir leva a mesma, mesmo mudando o custo ou demorando.
+const JA_SALVO = 'O envio anterior já foi salvo com outros dados. Feche e confira antes de criar outro.'
+const respostasDaCorrida = [erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(0, 'Sem conexão com o EasyStok.'), erroDaApi(422, JA_SALVO)]
+api = novaApi({ respostas: { registrarCorrida: () => { const erro = respostasDaCorrida.shift(); if (erro) throw erro; return {} } } })
+await confere('10. corrida sem resposta pode ser repetida sem duplicar: uma chave por formulário aberto', {}, async (t) => {
+  const envio = () => api.chamadas.filter((c) => c.rota === 'registrarCorrida').at(-1).args
+  const chave = () => envio()[2]
   const custo = async (valor) => {
     const campo = todos(documento.body, (n) => n.localName === 'input' && propsDe(n).inputMode !== undefined).at(0)
     flushSync(() => propsDe(campo).onChange({ target: { value: valor, selectionStart: valor.length, setSelectionRange() {} }, currentTarget: { value: valor } }))
@@ -388,20 +390,23 @@ await confere('10. corrida sem resposta pode ser repetida sem duplicar: mesma ch
   await salvar()
   const primeira = chave()
   assert.ok(primeira, 'a corrida leva chave')
+  assert.deepEqual(Object.keys(envio()[1]), ['provedor', 'custoCentavos', 'motorista'], 'a chave não entra no corpo')
   assert.match(t.texto(), /Não deu para saber se a corrida foi registrada\. Pode tentar de novo: não vai duplicar\./)
   assert.doesNotMatch(t.texto(), /Confira/)
-  await salvar()
-  assert.equal(chave(), primeira, 'mesmo corpo, mesma chave')
   await custo('21,50')
   await salvar()
-  const outra = chave()
-  assert.notEqual(outra, primeira, 'mudou o custo, chave nova')
+  assert.equal(chave(), primeira, 'mudou o custo, mesma chave')
+  await t.andar(3 * 60 * 1000)
   await salvar()
-  assert.equal(chave(), outra)
+  assert.equal(chave(), primeira, 'depois de 2 minutos, mesma chave')
+  await salvar()
+  assert.equal(chave(), primeira)
+  assert.ok(t.texto().includes(JA_SALVO))
+  await t.clicar('Cancelar')
   await t.clicar('Registrar corrida')
   await custo('21,50')
   await salvar()
-  assert.notEqual(chave(), outra, 'envio confirmado encerra a chave')
+  assert.notEqual(chave(), primeira, 'formulário novo, chave nova')
 })
 
 console.log(`\n${passou} verificações passaram.`)

@@ -20,6 +20,8 @@ const PROIBIDO = { status: 403, json: { error: { code: 'FORBIDDEN', message: 'Ac
 const SUMIU = { status: 404, json: { error: { code: 'NOT_FOUND', message: 'Recurso não encontrado.' } } }
 const GENERICA = /Erro interno|Não deu certo|CorrelationId/
 const AQUI = 'O que você digitou continua aqui.'
+const OUTROS_DADOS = { status: 422, json: { error: { code: 'IDEMPOTENCY_PAYLOAD_MISMATCH', message: 'A chave de idempotencia ja foi usada com um corpo diferente.' } } }
+const JA_SALVO = 'O envio anterior já foi salvo com outros dados. Feche e confira antes de criar outro.'
 
 const browser = await chromium.launch({ headless: true })
 const falhas = [], erros = []
@@ -99,6 +101,8 @@ const chaveDoEnvio = async (page, fim, acao) => {
   const [pedido] = await Promise.all([page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith(fim)), acao()])
   return pedido.headers()['idempotency-key']
 }
+// Passa do prazo de 2 min das chaves por corpo; a do formulário não pode vencer.
+const adiantarRelogio = (page) => page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 3 * 60 * 1000 })
 async function novaConta(page, { jaPaga = false } = {}) {
   await botao(page, 'Nova conta a pagar').click()
   const modal = page.getByRole('dialog', { name: 'Nova conta a pagar' })
@@ -207,20 +211,18 @@ try {
     const salvar = () => botao(modal, 'Salvar').click()
     assert.equal(await chaveDoEnvio(page, '/contas-a-pagar', salvar), primeira, 'mesmo corpo, mesma chave')
     await modal.getByRole('textbox', { name: 'Descrição' }).fill('Gás de cozinha')
-    const outra = await chaveDoEnvio(page, '/contas-a-pagar', salvar)
-    assert.ok(outra && outra !== primeira, 'mudou um campo, chave nova')
-    mock.falha['POST /contas-a-pagar'] = null
-    assert.equal(await chaveDoEnvio(page, '/contas-a-pagar', salvar), outra)
-    await modal.waitFor({ state: 'detached' })
-    await page.goto(`${URL_CONSOLE}/#/m/financeiro/pagar`)
-    await page.keyboard.press('Escape')
-    mock.falha['POST /contas-a-pagar'] = INTERNO
-    const depois = await chaveDoEnvio(page, '/contas-a-pagar', async () => { modal = await novaConta(page) })
-    assert.ok(depois && depois !== primeira && depois !== outra, 'envio confirmado encerra a chave')
+    assert.equal(await chaveDoEnvio(page, '/contas-a-pagar', salvar), primeira, 'mudou um campo, mesma chave')
+    await adiantarRelogio(page)
+    mock.falha['POST /contas-a-pagar'] = OUTROS_DADOS
+    assert.equal(await chaveDoEnvio(page, '/contas-a-pagar', salvar), primeira, 'depois de 2 minutos, mesma chave')
+    await alerta(page, JA_SALVO)
     const lista = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/contas-a-pagar')
     await botao(modal, 'Cancelar').click()
     await botao(page, 'Sair').click()
     await lista
+    mock.falha['POST /contas-a-pagar'] = INTERNO
+    const depois = await chaveDoEnvio(page, '/contas-a-pagar', async () => { await novaConta(page) })
+    assert.ok(depois && depois !== primeira, 'formulário novo, chave nova')
   })
   await caso('F03 editar a conta sem confirmação pode repetir', 1440, 'pagar/todas', { conta: RASCUNHO, falha: { 'PATCH /contas-a-pagar/conta': INTERNO } }, async ({ page }) => {
     await botao(await detalhe(page), 'Editar conta').click()
@@ -262,15 +264,22 @@ try {
     await alerta(page, 'Não deu para saber se a parcela foi salva. Pode tentar de novo: não vai duplicar.')
     assert.ok(primeira, 'a parcela leva Idempotency-Key')
     await modal.getByRole('textbox', { name: 'Valor da parcela' }).fill('20')
-    const outra = await chaveDoEnvio(page, '/parcelas', salvar)
-    assert.ok(outra && outra !== primeira, 'mudou o valor, chave nova')
+    assert.equal(await chaveDoEnvio(page, '/parcelas', salvar), primeira, 'mudou o valor, mesma chave')
+    await adiantarRelogio(page)
+    mock.falha['POST /parcelas'] = OUTROS_DADOS
+    assert.equal(await chaveDoEnvio(page, '/parcelas', salvar), primeira, 'depois de 2 minutos, mesma chave')
+    await alerta(page, JA_SALVO)
     // A recusa que vem depois da dúvida não prova que nada foi gravado: fechar relê a conta mesmo assim.
     mock.falha['POST /parcelas'] = recusa('Ja existe parcela com numero 2.', 409)
-    assert.equal(await chaveDoEnvio(page, '/parcelas', salvar), outra, 'mesmo corpo, mesma chave')
+    await botao(modal, 'Salvar').click()
     await alerta(page, `A parcela não foi salva. Já existe a parcela 2. ${AQUI}`)
     const relida = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).pathname === '/api/contas-a-pagar/conta')
     await botao(modal, 'Cancelar').click()
     await relida
+    await botao(conta, 'Adicionar parcela').click()
+    await modal.getByRole('textbox', { name: 'Valor da parcela' }).fill('20')
+    const depois = await chaveDoEnvio(page, '/parcelas', salvar)
+    assert.ok(depois && depois !== primeira, 'formulário novo, chave nova')
   })
   // A categoria criada dentro da conta: a que já está na lista entra na escolha, sem a pessoa sair do formulário.
   for (const largura of [1440, 390]) await caso('F03 categoria criada na conta', largura, 'pagar', { falha: { 'POST /financeiro/categorias': INTERNO } }, async ({ page, mock }) => {
