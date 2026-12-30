@@ -44,11 +44,11 @@ public class CaixaController(CaixaService svc, SessionService session) : BaseCon
 
     [HttpPost("/caixa/fechar")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Fechar(string? observacoes)
+    public async Task<IActionResult> Fechar(string? observacoes, DateOnly? data = null)
     {
-        // Não enviar data: o servidor é autoritativo e fecha a sessão aberta (que pode ser de
-        // um dia anterior), datando o snapshot no dia da abertura — libera o caixa de hoje (#640).
-        var result = await svc.FecharAsync(null, observacoes);
+        // Leva o dia da sessão que a tela mostrou: sem ele, a tela parada no caixa de ontem fechava o de hoje (#4159).
+        // O servidor segue decidindo: confere o dia com a sessão aberta e data o fechamento na abertura (#640).
+        var result = await svc.FecharAsync(data, observacoes);
         if (HasError(result)) return RedirectToAction(nameof(Index));
 
         var fech = result.Data;

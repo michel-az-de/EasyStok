@@ -26,13 +26,18 @@ public class CaixaFechamentoAvisoTests
         "Atenção: há lançamentos entre 12/10/2026 e 27/10/2026 nesta sessão que não entraram neste fechamento. " +
         "Revise e reconcilie manualmente.";
 
-    private sealed class RespostaFixa(string json) : HttpMessageHandler
+    private string? _corpoEnviado;
+
+    private sealed class RespostaFixa(string json, Action<string> aoEnviar) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            aoEnviar(await request.Content!.ReadAsStringAsync(cancellationToken));
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
-            });
+            };
+        }
     }
 
     private sealed class SessaoEmMemoria : ISession
@@ -49,14 +54,14 @@ public class CaixaFechamentoAvisoTests
         public bool TryGetValue(string key, out byte[] value) => _store.TryGetValue(key, out value!);
     }
 
-    private static CaixaController Montar(string? observacoes, bool? foraDoFechamento)
+    private CaixaController Montar(string? observacoes, bool? foraDoFechamento)
     {
         var obs = observacoes is null ? "null" : System.Text.Json.JsonSerializer.Serialize(observacoes);
         var sinal = foraDoFechamento is null ? "" : $""","lancamentosForaDoFechamento":{(foraDoFechamento.Value ? "true" : "false")}""";
         var json = """{"data":{"id":"22222222-2222-2222-2222-222222222222","empresaId":""" + $"\"{EmpresaId}\"" +
             ""","data":"2026-10-11","saldoInicial":100,"saldoFinal":350,"observacoes":""" + obs +
             ""","fechadoEm":"2026-10-28T12:00:00Z" """ + sinal + """},"meta":{}}""";
-        var api = new ApiClient(new HttpClient(new RespostaFixa(json)) { BaseAddress = new Uri("http://api.test/") },
+        var api = new ApiClient(new HttpClient(new RespostaFixa(json, corpo => _corpoEnviado = corpo)) { BaseAddress = new Uri("http://api.test/") },
             NullLogger<ApiClient>.Instance);
         var http = new DefaultHttpContext { Session = new SessaoEmMemoria() };
         http.Session.SetString("empresa_atual_id", EmpresaId);
@@ -68,6 +73,17 @@ public class CaixaFechamentoAvisoTests
             ControllerContext = new ControllerContext { HttpContext = http },
             TempData = new TempDataDictionary(http, Substitute.For<ITempDataProvider>()),
         };
+    }
+
+    [Fact]
+    public async Task Fechamento_leva_a_API_o_dia_que_a_tela_mostrou()
+    {
+        // #4159: sem o dia, a tela parada no caixa de ontem fechava o de hoje.
+        var controller = Montar(null, foraDoFechamento: false);
+
+        await controller.Fechar(null, new DateOnly(2026, 10, 11));
+
+        _corpoEnviado.Should().Contain("\"data\":\"2026-10-11\"");
     }
 
     [Fact]

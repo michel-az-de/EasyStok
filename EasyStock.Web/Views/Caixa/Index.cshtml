@@ -485,6 +485,7 @@ else
                   x-transition:enter-start="opacity-0 scale-95"
                   x-transition:enter-end="opacity-100 scale-100">
                 @Html.AntiForgeryToken()
+                <input type="hidden" name="data" value="@((d.AbertoDesde ?? d.Data).ToString("yyyy-MM-dd"))" />
                 <header class="fm-header">
                     <div>
                         @if (d.AberturaPendenteCrossDay)

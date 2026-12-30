@@ -322,6 +322,77 @@ public class CaixaUseCasesTests
         await _uow.DidNotReceive().CommitAsync();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FecharCaixa_Repetido_DevolveAMesmaRespostaDaSessaoDeOutroDia(bool haLancamentoOrfao)
+    {
+        // O primeiro pedido acabou de fechar a sessão de três dias atrás. O segundo (toque duplo, outro aparelho) chega
+        // sem data e sem sessão aberta: recebe o mesmo retrato, com o mesmo aviso, e não grava nada.
+        var empresaId = Guid.NewGuid();
+        var fechadoAgora = FechamentoCaixa.Criar(empresaId, HorarioBrasil.Hoje().AddDays(-3), 100, 500, 0, 0, 0);
+        var esquecido = MovimentoCaixa.Criar(empresaId, "entrada", 20m, DateTime.UtcNow.AddDays(-2));
+        _repo.GetUltimoFechamentoDaLojaAsync(empresaId, null).Returns(fechadoAgora);
+        _repo.GetMovimentosNoIntervaloAsync(empresaId, Arg.Any<DateTime>(), Arg.Any<DateTime>(), null)
+            .Returns(haLancamentoOrfao ? new[] { esquecido } : Array.Empty<MovimentoCaixa>());
+
+        var useCase = new FecharCaixaUseCase(_repo, _uow,
+            Substitute.For<ILogger<FecharCaixaUseCase>>());
+
+        var result = await useCase.ExecuteAsync(new FecharCaixaCommand(empresaId));
+
+        result.Id.Should().Be(fechadoAgora.Id);
+        result.LancamentosForaDoFechamento.Should().Be(haLancamentoOrfao);
+        await _repo.DidNotReceive().AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
+    [Theory]
+    [InlineData(-1, false)] // fechado ontem: não há o que repetir hoje
+    [InlineData(0, true)]   // a data informada manda: o fechamento de outro dia não serve de resposta
+    public async Task FecharCaixa_SemSessao_NaoDevolveUmFechamentoQueNaoEODoPedido(int diaDoFechamento, bool informaAData)
+    {
+        var empresaId = Guid.NewGuid();
+        var hoje = HorarioBrasil.Hoje();
+        var outro = FechamentoCaixa.Criar(empresaId, hoje.AddDays(-2), 100, 500, 0, 0, 0);
+        outro.FechadoEm = DateTime.UtcNow.AddDays(diaDoFechamento);
+        _repo.GetUltimoFechamentoDaLojaAsync(empresaId, null).Returns(outro);
+
+        var useCase = new FecharCaixaUseCase(_repo, _uow,
+            Substitute.For<ILogger<FecharCaixaUseCase>>());
+
+        var act = () => useCase.ExecuteAsync(new FecharCaixaCommand(empresaId, informaAData ? hoje : null));
+
+        await act.Should().ThrowAsync<UseCaseValidationException>()
+            .WithMessage("*Não há caixa aberto*");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FecharCaixa_ComADataDeOutroCaixa_NuncaFechaOQueEstaAberto(bool jaFechado)
+    {
+        // Tela parada no caixa de ontem: outro aparelho já o fechou e abriu o de hoje.
+        var empresaId = Guid.NewGuid();
+        var ontem = HorarioBrasil.Hoje().AddDays(-1);
+        var fechamentoDeOntem = FechamentoCaixa.Criar(empresaId, ontem, 100, 500, 0, 0, 0);
+        _repo.GetAberturaPendenteAsync(empresaId, null)
+            .Returns(MovimentoCaixa.Criar(empresaId, "abertura", 50m, DateTime.UtcNow));
+        _repo.GetFechamentoDoDiaAsync(empresaId, ontem, null).Returns(jaFechado ? fechamentoDeOntem : null);
+
+        var useCase = new FecharCaixaUseCase(_repo, _uow,
+            Substitute.For<ILogger<FecharCaixaUseCase>>());
+
+        var act = () => useCase.ExecuteAsync(new FecharCaixaCommand(empresaId, ontem));
+
+        if (jaFechado)
+            (await act()).Id.Should().Be(fechamentoDeOntem.Id);
+        else
+            await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*não corresponde*");
+        await _repo.DidNotReceive().AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
     [Fact]
     public async Task FecharCaixa_DeveDatarNoDiaDaAbertura_QuandoSessaoCrossDay()
     {

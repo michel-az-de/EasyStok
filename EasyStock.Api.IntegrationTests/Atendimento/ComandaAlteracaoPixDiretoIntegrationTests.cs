@@ -163,6 +163,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
             .Should().Be(1, "a segunda alteração não mudou o código que a equipe já mandou");
     }
 
+    // Se a meia-noite cair no meio, dá 410: o link da comanda vale para o dia (docs/dev/flaky-tests.md, #4159).
     [SkippableFact]
     public async Task AlteracaoPixDireto_AceiteQueParouDepoisDeGravarOPixAindaAnota()
     {
