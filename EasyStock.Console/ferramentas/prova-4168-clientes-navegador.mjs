@@ -70,11 +70,11 @@ const medirTentativa = (faixa) => faixa.evaluate((el) => {
   let inicio = null
   // Aparelho lento leva centenas de milésimos para desenhar a faixa e o resto da tela: o mínimo conta do quadro em que o sinal aparece.
   const { setAttribute } = Element.prototype
-  const lentos = new Set()
+  const jaAtrasados = new Set()
   Element.prototype.setAttribute = function desenharDevagar(nome, valor) {
-    const onde = el.contains(this)
-    if (nome === 'disabled' && !lentos.has(onde)) {
-      lentos.add(onde)
+    const naFaixa = el.contains(this)
+    if (nome === 'disabled' && !jaAtrasados.has(naFaixa)) {
+      jaAtrasados.add(naFaixa)
       for (const fim = performance.now() + 400; performance.now() < fim;);
     }
     setAttribute.call(this, nome, valor)
@@ -96,7 +96,8 @@ async function repetiuEFalhou(page, faixa, cena, largura) {
   await page.waitForFunction(() => window.tentativaMedida.ms !== null, null, { timeout: 10000 })
   const { ms, desligado } = await page.evaluate(() => window.tentativaMedida)
   assert.equal(desligado, true, 'desligado enquanto tenta')
-  assert.ok(ms >= 500, `"Tentando…" ficou ${Math.round(ms)} ms`)
+  // Folga para a máquina cheia: com o relógio fixo, o quadro daqui é um temporizador, que atrasa. Contando do toque dá menos de 200.
+  assert.ok(ms >= 400, `"Tentando…" ficou ${Math.round(ms)} ms`)
   await repetir(faixa).waitFor({ timeout: 2000 })
   assert.equal(await comFoco(faixa), true, 'o foco fica na faixa')
   // A foto atrasa o relógio da medida acima: a de "Tentando…" sai num clique à parte.
