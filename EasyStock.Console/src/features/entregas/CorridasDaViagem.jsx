@@ -51,7 +51,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
   const motivo = corridas === null ? null : motivoSemChamada(viagem, corridas, conectada, pedido)
   return (
     <section className={css.secao} aria-label="Corridas desta viagem">
-      {erroLeitura && corridas === null && (
+      {erroLeitura && (
         <div className={css.linha} role="alert">
           <span className={`${css.erroCampo} ${css.cresce}`}>{erroLeitura}</span>
           <Botao variante="secundario" icone="refresh-cw" onClick={recarregar}>Tentar de novo</Botao>
