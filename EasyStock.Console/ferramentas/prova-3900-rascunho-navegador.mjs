@@ -141,7 +141,7 @@ try {
       assert.equal(await campo().inputValue(), '/pix')
       await cartao().getByRole('button', { name: 'Editar no campo' }).click()
       assert.equal(await campo().inputValue(), TEXTO)
-      assert.equal(await page.getByText('O texto que você digitou foi trocado pelo rascunho').count(), 0, 'a busca contou como texto digitado')
+      assert.equal(await page.getByRole('button', { name: 'Desfazer' }).count(), 0, 'a busca contou como texto digitado')
       rascunhos.c2 = { ...rascunhos.c2, texto: null, em: null }
     }
     await context.close()

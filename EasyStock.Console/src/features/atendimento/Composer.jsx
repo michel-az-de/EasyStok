@@ -106,7 +106,9 @@ export function Composer({
   }
   function inserirEmoji(emoji) {
     const campo = textareaDoCampo()
-    const { texto, cursor } = inserirNoCursor(textoDoRascunho(lerTexto()), campo?.selectionStart, campo?.selectionEnd, emoji)
+    // Com a lista da "/" aberta o emoji segue a busca: trocar o campo fecharia o painel com um formulário por salvar.
+    const atual = barra.aberto ? lerTexto() : textoDoRascunho(lerTexto())
+    const { texto, cursor } = inserirNoCursor(atual, campo?.selectionStart, campo?.selectionEnd, emoji)
     aoMudarRascunho(texto)
     requestAnimationFrame(() => textareaDoCampo()?.setSelectionRange(cursor, cursor))
   }
