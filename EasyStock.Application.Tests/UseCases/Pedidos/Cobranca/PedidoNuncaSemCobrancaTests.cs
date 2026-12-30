@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.AtualizarStatusPedido;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Application.UseCases.Financeiro.ContasReceber;
@@ -103,12 +104,12 @@ public class PedidoNuncaSemCobrancaTests
             Options.Create(new PedidoEstoqueOptions()), NullLogger<PedidoEstoqueIntegrationService>.Instance);
         var gerarConta = new GerarContaReceberDePedidoUseCase(contas, categorias, config,
             new CriarContaReceberUseCase(contas, categorias, Substitute.For<ICentroCustoRepository>(), f.Uow,
-                NullLogger<CriarContaReceberUseCase>.Instance), NullLogger<GerarContaReceberDePedidoUseCase>.Instance);
+                NullLogger<CriarContaReceberUseCase>.Instance), NullLogger<GerarContaReceberDePedidoUseCase>.Instance, SaldoComBaixaDaConta.SemEstorno(contas: contas));
         var cancelar = new CancelarPedidoUseCase(f.PedidoRepo, estoque,
-            new EfeitosCancelamentoPedido(contas, f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance), f.Uow,
-            NullLogger<CancelarPedidoUseCase>.Instance, f.CobrancaRepo, f.Publicador, f.OperacaoEventos);
+            new EfeitosCancelamentoPedido(contas, f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno(contas: contas)), f.Uow,
+            NullLogger<CancelarPedidoUseCase>.Instance, f.CobrancaRepo, f.Publicador, f.OperacaoEventos, SaldoComBaixaDaConta.SemEstorno());
         return new AtualizarStatusPedidoUseCase(f.PedidoRepo, estoque, config, gerarConta, f.Publicador, f.OperacaoEventos, f.Uow,
             NullLogger<AtualizarStatusPedidoUseCase>.Instance, new CalculadoraInicioPrevistoPedido(f.PrazoQueries), cancelar,
-            f.CobrancaRepo, new Lazy<TrocarFormaPagamentoPedidoUseCase>(() => f.Trocar()));
+            SaldoComBaixaDaConta.SemEstorno(), f.CobrancaRepo, new Lazy<TrocarFormaPagamentoPedidoUseCase>(() => f.Trocar()));
     }
 }

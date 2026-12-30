@@ -29,7 +29,7 @@ public sealed class QuitacaoPedido(
     IPublicadorEventoIntegracao publicador,
     IOperacaoEventPublisher eventos,
     CalculadoraInicioPrevistoPedido inicioPrevisto,
-    SaldoFinanceiroPedido? saldos = null,
+    SaldoFinanceiroPedido saldos,
     ExpiracaoPreferenciaMercadoPago? expiracao = null,
     INotificadorService? notificador = null,
     EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null,
@@ -55,7 +55,7 @@ public sealed class QuitacaoPedido(
     public async Task<PedidoMudouStatusOperacao?> ConfirmarSinalManualAsync(Pedido pedido, PedidoPagamento pagamento, CancellationToken ct)
     {
         if (!await PodeReceberSinalManualAsync(pedido, ct)) return null;
-        var alocado = saldos is not null ? (await saldos.ConsultarAsync(pedido, ct)).Alocado : pedido.TotalPago;
+        var alocado = (await saldos.ConsultarAsync(pedido, ct)).Alocado;
         if (alocado < PlanoPagamentoEncomenda.Sinal(pedido.Total.Valor)) return null;
         var anterior = pedido.Status;
         pedido.MudarStatus(pedido.RequerAprovacao ? StatusPedido.AguardandoAprovacaoBaba : StatusPedido.Aguardando);
@@ -88,16 +88,16 @@ public sealed class QuitacaoPedido(
 
     private async Task<EfeitosQuitacao?> ConcluirAsync(Pedido pedido, Recebimento pagamento, CancellationToken ct)
     {
-        var saldo = saldos is null ? null : await saldos.ConsultarAsync(pedido, ct);
-        if (pedido.Total.Valor <= 0 || (saldo?.Alocado ?? pedido.TotalPago) < pedido.Total.Valor || pedido.Origem == "balcao") return null;
+        var saldo = await saldos.ConsultarAsync(pedido, ct);
+        if (pedido.Total.Valor <= 0 || saldo.Alocado < pedido.Total.Valor || pedido.Origem == "balcao") return null;
         if (await pedidos.ExisteEventoAsync(pedido.EmpresaId, pedido.Id, Marco, ct)) return null;
         var lista = await cobrancas.ListarDoPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
         var pagoOnline = lista.Where(c => c.EhOnline && c.Status == StatusCobrancaPedido.Paga)
             .Sum(c => c.ValorPago ?? 0m);
         // #3920: o que a loja não recebeu à mão (Mercado Pago e iFood) não entra na cobrança manual.
         var pagoPorFora = pagoOnline + pedido.RecebidoPeloIfood;
-        var aCobrar = pedido.Total.Valor - pagoPorFora - (saldo?.CupomAplicado ?? 0) + (saldo?.ConvertidoEmCupom ?? 0) + (saldo?.Devolvido ?? 0)
-            - (saldo?.RecebidoPelaConta ?? 0); // #3802: o que entrou pela baixa da conta já cobre parte do pedido
+        var aCobrar = pedido.Total.Valor - pagoPorFora - saldo.CupomAplicado + saldo.ConvertidoEmCupom + saldo.Devolvido
+            - saldo.RecebidoPelaConta; // #3802: o que entrou pela baixa da conta já cobre parte do pedido
         // Pedido todo pago no iFood com gorjeta à mão: não havia o que cobrar, a cobrança é o próprio recebimento.
         if (aCobrar <= 0m) aCobrar = pagamento.Valor;
         var manual = lista.FirstOrDefault(c => c.EstaPendente && !c.EhOnline);
@@ -109,7 +109,7 @@ public sealed class QuitacaoPedido(
             await cobrancas.AddAsync(manual, ct);
         }
         // A pendente pode ter nascido com o pedido inteiro, antes do iFood; paga a menor, a esteira a leria como sem pagamento.
-        else if (pedido.RecebidoPeloIfood > 0m || saldo?.RecebidoPelaConta > 0m) manual.AjustarValorManual(aCobrar);
+        else if (pedido.RecebidoPeloIfood > 0m || saldo.RecebidoPelaConta > 0m) manual.AjustarValorManual(aCobrar);
         manual.MarcarPaga(pagamento.IdExterno, pedido.TotalPago - pagoPorFora, pagamento.Metodo, pagamento.PagoEm);
         var substituidas = new List<string>();
         foreach (var outra in lista.Where(c => c.EstaPendente && c.Id != manual.Id))
@@ -124,7 +124,7 @@ public sealed class QuitacaoPedido(
     public async Task<EfeitosQuitacao?> PrepararAsync(Pedido pedido, CobrancaPedido cobranca, DateTime agora, CancellationToken ct,
         string? origem = null, bool imprimir = true)
     {
-        var alocado = saldos is not null ? (await saldos.ConsultarAsync(pedido, ct)).Alocado : pedido.TotalPago;
+        var alocado = (await saldos.ConsultarAsync(pedido, ct)).Alocado;
         if (pedido.Total.Valor <= 0 || alocado < pedido.Total.Valor) return null;
         if (await pedidos.ExisteEventoAsync(pedido.EmpresaId, pedido.Id, Marco, ct)) return null;
         await pedidos.AddEventoAsync(new PedidoEvento
@@ -171,7 +171,7 @@ public sealed class QuitacaoPedido(
 
     public async Task<EfeitosQuitacao?> PrepararCreditoAsync(Pedido pedido, Guid conversaId, DateTime agora, CancellationToken ct)
     {
-        if (saldos is null || (await saldos.ConsultarAsync(pedido, ct)).Alocado < pedido.Total.Valor
+        if ((await saldos.ConsultarAsync(pedido, ct)).Alocado < pedido.Total.Valor
             || await pedidos.ExisteEventoAsync(pedido.EmpresaId, pedido.Id, Marco, ct)) return null;
         await pedidos.AddEventoAsync(new PedidoEvento { Id = Guid.NewGuid(), PedidoId = pedido.Id, Tipo = Marco,
             OcorridoEm = agora, Origem = "cupom_cliente", Detalhes = "Pedido quitado com crédito do cliente." });
@@ -194,7 +194,7 @@ public sealed class QuitacaoPedido(
             || !PlanoPagamentoEncomenda.TemSinal(pedido.AgendadoParaEm, pedido.CriadoEm)) return null;
         var lista = await cobrancas.ListarDoPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
         if (!lista.Any(c => c.EmpresaId == pedido.EmpresaId && c.PedidoId == pedido.Id && !c.EhOnline)) return null;
-        var alocado = saldos is not null ? (await saldos.ConsultarAsync(pedido, ct)).Alocado : pedido.TotalPago;
+        var alocado = (await saldos.ConsultarAsync(pedido, ct)).Alocado;
         if (alocado >= PlanoPagamentoEncomenda.Sinal(pedido.Total.Valor)) return null;
         var anterior = pedido.Status;
         pedido.VoltarParaAguardandoPagamento();

@@ -6,7 +6,8 @@ namespace EasyStock.Application.UseCases.Pedido;
 /// que dá entrada no estoque por item, transiciona o status para Recebido e dispara a
 /// integração financeira/notificações. Wrapper fino — não duplica a lógica de recebimento.
 /// </summary>
-public sealed record ReceberPedidoCompletoCommand(Guid PedidoId, Guid EmpresaId, DateTime? DataRecebimento);
+public sealed record ReceberPedidoCompletoCommand(
+    Guid PedidoId, Guid EmpresaId, DateTime? DataRecebimento, string? Tracking = null, bool ExigirAberto = false);
 
 public class ReceberPedidoCompletoUseCase(
     IPedidoFornecedorItemRepository itemRepository,
@@ -26,7 +27,7 @@ public class ReceberPedidoCompletoUseCase(
 
         return await processarUseCase.ExecuteAsync(
             new ProcessarRecebimentoPedidoFornecedorCommand(
-                cmd.PedidoId, cmd.EmpresaId, cmd.DataRecebimento, itensRecebidos),
+                cmd.PedidoId, cmd.EmpresaId, cmd.DataRecebimento, itensRecebidos, cmd.Tracking, cmd.ExigirAberto),
             ct);
     }
 }

@@ -41,6 +41,35 @@ public class GrafoDoWorkerDaAssistenteTests
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
+    /// <summary>
+    /// #4142: quem exige o saldo financeiro do pedido e roda no Worker. Os outros dez dependem de provedor de pagamento,
+    /// que só a API registra; a prova deles é a <c>CancelarPedidoResolveEmTodoHostTests</c>.
+    /// </summary>
+    public static TheoryData<Type> ComSaldoObrigatorio => new()
+    {
+        typeof(EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido),
+        typeof(EasyStock.Application.UseCases.AtualizarStatusPedido.AtualizarStatusPedidoUseCase),
+        typeof(EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase),
+        typeof(EasyStock.Application.UseCases.Financeiro.Integracao.GerarContaReceberDePedidoUseCase),
+        typeof(EasyStock.Application.UseCases.ObterPedidoDetalhes.ObterPedidoDetalhesUseCase),
+        typeof(EasyStock.Application.UseCases.RemoverItemPedido.RemoverItemPedidoUseCase),
+        typeof(EasyStock.Application.UseCases.Atendimento.Comanda.ObterPedidoConversaUseCase),
+        typeof(EasyStock.Application.UseCases.Pedidos.Cobranca.ConsultarEstornosManuaisUseCase),
+    };
+
+    [Theory]
+    [MemberData(nameof(ComSaldoObrigatorio))]
+    public void Worker_resolve_quem_exige_o_saldo_do_pedido(Type tipo)
+    {
+        using var provider = MontarComoOWorker();
+        using var escopo = provider.CreateScope();
+        escopo.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(Guid.NewGuid());
+
+        var act = () => escopo.ServiceProvider.GetRequiredService(tipo);
+
+        act.Should().NotThrow();
+    }
+
     [Fact]
     public void TurnoEFalhaDaAssistenteResolvemNoGrafoRealDoWorker()
     {

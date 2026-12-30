@@ -48,7 +48,7 @@ public sealed class EstornoManualPedidoIntegrationTests(PostgreSqlDatabaseFixtur
     }
 
     private static RegistrarEstornoManualUseCase UseCase(EasyStockDbContext db) =>
-        new(new PedidoRepository(db), new CobrancaPedidoRepository(db), new CaixaRepository(db), db, new Relogio());
+        new(new PedidoRepository(db), new CobrancaPedidoRepository(db), new CaixaRepository(db), db, new Relogio(), SaldoDeTeste.Real(db));
 
     private async Task<PedidoEstornoManual> Executar(RegistrarEstornoManualInput input)
     {
@@ -83,7 +83,7 @@ public sealed class EstornoManualPedidoIntegrationTests(PostgreSqlDatabaseFixtur
         (await db.Set<PedidoEstornoManual>().CountAsync()).Should().Be(2);
         (await db.MovimentosCaixa.CountAsync(m => m.Origem == PedidoEstornoManual.OrigemCaixa)).Should().Be(2);
         (await db.Set<PedidoEvento>().CountAsync(e => e.PedidoId == input.PedidoId && e.Tipo == "devolucao_manual")).Should().Be(2);
-        var consulta = await new ConsultarEstornosManuaisUseCase(new PedidoRepository(db), new CobrancaPedidoRepository(db))
+        var consulta = await new ConsultarEstornosManuaisUseCase(new PedidoRepository(db), new CobrancaPedidoRepository(db), SaldoDeTeste.Real(db))
             .ExecuteAsync(input.EmpresaId, input.PedidoId);
         consulta.Pagamentos.Single().Disponivel.Should().Be(0);
         consulta.Pagamentos.Single().Devolvido.Should().Be(100);
@@ -168,7 +168,7 @@ public sealed class EstornoManualPedidoIntegrationTests(PostgreSqlDatabaseFixtur
             cobranca.MarcarPaga("123456789", 100, "pix", Agora);
             db.Set<CobrancaPedido>().Add(cobranca);
             await db.SaveChangesAsync();
-            var resumo = await new ConsultarEstornosManuaisUseCase(new PedidoRepository(db), new CobrancaPedidoRepository(db)).ExecuteAsync(input.EmpresaId, input.PedidoId);
+            var resumo = await new ConsultarEstornosManuaisUseCase(new PedidoRepository(db), new CobrancaPedidoRepository(db), SaldoDeTeste.Real(db)).ExecuteAsync(input.EmpresaId, input.PedidoId);
             resumo.Pagamentos.Single().Manual.Should().BeFalse();
             resumo.Pagamentos.Single().Disponivel.Should().Be(0);
         }

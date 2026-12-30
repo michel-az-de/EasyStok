@@ -1,3 +1,4 @@
+using EasyStock.Application.Tests.Services.Pedidos;
 using System.Collections.Concurrent;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Atendimento;
@@ -100,7 +101,7 @@ public class CheckoutSiteUseCaseTests
             Mp.CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>())
                 .Returns(new PreferenceCriadaResult("pref", "https://mp.test/preferencia"));
             var cobrar = new GerarCobrancaPedidoUseCase(Substitute.For<IPedidoRepository>(), Core.StorefrontRepo, cobrancas,
-                Mp, Core.Servico(), Uow, TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance);
+                Mp, Core.Servico(), Uow, TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance, SaldoComBaixaDaConta.SemEstorno());
             var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
                 { ["Acompanhamento:JwtSecret"] = new string('s', 40) }).Build();
             var acompanhar = new AcompanhamentoTokenService(config, TimeProvider.System);

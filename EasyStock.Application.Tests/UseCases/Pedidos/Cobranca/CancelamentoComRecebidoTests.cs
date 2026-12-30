@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
@@ -53,7 +54,7 @@ public class CancelamentoComRecebidoTests
     }
 
     [Fact]
-    public async Task Sem_saldos_a_devolucao_do_ifood_nao_e_descontada_duas_vezes_do_que_a_loja_devolve()
+    public async Task A_devolucao_do_ifood_nao_e_descontada_duas_vezes_do_que_a_loja_devolve()
     {
         var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);
         f.AdicionarPagamento("IFOOD-1", 60m, metodo: "ifood");
@@ -64,7 +65,7 @@ public class CancelamentoComRecebidoTests
 
         await Cancelar(f).ExecuteAsync(new CancelarPedidoCommand(f.EmpresaId, f.Pedido.Id, NivelSolicitante: NivelAcesso.Gerente));
 
-        (await new ConsultarEstornosManuaisUseCase(f.PedidoRepo, f.CobrancaRepo).ExecuteAsync(f.EmpresaId, f.Pedido.Id)).ADevolver.Should().Be(40m);
+        (await Consultar(f).ExecuteAsync(f.EmpresaId, f.Pedido.Id)).ADevolver.Should().Be(40m);
     }
 
     [Fact]
@@ -174,7 +175,7 @@ public class CancelamentoComRecebidoTests
             Substitute.For<IMovimentacaoEstoqueRepository>(), f.Publicador, Options.Create(new PedidoEstoqueOptions()),
             NullLogger<PedidoEstoqueIntegrationService>.Instance);
         return new CancelarPedidoUseCase(f.PedidoRepo, estoque,
-            new EfeitosCancelamentoPedido(contas ?? Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance),
+            new EfeitosCancelamentoPedido(contas ?? Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno()),
             f.Uow, NullLogger<CancelarPedidoUseCase>.Instance, f.CobrancaRepo, f.Publicador, f.OperacaoEventos, Saldos(f));
     }
 }

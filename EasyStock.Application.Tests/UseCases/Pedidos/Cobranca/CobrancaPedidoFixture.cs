@@ -12,6 +12,7 @@ using EasyStock.Application.Services;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Services.Storefront;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Storefront.Frete;
 using EasyStock.Application.Ports.Output.Lookup;
 using EasyStock.Application.Tests.Helpers;
@@ -235,7 +236,7 @@ internal sealed class CobrancaPedidoFixture
     /// <summary>Baixa manual pelo console (Pix, dinheiro, maquininha) sobre o mesmo pedido.</summary>
     public RegistrarPagamentoPedidoUseCase RegistrarManual() =>
         new(PedidoRepo, Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance, new CalculadoraInicioPrevistoPedido(PrazoQueries),
-            Quitacao());
+            Quitacao(), SaldoComBaixaDaConta.SemEstorno(PedidoRepo));
 
     /// <summary>Clientes do aviso de status; o pedido da fixture tem telefone e não tem cliente cadastrado.</summary>
     public IClienteRepository ClienteRepo { get; } = Substitute.For<IClienteRepository>();
@@ -245,7 +246,7 @@ internal sealed class CobrancaPedidoFixture
     public ConfirmarPagamentoPedidoUseCase Confirmar(CalculadoraInicioPrevistoPedido? calculadora = null) =>
         new(CobrancaRepo, PedidoStorefrontRepo,
             new RegistrarPagamentoPedidoUseCase(PedidoRepo, Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-                new CalculadoraInicioPrevistoPedido(PrazoQueries), Quitacao()),
+                new CalculadoraInicioPrevistoPedido(PrazoQueries), Quitacao(), SaldoComBaixaDaConta.SemEstorno(PedidoRepo)),
             Publicador, OperacaoEventos, Quitacao(), Tenant, Uow, Relogio, NullLogger<ConfirmarPagamentoPedidoUseCase>.Instance,
             calculadora ?? new CalculadoraInicioPrevistoPedido(PrazoQueries), Estorno, Aviso(), PedidoRepo, Saldos(), Notificador);
 
@@ -269,7 +270,7 @@ internal sealed class CobrancaPedidoFixture
     public TrocarFormaPagamentoPedidoUseCase Trocar(IConferenciaPagamentoPedido? conferencia = null, SaldoFinanceiroPedido? saldos = null) =>
         new(PedidoStorefrontRepo, CobrancaRepo, Gerar(), Aviso(), Publicador, MpClient, Uow, Relogio,
             NullLogger<TrocarFormaPagamentoPedidoUseCase>.Instance, new CalculadoraInicioPrevistoPedido(PrazoQueries), OperacaoEventos, Quitacao(),
-            conferencia ?? Conferir(), saldos, LojaRepo, Flags);
+            conferencia ?? Conferir(), saldos ?? SaldoComBaixaDaConta.SemEstorno(PedidoRepo), LojaRepo, Flags);
 
     public ConferirPagamentoPedidoUseCase Conferir() => new(PedidoRepo, CobrancaRepo, MpClient, Confirmar());
 
@@ -293,9 +294,9 @@ internal sealed class CobrancaPedidoFixture
         Uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<EasyStock.Application.UseCases.Pedidos.PedidoResult?>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<CancellationToken, Task<EasyStock.Application.UseCases.Pedidos.PedidoResult?>>>()(ci.Arg<CancellationToken>()));
         var cancelar = new CancelarPedidoUseCase(PedidoRepo, estoque,
-            new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), VagaRepo, NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance), Uow,
+            new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), VagaRepo, NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno()), Uow,
             NullLogger<CancelarPedidoUseCase>.Instance, CobrancaRepo, Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(), Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>(),
-            expiracao: expiracao, corridaDoPedido: corridaDoPedido);
+            SaldoComBaixaDaConta.SemEstorno(PedidoRepo), expiracao: expiracao, corridaDoPedido: corridaDoPedido);
         return new ProcessarCobrancaVencidaUseCase(PedidoStorefrontRepo, CobrancaRepo, ConversaRepo, Gerar(), cancelar,
             Aviso(), MpClient, Confirmar(), Tenant, Uow, Relogio, NullLogger<ProcessarCobrancaVencidaUseCase>.Instance, OperacaoEventos,
             Notificador, new EasyStock.Application.UseCases.Atendimento.Inbox.EncerrarConversasVencidasUseCase(ConversaRepo, Uow, Relogio),

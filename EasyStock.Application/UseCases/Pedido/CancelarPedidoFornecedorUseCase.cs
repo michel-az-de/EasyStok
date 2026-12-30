@@ -9,29 +9,36 @@ public class CancelarPedidoFornecedorUseCase(
 {
     public async Task ExecuteAsync(CancelarPedidoFornecedorCommand command)
     {
-        var pedido = await pedidoRepository.GetByIdAsync(command.PedidoId)
-            ?? throw new RegraDeDominioVioladaException("Pedido não encontrado.");
+        // #4145: mesma trava do recebimento, para não cancelar um pedido que está sendo recebido.
+        await unitOfWork.ExecuteInTransactionSemRetryAsync(async ct =>
+        {
+            await pedidoRepository.TravarAsync(command.EmpresaId, command.PedidoId, ct);
 
-        if (pedido.EmpresaId != command.EmpresaId)
-            throw new RegraDeDominioVioladaException("Pedido não pertence a esta empresa.");
+            var pedido = await pedidoRepository.GetByIdAsync(command.PedidoId)
+                ?? throw new RegraDeDominioVioladaException("Pedido não encontrado.");
 
-        if (pedido.Status == StatusPedidoFornecedor.Recebido)
-            throw new RegraDeDominioVioladaException("Pedido já recebido não pode ser cancelado.");
+            if (pedido.EmpresaId != command.EmpresaId)
+                throw new RegraDeDominioVioladaException("Pedido não pertence a esta empresa.");
 
-        if (pedido.Status == StatusPedidoFornecedor.RecebidoParcial)
-            throw new RegraDeDominioVioladaException(
-                "Pedido com recebimento parcial não pode ser cancelado — parte ja entrou no estoque. " +
-                "Faca devolucao/estorno antes.");
+            if (pedido.Status == StatusPedidoFornecedor.Recebido)
+                throw new RegraDeDominioVioladaException("Pedido já recebido não pode ser cancelado.");
 
-        if (pedido.Status == StatusPedidoFornecedor.Cancelado)
-            throw new RegraDeDominioVioladaException("Pedido já está cancelado.");
+            if (pedido.Status == StatusPedidoFornecedor.RecebidoParcial)
+                throw new RegraDeDominioVioladaException(
+                    "Pedido com recebimento parcial não pode ser cancelado — parte ja entrou no estoque. " +
+                    "Faca devolucao/estorno antes.");
 
-        pedido.Status = StatusPedidoFornecedor.Cancelado;
-        pedido.AlteradoEm = DateTime.UtcNow;
+            if (pedido.Status == StatusPedidoFornecedor.Cancelado)
+                throw new RegraDeDominioVioladaException("Pedido já está cancelado.");
 
-        await pedidoRepository.UpdateAsync(pedido);
-        await unitOfWork.CommitAsync();
+            pedido.Status = StatusPedidoFornecedor.Cancelado;
+            pedido.AlteradoEm = DateTime.UtcNow;
 
-        logger.LogInformation("Pedido {PedidoId} cancelado.", pedido.Id);
+            await pedidoRepository.UpdateAsync(pedido);
+            await unitOfWork.CommitAsync();
+            return true;
+        });
+
+        logger.LogInformation("Pedido {PedidoId} cancelado.", command.PedidoId);
     }
 }

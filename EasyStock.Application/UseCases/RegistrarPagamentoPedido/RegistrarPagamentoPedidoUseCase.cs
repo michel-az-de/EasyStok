@@ -38,8 +38,8 @@ public class RegistrarPagamentoPedidoUseCase(
     ILogger<RegistrarPagamentoPedidoUseCase> logger,
     CalculadoraInicioPrevistoPedido inicioPrevisto,
     QuitacaoPedido quitacao,
+    SaldoFinanceiroPedido saldos,
     ICaixaRepository? caixaRepo = null,
-    SaldoFinanceiroPedido? saldos = null,
     EasyStock.Application.UseCases.ListarFechamentosCaixa.ListarFechamentosCaixaUseCase? fechamentos = null,
     ICadastrosFinanceirosRepository? cadastrosFinanceiros = null,
     IContaReceberRepository? contaReceberRepo = null)
@@ -136,7 +136,7 @@ public class RegistrarPagamentoPedidoUseCase(
             // deliberado de acidental. Overpay so passa com PermitirExcedente=true, enviado
             // SOMENTE pelo Detail.cshtml (onde o aviso de gorjeta/arredondamento ja existe).
             // C2-2: pagamento confirmado pelo provedor (iFood, Mercado Pago) ja ocorreu la; nao se descarta com 400.
-            var alocado = saldos is null ? pedido.TotalPago : (await saldos.ConsultarAsync(pedido, token)).Alocado;
+            var alocado = (await saldos.ConsultarAsync(pedido, token)).Alocado;
             var pendente = Math.Max(0m, pedido.Total.Valor - alocado);
             if (cmd.Valor > pendente && !cmd.PermitirExcedente && !cmd.ConfirmadoPeloProvedor)
             {

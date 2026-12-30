@@ -11,7 +11,7 @@ public sealed record RegistrarEstornoManualInput(Guid EmpresaId, Guid PedidoId, 
     Guid UsuarioId, string? UsuarioNome, NivelAcesso NivelSolicitante);
 
 public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICobrancaPedidoRepository cobrancas,
-    ICaixaRepository caixa, IUnitOfWork uow, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null,
+    ICaixaRepository caixa, IUnitOfWork uow, TimeProvider relogio, SaldoFinanceiroPedido saldos,
     EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null,
     EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix? remocaoPix = null)
 {
@@ -70,13 +70,10 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
             var disponivel = pagamento.Valor - estornos.Where(e => e.PagamentoId == pagamento.Id).Sum(e => e.Valor);
             if (input.Valor > disponivel)
                 throw new CobrancaPedidoConflitoException("valor_ja_devolvido", "O valor excede o saldo ainda não devolvido deste recebimento. Atualize a ficha.");
-            if (saldos is not null)
-            {
-                var saldo = await saldos.ConsultarAsync(pedido, token);
-                // F1.6 (#3862): a mesma conta do cancelar e da ficha; o que o iFood recebeu não sai da loja.
-                if (input.Valor > pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel, saldo.DevolvidoDoIfood))
-                    throw new CobrancaPedidoConflitoException("valor_ja_destinado", "Este valor já foi devolvido, reservado ou convertido em cupom.");
-            }
+            var saldo = await saldos.ConsultarAsync(pedido, token);
+            // F1.6 (#3862): a mesma conta do cancelar e da ficha; o que o iFood recebeu não sai da loja.
+            if (input.Valor > pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel, saldo.DevolvidoDoIfood))
+                throw new CobrancaPedidoConflitoException("valor_ja_destinado", "Este valor já foi devolvido, reservado ou convertido em cupom.");
             var agora = relogio.GetUtcNow().UtcDateTime;
             await CaixaFechadoGuard.ExigirDiaAbertoAsync(caixa, input.EmpresaId, agora, pedido.LojaId,
                 "O Caixa de hoje já foi fechado. A devolução ainda não foi registrada.");

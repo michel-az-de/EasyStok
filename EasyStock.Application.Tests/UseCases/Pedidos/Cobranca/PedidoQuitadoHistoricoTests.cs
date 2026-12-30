@@ -1,5 +1,6 @@
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.ObterPedidoDetalhes;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.RegistrarPagamentoPedido;
@@ -46,7 +47,7 @@ public class PedidoQuitadoHistoricoTests
         var f = EntregueQuitadoNoHistorico();
         var quitacao = QuitacaoPedidoTeste.Criar(f.PedidoRepo, f.CobrancaRepo, f.ConversaRepo, f.ImpressaoRepo, f.Publicador, f.OperacaoEventos);
         var registrar = new RegistrarPagamentoPedidoUseCase(f.PedidoRepo, f.Uow,
-            NullLogger<RegistrarPagamentoPedidoUseCase>.Instance, new CalculadoraInicioPrevistoPedido(f.PrazoQueries), quitacao);
+            NullLogger<RegistrarPagamentoPedidoUseCase>.Instance, new CalculadoraInicioPrevistoPedido(f.PrazoQueries), quitacao, SaldoComBaixaDaConta.SemEstorno());
 
         var pagar = () => registrar.ExecuteAsync(new RegistrarPagamentoPedidoCommand(f.EmpresaId, f.Pedido.Id, "dinheiro", 10m));
 
@@ -87,7 +88,7 @@ public class PedidoQuitadoHistoricoTests
     private static async Task<decimal?> AReceberDoDetalheAsync(CobrancaPedidoFixture f)
     {
         f.PedidoRepo.GetByIdWithDetailsAsync(f.EmpresaId, f.Pedido.Id).Returns(f.Pedido);
-        var detalhe = await new ObterPedidoDetalhesUseCase(f.PedidoRepo)
+        var detalhe = await new ObterPedidoDetalhesUseCase(f.PedidoRepo, SaldoComBaixaDaConta.SemEstorno())
             .ExecuteAsync(new ObterPedidoDetalhesQuery(f.EmpresaId, f.Pedido.Id));
         return detalhe!.Pedido.AReceber;
     }

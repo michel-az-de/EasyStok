@@ -11,7 +11,7 @@ namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 
 public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnlineRepository repo,
     ICobrancaPedidoRepository cobrancas, IMercadoPagoClient mp, ICaixaRepository caixa, IUnitOfWork uow,
-    ITenantContextAccessor tenant, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null,
+    ITenantContextAccessor tenant, TimeProvider relogio, SaldoFinanceiroPedido saldos,
     IOperacaoEventPublisher? eventos = null,
     EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null,
     EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix? remocaoPix = null) : IEstornosOnlineService
@@ -22,7 +22,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
     {
         var pedido = await ConferirPedidoAsync(empresaId, pedidoId);
         // #3920: o mesmo teto do pedido que a reserva aceita; uma consulta só.
-        var teto = saldos is null ? decimal.MaxValue : await TetoDoPedidoAsync(saldos, pedido, ct);
+        var teto = await TetoDoPedidoAsync(saldos, pedido, ct);
         var recebimentos = await repo.RecebimentosAsync(empresaId, pedidoId, ct);
         var estornos = await repo.ListarAsync(empresaId, pedidoId, ct);
         return new(recebimentos.Select(p =>
@@ -71,13 +71,10 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 throw Conflito("estorno_pendente", "Confira a solicitação pendente antes de pedir outra devolução.");
             if (pagamento.Estornada || input.Valor > pagamento.Valor - Confirmado(estornos, pagamento))
                 throw Conflito("valor_ja_devolvido", "O valor excede o saldo ainda não devolvido deste recebimento.");
-            if (saldos is not null)
-            {
-                var pedido = await pedidos.GetByIdWithDetailsAsync(input.EmpresaId, input.PedidoId)
-                    ?? throw new CobrancaPedidoNaoEncontradoException(input.PedidoId);
-                if (input.Valor > await TetoDoPedidoAsync(saldos, pedido, token))
-                    throw Conflito("valor_ja_destinado", "Este valor já foi devolvido, reservado ou convertido em cupom.");
-            }
+            var doPedido = await pedidos.GetByIdWithDetailsAsync(input.EmpresaId, input.PedidoId)
+                ?? throw new CobrancaPedidoNaoEncontradoException(input.PedidoId);
+            if (input.Valor > await TetoDoPedidoAsync(saldos, doPedido, token))
+                throw Conflito("valor_ja_destinado", "Este valor já foi devolvido, reservado ou convertido em cupom.");
             await CaixaFechadoGuard.ExigirDiaAbertoAsync(caixa, input.EmpresaId, Agora, pagamento.LojaId,
                 "O Caixa de hoje já foi fechado. A devolução não foi solicitada.");
             var nova = new PedidoEstornoOnline

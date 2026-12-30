@@ -1,6 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Domain.Entities.Atendimento;
@@ -24,7 +25,7 @@ public class ObterPedidoConversaUseCaseTests
     public ObterPedidoConversaUseCaseTests()
     {
         _useCase = new ObterPedidoConversaUseCase(_conversas, _pedidos, _cobrancas,
-            Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>());
+            Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(), SaldoComBaixaDaConta.SemEstorno(_pedidos));
     }
 
     private Conversa NovaConversa()
@@ -273,17 +274,5 @@ public class ObterPedidoConversaUseCaseTests
         var resultado = await ComSaldo(Substitute.For<ICreditoClienteComandaRepository>()).ExecuteAsync(_empresaId, conversa.Id);
 
         resultado!.AReceber.Should().Be(0m);
-    }
-
-    [Fact]
-    public async Task SemSaldoFinanceiro_DeixaOsCamposNulosParaOConsoleUsarAContaDele()
-    {
-        var conversa = NovaConversa();
-        NovoPedido(conversa);
-
-        var resultado = await _useCase.ExecuteAsync(_empresaId, conversa.Id);
-
-        resultado!.AReceber.Should().BeNull();
-        resultado.ExigeGerenciaParaCancelar.Should().BeNull();
     }
 }

@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Services.Pedidos;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -25,7 +26,7 @@ public class CancelamentoEmViagemTests
     public CancelamentoEmViagemTests()
     {
         _efeitos = new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), Substitute.For<IVagaOcupadaRepository>(),
-            NullLogger<EfeitosCancelamentoPedido>.Instance, viagens: _viagens);
+            NullLogger<EfeitosCancelamentoPedido>.Instance, SaldoComBaixaDaConta.SemEstorno(), viagens: _viagens);
     }
 
     private static Entregador NovoEntregador() => Entregador.Criar(
