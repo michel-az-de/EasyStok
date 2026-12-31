@@ -55,6 +55,7 @@ async function abrirCena(largura) {
     const um = PEDIDOS.find((p) => path === `/api/pedidos/${p.id}`)
     if (um) {
       mock.leituras += 1
+      mock.aoLer?.(mock)
       await mock.seguraLeitura
       return ou('abrir', { pedido: { ...um, atrasado: undefined, ...mock.lido }, itens: [{ id: 'i1', nome: 'Coxinha', quantidade: 1, precoUnitario: 60, subtotal: 60 }], eventos: [], pagamentos: mock.pago })
     }
@@ -163,12 +164,13 @@ const avisoDaFicha = async (janela, texto) => {
   assert.equal(await janela.getByRole('alert').count(), 1, 'um aviso só')
   return alvo
 }
-const FALTA = 'Ainda falta R$ 30,00 neste pedido. Confira o valor antes de tentar de novo.'
+const FALTA = 'O pagamento não entrou. Falta receber R$ 30,00. Pode confirmar de novo.'
 
 const semSucesso = async (page) => assert.equal(await page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).count(), 0)
 const temFoco = (alvo) => ate(() => alvo.evaluate((el) => el === document.activeElement), 'foco no quadro')
 const CONFIRA = 'Confira o pedido antes de registrar outro pagamento.'
 const EM_ANDAMENTO = { status: 409, json: { error: { code: 'IDEMPOTENCY_IN_FLIGHT', message: 'Requisição idêntica em andamento.' } } }
+const SALDO_MUDOU = { status: 409, json: { error: { code: 'pendente_mudou', message: 'O que falta receber mudou para R$ 20,00. Nada foi registrado agora.', details: { aReceber: 20 } } } }
 // Envio sem resposta e conferência que não carrega: a dúvida fica de pé, com o formulário aberto.
 async function emDuvida(cena) {
   const janela = await receber(cena)
@@ -191,6 +193,15 @@ const semEnvio = (nome, mudar, fim) => caso(nome, 1440, async (cena) => {
   assert.equal(cena.mock.pagamentos, 0, 'nenhum POST')
   await semSucesso(cena.page)
 })
+// Quem sai no meio não fica sabendo se o pagamento entrou.
+async function nadaFecha(cena, janela) {
+  for (const nome of ['Fechar', 'Abrir conversa']) assert.equal(await botao(janela, nome).isDisabled(), true, `${nome} espera a resposta`)
+  for (const sair of [() => cena.page.keyboard.press('Escape'), () => cena.page.keyboard.press('Escape'), () => cena.page.mouse.click(5, 5)]) {
+    await sair()
+    await cena.page.waitForTimeout(150)
+    assert.equal(await janela.isVisible(), true, 'a janela fica')
+  }
+}
 const D = [
   () => caso('R1 segundo Pix igual depois de um reconhecido na conferência sai com chave nova', 1440, async (cena) => {
     cena.mock.lido = { total: 90, totalPago: 30, aReceber: 60 }
@@ -198,7 +209,7 @@ const D = [
     const valor = janela.getByLabel('Valor recebido')
     await valor.fill('30,00')
     cena.mock.falha.receber = 'rede'
-    cena.mock.aoPagar = (m) => { m.pago = [PIX, { ...PIX, id: 'pg-2' }]; m.lido = { total: 90, totalPago: 60, aReceber: 30 } }
+    cena.mock.aoPagar = (m) => { m.pago = [PIX, { ...PIX, id: 'pg-2', registradoPorUserId: 'dona' }]; m.lido = { total: 90, totalPago: 60, aReceber: 30 } }
     await cena.tocar(botao(janela, 'Confirmar pagamento'))
     await cena.page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).waitFor()
     cena.mock.aoPagar = null
@@ -208,7 +219,7 @@ const D = [
     await cena.tocar(botao(janela, 'Confirmar pagamento'))
     await ate(() => cena.mock.pagamentos === 2, 'o segundo recebimento saiu')
     const [um, dois] = cena.mock.envios
-    assert.deepEqual(dois.corpo, um.corpo, 'mesmo valor e mesma forma')
+    assert.deepEqual([um, dois].map(({ corpo }) => [corpo.valor, corpo.metodo, corpo.aReceberVisto]), [[30, 'pix', 60], [30, 'pix', 30]], 'mesmo valor e mesma forma, com o que faltava em cada um')
     assert.ok(um.chave && dois.chave, 'os dois levam chave')
     assert.notEqual(dois.chave, um.chave, 'chave nova')
   }),
@@ -236,15 +247,26 @@ const D = [
     cena.mock.seguraPagamento = trava.espera
     await cena.tocar(botao(janela, 'Confirmar pagamento'))
     await botao(janela, 'Registrando…').waitFor()
-    for (const nome of ['Fechar', 'Abrir conversa']) assert.equal(await botao(janela, nome).isDisabled(), true, `${nome} espera a resposta`)
-    for (const sair of [() => cena.page.keyboard.press('Escape'), () => cena.page.keyboard.press('Escape'), () => cena.page.mouse.click(5, 5)]) {
-      await sair()
-      await cena.page.waitForTimeout(150)
-      assert.equal(await janela.isVisible(), true, 'a janela fica')
-    }
+    await nadaFecha(cena, janela)
     trava.soltar()
     await cena.page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).waitFor()
     assert.equal(cena.mock.pagamentos, 1, 'um POST só')
+    await cena.tocar(botao(janela, 'Fechar'))
+    await janela.waitFor({ state: 'detached' })
+  }),
+  () => caso('R2 conferindo o pagamento sem resposta, nada fecha a janela até a tela dizer se entrou', 1440, async (cena) => {
+    cena.mock.conversas = [CONVERSA]
+    await cena.page.reload()
+    const janela = await receber(cena)
+    await botao(janela, 'Abrir conversa').waitFor()
+    const trava = portao()
+    cena.mock.falha.receber = 'rede'
+    cena.mock.aoPagar = (m) => { m.seguraLeitura = trava.espera }
+    await cena.tocar(botao(janela, 'Confirmar pagamento'))
+    await janela.getByRole('alert').filter({ hasText: 'Não foi possível confirmar' }).waitFor()
+    await nadaFecha(cena, janela)
+    trava.soltar()
+    await avisoDaFicha(janela, FALTA)
     await cena.tocar(botao(janela, 'Fechar'))
     await janela.waitFor({ state: 'detached' })
   }),
@@ -286,6 +308,29 @@ const D = [
     await semSucesso(cena.page)
     assert.equal(cena.mock.pagamentos, 1, 'um POST só')
   }),
+  // #4169: o primeiro envio pode entrar depois de a tela dizer que não entrou. Quem confirma outro valor não paga duas vezes sem saber.
+  () => caso('R7 o que falta mudou no caminho do envio: nada é registrado, e o próximo envio leva o novo valor', 1440, async (cena) => {
+    const janela = await receber(cena)
+    cena.mock.falha.receber = SALDO_MUDOU
+    cena.mock.aoPagar = (m) => { m.pago = [PIX, { ...PIX, id: 'pg-2', valor: 10 }]; m.lido = { totalPago: 40, aReceber: 20 } }
+    await cena.tocar(botao(janela, 'Confirmar pagamento'))
+    await avisoDaFicha(janela, 'Ainda falta R$ 20,00 neste pedido. Confira o valor antes de tentar de novo.')
+    cena.mock.falha.receber = cena.mock.aoPagar = null
+    await janela.getByLabel('Valor recebido').fill('20,00')
+    await cena.tocar(botao(janela, 'Confirmar pagamento'))
+    await cena.page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).waitFor()
+    const [um, dois] = cena.mock.envios
+    assert.deepEqual([um, dois].map(({ corpo }) => corpo.aReceberVisto), [30, 20], 'cada envio diz o que faltava')
+    assert.notEqual(dois.chave, um.chave, 'chave nova')
+  }),
+  () => caso('R7 o que falta mudou no caminho do envio e a releitura falha: fica a frase do EasyStok', 1440, async (cena) => {
+    const janela = await receber(cena)
+    cena.mock.falha.receber = SALDO_MUDOU
+    cena.mock.aoPagar = (m) => { m.falha.abrir = INTERNO }
+    await cena.tocar(botao(janela, 'Confirmar pagamento'))
+    await avisoDaFicha(janela, 'O que falta receber mudou para R$ 20,00. Nada foi registrado agora.')
+    assert.equal(await botao(janela, 'Fechar').isDisabled(), false)
+  }),
   () => caso('R4 dois toques em "Tentar de novo" fazem uma leitura só', 1440, async (cena) => {
     const { janela, quadro } = await emDuvida(cena)
     const trava = portao()
@@ -298,8 +343,8 @@ const D = [
     trava.soltar()
     await avisoDaFicha(janela, FALTA)
   }),
-  () => conferencia('R5 409 de envio em andamento é conferido, não vira "Pagamento não registrado"', () => {}, async (cena, janela) => {
-    await avisoDaFicha(janela, FALTA)
+  () => conferencia('R5 409 de envio em andamento é conferido, e a tela não garante que não entrou', () => {}, async (cena, janela) => {
+    await avisoDaFicha(janela, 'Ainda falta R$ 30,00 neste pedido. Confira o valor antes de tentar de novo.')
     assert.doesNotMatch(await limpo(janela), /Pagamento não registrado|em andamento|ainda não terminou/)
   }, EM_ANDAMENTO),
   () => caso('R6 "Confirmar pagamento" travado pela dúvida diz o motivo', 1440, async (cena) => {
@@ -331,12 +376,12 @@ const A = [
     assert.equal(await botao(janela, 'Ver o pedido').count(), 0)
     assert.equal(cena.mock.cancelamentos, 1)
   }),
-  () => conferencia('P2a lançamento novo igual: "Pagamento registrado." e 1 POST', (m) => { m.pago = [PIX, { ...PIX, id: 'pg-2' }]; m.lido = { totalPago: 60, aReceber: 0 } }, async (cena, janela) => {
+  () => conferencia('P2a lançamento novo igual: "Pagamento registrado." e 1 POST', (m) => { m.pago = [PIX, { ...PIX, id: 'pg-2', registradoPorUserId: 'dona' }]; m.lido = { totalPago: 60, aReceber: 0 } }, async (cena, janela) => {
     await cena.page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).waitFor()
     assert.equal(await janela.getByRole('form', { name: 'Registrar pagamento' }).count(), 0)
     assert.equal(await janela.getByRole('alert').count(), 0)
   }, INTERNO),
-  () => conferencia('P2b não entrou (o igual de antes não conta): "Ainda falta" e 1 POST', () => {}, async (cena, janela) => {
+  () => conferencia('P2b não entrou (o igual de antes não conta): diz que não entrou, e 1 POST', () => {}, async (cena, janela) => {
     await avisoDaFicha(janela, FALTA)
     assert.equal(await janela.getByLabel('Como recebeu').inputValue(), 'pix', 'o digitado continua')
     assert.equal(await botao(janela, 'Confirmar pagamento').isDisabled(), false, 'repetir é escolha da pessoa')
@@ -345,6 +390,40 @@ const A = [
   () => conferencia('P2c já pago por outro: "já consta como pago" e 1 POST', (m) => { m.pago = [PIX, { ...PIX, id: 'pg-2', metodo: 'dinheiro' }]; m.lido = { totalPago: 60, aReceber: 0 } }, async (cena, janela) => {
     await avisoDaFicha(janela, 'O pedido já consta como pago. Confira os pagamentos antes de registrar de novo.')
     assert.equal(await botao(janela, 'Confirmar pagamento').count(), 0)
+  }),
+  // #4170: a conta de iguais fica na mesma, 1 e 1; quem diz que entrou é o lançamento que não estava lá.
+  () => caso('P2e outro igual desfeito nesse meio tempo não esconde o que entrou, e o próximo sai com chave nova', 1440, async (cena) => {
+    cena.mock.lido = { total: 90, totalPago: 30, aReceber: 60 }
+    const janela = await receber(cena)
+    const lancar = async () => {
+      await janela.getByLabel('Valor recebido').fill('30,00')
+      await cena.tocar(botao(janela, 'Confirmar pagamento'))
+    }
+    cena.mock.falha.receber = 'rede'
+    cena.mock.aoPagar = (m) => { m.pago = [{ ...PIX, id: 'pg-2', registradoPorUserId: 'dona' }] }
+    await lancar()
+    await cena.page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).waitFor()
+    cena.mock.aoPagar = null
+    cena.mock.falha.receber = null
+    await cena.tocar(botao(janela, 'Registrar pagamento'))
+    await janela.getByLabel('Como recebeu').selectOption('pix')
+    await lancar()
+    await ate(() => cena.mock.pagamentos === 2, 'o segundo recebimento saiu')
+    const [um, dois] = cena.mock.envios
+    assert.deepEqual(dois.corpo, um.corpo, 'mesmo valor e mesma forma')
+    assert.ok(um.chave && dois.chave, 'os dois levam chave')
+    assert.notEqual(dois.chave, um.chave, 'chave nova')
+  }),
+  () => conferencia('P2f igual lançado por um colega nesse meio tempo não passa por este', (m) => { m.pago = [PIX, { ...PIX, id: 'pg-2', registradoPorUserId: 'colega' }]; m.lido = { total: 90, totalPago: 60, aReceber: 30 } }, async (cena, janela) => {
+    await avisoDaFicha(janela, FALTA)
+    await semSucesso(cena.page)
+  }),
+  () => conferencia('P2g ainda gravando na primeira leitura: a segunda acha o pagamento, e a tela diz que entrou', (m) => {
+    m.aoLer = () => { if (m.leituras === 4) Object.assign(m, { pago: [PIX, { ...PIX, id: 'pg-2', registradoPorUserId: 'dona' }], lido: { totalPago: 60, aReceber: 0 } }) }
+  }, async (cena, janela) => {
+    await cena.page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).waitFor()
+    assert.equal(await janela.getByRole('alert').count(), 0, 'nenhum aviso de que não entrou')
+    assert.equal(cena.mock.leituras, 4)
   }),
 ]
 const B = [
@@ -357,7 +436,7 @@ const B = [
     const lidas = cena.mock.leituras
     await cena.tocar(botao(alvo, 'Tentar de novo'))
     await avisoDaFicha(janela, FALTA)
-    assert.equal(cena.mock.leituras, lidas + 1, 'repetiu a leitura')
+    assert.equal(cena.mock.leituras, lidas + 2, 'repetiu a leitura, e a confirmou antes de dizer que não entrou')
   }),
   () => conferencia('P2e cancelado por outro na conferência: "O pedido foi cancelado" e 1 POST', (m) => { m.lido = { status: 'cancelado' } }, async (cena, janela) => {
     await avisoDaFicha(janela, 'O pedido foi cancelado. Confira os pagamentos antes de registrar de novo.')

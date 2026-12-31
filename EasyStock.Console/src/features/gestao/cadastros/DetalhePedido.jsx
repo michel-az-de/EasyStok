@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { contextoCadastro } from '../../../aplicacao/cadastros'
 import { impressaoDoPedido } from '../../../aplicacao/impressos'
-import { obterPedido, registrarPagamentoDoDetalhe } from '../../../aplicacao/pedidosCadastro'
+import { obterPedido, pagamentoDoDetalheEntrou, registrarPagamentoDoDetalhe } from '../../../aplicacao/pedidosCadastro'
+import { saldoMudou } from '../../../aplicacao/pagamentoDoPedido'
 import { useMetodosPagamento } from '../../../aplicacao/useMetodosPagamento'
 import { useAviso } from '../../../componentes/Aviso'
 import { Botao } from '../../../componentes/Botao'
@@ -19,6 +20,8 @@ import {
 import base from './cadastros.module.css'
 import css from './pedidos.module.css'
 
+const ESPERA_DA_SEGUNDA_LEITURA_MS = 2000
+
 // #2478: detalhe de um pedido, sem alterá-lo (imprimir só registra a impressão) (`GET api/pedidos/{id}`). Mudar situação, cobrar e cancelar seguem
 // na comanda da conversa, onde estão o contexto e as travas; daqui a pessoa vai para lá com "Abrir conversa".
 // Usado pela tela Pedidos de Cadastros e pela Busca na Casa (o App injeta, sem import entre features). A Busca
@@ -27,7 +30,6 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
   const id = useId()
   const [dados, atualizar] = useState(inicial)
   const [recebendo, receber] = useState(false)
-  // Enquanto o pagamento sai, a janela não fecha: fechada, a falha não teria onde aparecer.
   const [enviando, enviar] = useState(false)
   const { mostrar: confirmarNaTela } = useAviso()
   // Re-pontuação da #3076: o botão vira formulário e some; o foco vai para o valor e, no Voltar, volta ao botão.
@@ -46,6 +48,8 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
   // #4133: sem resposta ao registrar, só a releitura diz se o dinheiro entrou; o registro nunca é repetido daqui.
   const [conferencia, anotar] = useState(null)
   const emDuvida = Boolean(conferencia?.tentativa)
+  // Enquanto o pagamento sai ou a tela confere se ele entrou, a janela não fecha: fechada, a resposta não teria onde aparecer.
+  const segurando = enviando || Boolean(conferencia?.lendo)
   const quadro = useRef(null)
   const conferindo = useRef(false)
   useEffect(() => {
@@ -53,10 +57,11 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
     quadro.current?.scrollIntoView?.({ block: 'nearest' })
     if (!recebendo || !conferencia.lendo) quadro.current?.focus()
   }, [conferencia])
-  const dizerOQueFalta = (lido) => {
+  const dizerOQueFalta = (lido, naoEntrou) => {
     const { falta } = pagamentoNoDetalhe(lido.pedido)
     if (!falta) receber(false)
-    anotar({ texto: falta ? `Ainda falta ${moeda(falta)} neste pedido. Confira o valor antes de tentar de novo.`
+    anotar({ texto: falta ? (naoEntrou ? `O pagamento não entrou. Falta receber ${moeda(falta)}. Pode confirmar de novo.`
+      : `Ainda falta ${moeda(falta)} neste pedido. Confira o valor antes de tentar de novo.`)
       : `${lido.pedido.status === 'cancelado' ? 'O pedido foi cancelado' : 'O pedido já consta como pago'}. Confira os pagamentos antes de registrar de novo.` })
   }
   // O cartão pode estar aberto há tempo: a conferência compara com esta leitura. Se o que falta mudou, nada é enviado.
@@ -66,23 +71,32 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
     atualizar(lido); aoMudar?.(); dizerOQueFalta(lido)
     return null
   }
+  // #4170: na primeira leitura o EasyStok pode ainda estar gravando. Só a segunda diz que não entrou, e com o envio em andamento nem ela.
   async function conferir(tentativa) {
     if (conferindo.current) return
     conferindo.current = true
     anotar((atual) => ({ texto: tentativa.aviso, ...atual, tentativa, lendo: true }))
+    const ler = () => obterPedido(pedido.id, contextoCadastro())
+    const entrou = ({ pagamentos: agora }) => pagamentoDoDetalheEntrou(agora, tentativa)
     let lido
-    try { lido = await obterPedido(pedido.id, contextoCadastro()) } catch {
+    try {
+      lido = await ler()
+      if (!entrou(lido) && pagamentoNoDetalhe(lido.pedido).falta) {
+        await new Promise((seguir) => setTimeout(seguir, ESPERA_DA_SEGUNDA_LEITURA_MS))
+        lido = await ler()
+      }
+    } catch {
       anotar({ texto: 'Não deu para conferir o pedido.', tentativa, falhou: true })
       aoMudar?.()
       return
     } finally { conferindo.current = false }
     atualizar(lido)
     aoMudar?.()
-    if (lancamentosIguais(lido.pagamentos, tentativa) > lancamentosIguais(tentativa.antes, tentativa)) {
+    if (entrou(lido)) {
       anotar(null); receber(false); confirmarNaTela({ texto: 'Pagamento registrado.', tom: 'sucesso' })
       return
     }
-    dizerOQueFalta(lido)
+    dizerOQueFalta(lido, !tentativa.emAndamento)
   }
   const quadroDaConferencia = conferencia && <div ref={quadro} tabIndex={-1} className={base.erro} role="alert">
     {conferencia.falhou ? <><p>{conferencia.texto}</p><Botao ocupado={conferencia.lendo} onClick={() => conferir(conferencia.tentativa)}>Tentar de novo</Botao></> : conferencia.texto}
@@ -91,12 +105,12 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
   const telefone = telefoneNaTela(pedido.clienteTelefone)
   const canal = rotuloDoCanal(pedido.origem)
   const rodape = <>
-    {abrirConversa && <Botao variante="primario" icone="conversa" disabled={enviando} onClick={() => { aoFechar(); abrirConversa() }}>Abrir conversa</Botao>}
+    {abrirConversa && <Botao variante="primario" icone="conversa" disabled={segurando} onClick={() => { aoFechar(); abrirConversa() }}>Abrir conversa</Botao>}
     <ImprimirPedido {...impressaoDoPedido(pedido.id, null, pedido.clienteNome)} {...(tituloDoPedido(pedido).startsWith('Pedido Nº') && { titulo: 'Imprimir', contexto: tituloDoPedido(pedido) })} />
-    <Botao variante="texto" disabled={enviando} onClick={aoFechar}>Fechar</Botao>
+    <Botao variante="texto" disabled={segurando} onClick={aoFechar}>Fechar</Botao>
   </>
 
-  return <Modal titulo={tituloDoPedido(pedido)} descricao={[pedido.clienteNome || 'Cliente sem nome', canal].filter(Boolean).join(' · ')} aoFechar={enviando ? undefined : aoFechar} segurarFechamento={enviando} largura="lg" rodape={rodape}>
+  return <Modal titulo={tituloDoPedido(pedido)} descricao={[pedido.clienteNome || 'Cliente sem nome', canal].filter(Boolean).join(' · ')} aoFechar={segurando ? undefined : aoFechar} segurarFechamento={segurando} largura="lg" rodape={rodape}>
     <div className={css.detalhe}>
       {/* #3539: quem abre pelo link do aviso diz por que o pedido não está na fila; segue o pedido relido. */}
       {avisoDe && <output className={css.avisoDoPedido}>{avisoDe(pedido)}</output>}
@@ -186,10 +200,14 @@ function ReceberNoDetalhe({ pedido, enviando, enviar, sugerido, temConversa, aoV
     try { antes = await aoLerAntes() } catch (falha) { recusar(falhaDeLeitura('Não deu para conferir o pedido. O pagamento não foi registrado.', falha)) }
     if (!antes) { enviar(false); return }
     const lancamento = { valor: centavos / 100, metodo }
-    const r = await registrarPagamentoDoDetalhe(pedido, lancamento.valor, metodo, lancamentosIguais(antes, lancamento))
+    const iguaisAntes = lancamentosIguais(antes, lancamento)
+    const r = await registrarPagamentoDoDetalhe(pedido, lancamento.valor, metodo, iguaisAntes)
+    // #4169: o que falta mudou entre a leitura e o envio, e nada foi gravado. A releitura diz quanto falta agora; sem ela, fica a frase da API.
+    const mudou = saldoMudou(r.codigo) && !(await aoLerAntes().catch(() => true))
     enviar(false)
+    if (mudou) return
     if (r.ok) return aoRegistrar()
-    if (r.semConfirmacao) return aoConferir({ ...lancamento, aviso: r.erro, antes })
+    if (r.semConfirmacao) return aoConferir({ ...lancamento, aviso: r.erro, iguaisAntes, emAndamento: r.codigo === 'IDEMPOTENCY_IN_FLIGHT' })
     recusar(temConversa ? `${r.erro} Se precisar, abra a conversa do pedido.` : r.erro)
   }
   return <form className={css.formReceber} onSubmit={confirmar} noValidate aria-label="Registrar pagamento">

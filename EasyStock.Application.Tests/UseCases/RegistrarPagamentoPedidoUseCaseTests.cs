@@ -2,6 +2,7 @@ using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Services.Pedidos;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.RegistrarPagamentoPedido;
 using EasyStock.TestHelpers;
 using Microsoft.Extensions.Logging;
@@ -480,6 +481,78 @@ public class RegistrarPagamentoPedidoUseCaseTests
 
         await act.Should().ThrowAsync<UseCaseValidationException>();
         pedido.Pagamentos.Should().ContainSingle("o segundo pagamento nao pode ter sido persistido");
+    }
+
+    // #4169: o cliente paga pelo link, ou um colega registra, com o formulário aberto. O valor digitado era da conta
+    // antiga: a tela manda quanto faltava quando abriu, e o servidor só grava se ainda falta o mesmo.
+    private Pedido PedidoDe100Com(Guid empresaId, decimal jaPago)
+    {
+        var pedido = NovoPedidoOperacional(empresaId);
+        pedido.Pagamentos.Add(new PedidoPagamento
+        {
+            Id = Guid.NewGuid(), PedidoId = pedido.Id, Metodo = "pix", Valor = jaPago, PagoEm = DateTime.UtcNow
+        });
+        return pedido;
+    }
+
+    [Theory]
+    [InlineData(40, CobrancaPedidoConflitoException.PendenteMudou, 60)]
+    [InlineData(100, CobrancaPedidoConflitoException.PedidoJaPago, 0)]
+    [InlineData(120, CobrancaPedidoConflitoException.PedidoJaPago, 0)] // pago a mais: falta zero, nunca menos.
+    public async Task Saldo_visto_diferente_do_atual_nao_grava_e_devolve_quanto_falta(decimal jaPago, string codigo, decimal falta)
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = PedidoDe100Com(empresaId, jaPago);
+
+        var act = () => UC(comCaixa: false).ExecuteAsync(
+            new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m, AReceberVisto: 100m));
+
+        var recusa = (await act.Should().ThrowAsync<CobrancaPedidoConflitoException>()).Which;
+        recusa.Codigo.Should().Be(codigo);
+        recusa.AReceber.Should().Be(falta);
+        pedido.Pagamentos.Should().ContainSingle("o registro que viu a conta antiga nao entra");
+    }
+
+    [Theory]
+    [InlineData(null)] // Pedidos, Entregas e o app nao mandam: o parcial segue entrando como antes.
+    [InlineData("60")]
+    [InlineData("60.000000000000007")] // numero do navegador: a comparacao e em centavos.
+    public async Task Saldo_visto_ausente_ou_igual_ao_atual_grava(string? visto)
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = PedidoDe100Com(empresaId, 40m);
+
+        await UC(comCaixa: false).ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m,
+            AReceberVisto: visto is null ? null : decimal.Parse(visto, System.Globalization.CultureInfo.InvariantCulture)));
+
+        pedido.TotalPago.Should().Be(80m);
+    }
+
+    [Fact]
+    public async Task Saldo_visto_nao_barra_o_dinheiro_que_o_provedor_ja_recebeu()
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = PedidoDe100Com(empresaId, 40m);
+
+        await UC(comCaixa: false).ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 60m,
+            Referencia: "mp:1", ConfirmadoPeloProvedor: true, AReceberVisto: 100m));
+
+        pedido.TotalPago.Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task Repeticao_do_registro_que_entrou_devolve_o_recibo_mesmo_com_o_saldo_visto_antigo()
+    {
+        // #4136: o reenvio leva o mesmo corpo, e o saldo que ele viu ja mudou por causa dele mesmo.
+        var empresaId = Guid.NewGuid();
+        var pedido = NovoPedidoOperacional(empresaId); // Total = 100m
+        var envio = new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m, AReceberVisto: 100m);
+        var entrou = await UC(comCaixa: false).ExecuteAsync(envio);
+
+        var repetido = await UC(comCaixa: false).ExecuteAsync(envio, recuperarRecibo: _ => Task.FromResult(entrou));
+
+        repetido.Should().BeSameAs(entrou);
+        pedido.Pagamentos.Should().ContainSingle();
     }
 
     [Fact]

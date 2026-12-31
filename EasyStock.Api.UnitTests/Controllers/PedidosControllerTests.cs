@@ -269,6 +269,26 @@ public class PedidosControllerTests
         await _pedidoRepo.Received(1).AddPagamentoAsync(Arg.Is<PedidoPagamento>(p => p.RegistradoPorNome == "Ana"));
     }
 
+    // #4169: o console decide pelo `code` (relê, diz quem pagou e solta a chave do envio) e mostra o valor do 409.
+    [Theory]
+    [InlineData(40, "pendente_mudou", 60)]
+    [InlineData(100, "pedido_ja_pago", 0)]
+    public async Task AddPagamento_ComOSaldoVistoAntigo_Responde409ComOCodigoEQuantoFalta(decimal jaPago, string codigo, decimal falta)
+    {
+        _uow.SetupExecuteInTransactionSemRetry<EasyStock.Application.UseCases.Pedidos.PedidoResult?>();
+        var pedido = MakePedido(_empresaId);
+        pedido.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), Valor = jaPago, Metodo = "pix" });
+        _pedidoRepo.GetByIdWithDetailsAsync(_empresaId, pedido.Id).Returns(pedido);
+
+        var resposta = await _controller.AddPagamento(pedido.Id,
+            new RegistrarPagamentoPedidoCommand(_empresaId, pedido.Id, "pix", 40m, AReceberVisto: 100m));
+
+        var erro = resposta.Should().BeOfType<ConflictObjectResult>().Which.Value.Should().BeOfType<ApiErrorResponse>().Which.Error;
+        erro.Code.Should().Be(codigo);
+        erro.Details.Should().BeEquivalentTo(new { aReceber = falta });
+        await _pedidoRepo.DidNotReceive().AddPagamentoAsync(Arg.Any<PedidoPagamento>());
+    }
+
     [Fact]
     public async Task RemovePagamento_EventoGuardaONomeDaSessao()
     {

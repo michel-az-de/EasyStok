@@ -147,6 +147,9 @@ export function CampoComoRecebeu({ formas, value, onChange, disabled = false }) 
 //
 // #4136: com o valor e o método vai a pergunta `naFrente`, respondida quando o resultado chega: este formulário ainda está na
 // frente da pessoa? Fechado, trocado ou coberto por outra janela com o envio no ar, o resultado não conta como visto.
+//
+// #4169: vai também o pedido que a pessoa via quando o formulário abriu. O EasyStok não registra se o que falta receber mudou desde
+// então, porque pode ser o mesmo dinheiro; a recusa diz quem pagou e traz o pedido de agora, e o próximo toque registra outro.
 export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar, aoAprovar = null }) {
   // Nasce preenchida com o total cobrado, em centavos por dentro. #2005 (console-04): digitada em reais, como o
   // caixa ("100" é R$ 100,00); a máscara de centavos fazia o mesmo "100" valer R$ 1,00.
@@ -155,6 +158,8 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
   const [metodo, setMetodo] = useState(() => metodoDaCobranca(pedido?.cobranca))
   const [enviando, setEnviando] = useState(false)
   const [recusa, setRecusa] = useState(null)
+  const [comoEstava, setComoEstava] = useState(pedido)
+  const [mudou, setMudou] = useState(false)
   const formulario = useRef(null)
   const formas = useMetodosPagamento()
   const valido = centavos > 0 && !excedeu && metodoDaBaixaValido(formas, metodo)
@@ -182,8 +187,9 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
     setEnviando(true)
     setRecusa(null)
     try {
-      const resultado = await aoConfirmar(centavos / 100, metodo, () => estaNaFrente(formulario.current))
+      const resultado = await aoConfirmar(centavos / 100, metodo, () => estaNaFrente(formulario.current), comoEstava)
       if (resultado?.erro) setRecusa(resultado.erro)
+      if (resultado?.comoEstava) { setComoEstava(resultado.comoEstava); setMudou(true) }
     } catch (erro) {
       setRecusa(erro.message || 'Não foi possível registrar o pagamento. Tente de novo.')
     } finally { setEnviando(false) }
@@ -192,6 +198,9 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
   const teclaDaBaixa = (evento) => {
     if (evento.key === 'Escape' && !enviando) { evento.preventDefault(); evento.stopPropagation(); aoCancelar() }
   }
+
+  const rotulo = mudou && centavos <= Math.round(saldoApi(comoEstava) * 100) ? `Registrar mais ${moeda(centavos / 100)}`
+    : aguardaSinalManual(pedido) ? 'Registrar sinal' : 'Marcar pago'
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape em qualquer campo cancela a baixa; o form é o único ancestral comum.
@@ -218,7 +227,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
       <div className={css.acoesCobranca}>
         <Botao largo disabled={enviando} onClick={aoCancelar}>Cancelar</Botao>
         <Botao largo tipo="submit" variante="primario" disabled={!valido || enviando} aria-busy={enviando || undefined}>
-          {enviando ? 'Registrando…' : aguardaSinalManual(pedido) ? 'Registrar sinal' : 'Marcar pago'}
+          {enviando ? 'Registrando…' : rotulo}
         </Botao>
       </div>
     </form>
@@ -302,8 +311,14 @@ function AlterarForma({ cobranca, nomeCliente, fonteApi = false, aoAlterar }) {
 //
 // #4136: o aviso do pagamento que entrou fica acima do bloco, que troca de desenho conforme a cobrança; a faixa da página
 // não serve aqui, porque a janela Pagamento a cobre.
+// #4169: a recusa aparece no formulário. Quando a cobrança muda de desenho e o leva embora, ela passa para cá, porque quem tocou
+// precisa saber que nada foi registrado. O último resultado toma o lugar do anterior, e sai quando o que falta receber deixa de ser o dele.
+const recebeAMao = ({ estado, cobranca }) => estado !== 'cancelado' && Boolean(cobranca) && !cobranca.link && !cobranca.pagaEm
+
 export function BlocoCobranca(props) {
-  const [aviso, setAviso] = useState(null)
+  const [dito, dizer] = useState(null)
+  const falta = props.pedido.aReceberApi
+  const aviso = dito && (dito.falta ?? falta) === falta && !(dito.recusa && recebeAMao(props.pedido)) ? dito.texto : null
   return (
     <>
       {aviso && (
@@ -311,14 +326,14 @@ export function BlocoCobranca(props) {
           <p className={css.corpoBloco}><Icone nome="alerta" /> {aviso}</p>
         </div>
       )}
-      <Cobranca {...props} aoAvisar={setAviso} />
+      <Cobranca {...props} aoDizer={dizer} />
     </>
   )
 }
 
 function Cobranca({
   pedido, agora, editavel, nomeCliente, conversaId, aoGerar, aoReenviar, aoMarcarComprovante,
-  aoAceitarDivergencia, aoAbrirCardapio, aoCancelarPedido, aoEncerrarAtendimento, aoAlterarMeio, aoAvisar,
+  aoAceitarDivergencia, aoAbrirCardapio, aoCancelarPedido, aoEncerrarAtendimento, aoAlterarMeio, aoDizer,
 }) {
   const { cardapio } = useCatalogo()
   const { fidelidade, fonteApi } = useAtendimento()
@@ -475,11 +490,13 @@ function Cobranca({
           <BaixaAMao valorCobrado={valorSugeridoParaBaixa(pedido)}
             pedido={pedido}
             aoAprovar={aprovarPedido ? () => aprovarPedido(conversaId) : null}
-            aoCancelar={() => setRecebendo(false)}
-            aoConfirmar={async (valor, metodo, naFrente) => {
+            aoCancelar={() => { setRecebendo(false); aoDizer((dito) => (dito?.recusa ? null : dito)) }}
+            aoConfirmar={async (...pagamento) => {
               // #1586: a baixa só fecha no sucesso; a recusa volta para o formulário.
-              const resultado = await confirmarPagamento(conversaId, valor, metodo, naFrente)
-              if (!resultado?.erro) { setRecebendo(false); aoAvisar(resultado?.aviso ?? null) }
+              const resultado = await confirmarPagamento(conversaId, ...pagamento)
+              aoDizer(resultado?.erro ? { recusa: true, texto: resultado.erro, falta: (resultado.comoEstava ?? pedido).aReceberApi }
+                : resultado?.aviso ? { texto: resultado.aviso, falta: resultado.falta } : null)
+              if (!resultado?.erro) setRecebendo(false)
               return resultado
             }} />
         )}

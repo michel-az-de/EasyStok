@@ -3,8 +3,10 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Sales;
 using EasyStock.Domain.Financeiro;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.RegistrarPagamentoPedido;
 
@@ -30,7 +32,10 @@ public sealed record RegistrarPagamentoPedidoCommand(
     bool ConfirmadoPeloProvedor = false,
     // #1724-12: data da aprovação no provedor (date_approved). Só vale com ConfirmadoPeloProvedor; a baixa manual
     // grava sempre o instante do registro.
-    DateTime? AprovadoNoProvedorEm = null);
+    DateTime? AprovadoNoProvedorEm = null,
+    // #4169: quanto faltava receber na tela de quem registra. Se mudou (o cliente pagou pelo link, um colega registrou),
+    // nada é gravado e a resposta é 409 com o valor atual. Sem o campo, a regra é a de antes.
+    decimal? AReceberVisto = null);
 
 public class RegistrarPagamentoPedidoUseCase(
     IPedidoRepository repo,
@@ -136,8 +141,9 @@ public class RegistrarPagamentoPedidoUseCase(
             // deliberado de acidental. Overpay so passa com PermitirExcedente=true, enviado
             // SOMENTE pelo Detail.cshtml (onde o aviso de gorjeta/arredondamento ja existe).
             // C2-2: pagamento confirmado pelo provedor (iFood, Mercado Pago) ja ocorreu la; nao se descarta com 400.
-            var alocado = (await saldos.ConsultarAsync(pedido, token)).Alocado;
-            var pendente = Math.Max(0m, pedido.Total.Valor - alocado);
+            var saldo = await saldos.ConsultarAsync(pedido, token);
+            var pendente = SaldoFinanceiroPedido.AReceber(pedido, saldo);
+            if (!cmd.ConfirmadoPeloProvedor) RecusarSeOSaldoMudou(cmd.AReceberVisto, pendente);
             if (cmd.Valor > pendente && !cmd.PermitirExcedente && !cmd.ConfirmadoPeloProvedor)
             {
                 throw new UseCaseValidationException(
@@ -221,6 +227,20 @@ public class RegistrarPagamentoPedidoUseCase(
         }
         await quitacao.PublicarAsync(cmd.EmpresaId, efeito, ct, mudanca);
         return resultado;
+    }
+
+    /// <summary>
+    /// #4169: quem registra à mão diz quanto a tela mostrava a receber. Se outro pagamento entrou nesse meio tempo (o link do
+    /// cliente, um colega), pode ser o mesmo dinheiro: nada é gravado, e a tela conta o que mudou antes de registrar outro.
+    /// </summary>
+    private static void RecusarSeOSaldoMudou(decimal? visto, decimal aReceber)
+    {
+        if (visto is not { } mostrado || Dinheiro.Arredondar(mostrado) == Dinheiro.Arredondar(aReceber)) return;
+        throw aReceber == 0m
+            ? new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.PedidoJaPago,
+                "O pedido já está pago. Nada foi registrado agora.", aReceber)
+            : new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.PendenteMudou,
+                $"O que falta receber mudou para {aReceber.ToString("C", Cultura.PtBr)}. Nada foi registrado agora.", aReceber);
     }
 
     /// <summary>

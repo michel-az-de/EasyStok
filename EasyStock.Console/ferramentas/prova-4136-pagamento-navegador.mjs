@@ -18,14 +18,30 @@ const DUAS_DA_TARDE = Date.parse('2026-12-30T14:00:00-03:00'), MEIA_HORA = 30 * 
 const erros = [], falhas = []
 const browser = await chromium.launch({ headless: true })
 
-async function abrir(largura, altura) {
+async function abrir(largura, altura, preparar) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.clock.setFixedTime(DUAS_DA_TARDE)
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 36000000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
-  const loja = { semRede: false, semLeitura: false, semLista: false, segurar: false, pagamentos: [], chaves: [] }
+  const loja = { semRede: false, semLeitura: false, semLista: false, segurar: false, statusNaLista: 'entregue', pagamentos: [], chaves: [],
+    status: 'entregue', sinal: false, cobranca: { cobrancaId: 'cob', provedor: 'na_entrega', status: 'Pendente', valor: 100, valorPago: 0, linkPagamento: null } }
   const guardadas = new Set(), emProcesso = new Set()
   const pago = () => loja.pagamentos.reduce((soma, p) => soma + p.valor, 0)
+  // Outra pessoa, ou o cliente pelo link: a tela aberta ainda não sabe.
+  loja.receber = (registradoPorNome, valor, metodo) => loja.pagamentos.push({
+    id: `pg-${loja.pagamentos.length + 1}`, valor, metodo, registradoPorNome, pagoEm: new Date(DUAS_DA_TARDE).toISOString(),
+  })
+  // O link do sinal, aberto: metade do pedido, pelo Mercado Pago.
+  loja.criarLink = () => Object.assign(loja, { sinal: true, status: 'aguardando_pagamento', statusNaLista: 'aguardando_pagamento',
+    cobranca: { cobrancaId: 'link', provedor: 'mercadopago', status: 'Pendente', valor: 50, valorPago: null, linkPagamento: 'https://example.test/pagar' } })
+  // O cliente paga pelo link: o EasyStok assina como o provedor, com a forma que ele usou, e o pedido sai da espera.
+  loja.pagarPeloLink = () => {
+    loja.receber('Mercado Pago', loja.cobranca.valor, 'pix')
+    Object.assign(loja, { status: 'aguardando', cobranca: { ...loja.cobranca, status: 'Paga', valorPago: loja.cobranca.valor, pagaEm: new Date(DUAS_DA_TARDE).toISOString() } })
+  }
+  // Tudo em outro aparelho e sem a lista mudar: quem descobre é o toque, e não a atualização da tela.
+  loja.linkPagoEmOutroAparelho = () => { loja.criarLink(); loja.pagarPeloLink(); loja.statusNaLista = 'entregue' }
+  if (preparar) preparar(loja)
   await contexto.route('**/api/**', async (route) => {
     const pedido = route.request(), path = new URL(pedido.url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -36,26 +52,41 @@ async function abrir(largura, altura) {
       if (emProcesso.has(chave)) return route.fulfill({ status: 409, json: { error: { code: 'IDEMPOTENCY_IN_FLIGHT', message: 'Em andamento.' } } })
       if (loja.segurar) { emProcesso.add(chave); await new Promise((soltar) => { loja.soltar = soltar }); emProcesso.delete(chave) }
       if (!repetida) {
-        const { valor, metodo } = pedido.postDataJSON()
+        const { valor, metodo, aReceberVisto } = pedido.postDataJSON(), aReceber = 100 - pago()
+        if (aReceberVisto !== undefined && aReceberVisto !== aReceber) {
+          const error = { code: aReceber ? 'pendente_mudou' : 'pedido_ja_pago', message: 'Nada foi registrado agora.', details: { aReceber } }
+          return loja.semRede ? route.abort() : route.fulfill({ status: 409, json: { error } })
+        }
         guardadas.add(chave)
-        loja.pagamentos.push({ id: `pg-${loja.pagamentos.length + 1}`, valor, metodo, pagoEm: new Date(DUAS_DA_TARDE).toISOString() })
+        loja.receber('Dona de teste', valor, metodo)
+        loja.aoGravar?.()
       }
-      return loja.semRede ? route.abort() : ok({}, repetida ? { 'X-Idempotent-Replay': 'true' } : {})
+      return loja.semRede || loja.semResposta ? route.abort() : ok({}, repetida ? { 'X-Idempotent-Replay': 'true' } : {})
+    }
+    // Marcar pago com o link aberto troca antes a forma. O EasyStok confere o link no provedor: pago, grava e recusa.
+    if (path === '/api/pedidos/p1/cobranca/forma') {
+      loja.trocas = (loja.trocas ?? 0) + 1
+      if (loja.pagoNoProvedor && loja.cobranca.status === 'Pendente') {
+        loja.pagarPeloLink()
+        return route.fulfill({ status: 409, json: { error: { code: 'pedido_ja_pago', message: 'Pagamento online conferido. Atualize o pedido antes de receber outro valor.' } } })
+      }
+      Object.assign(loja, { status: 'aguardando', cobranca: { cobrancaId: 'mao', provedor: 'na_entrega', status: 'Pendente', valor: 100 - pago(), valorPago: null, linkPagamento: null } })
+      return ok({ cobrancaId: 'mao' })
     }
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
     if (path === '/api/atendimento/conversas') {
       if (loja.semLista) return route.fulfill({ status: 503, json: { error: { message: 'Serviço indisponível.' } } })
       return ok([{ id: 'c1', contatoNome: 'Cliente Um', contatoIdExterno: '5511990000001', clienteId: cliente, canal: 'WhatsApp', situacao: 'Assumida', assumidaPorUsuarioId: usuario,
-        assumidaPorNome: 'Dona de teste', iniciadaEm: '2026-12-30T16:00:00Z', ultimaMensagemEm: '2026-12-30T16:50:00Z', naoLidas: 0, dentroDaJanela: true, temPedido: true, pedidoEmAndamentoId: 'p1', pedidoStatus: 'entregue' }])
+        assumidaPorNome: 'Dona de teste', iniciadaEm: '2026-12-30T16:00:00Z', ultimaMensagemEm: '2026-12-30T16:50:00Z', naoLidas: 0, dentroDaJanela: true, temPedido: true, pedidoEmAndamentoId: 'p1', pedidoStatus: loja.statusNaLista }])
     }
     if (path.endsWith('/mensagens')) {
       return ok([{ id: 'm1', direcao: 'Saida', texto: 'Pedido entregue.', enviadaEm: '2026-12-30T16:50:00Z', tipoConteudo: 'Texto', autor: 'Humano', status: 'Entregue', enviadaPorUsuarioId: usuario }])
     }
     if (path.endsWith('/pedido')) {
       if (loja.semRede || loja.semLeitura) return route.abort()
-      return ok({ pedidoId: 'p1', numeroComanda: 72, status: 'entregue', total: 100, totalPago: pago(), aReceber: 100 - pago(), frete: 0, requerAprovacao: false,
+      return ok({ pedidoId: 'p1', numeroComanda: 72, status: loja.status, sinalNaReserva: loja.sinal, total: 100, totalPago: pago(), aReceber: 100 - pago(), frete: 0, requerAprovacao: false,
         itens: [{ cardapioItemId: 'i1', quantidade: 1, nome: 'Prato 1', precoUnitario: 100 }], pagamentos: loja.pagamentos,
-        cobranca: { cobrancaId: 'cob', provedor: 'na_entrega', status: 'Pendente', valor: 100, valorPago: 0, linkPagamento: null } })
+        cobranca: loja.cobranca })
     }
     if (path === '/api/cadastros/metodos-pagamento') return ok([{ codigo: 'pix', nome: 'Pix', ativo: true }, { codigo: 'dinheiro', nome: 'Dinheiro', ativo: true }])
     if (path.endsWith('/dossie')) return ok({ cliente: { id: cliente, nome: 'Cliente Um', telefone: '+5511990000001' }, enderecos: [], totalPedidos: 1, notas: [], tags: [] })
@@ -93,9 +124,12 @@ async function enviar(formulario, valor = '50', metodo = 'pix') {
   await formulario.getByLabel('Como recebeu', { exact: true }).selectOption(metodo)
   await marcarPago(formulario)
 }
-async function registrar(lugar, valor, metodo) {
+async function abrirFormulario(lugar) {
   await lugar.getByRole('button', { name: /^Marcar pago/ }).first().click()
-  const formulario = lugar.locator('form', { has: lugar.page().getByLabel('Como recebeu', { exact: true }) })
+  return lugar.locator('form', { has: lugar.page().getByLabel('Como recebeu', { exact: true }) })
+}
+async function registrar(lugar, valor, metodo) {
+  const formulario = await abrirFormulario(lugar)
   await enviar(formulario, valor, metodo)
   return formulario
 }
@@ -132,13 +166,19 @@ const aVista = (alvo) => alvo.evaluateAll((els) => els.some((el) => {
   return r.width > 1 && r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(x, y))
 }))
 
-// Um lugar por processo, para cada arquivo caber no teto de tempo do CI: a barra sai pela prova-4136-pagamento-barra-navegador.mjs.
+const disse = async (formulario, texto) => {
+  await formulario.getByText(texto).waitFor()
+  assert.ok(await aVista(formulario.getByText(texto)), `coberto ou fora da tela: ${texto}`)
+}
+
+// Um lugar por processo, para cada arquivo caber no teto de tempo do CI: a barra sai pela prova-4136-pagamento-barra-navegador.mjs, e as
+// cenas da #4169, pela prova-4169-saldo-navegador.mjs e pela prova-4169-saldo-barra-navegador.mjs.
 const PARTE = process.env.PARTE_4136 ?? 'janela'
-assert.ok(abrirLugar[PARTE], `parte desconhecida: ${PARTE}`)
+let assunto = ''
 const cenas = []
-const cena = (nome, onde, largura, altura, fn) => onde === PARTE && cenas.push(async () => {
+const cena = (nome, onde, largura, altura, fn, preparar) => assunto + onde === PARTE && nome.includes(process.env.CASO ?? '') && cenas.push(async () => {
   try {
-    const { page, loja } = await abrir(largura, altura)
+    const { page, loja } = await abrir(largura, altura, preparar)
     const foto = async (qual) => { if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/${nome.replace(/[^\p{L}\d]+/gu, '-')}-${qual}.png` }) }
     await abrirFicha(page, largura)
     const lugar = await abrirLugar[onde](page)
@@ -156,7 +196,7 @@ const cena = (nome, onde, largura, altura, fn) => onde === PARTE && cenas.push(a
     }
     await fn({ page, loja, lugar, diz, fechou, foto })
     console.log(`ok    ${nome}`)
-  } catch (erro) { falhas.push(nome); console.log(`FALHA ${nome}\n      ${String(erro.message).split('\n')[0]}`) }
+  } catch (erro) { falhas.push(nome); console.log(`FALHA ${nome}\n      ${String(erro.message).split('\n').slice(0, 3).join(' ')}`) }
 })
 
 // Metade e metade, com a rede boa: é o de todo dia, e nada pode pedir um toque a mais.
@@ -307,6 +347,10 @@ for (const [largura, altura] of [[1280, 800], [390, 844]]) {
     await foto('recado')
     assert.equal(loja.pagamentos.length, 1, 'os R$ 30 ainda não saíram')
     await marcarPago(formulario)
+    // #4169: o que estava em dúvida tinha entrado, e a tela ainda mostrava o saldo de antes.
+    await disse(formulario, 'Dona de teste acabou de registrar R$ 50,00 (Pix). Nada foi registrado agora. Falta receber R$ 50,00.')
+    assert.equal(loja.pagamentos.length, 1, 'os R$ 30 ainda não saíram')
+    await formulario.getByRole('button', { name: 'Registrar mais R$ 30,00', exact: true }).click()
     await formulario.waitFor({ state: 'detached' })
     assert.equal(loja.pagamentos.length, 2)
   })
@@ -332,7 +376,154 @@ cena('foi ao Início com o pagamento no ar e voltou: outro e igual esperam a vez
   assert.equal(new Set(loja.chaves).size, 1, 'uma chave só')
 })
 
+// #4169: o pedido recebeu dinheiro, e a tela ainda não sabe. Quem marca pago lê quem pagou, e só registra outro se confirmar.
+assunto = 'saldo-'
+for (const [onde, largura, altura] of [['janela', 1280, 800], ['janela', 390, 844], ['barra', 1280, 800], ['barra', 1024, 768], ['barra', 390, 844]]) {
+  cena(`${onde} a ${largura} px, o cliente acabou de pagar pelo link: a tela diz antes de registrar outro`, onde, largura, altura, async ({ loja, lugar, fechou, foto }) => {
+    loja.receber('Mercado Pago', 50, 'pix')
+    const formulario = await registrar(lugar)
+    await disse(formulario, 'O cliente acabou de pagar R$ 50,00 pelo link. Nada foi registrado agora. Falta receber R$ 50,00.')
+    await foto('link')
+    if (onde === 'janela') assert.equal(await lugar.getByText(/Nada foi registrado agora/).count(), 1, 'dito uma vez só na janela')
+    assert.equal(loja.pagamentos.length, 1, 'nada foi registrado à mão')
+    await formulario.getByRole('button', { name: 'Registrar mais R$ 50,00', exact: true }).click()
+    await fechou(formulario, null, 2)
+  })
+}
+
+for (const [onde, largura, altura] of [['janela', 1280, 800], ['janela', 390, 844], ['barra', 390, 844]]) {
+  cena(`${onde} a ${largura} px, uma colega acabou de registrar: a tela diz o nome dela, e o valor digitado fica`, onde, largura, altura, async ({ loja, lugar, fechou, foto }) => {
+    loja.receber('Ana', 30, 'dinheiro')
+    const formulario = await registrar(lugar, '80')
+    await disse(formulario, 'Ana acabou de registrar R$ 30,00 (Dinheiro). Nada foi registrado agora. Falta receber R$ 70,00.')
+    await formulario.getByRole('button', { name: 'Marcar pago', exact: true }).waitFor() // R$ 80,00 não cabe no que falta
+    await formulario.getByRole('textbox').first().fill('70')
+    await foto('colega')
+    await formulario.getByRole('button', { name: 'Registrar mais R$ 70,00', exact: true }).click()
+    await fechou(formulario, null, 2)
+  })
+  cena(`${onde} a ${largura} px, o cliente pagou tudo pelo link: o formulário fecha dizendo que o pedido está pago`, onde, largura, altura, async ({ loja, lugar, fechou }) => {
+    loja.receber('Mercado Pago', 100, 'pix')
+    await fechou(await registrar(lugar), 'O cliente acabou de pagar R$ 100,00 pelo link. Nada foi registrado agora. O pedido está pago.', 1)
+  })
+}
+
+// A tela se atualiza com o formulário aberto: quem o abriu leu o saldo de antes, e o primeiro toque ainda só diz.
+for (const onde of ['janela', 'barra']) {
+  cena(`${onde} a 1280 px, a tela se atualiza com o formulário aberto: o toque diz quem pagou antes de registrar outro`, onde, 1280, 800, async ({ loja, lugar, fechou }) => {
+    const formulario = await abrirFormulario(lugar)
+    loja.receber('Mercado Pago', 50, 'pix')
+    loja.statusNaLista = 'pronto' // a lista mudou: o Console relê o pedido
+    await lugar.getByText(/R\$\s50,00/).filter({ visible: true }).first().waitFor()
+    await enviar(formulario)
+    await disse(formulario, 'O cliente acabou de pagar R$ 50,00 pelo link. Nada foi registrado agora. Falta receber R$ 50,00.')
+    assert.equal(loja.pagamentos.length, 1, 'nada foi registrado à mão')
+    await formulario.getByRole('button', { name: 'Registrar mais R$ 50,00', exact: true }).click()
+    await fechou(formulario, null, 2)
+  })
+}
+
+// O caso da vida real: a encomenda espera o sinal, com o link aberto. O pagamento chega antes do toque, e o EasyStok já sabe, ou só o
+// Mercado Pago sabe, e ele descobre ao conferir o link.
+for (const [largura, altura] of [[1280, 800], [390, 844]]) {
+  for (const [quando, pagar] of [['e o EasyStok já sabe', (loja) => loja.pagarPeloLink()], ['e o EasyStok só descobre no toque', (loja) => { loja.pagoNoProvedor = true }]]) {
+    cena(`barra a ${largura} px, o cliente paga o sinal pelo link com o formulário aberto, ${quando}`, 'barra', largura, altura, async ({ loja, lugar, fechou, foto }) => {
+      const formulario = await abrirFormulario(lugar)
+      pagar(loja)
+      await enviar(formulario)
+      await disse(formulario, 'O cliente acabou de pagar R$ 50,00 pelo link. Nada foi registrado agora. Falta receber R$ 50,00.')
+      await foto('sinal')
+      assert.equal(loja.pagamentos.length, 1, 'nada foi registrado à mão')
+      await formulario.getByRole('button', { name: 'Registrar mais R$ 50,00', exact: true }).click()
+      await fechou(formulario, null, 2)
+      assert.equal(loja.trocas, 1, 'pago o link, não há mais o que trocar')
+    }, (loja) => loja.criarLink())
+  }
+}
+
+// Outro aparelho manda o link e o cliente paga, com o "Marcar pago" da janela aberto. O bloco troca de desenho e leva o formulário
+// embora: quem tocou precisa ler, na janela, que nada foi registrado.
+for (const [largura, altura] of [[1280, 800], [390, 844]]) {
+  cena(`janela a ${largura} px, o link nasceu e foi pago em outro aparelho: a janela diz que nada foi registrado`, 'janela', largura, altura, async ({ loja, lugar, foto }) => {
+    const formulario = await abrirFormulario(lugar)
+    loja.linkPagoEmOutroAparelho()
+    await enviar(formulario)
+    await formulario.waitFor({ state: 'detached' })
+    await disse(lugar, 'O cliente acabou de pagar R$ 50,00 pelo link. Nada foi registrado agora. Falta receber R$ 50,00.')
+    await foto('sem-formulario')
+    assert.equal(loja.pagamentos.length, 1, 'nada foi registrado à mão')
+  })
+  // A tela se atualiza com o envio no ar e leva o formulário antes da resposta.
+  cena(`janela a ${largura} px, uma colega quita com o envio no ar: a janela diz que nada foi registrado`, 'janela', largura, altura, async ({ loja, lugar, foto }) => {
+    const { statusNaLista, cobranca } = loja
+    const formulario = await abrirFormulario(lugar)
+    loja.segurar = true
+    await enviar(formulario)
+    await ate(() => loja.soltar, 'o envio saiu')
+    loja.receber('Ana', 100, 'dinheiro')
+    Object.assign(loja, { statusNaLista: 'pronto', cobranca: { ...loja.cobranca, status: 'Paga', valorPago: 100, pagaEm: new Date(DUAS_DA_TARDE).toISOString() } })
+    await formulario.waitFor({ state: 'detached' })
+    loja.segurar = false; loja.soltar()
+    await disse(lugar, 'Ana acabou de registrar R$ 100,00 (Dinheiro). Nada foi registrado agora. O pedido está pago.')
+    await foto('quitado-no-ar')
+    assert.equal(loja.pagamentos.length, 1, 'nada foi registrado à mão')
+    // Desfeito o pagamento dela, o pedido volta a dever, e "está pago" sai da janela.
+    loja.pagamentos.length = 0
+    Object.assign(loja, { statusNaLista, cobranca })
+    await lugar.getByText(/Nada foi registrado agora/).waitFor({ state: 'detached' })
+  })
+}
+
+cena('janela a 1280 px, a recusa toma o lugar do aviso do pagamento que tinha entrado antes', 'janela', 1280, 800, async ({ loja, lugar, foto }) => {
+  const entrou = ENTROU.replace('50,00', '20,00')
+  loja.semLeitura = true
+  await registrar(lugar, '20')
+  await disse(lugar, entrou)
+  // Abrir e desistir não apaga o aviso: a tela ainda mostra o valor antigo.
+  await (await abrirFormulario(lugar)).getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await disse(lugar, entrou)
+  loja.semLeitura = false
+  const formulario = await abrirFormulario(lugar)
+  loja.linkPagoEmOutroAparelho()
+  await enviar(formulario, '40')
+  await formulario.waitFor({ state: 'detached' })
+  await disse(lugar, 'O cliente acabou de pagar R$ 50,00 pelo link. Nada foi registrado agora. Falta receber R$ 30,00.')
+  await foto('no-lugar-do-velho')
+  assert.equal(await lugar.getByText(entrou).count(), 0, 'o aviso velho')
+  assert.equal(loja.pagamentos.length, 2, 'o primeiro e o do link')
+})
+
+// As duas respostas se perdem, mas o pagamento entrou e quitou: a dúvida some da janela com a leitura que mostra o pedido pago.
+cena('janela a 1280 px, a dúvida some quando a leitura mostra o pedido pago', 'janela', 1280, 800, async ({ loja, lugar }) => {
+  const formulario = await abrirFormulario(lugar)
+  loja.semResposta = true
+  loja.aoGravar = () => { loja.cobranca = { ...loja.cobranca, status: 'Paga', valorPago: 100, pagaEm: new Date(DUAS_DA_TARDE).toISOString() } }
+  await enviar(formulario, '100')
+  await formulario.waitFor({ state: 'detached' })
+  await new Promise((pronto) => setTimeout(pronto, 800)) // a frase chegaria logo depois de o formulário sair
+  assert.equal(await lugar.getByText(/Não foi possível confirmar/).count(), 0, 'a dúvida continua na janela')
+  assert.equal(loja.pagamentos.length, 1, 'um pagamento só')
+})
+
+// Lida a recusa, a cobrança muda de novo. O recado velho não volta para quem desistiu, nem com a conta que ele dizia já mudada.
+for (const [oQue, mudar] of [
+  ['quem tocou desiste e nasce um link', async (loja, formulario) => { await formulario.getByRole('button', { name: 'Cancelar', exact: true }).click(); loja.criarLink() }],
+  ['o cliente paga o resto pelo link', async (loja) => { loja.criarLink(); loja.cobranca.valor = 70; loja.pagarPeloLink() }],
+]) {
+  cena(`janela a 1280 px, depois da recusa ${oQue}: o recado velho não volta`, 'janela', 1280, 800, async ({ loja, lugar, foto }) => {
+    const formulario = await abrirFormulario(lugar)
+    loja.receber('Ana', 30, 'dinheiro')
+    await enviar(formulario)
+    await disse(formulario, 'Ana acabou de registrar R$ 30,00 (Dinheiro). Nada foi registrado agora. Falta receber R$ 70,00.')
+    await mudar(loja, formulario)
+    await lugar.getByText('link de pagamento').first().waitFor()
+    await foto('sem-recado')
+    assert.equal(await lugar.getByText(/Nada foi registrado agora/).count(), 0, 'o recado velho')
+  })
+}
+
 const total = cenas.length
+assert.ok(total, `sem cenas na parte ${PARTE}`)
 try {
   await Promise.all(Array.from({ length: 4 }, async () => { for (let proxima = cenas.shift(); proxima; proxima = cenas.shift()) await proxima() }))
 } finally { await browser.close() }

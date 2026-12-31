@@ -75,11 +75,20 @@ let testes = 0
   const queda = erro('Failed to fetch')
   const t = montar([queda, queda, queda, queda, queda])
   const envio = { pedidoId, pedido: operacional, valor: 30, metodo: 'pix' }
-  for (const iguaisAntes of [0, 0, 1, undefined, undefined]) await t.registrar({ ...envio, iguaisAntes })
+  for (const iguaisAntes of [[], [], ['pg-1'], undefined, undefined]) await t.registrar({ ...envio, iguaisAntes })
   const [um, repetido, outro, conversa, conversaDeNovo] = t.chamadas.map((c) => c.chave)
   assert.equal(repetido, um, 'nada entrou entre os dois: é o mesmo recebimento'); testes++
   assert.notEqual(outro, um, 'um igual já entrou: este é outro'); testes++
-  assert.equal(conversaDeNovo, conversa, 'na conversa, sem a contagem, a repetição segue com a mesma chave'); testes++
+  assert.equal(conversaDeNovo, conversa, 'na conversa, sem a lista, a repetição segue com a mesma chave'); testes++
+}
+// #4169. Mudou o que faltava receber: o corpo é outro, e a chave também, senão a API recusaria a chave repetida.
+{
+  const queda = erro('Failed to fetch')
+  const t = montar([queda, queda, queda])
+  for (const aReceberVisto of [80, 80, 50]) await t.registrar({ pedidoId, pedido: operacional, valor: 30, metodo: 'pix', iguaisAntes: [], aReceberVisto })
+  const [um, repetido, outro] = t.chamadas.map((c) => c.chave)
+  assert.equal(repetido, um, 'falta o mesmo: a repetição usa a mesma chave'); testes++
+  assert.notEqual(outro, um, 'falta outro valor: chave nova'); testes++
 }
 // R5 (#4133). 409 de envio em andamento não é recusa: o primeiro ainda pode gravar.
 {

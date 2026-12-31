@@ -3,11 +3,13 @@ namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 /// <summary>
 /// Operação de cobrança recusada pelo estado do pedido (409). <see cref="Codigo"/> é o contrato de fio:
 /// <c>pedido_ja_pago</c>, <c>use_estorno</c>, <c>preparo_iniciado</c>, <c>pedido_finalizado</c>,
-/// <c>sem_pagamento</c>, <c>forma_na_entrega</c>, <c>forma_pix_direto</c>.
+/// <c>sem_pagamento</c>, <c>forma_na_entrega</c>, <c>forma_pix_direto</c>, <c>pendente_mudou</c>.
 /// </summary>
-public sealed class CobrancaPedidoConflitoException(string codigo, string mensagem) : Exception(mensagem)
+public sealed class CobrancaPedidoConflitoException(string codigo, string mensagem, decimal? aReceber = null) : Exception(mensagem)
 {
     public const string PedidoJaPago = "pedido_ja_pago";
+    /// <summary>#4169: o que falta receber mudou desde que a tela de quem registra foi aberta; nada foi gravado.</summary>
+    public const string PendenteMudou = "pendente_mudou";
     public const string UseEstorno = "use_estorno";
     public const string PreparoIniciado = "preparo_iniciado";
     public const string PedidoFinalizado = "pedido_finalizado";
@@ -21,6 +23,9 @@ public sealed class CobrancaPedidoConflitoException(string codigo, string mensag
     public const string SemPix = "sem_pix";
 
     public string Codigo { get; } = codigo;
+
+    /// <summary>Quanto falta receber agora, quando a recusa é por causa desse valor (#4169).</summary>
+    public decimal? AReceber { get; } = aReceber;
 }
 
 /// <summary>Pedido inexistente ou de outro tenant (404, sem oráculo de existência).</summary>
