@@ -5,48 +5,48 @@ namespace EasyStock.ArchitectureTests;
 
 /// <summary>
 /// #4143: nenhum método novo da Application passa de 100 linhas (da chave de abertura à de fechamento).
-/// A lista guarda os que já passavam e só diminui: entrada que não passa mais também reprova.
+/// A lista guarda os que já passavam, com o tamanho de hoje, e só diminui: quem está nela também não cresce (#4146).
 /// </summary>
 [Trait("Category", "Architecture")]
 public class MetodoLongoNaApplicationTests
 {
     private const int Teto = 100;
 
-    private static readonly HashSet<string> Divida = new(StringComparer.Ordinal)
+    private static readonly IReadOnlyDictionary<string, int> Divida = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        "EasyStock.Application/DependencyInjection/ServiceCollectionExtensions.Core.cs::AddEasyStockCoreUseCases",
-        "EasyStock.Application/Services/Notifications/NotificadorService.cs::ProcessarEventoInternoAsync",
-        "EasyStock.Application/Services/PedidoEstoqueIntegrationService.cs::DescontarAsync",
-        "EasyStock.Application/Services/Storefront/CheckoutCoreService.cs::CriarPedidoComReservaAsync",
-        "EasyStock.Application/UseCases/Admin/CriarTenantPorAdmin/CriarTenantPorAdminUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Admin/Storefront/Cardapio/AdicionarCardapioItemAdmin/AdicionarCardapioItemAdminUseCase.cs::PrepararAsync",
-        "EasyStock.Application/UseCases/Atendimento/Comanda/ComandaClienteUseCase.cs::EnviarAsync",
-        "EasyStock.Application/UseCases/Atendimento/Comanda/ComandaClienteUseCase.cs::EstadoAsync",
-        "EasyStock.Application/UseCases/Atendimento/Comanda/ConfirmarAlteracaoComandaUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Atendimento/Inbox/EnviarModeloConversaUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Atendimento/Lembretes/AvaliarLembretesUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Atendimento/Webhook/ProcessarEventoWhatsAppUseCase.cs::ProcessarEcoAsync",
-        "EasyStock.Application/UseCases/AtualizarStatusPedido/AtualizarStatusPedidoUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/CadastrarProduto/CadastrarProdutoUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/CriarPedido/CriarPedidoUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/CriarSugestaoCompra/CriarSugestaoCompraUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Etiquetas/Folha/GerarFolhaEtiquetasPdfUseCase.cs::Planejar",
-        "EasyStock.Application/UseCases/FinalizarVendaBalcao/FinalizarVendaBalcaoUseCase.cs::ExecutarNaTransacaoAsync",
-        "EasyStock.Application/UseCases/Financeiro/Pagamentos/ReconciliarPixParcelaReceberUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/GerenciarComposicao/GerenciarComposicaoUseCase.cs::SubstituirAsync",
-        "EasyStock.Application/UseCases/GerenciarProduto/Queries/ObterDetalheProdutoUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Pedido/ProcessarRecebimentoPedidoFornecedorUseCase.cs::ExecutarDentroDaTransacaoAsync",
-        "EasyStock.Application/UseCases/Pedidos/Cobranca/ConfirmarPagamentoPedidoUseCase.cs::ConfirmarNoLockAsync",
-        "EasyStock.Application/UseCases/Pedidos/Cobranca/GerarCobrancaPedidoUseCase.cs::CobrarAsync",
-        "EasyStock.Application/UseCases/PreviewSugestaoCompra/PreviewSugestaoCompraUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/RegistrarEntradaEstoque/RegistrarEntradaEstoqueUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/RegistrarMovimentoCaixa/RegistrarMovimentoCaixaUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/RegistrarPagamentoPedido/RegistrarPagamentoPedidoUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/RegistrarSaidaEstoque/RegistrarSaidaEstoqueUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Storefront/Aprovacao/RecusarPedidoStorefrontUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Storefront/Auth/ValidarOtpUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Storefront/Checkout/IniciarCheckoutGuestUseCase.cs::ExecuteAsync",
-        "EasyStock.Application/UseCases/Storefront/Checkout/IniciarCheckoutUseCase.cs::ExecuteAsync",
+        ["EasyStock.Application/DependencyInjection/ServiceCollectionExtensions.Core.cs::AddEasyStockCoreUseCases"] = 137,
+        ["EasyStock.Application/Services/Notifications/NotificadorService.cs::ProcessarEventoInternoAsync"] = 165,
+        ["EasyStock.Application/Services/PedidoEstoqueIntegrationService.cs::DescontarAsync"] = 152,
+        ["EasyStock.Application/Services/Storefront/CheckoutCoreService.cs::CriarPedidoComReservaAsync"] = 151,
+        ["EasyStock.Application/UseCases/Admin/CriarTenantPorAdmin/CriarTenantPorAdminUseCase.cs::ExecuteAsync"] = 109,
+        ["EasyStock.Application/UseCases/Admin/Storefront/Cardapio/AdicionarCardapioItemAdmin/AdicionarCardapioItemAdminUseCase.cs::PrepararAsync"] = 134,
+        ["EasyStock.Application/UseCases/Atendimento/Comanda/ComandaClienteUseCase.cs::EnviarAsync"] = 120,
+        ["EasyStock.Application/UseCases/Atendimento/Comanda/ComandaClienteUseCase.cs::EstadoAsync"] = 103,
+        ["EasyStock.Application/UseCases/Atendimento/Comanda/ConfirmarAlteracaoComandaUseCase.cs::ExecuteAsync"] = 188,
+        ["EasyStock.Application/UseCases/Atendimento/Inbox/EnviarModeloConversaUseCase.cs::ExecuteAsync"] = 101,
+        ["EasyStock.Application/UseCases/Atendimento/Lembretes/AvaliarLembretesUseCase.cs::ExecuteAsync"] = 129,
+        ["EasyStock.Application/UseCases/Atendimento/Webhook/ProcessarEventoWhatsAppUseCase.cs::ProcessarEcoAsync"] = 126,
+        ["EasyStock.Application/UseCases/AtualizarStatusPedido/AtualizarStatusPedidoUseCase.cs::ExecuteAsync"] = 179,
+        ["EasyStock.Application/UseCases/CadastrarProduto/CadastrarProdutoUseCase.cs::ExecuteAsync"] = 219,
+        ["EasyStock.Application/UseCases/CriarPedido/CriarPedidoUseCase.cs::ExecuteAsync"] = 164,
+        ["EasyStock.Application/UseCases/CriarSugestaoCompra/CriarSugestaoCompraUseCase.cs::ExecuteAsync"] = 143,
+        ["EasyStock.Application/UseCases/Etiquetas/Folha/GerarFolhaEtiquetasPdfUseCase.cs::Planejar"] = 104,
+        ["EasyStock.Application/UseCases/FinalizarVendaBalcao/FinalizarVendaBalcaoUseCase.cs::ExecutarNaTransacaoAsync"] = 139,
+        ["EasyStock.Application/UseCases/Financeiro/Pagamentos/ReconciliarPixParcelaReceberUseCase.cs::ExecuteAsync"] = 139,
+        ["EasyStock.Application/UseCases/GerenciarComposicao/GerenciarComposicaoUseCase.cs::SubstituirAsync"] = 128,
+        ["EasyStock.Application/UseCases/GerenciarProduto/Queries/ObterDetalheProdutoUseCase.cs::ExecuteAsync"] = 111,
+        ["EasyStock.Application/UseCases/Pedido/ProcessarRecebimentoPedidoFornecedorUseCase.cs::ExecutarDentroDaTransacaoAsync"] = 189,
+        ["EasyStock.Application/UseCases/Pedidos/Cobranca/ConfirmarPagamentoPedidoUseCase.cs::ConfirmarNoLockAsync"] = 126,
+        ["EasyStock.Application/UseCases/Pedidos/Cobranca/GerarCobrancaPedidoUseCase.cs::CobrarAsync"] = 109,
+        ["EasyStock.Application/UseCases/PreviewSugestaoCompra/PreviewSugestaoCompraUseCase.cs::ExecuteAsync"] = 108,
+        ["EasyStock.Application/UseCases/RegistrarEntradaEstoque/RegistrarEntradaEstoqueUseCase.cs::ExecuteAsync"] = 114,
+        ["EasyStock.Application/UseCases/RegistrarMovimentoCaixa/RegistrarMovimentoCaixaUseCase.cs::ExecuteAsync"] = 102,
+        ["EasyStock.Application/UseCases/RegistrarPagamentoPedido/RegistrarPagamentoPedidoUseCase.cs::ExecuteAsync"] = 174,
+        ["EasyStock.Application/UseCases/RegistrarSaidaEstoque/RegistrarSaidaEstoqueUseCase.cs::ExecuteAsync"] = 249,
+        ["EasyStock.Application/UseCases/Storefront/Aprovacao/RecusarPedidoStorefrontUseCase.cs::ExecuteAsync"] = 156,
+        ["EasyStock.Application/UseCases/Storefront/Auth/ValidarOtpUseCase.cs::ExecuteAsync"] = 144,
+        ["EasyStock.Application/UseCases/Storefront/Checkout/IniciarCheckoutGuestUseCase.cs::ExecuteAsync"] = 101,
+        ["EasyStock.Application/UseCases/Storefront/Checkout/IniciarCheckoutUseCase.cs::ExecuteAsync"] = 108,
     };
 
     /// <summary>Pelo recuo: o corpo vai da chave na coluna da assinatura até a próxima chave de fechamento nela.</summary>
@@ -67,11 +67,18 @@ public class MetodoLongoNaApplicationTests
             .Select(f => (Caminho: f, Arquivo: Path.GetRelativePath(root, f).Replace('\\', '/')))
             .Where(f => !f.Arquivo.Split('/').Any(p => p is "obj" or "bin" or ".nuget"))
             .SelectMany(f => Metodo.Matches(File.ReadAllText(f.Caminho).ReplaceLineEndings("\n"))
-                .Where(m => m.Groups["corpo"].Value.Count(c => c == '\n') + 1 > Teto)
-                .Select(m => $"{f.Arquivo}::{m.Groups["nome"].Value}"))
-            .ToHashSet(StringComparer.Ordinal);
+                .Select(m => (Nome: $"{f.Arquivo}::{m.Groups["nome"].Value}", Linhas: m.Groups["corpo"].Value.Count(c => c == '\n') + 1)))
+            .Where(m => m.Linhas > Teto)
+            .GroupBy(m => m.Nome, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Sum(m => m.Linhas), StringComparer.Ordinal);
 
-        string.Join("\n", longos.Except(Divida).Order()).Should().BeEmpty("método novo da Application tem no máximo {0} linhas", Teto);
-        string.Join("\n", Divida.Except(longos).Order()).Should().BeEmpty("quem encolheu sai da lista");
+        var divergencias = longos.Keys.Union(Divida.Keys, StringComparer.Ordinal)
+            .Where(metodo => longos.GetValueOrDefault(metodo) != Divida.GetValueOrDefault(metodo))
+            .Order(StringComparer.Ordinal)
+            .Select(metodo => $"[\"{metodo}\"] = {longos.GetValueOrDefault(metodo)}, // lista: {Divida.GetValueOrDefault(metodo)}");
+
+        string.Join("\n", divergencias).Should().BeEmpty(
+            "método da Application tem no máximo {0} linhas e quem já passava não cresce: divida o método. "
+            + "Se ele encolheu, anote o tamanho novo; zero sai da lista", Teto);
     }
 }
