@@ -57,9 +57,7 @@ try {
   // Uma segura o SIGTERM, a outra sai com código 0 por causa dele: as duas passaram do tempo. (No Windows o corte é seco.)
   prova('c-trava', "process.on('SIGTERM', () => {})\nsetTimeout(() => {}, 40_000)")
   prova('d-falha-e-trava', "console.log('FALHA total diferente')\nprocess.on('SIGTERM', () => process.exit(0))\nsetTimeout(() => {}, 40_000)")
-  // Se a máquina cair no meio, o que já rodou precisa estar no arquivo da parte.
   const caminhos = [1, 2].map((parte) => join(entregas, `${parte}.json`))
-  prova('e-le-a-entrega', `import { readFileSync } from 'node:fs'\nif (JSON.parse(readFileSync(${JSON.stringify(caminhos[0])}, 'utf8')).provas.length !== 2) process.exit(1)`)
 
   const local = await rodar('a-passa')
   assert.equal(local.status, 0, local.log)
@@ -70,26 +68,26 @@ try {
 
   const [primeira, segunda] = await Promise.all(caminhos.map((caminho, indice) => rodar('--parte', `${indice + 1}/2`, '--resultado', caminho)))
   assert.equal(primeira.status, 1, primeira.log)
-  assert.match(primeira.log, /^TEMPO prova-c-trava\.mjs \(.*nenhuma FALHA antes do corte\)$/m)
+  assert.match(primeira.log, /^TEMPO prova-c-trava\.mjs \(.*nenhuma linha FALHA no log\)$/m)
   assert.doesNotMatch(primeira.log, /^FALHA/m, 'passar do tempo não sai como falha')
-  assert.match(primeira.log, /5 descobertas, 2 ok, 0 falharam, 1 passaram do tempo, .*2 em outras partes/)
+  assert.match(primeira.log, /4 descobertas, 1 ok, 0 falharam, 1 passaram do tempo, .*2 em outras partes/)
   const presa = JSON.parse(readFileSync(caminhos[0], 'utf8')).provas.find(({ situacao }) => situacao === 'tempo')
   assert.ok(presa.ms < 30_000, `a que segura o SIGTERM é encerrada à força, e a parte segue: ${presa.ms} ms`)
 
   assert.equal(segunda.status, 1, segunda.log)
   assert.match(segunda.log, /^FALHA prova-b-falha\.mjs \(código 1\)$/m)
-  assert.match(segunda.log, /^TEMPO prova-d-falha-e-trava\.mjs \(.*já havia FALHA antes do corte\)$/m)
-  assert.match(segunda.log, /5 descobertas, 0 ok, 1 falharam, 1 passaram do tempo, .*3 em outras partes/)
-  console.log('ok    o log separa a prova que passou do tempo da que falhou, e o resultado é gravado a cada prova')
+  assert.match(segunda.log, /^TEMPO prova-d-falha-e-trava\.mjs \(.*o log já tinha linha FALHA\)$/m)
+  assert.match(segunda.log, /4 descobertas, 0 ok, 1 falharam, 1 passaram do tempo, .*2 em outras partes/)
+  console.log('ok    o log separa a prova que passou do tempo da que falhou')
 
   const completa = await rodar('--conferir', entregas)
   assert.equal(completa.status, 0, completa.log)
-  assert.match(completa.log, /5 descobertas = 5 rodadas em 2 partes \+ 0 excetuadas/)
+  assert.match(completa.log, /4 descobertas = 4 rodadas em 2 partes \+ 0 excetuadas/)
   assert.match(completa.log, /^parte 2 de 2: 0 ok, 1 falharam, 1 passaram do tempo\n {2}FALHA prova-b-falha\.mjs\n {2}TEMPO prova-d-falha-e-trava\.mjs$/m, 'o resultado único diz o que caiu e em que parte')
-  prova('f-nova', '')
+  prova('e-nova', '')
   const comNova = await rodar('--conferir', entregas)
   assert.equal(comNova.status, 1, comNova.log)
-  assert.match(comNova.log, /prova-f-nova\.mjs ficou de fora/)
+  assert.match(comNova.log, /prova-e-nova\.mjs ficou de fora/)
   rmSync(caminhos[1])
   assert.match((await rodar('--conferir', entregas)).log, /a parte 2 de 2 não entregou resultado/)
   assert.match((await rodar('--conferir', join(raiz, 'vazia'))).log, /nenhuma parte entregou resultado/)
@@ -106,6 +104,13 @@ assert.ok(final, 'o resultado único se chama qualidade')
 assert.doesNotMatch(final, /^ {4}name:/m, 'sem name, o check leva o nome do job')
 assert.match(final, /^ {4}if: always\(\)$/m, 'roda também quando uma parte cai: pulado, passaria por verde')
 assert.deepEqual(final.match(/^ {4}needs: \[(.+)\]$/m)[1].split(', ').sort(), [...porNome.keys()].filter((nome) => nome !== 'qualidade').sort(), 'espera todos os outros jobs')
+assert.doesNotMatch(jobs, /continue-on-error/, 'o que falha não passa por verde')
+for (const [job, linha, porque] of [
+  ['qualidade', 'run: npm run provas -- --conferir "$RUNNER_TEMP/partes"', 'a guarda confere todas as provas'],
+  ['qualidade', 'RESULTADOS: ${{ toJSON(needs.*.result) }}', 'o resultado único lê o de cada job'],
+  ['qualidade', `jq -e 'all(. == "success")' <<< "$RESULTADOS"`, 'parte vermelha, cancelada ou pulada derruba o resultado único'],
+  ['provas', 'overwrite: true', 'refazer a parte troca o resultado dela: com dois de mesmo nome, a guarda pode ler o antigo'],
+]) assert.ok(porNome.get(job).split('\n').some((texto) => texto.trim() === linha), `${job}: ${porque}`)
 assert.doesNotMatch(jobs, /ferramentas\/prova-/, 'prova não entra no workflow à mão: o executor acha todas')
 const { scripts } = JSON.parse(ler('../package.json'))
 assert.equal(scripts.qualidade, 'npm run verificacoes && npm run provas && npm run build', 'verificação nova entra em verificacoes, que é o que o CI roda')

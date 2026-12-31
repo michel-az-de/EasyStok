@@ -132,7 +132,7 @@ const rodar = (nome) => new Promise((resolver) => {
   filho.stdout.on('data', (parte) => { saida += parte })
   filho.stderr.on('data', (parte) => { saida += parte })
   const relogio = setTimeout(() => {
-    corte = /^FALHA/m.test(saida) ? 'já havia FALHA antes do corte' : 'nenhuma FALHA antes do corte'
+    corte = /^FALHA/m.test(saida) ? 'o log já tinha linha FALHA' : 'nenhuma linha FALHA no log'
     saida += `\n[estourou ${TETO_MS / 1000}s]\n`
     filho.kill()
     // A prova que segura o SIGTERM prenderia a parte inteira.
@@ -151,8 +151,6 @@ const relatar = ({ nome, situacao, codigo, corte, saida, ms }) => {
   console.log(`${ROTULOS[situacao]} ${nome} (${detalhe[situacao]})`)
   if (situacao === 'ok') for (const linha of saida.split('\n')) if (linha.startsWith('AVISO')) console.log(`      ${linha}`)
 }
-// A cada prova, para o que já rodou estar no arquivo mesmo se a máquina cair no meio.
-const entregar = (rodadas) => writeFileSync(opcoes.resultado, JSON.stringify({ parte, partes, provas: rodadas.map(({ nome, situacao, ms }) => ({ nome, situacao, ms })) }))
 
 const inicio = Date.now()
 const rodadas = []
@@ -162,9 +160,10 @@ await Promise.all(Array.from({ length: paralelo }, async () => {
     const rodada = await rodar(fila.shift())
     rodadas.push(rodada)
     relatar(rodada)
-    if (opcoes.resultado) entregar(rodadas)
   }
 }))
+// Só no fim: arquivo entregue quer dizer que a parte rodou inteira.
+if (opcoes.resultado) writeFileSync(opcoes.resultado, JSON.stringify({ parte, partes, provas: rodadas.map(({ nome, situacao, ms }) => ({ nome, situacao, ms })) }))
 
 await vite?.fechar()
 // #3456: a linha FALHA anterior às últimas 25 também sai; sem ela o log do CI não diz qual item caiu.

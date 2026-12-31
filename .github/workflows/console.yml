@@ -76,6 +76,8 @@ jobs:
         with:
           name: provas-parte-${{ matrix.parte }}
           path: ${{ runner.temp }}/parte-${{ matrix.parte }}.json
+          # Refazer a parte troca o resultado dela: com dois de mesmo nome, a guarda pode ler o antigo.
+          overwrite: true
           retention-days: 14
 
   qualidade:
