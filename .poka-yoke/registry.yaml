@@ -134,7 +134,7 @@ traps:
 ci_gates:
   green_real:
     - ci.yml          # build EasyStok.CI.slnf + test (exclui ArchitectureDebt) e job proprio de Api.IntegrationTests (#1890). Gate de merge.
-    - console.yml     # qualidade + provas node do console. Gate.
+    - console.yml     # verificacoes, build e provas do console em partes; o job qualidade e o resultado unico (#4156). Gate.
     - secret-scan.yml # gitleaks. Gate.
     - build-images.yml # imagens GHCR no push do master; na PR pre-builda :tree-<hash> e no merge so carimba o sha (#3345, ADR-0071). Nao e gate de merge.
   quarantined:        # tirados do gatilho por-commit
