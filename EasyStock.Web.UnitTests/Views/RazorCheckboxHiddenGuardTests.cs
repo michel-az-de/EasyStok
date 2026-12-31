@@ -7,7 +7,7 @@ namespace EasyStock.Web.UnitTests.Views;
 public class RazorCheckboxHiddenGuardTests
 {
     private static readonly Regex Input = new("""<input\b(?:[^>"']|"[^"]*"|'[^']*')*>""");
-    private static readonly Regex Atributo = new("""(?<=\s)(?<nome>:?name|asp-for|type|value)\s*=\s*(?:"(?<valor>[^"]*)"|'(?<valor>[^']*)')""");
+    private static readonly Regex Atributo = new("""(?<=\s):?(?<nome>name|asp-for|type|value)\s*=\s*(?:"(?<valor>[^"]*)"|'(?<valor>[^']*)')""");
 
     [Fact]
     public void Hidden_false_vem_sempre_depois_do_checkbox_de_mesmo_nome()
@@ -31,6 +31,9 @@ public class RazorCheckboxHiddenGuardTests
     [InlineData("""<input type="hidden" name="Ativo" value="false"><input asp-for="Ativo" type="checkbox">""")]
     [InlineData("""<input type="hidden" name="Itens[@i].Ativo" value="false"><input type="checkbox" :name="'Itens[' + i + '].Ativo'">""")]
     [InlineData("""<input type='hidden' name='Ativo' value='false'><input type='checkbox' name="Ativo">""")]
+    [InlineData("""<input type="hidden" name="@($"Itens[{i}].Ativo")" :value="false"><input type="checkbox" name="@($"Itens[{i}].Ativo")">""")]
+    [InlineData("""<input type="hidden" name="Ativo" value="false"><input asp-for="Ativo">""")]
+    [InlineData("""<input asp-for="Ativo" type="checkbox"><input type="hidden" name="Ativo" value="false"><input type="checkbox" name="Ativo">""")]
     public void Hidden_antes_do_checkbox_e_visto_em_qualquer_escrita(string view) =>
         HiddensAntesDoCheckbox(view).Should().ContainSingle();
 
@@ -38,21 +41,24 @@ public class RazorCheckboxHiddenGuardTests
     {
         var porNome = Input.Matches(view)
             .Select(m => Atributo.Matches(m.Value).ToLookup(a => a.Groups["nome"].Value, a => a.Groups["valor"].Value))
-            .Select(a => (Nome: Campo(a[":name"].Concat(a["name"]).Concat(a["asp-for"]).FirstOrDefault("")),
-                Checkbox: a["type"].Contains("checkbox"), Hidden: a["type"].Contains("hidden") && a["value"].Contains("false")))
+            .Select(a => (Nome: Campo(a["name"].Concat(a["asp-for"]).FirstOrDefault("")), PeloAspNet: a["asp-for"].Any(),
+                Checkbox: a["type"].Contains("checkbox") || (a["asp-for"].Any() && !a["type"].Any()),
+                Hidden: a["type"].Contains("hidden") && a["value"].Contains("false")))
             .Where(i => i.Nome.Length > 0 && (i.Checkbox || i.Hidden))
             .GroupBy(i => i.Nome);
 
+        // Hidden depois de um checkbox é o par dele. Não com asp-for: o ASP.NET já gera o hidden desse.
         foreach (var grupo in porNome)
         {
             var campos = grupo.ToList();
             for (var i = 0; i < campos.Count - 1; i++)
-                if (campos[i].Hidden && campos[i + 1].Checkbox && (i == 0 || !campos[i - 1].Checkbox))
+                if (campos[i].Hidden && campos[i + 1].Checkbox
+                    && (i == 0 || !campos[i - 1].Checkbox || campos[i - 1].PeloAspNet))
                     yield return grupo.Key;
         }
     }
 
-    /// <summary>'Itens[' + i + '].Ativo' e Itens[@i].Ativo são o mesmo campo.</summary>
+    /// <summary>'Itens[' + i + '].Ativo' e Itens[@i].Ativo são o mesmo campo. De @($"...") só se lê o começo, igual nos dois.</summary>
     private static string Campo(string nome) =>
-        string.Concat(nome.Where(c => char.IsLetterOrDigit(c) || c is '.' or '[' or ']' or '_'));
+        string.Concat(nome.Where(c => char.IsLetterOrDigit(c) || c is '.' or '[' or ']' or '_')) is { Length: > 0 } campo ? campo : nome;
 }

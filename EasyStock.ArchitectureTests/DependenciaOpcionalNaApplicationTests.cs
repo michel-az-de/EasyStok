@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Reflection;
+using System.Text;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Domain.Entities;
 using FluentAssertions;
 
 namespace EasyStock.ArchitectureTests;
@@ -13,7 +16,6 @@ public class DependenciaOpcionalNaApplicationTests
 {
     private static readonly IReadOnlyDictionary<string, string> Congeladas = new Dictionary<string, string>
     {
-        ["Reporting.ReportExportOptions"] = "CultureInfo, Encoding",
         ["Services.Atendimento.AvisoCobrancaConversa"] = "IOperacaoEventPublisher",
         ["Services.Atendimento.CanhotoPedidoCliente"] = "IFileStorage, IOperacaoEventPublisher, IRenderizadorResumoPedido, PublicadorDocumentoPedido",
         ["Services.Atendimento.CobrancaPixConversa"] = "IOperacaoEventPublisher, PublicadorImpressoPedido",
@@ -105,6 +107,8 @@ public class DependenciaOpcionalNaApplicationTests
         ["UseCases.Storefront.Pedidos.ObterPedidoGuestUseCase"] = "ICobrancaPedidoRepository, IContaReceberRepository, TimeProvider",
     };
 
+    private static readonly Type[] Dado = [typeof(string), typeof(Stream), typeof(CultureInfo), typeof(Encoding)];
+
     [Fact]
     public void Saldo_financeiro_do_pedido_nunca_e_dependencia_opcional()
     {
@@ -156,12 +160,12 @@ public class DependenciaOpcionalNaApplicationTests
     private static bool EhOpcional(ParameterInfo parametro) =>
         parametro.HasDefaultValue || new NullabilityInfoContext().Create(parametro).WriteState == NullabilityState.Nullable;
 
-    /// <summary>Entidade, texto, lista, exceção e outro record são dado, não serviço.</summary>
+    /// <summary>Classe do Domain que não é serviço, texto, arquivo, lista, exceção e outro record são dado.</summary>
     private static bool EhDependencia(Type tipo) =>
         (tipo.IsInterface || tipo.IsClass)
         && !tipo.IsGenericParameter
-        && tipo.Namespace?.StartsWith("EasyStock.Domain.Entities", StringComparison.Ordinal) != true
-        && tipo != typeof(string)
+        && !(tipo.IsClass && tipo.Assembly == typeof(Pedido).Assembly && tipo.Namespace != "EasyStock.Domain.Services")
+        && !Dado.Contains(tipo)
         && !typeof(System.Collections.IEnumerable).IsAssignableFrom(tipo)
         && !typeof(Exception).IsAssignableFrom(tipo)
         && !EhRecord(tipo);

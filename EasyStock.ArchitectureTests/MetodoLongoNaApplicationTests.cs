@@ -70,7 +70,7 @@ public class MetodoLongoNaApplicationTests
                 .Select(m => (Nome: $"{f.Arquivo}::{m.Groups["nome"].Value}", Linhas: m.Groups["corpo"].Value.Count(c => c == '\n') + 1)))
             .Where(m => m.Linhas > Teto)
             .GroupBy(m => m.Nome, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Max(m => m.Linhas), StringComparer.Ordinal);
+            .ToDictionary(g => g.Key, g => g.Sum(m => m.Linhas), StringComparer.Ordinal);
 
         var divergencias = longos.Keys.Union(Divida.Keys, StringComparer.Ordinal)
             .Where(metodo => longos.GetValueOrDefault(metodo) != Divida.GetValueOrDefault(metodo))
