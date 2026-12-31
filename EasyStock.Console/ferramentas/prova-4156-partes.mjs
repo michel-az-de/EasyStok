@@ -103,6 +103,7 @@ const final = porNome.get('qualidade')
 assert.ok(final, 'o resultado único se chama qualidade')
 assert.doesNotMatch(final, /^ {4}name:/m, 'sem name, o check leva o nome do job')
 assert.match(final, /^ {4}if: always\(\)$/m, 'roda também quando uma parte cai: pulado, passaria por verde')
+assert.deepEqual(final.match(/(?<= )if: .+/g), ['if: always()', 'if: always()'], 'só o job e o último passo têm condição, e é a de rodar sempre')
 assert.deepEqual(final.match(/^ {4}needs: \[(.+)\]$/m)[1].split(', ').sort(), [...porNome.keys()].filter((nome) => nome !== 'qualidade').sort(), 'espera todos os outros jobs')
 assert.doesNotMatch(jobs, /continue-on-error/, 'o que falha não passa por verde')
 for (const [job, linha, porque] of [

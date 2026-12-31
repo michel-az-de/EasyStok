@@ -71,6 +71,9 @@ jobs:
       # #2410: as provas de navegador abrem o console no Chromium.
       - run: npx playwright install --with-deps chromium
       - run: npm run provas -- --parte ${{ matrix.parte }}/${{ strategy.job-total }} --resultado "$RUNNER_TEMP/parte-${{ matrix.parte }}.json"
+        env:
+          # Duas por vez: com quatro, na máquina lenta, a prova longa passa dos 180 s sem ter falhado.
+          PROVAS_PARALELO: 2
       - uses: actions/upload-artifact@v6
         if: always()
         with:
