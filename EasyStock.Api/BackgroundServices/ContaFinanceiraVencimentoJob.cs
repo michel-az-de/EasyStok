@@ -21,8 +21,8 @@ namespace EasyStock.Api.BackgroundServices;
 /// - Marcar parcela vencida e idempotente (status muda apenas se Pendente/Parcial).
 /// - Carimbamento de notificacao via <c>NotificadaD3Em/D1Em/VencidaEm</c>
 ///   evita reprocesso no mesmo dia.
-/// - Outbox de notificacoes nao implementado nesta versao (P1) — apenas
-///   marca status. Templates ficam em todo Outbox quando ativados.
+/// - O evento do aviso só é enfileirado (ADR-0030): entra na mesma gravação do
+///   carimbo e o Worker envia depois (#4146).
 /// </summary>
 public sealed class ContaFinanceiraVencimentoJob(
     IServiceProvider serviceProvider,
@@ -33,6 +33,7 @@ public sealed class ContaFinanceiraVencimentoJob(
     private readonly bool _notificar = opcoes?.Value.EnableContaFinanceiraNotificacoes ?? false;
 
     private const long LockKeyJob = 0x4361704361725665L; // "CapCarVe"
+    private const int MaxTentativas = 3;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -70,6 +71,23 @@ public sealed class ContaFinanceiraVencimentoJob(
     /// <summary>Uma rodada do job (sem o advisory lock). Pública para os testes de integração; o loop diário a chama.</summary>
     public async Task ProcessarAsync(CancellationToken ct)
     {
+        for (var tentativa = 1; ; tentativa++)
+        {
+            try
+            {
+                await ProcessarUmaVezAsync(ct);
+                return;
+            }
+            // Uma parcela paga no meio da rodada desfaz a gravação de todas: relê e refaz em escopo novo.
+            catch (DbUpdateConcurrencyException ex) when (tentativa < MaxTentativas)
+            {
+                logger.LogWarning(ex, "ContaFinanceiraVencimentoJob: conflito de versão na tentativa {Tentativa}, refaz a rodada.", tentativa);
+            }
+        }
+    }
+
+    private async Task ProcessarUmaVezAsync(CancellationToken ct)
+    {
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
         // RLS: job cross-tenant sem JWT — a policy tenant_isolation zeraria as parcelas
@@ -81,10 +99,10 @@ public sealed class ContaFinanceiraVencimentoJob(
         var hoje = DateTime.UtcNow.Date;
 
         // Cohorts D-3 e D-1 (parcelas vencendo)
-        var d3Inicio = hoje.AddDays(2);
-        var d3Fim = hoje.AddDays(3);
-        var d1Inicio = hoje;
-        var d1Fim = hoje.AddDays(1);
+        var d3Inicio = hoje.AddDays(3);
+        var d3Fim = hoje.AddDays(4);
+        var d1Inicio = hoje.AddDays(1);
+        var d1Fim = hoje.AddDays(2);
 
         var processadasD3 = 0;
         var processadasD1 = 0;
@@ -238,7 +256,7 @@ public sealed class ContaFinanceiraVencimentoJob(
     }
 
     /// <summary>
-    /// Publica o evento. Devolve se deu certo: o chamador só carimba o dedup (<c>Notificada*Em</c>) quando sim (N1);
+    /// Enfileira o evento, gravado com o carimbo. Devolve se deu certo: o chamador só carimba o dedup (<c>Notificada*Em</c>) quando sim (N1);
     /// falha ou ausência do notificador deixam a parcela sem carimbo e a rodada seguinte tenta de novo.
     /// </summary>
     private async Task<bool> PublicarNotificacaoAsync(
@@ -251,8 +269,8 @@ public sealed class ContaFinanceiraVencimentoJob(
         if (notificador is null) return false;
         try
         {
-            await notificador.PublicarEventoAsync(
-                tipo, parcela.EmpresaId, usuarioDestinoId: null,
+            await notificador.EnfileirarEventoAsync(
+                tipo, parcela.EmpresaId,
                 payloadJson: PayloadVencimentoConta.Montar(
                     tipo, parcela.Id, parcela.ContaPagarId, parcela.Numero, parcela.Saldo, parcela.DataVencimento,
                     parcela.ContaPagar?.Descricao, variante), ct: ct);
@@ -266,7 +284,7 @@ public sealed class ContaFinanceiraVencimentoJob(
     }
 
     /// <summary>
-    /// Publica o evento. Devolve se deu certo: o chamador só carimba o dedup (<c>Notificada*Em</c>) quando sim (N1);
+    /// Enfileira o evento, gravado com o carimbo. Devolve se deu certo: o chamador só carimba o dedup (<c>Notificada*Em</c>) quando sim (N1);
     /// falha ou ausência do notificador deixam a parcela sem carimbo e a rodada seguinte tenta de novo.
     /// </summary>
     private async Task<bool> PublicarNotificacaoAsync(
@@ -279,8 +297,8 @@ public sealed class ContaFinanceiraVencimentoJob(
         if (notificador is null) return false;
         try
         {
-            await notificador.PublicarEventoAsync(
-                tipo, parcela.EmpresaId, usuarioDestinoId: null,
+            await notificador.EnfileirarEventoAsync(
+                tipo, parcela.EmpresaId,
                 payloadJson: PayloadVencimentoConta.Montar(
                     tipo, parcela.Id, parcela.ContaReceberId, parcela.Numero, parcela.Saldo, parcela.DataVencimento,
                     parcela.ContaReceber?.Descricao, variante), ct: ct);
