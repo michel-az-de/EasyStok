@@ -60,7 +60,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     {
         // Antes de construir: o ResolvedorCanal indexa os adaptadores pelo Canal no construtor.
         _canalWhatsApp.Canal.Returns(CanalConversa.WhatsApp);
-        _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem, IdentificacaoCliente?)>();
+        _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem, IdentificacaoCliente?, bool)>();
         _unitOfWork.SetupExecuteInTransactionSemRetry<Mensagem?>();
         _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem)?>();
 
@@ -993,9 +993,13 @@ public class ProcessarEventoWhatsAppUseCaseTests
         _conversaRepository.DevolverAberta(aberta);
         _consentimentoRepository.ListarDoClienteAsync(_empresaId, clienteId, Arg.Any<CancellationToken>())
             .Returns(new List<ConsentimentoContato>());
+        bool? saiuNoCommitDaEntrada = null;
+        _unitOfWork.When(u => u.CommitAsync()).Do(_ => saiuNoCommitDaEntrada ??=
+            _consentimentoRepository.ReceivedCalls().Any(c => c.GetMethodInfo().Name == nameof(IConsentimentoContatoRepository.AddAsync)));
 
         await _useCase.ExecuteAsync(PayloadTexto("wamid.sair", "Sair"));
 
+        saiuNoCommitDaEntrada.Should().BeTrue("gravada depois, a saída se perde numa falha: a reentrega pula a mensagem já gravada (#4146)");
         await _consentimentoRepository.Received(1).AddAsync(
             Arg.Is<ConsentimentoContato>(c => c.Canal == CanalConversa.WhatsApp
                 && c.Finalidade == FinalidadeContato.Marketing && c.Situacao == SituacaoConsentimento.Revogado),

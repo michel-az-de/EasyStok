@@ -294,7 +294,7 @@ public class WebhookWppConnectSemEfeitoTests
     {
         _recebidos.TryRegistrarAsync(default!, default!, default!, default)
             .ReturnsForAnyArgs(c => WebhookRecebido.Criar(c.ArgAt<string>(0), c.ArgAt<string>(1), c.ArgAt<string>(2)));
-        _unitOfWork.ExecuteInTransactionSemRetryAsync<(Conversa, Mensagem, IdentificacaoCliente?)>(default!, default)
+        _unitOfWork.ExecuteInTransactionSemRetryAsync<(Conversa, Mensagem, IdentificacaoCliente?, bool)>(default!, default)
             .ThrowsAsyncForAnyArgs(new RegraDeDominioVioladaException("contato inválido"));
 
         (await _useCase.ExecuteAsync(Mensagem("onmessage", $"{Telefone}@c.us", 1793000100))).Should().BeTrue();

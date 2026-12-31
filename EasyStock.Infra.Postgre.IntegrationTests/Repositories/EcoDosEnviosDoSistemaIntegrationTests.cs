@@ -397,14 +397,12 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
     {
         var c = await SemearAsync();
         var wamids = new List<string>();
-        var consentimentos = Substitute.For<IConsentimentoContatoRepository>();
-        consentimentos.ListarDoClienteAsync(c.Empresa, c.ClienteId, Arg.Any<CancellationToken>()).Returns(new List<ConsentimentoContato>());
         await using var db = Contexto(c.Empresa);
         var conversa = await db.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId);
-        var optOut = new OptOutPorPalavra(consentimentos, new ConversaRepository(db), new ResolvedorCanal([CanalComEco(c, wamids)]),
+        var optOut = new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), new ConversaRepository(db), new ResolvedorCanal([CanalComEco(c, wamids)]),
             db, NullLogger<OptOutPorPalavra>.Instance);
 
-        (await optOut.TentarAsync(c.Empresa, conversa, "SAIR", DateTime.UtcNow)).Should().BeTrue();
+        await optOut.ConfirmarAsync(c.Empresa, conversa, DateTime.UtcNow);
 
         var linha = (await LinhasAsync(c)).Should().ContainSingle().Subject;
         linha.ExternoId.Should().Be(wamids.Single());
@@ -420,14 +418,12 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         var wamids = new List<string>();
         var novas = new List<Guid>();
         var eventos = Substitute.For<IOperacaoEventPublisher>();
-        var consentimentos = Substitute.For<IConsentimentoContatoRepository>();
-        consentimentos.ListarDoClienteAsync(c.Empresa, c.ClienteId, Arg.Any<CancellationToken>()).Returns(new List<ConsentimentoContato>());
         await using var db = Contexto(c.Empresa);
         var conversa = await db.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId);
-        var optOut = new OptOutPorPalavra(consentimentos, new ConversaRepository(db),
+        var optOut = new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), new ConversaRepository(db),
             new ResolvedorCanal([CanalComEcosNaConversaNova(c, wamids, novas)]), db, NullLogger<OptOutPorPalavra>.Instance, eventos);
 
-        (await optOut.TentarAsync(c.Empresa, conversa, "SAIR", DateTime.UtcNow)).Should().BeTrue();
+        await optOut.ConfirmarAsync(c.Empresa, conversa, DateTime.UtcNow);
 
         (await LinhasAsync(c)).Should().ContainSingle(l => l.ExternoId == wamids.Single());
         (await EstaAbertaAsync(c, novas.Single())).Should().BeFalse("conversa vazia não fica aberta na lista");
