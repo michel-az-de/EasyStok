@@ -2,7 +2,7 @@
 // do KDS (S19, com endereço e aprovação da S12/S14) e viagens da S44. Nada de
 // rede aqui; quem busca é `infra/api/entregasApi.js`.
 import { faixaDeHorarios, minutosDoDia } from './entrega'
-import { dataIsoNoFuso, horaCurta, lerReais, moeda, soDigitos, textoDosCentavos } from './formato'
+import { dataIsoNoFuso, decimalBr, horaCurta, lerReais, moeda, soDigitos, textoDosCentavos } from './formato'
 import { normalizarBusca } from './respostas'
 
 // Status que a gaveta pede ao KDS: aprovação manual, pronto e em rota.
@@ -235,7 +235,6 @@ export function avisoDeSobreposicao(f, zonas, propria = null) {
 // centavos. O endereço da cozinha não volta da API (só a coordenada fica gravada): em branco no
 // formulário quer dizer "manter a cozinha atual".
 const FAIXA_VAZIA = { ateKm: '', valor: '' }
-const decimalBr = (n) => String(n).replace('.', ',')
 const emMetros = (km) => Math.round(numero(km) * 1000)
 const emCentavos = (valor) => lerReais(valor)
 const preenchido = (v) => String(v ?? '').trim() !== ''
