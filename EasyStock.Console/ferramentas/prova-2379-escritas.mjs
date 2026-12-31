@@ -133,9 +133,9 @@ function cenario(falhaDoPost) {
   const acoes = criarAcoesComandaApi({}, { despachar: (a) => despachados.push(a), estadoRef: { current: { conversas: [{ id: 'conversa', pedido }] } } })
   return { acoes, chamadas, despachados }
 }
-// Timeout do POST real (keepalive) não confirma nem gera retry automático. A leitura mostra
-// o saldo do servidor; se a pessoa repetir explicitamente a mesma intenção, a chave é mantida.
-await confere('recebimento keepalive: timeout, GET do saldo e retry explícito conservam a mesma Idempotency-Key', async () => {
+// Timeout do POST real (keepalive) não confirma: sai um reenvio só, com a mesma chave (#4136). Sem resposta de novo, a leitura
+// mostra o saldo do servidor; se a pessoa repetir explicitamente a mesma intenção, a chave é mantida.
+await confere('recebimento keepalive: timeout, reenvio, GET do saldo e retry explícito conservam a mesma Idempotency-Key', async () => {
   const original = AbortSignal.timeout
   const prazos = [], chamadas = [], despachados = []
   const inicial = { ...dados, totalPago: 0, pagamentos: [], cobranca: { ...dados.cobranca, status: 'Pendente', valorPago: 0, pagaEm: null } }
@@ -150,19 +150,20 @@ await confere('recebimento keepalive: timeout, GET do saldo e retry explícito c
     chamadas.push({ url, metodo: o.method ?? 'GET', keepalive: o.keepalive, chave: o.headers?.['Idempotency-Key'], corpo: o.body })
     if ((o.method ?? 'GET') === 'GET') return Promise.resolve(new Response(JSON.stringify({ data: dados })))
     postagens++
-    if (postagens > 1) return Promise.resolve(new Response(JSON.stringify({ data: {} })))
+    if (postagens > 2) return Promise.resolve(new Response(JSON.stringify({ data: {} })))
     return new Promise((_, rejeitar) => o.signal.addEventListener('abort', () => rejeitar(new DOMException('ACK perdido', 'TimeoutError')), { once: true }))
   }
   try {
     const resultado = await Promise.race([
       acoes.confirmarPagamento('conversa', 25, 'dinheiro'),
-      new Promise((_, rejeitar) => { protecao = setTimeout(() => rejeitar(new Error('Recebimento permaneceu pendurado')), 500) }),
+      new Promise((_, rejeitar) => { protecao = setTimeout(() => rejeitar(new Error('Recebimento permaneceu pendurado')), 5000) }),
     ])
     assert.match(resultado.erro, /Não foi possível confirmar.*Conferindo o pedido/)
-    assert.deepEqual(chamadas.map(c => c.metodo), ['POST', 'GET'], 'só uma escrita e a reconciliação')
+    assert.deepEqual(chamadas.map(c => c.metodo), ['POST', 'POST', 'GET'], 'a escrita, um reenvio dela (#4136) e a reconciliação')
+    assert.deepEqual([chamadas[1].chave, chamadas[1].corpo], [chamadas[0].chave, chamadas[0].corpo], 'o reenvio é a mesma escrita')
     assert.equal(chamadas[0].keepalive, true)
     assert.ok(chamadas[0].chave)
-    assert.deepEqual(prazos, [30000, 20000])
+    assert.deepEqual(prazos, [30000, 10000, 20000])
     const confirmado = estadoRef.current.conversas[0].pedido
     assert.equal(confirmado.totalPagoApi, 25)
     assert.equal(confirmado.totalApi - confirmado.totalPagoApi, 0, 'saldo confirmado antes de repetir')
@@ -170,10 +171,10 @@ await confere('recebimento keepalive: timeout, GET do saldo e retry explícito c
     assert.ok(despachados.some(a => /veja o saldo antes de tentar de novo/.test(a.mensagem ?? '')))
     const repeticao = await acoes.confirmarPagamento('conversa', 25, 'dinheiro')
     assert.ok(!repeticao?.erro)
-    assert.deepEqual(chamadas.map(c => c.metodo), ['POST', 'GET', 'POST', 'GET'])
-    assert.equal(chamadas[2].keepalive, true)
-    assert.equal(chamadas[2].chave, chamadas[0].chave, 'retry explícito mantém a intenção após timeout')
-    assert.equal(chamadas[2].corpo, chamadas[0].corpo)
+    assert.deepEqual(chamadas.map(c => c.metodo), ['POST', 'POST', 'GET', 'POST', 'GET'])
+    assert.equal(chamadas[3].keepalive, true)
+    assert.equal(chamadas[3].chave, chamadas[0].chave, 'retry explícito mantém a intenção após timeout')
+    assert.equal(chamadas[3].corpo, chamadas[0].corpo)
     assert.equal(estadoRef.current.conversas[0].pedido.pagamentosApi.length, 1)
     assert.equal(estadoRef.current.conversas[0].pedido.totalPagoApi, 25)
   } finally { clearTimeout(protecao); AbortSignal.timeout = original }

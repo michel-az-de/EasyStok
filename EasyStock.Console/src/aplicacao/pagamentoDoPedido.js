@@ -11,7 +11,7 @@ import { criarChaveDeEnvio } from './chaveDeEnvio'
 // #4133: `iguaisAntes` é quantos pagamentos iguais o pedido já tinha. Repetir o que não entrou reusa a chave; outro
 // recebimento igual, depois de um que entrou, leva chave nova, senão voltaria a resposta guardada do primeiro.
 export const SEM_CONFIRMACAO_DO_PAGAMENTO = 'Não foi possível confirmar o registro do pagamento. Conferindo o pedido; veja o saldo antes de tentar de novo.'
-export const semConfirmacaoDaRede = (erro) => !erro?.status || erro.status >= 500
+export const envioSemConfirmacao = (erro) => !erro?.status || erro.status >= 500 || erro.codigo === 'IDEMPOTENCY_IN_FLIGHT'
 
 export function criarRegistroDePagamento({ registrar = registrarPagamentoManual, trocarForma = trocarFormaPagamento, chaves = criarChaveDeEnvio() } = {}) {
   return function registrarPagamentoDoPedido({ pedidoId, pedido, valor, metodo, iguaisAntes }) {
@@ -23,7 +23,7 @@ export function criarRegistroDePagamento({ registrar = registrarPagamentoManual,
       .then(
         () => { chaves.confirmar(chave); return { ok: true } },
         (erro) => {
-          const semConfirmacao = semConfirmacaoDaRede(erro) || erro.codigo === 'IDEMPOTENCY_IN_FLIGHT'
+          const semConfirmacao = envioSemConfirmacao(erro)
           const mensagem = erro?.codigo === 'pedido_ja_pago' ? erro.message
             : semConfirmacao ? SEM_CONFIRMACAO_DO_PAGAMENTO
               : `Pagamento não registrado: ${erro?.message ?? 'tente de novo.'}`

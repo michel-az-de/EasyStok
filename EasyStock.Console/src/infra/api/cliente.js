@@ -122,6 +122,7 @@ const comoJson = (texto) => {
 // `texto`: página pronta fora do envelope (canhoto HTML da S20); devolve o corpo cru.
 // `arquivo`: binário fora do envelope (mídia da conversa, #1287); devolve o Blob.
 // `chave` (#1491): Idempotency-Key das rotas que criam algo caro de duplicar (produção, pedido).
+// `aoRepetir` (#4136): chamado quando a API devolve a resposta guardada da `chave`; nada foi gravado agora.
 // #1565: leitura sem prazo ficava pendurada em rede ruim; a polling de 5 s parava calada e as de intervalo
 // fixo empilhavam requisição. Arquivo (mídia, PDF) pode demorar e fica sem prazo.
 // #2379: a escrita também tem prazo (`prazo.js`) e a mensagem pede para conferir antes de repetir.
@@ -138,7 +139,7 @@ export async function lerDaLoja(caminho, opcoes = {}) {
 }
 
 export async function chamarApi(caminho, {
-  metodo = 'GET', corpo, formulario, autenticado = true, texto = false, arquivo = false, chave = null, sinal, envelope = false, prazoComCancelamento = false, identidadeEsperada = null, keepalive = false, repetida = false, prazoMs = null,
+  metodo = 'GET', corpo, formulario, autenticado = true, texto = false, arquivo = false, chave = null, sinal, envelope = false, prazoComCancelamento = false, identidadeEsperada = null, keepalive = false, repetida = false, prazoMs = null, aoRepetir = null,
 } = {}) {
   const sessao = autenticado ? await garantirSessao() : null
   // Uma operação em etapas pertence à conta que a iniciou, mesmo durante a renovação do token.
@@ -179,7 +180,10 @@ export async function chamarApi(caminho, {
   }
   if (resposta.ok && texto) return bruto
   const json = comoJson(bruto)
-  if (resposta.ok) return envelope ? json : json?.data ?? null
+  if (resposta.ok) {
+    if (aoRepetir && resposta.headers.get('X-Idempotent-Replay') === 'true') aoRepetir()
+    return envelope ? json : json?.data ?? null
+  }
 
   if (resposta.status === 401 && autenticado && metodo === 'GET' && !repetida && sessao?.persistente && !temSessaoNativa()) {
     // Leitura rejeitada com refresh válido (relógio atrasado, token revogado cedo): renova uma vez e repete

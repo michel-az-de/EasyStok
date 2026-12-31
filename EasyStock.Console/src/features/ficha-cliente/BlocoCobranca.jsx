@@ -28,6 +28,7 @@ import { EscolhaDeMeio } from './EscolhaDeMeio'
 import { RelogioPix } from './RelogioPix'
 import { cobrancaRepeteExtrato, perguntaDaBaixa } from './apresentacaoDaFicha'
 import { ConferirPagamento } from './ConferirPagamento'
+import { estaNaFrente } from '../../componentes/Modal'
 import css from './ficha.module.css'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -143,6 +144,9 @@ export function CampoComoRecebeu({ formas, value, onChange, disabled = false }) 
 //
 // #1586: `aoConfirmar` devolve `{ erro }` na recusa. O erro aparece aqui, com o valor e o
 // método digitados; quem abriu o formulário só o fecha no sucesso.
+//
+// #4136: com o valor e o método vai a pergunta `naFrente`, respondida quando o resultado chega: este formulário ainda está na
+// frente da pessoa? Fechado, trocado ou coberto por outra janela com o envio no ar, o resultado não conta como visto.
 export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar, aoAprovar = null }) {
   // Nasce preenchida com o total cobrado, em centavos por dentro. #2005 (console-04): digitada em reais, como o
   // caixa ("100" é R$ 100,00); a máscara de centavos fazia o mesmo "100" valer R$ 1,00.
@@ -151,6 +155,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
   const [metodo, setMetodo] = useState(() => metodoDaCobranca(pedido?.cobranca))
   const [enviando, setEnviando] = useState(false)
   const [recusa, setRecusa] = useState(null)
+  const formulario = useRef(null)
   const formas = useMetodosPagamento()
   const valido = centavos > 0 && !excedeu && metodoDaBaixaValido(formas, metodo)
 
@@ -177,7 +182,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
     setEnviando(true)
     setRecusa(null)
     try {
-      const resultado = await aoConfirmar(centavos / 100, metodo)
+      const resultado = await aoConfirmar(centavos / 100, metodo, () => estaNaFrente(formulario.current))
       if (resultado?.erro) setRecusa(resultado.erro)
     } catch (erro) {
       setRecusa(erro.message || 'Não foi possível registrar o pagamento. Tente de novo.')
@@ -193,7 +198,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
     <form className={css.baixaDivergente} onKeyDown={teclaDaBaixa} onSubmit={(evento) => {
       evento.preventDefault()
       return valido && !enviando ? registrar() : undefined
-    }}>
+    }} ref={formulario}>
       {/* #2232 (F6): tocar em "Marcar pago" abre a pergunta com o valor que vai ser lançado. */}
       <p className={css.perguntaDaBaixa}>{perguntaDaBaixa(centavos / 100, { sinal: aguardaSinalManual(pedido) })}</p>
       {baixaCancelaCobrancaOnline(pedido) && (
@@ -294,9 +299,26 @@ function AlterarForma({ cobranca, nomeCliente, fonteApi = false, aoAlterar }) {
 // anel do Pix); maquininha e vale não têm link nenhum para emitir — o
 // Mercado Pago só aceita VR/VA na maquininha (estudo, decisão 18, seção
 // 3.2) — e a cobrança vira só um registro de "vai cobrar na entrega".
-export function BlocoCobranca({
+//
+// #4136: o aviso do pagamento que entrou fica acima do bloco, que troca de desenho conforme a cobrança; a faixa da página
+// não serve aqui, porque a janela Pagamento a cobre.
+export function BlocoCobranca(props) {
+  const [aviso, setAviso] = useState(null)
+  return (
+    <>
+      {aviso && (
+        <div className={css.avisoDiferenca} role="alert">
+          <p className={css.corpoBloco}><Icone nome="alerta" /> {aviso}</p>
+        </div>
+      )}
+      <Cobranca {...props} aoAvisar={setAviso} />
+    </>
+  )
+}
+
+function Cobranca({
   pedido, agora, editavel, nomeCliente, conversaId, aoGerar, aoReenviar, aoMarcarComprovante,
-  aoAceitarDivergencia, aoAbrirCardapio, aoCancelarPedido, aoEncerrarAtendimento, aoAlterarMeio,
+  aoAceitarDivergencia, aoAbrirCardapio, aoCancelarPedido, aoEncerrarAtendimento, aoAlterarMeio, aoAvisar,
 }) {
   const { cardapio } = useCatalogo()
   const { fidelidade, fonteApi } = useAtendimento()
@@ -454,10 +476,10 @@ export function BlocoCobranca({
             pedido={pedido}
             aoAprovar={aprovarPedido ? () => aprovarPedido(conversaId) : null}
             aoCancelar={() => setRecebendo(false)}
-            aoConfirmar={async (valor, metodo) => {
+            aoConfirmar={async (valor, metodo, naFrente) => {
               // #1586: a baixa só fecha no sucesso; a recusa volta para o formulário.
-              const resultado = await confirmarPagamento(conversaId, valor, metodo)
-              if (!resultado?.erro) setRecebendo(false)
+              const resultado = await confirmarPagamento(conversaId, valor, metodo, naFrente)
+              if (!resultado?.erro) { setRecebendo(false); aoAvisar(resultado?.aviso ?? null) }
               return resultado
             }} />
         )}

@@ -8,10 +8,12 @@ import { lerSessao } from '../../infra/api/sessao'
 import { mudarStatusKds } from '../../infra/api/kdsApi'
 import { aprovarPedido as aprovarPedidoApi } from '../../infra/api/entregasApi'
 import { MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, baixaEsperaAprovacao, situacaoDaCobranca } from '../../dominio/cobranca'
-import { pedeConfirmacaoDoSaldo, ultimoPagamentoApi } from '../../dominio/pagamento'
+import { moeda } from '../../dominio/formato'
+import { pedeConfirmacaoDoSaldo, saldoApi, ultimoPagamentoApi } from '../../dominio/pagamento'
+import { apresentacaoDoNome, nomeDaConversa } from '../../dominio/nomeDoContato'
 import { motivoDoPedidoNaoCriado, pedidoEncerrado } from '../../dominio/pedido'
-import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido } from '../../dominio/pedidosCadastro'
-import { criarRegistroDePagamento } from '../pagamentoDoPedido'
+import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido, rotuloDoMetodo } from '../../dominio/pedidosCadastro'
+import { esquecerOsQueEntraram, guardarRecado, pagamentoNoAr, proximoRecado, registrarPagamentoDaConversa, segurarConversa } from '../pagamentoDaConversa'
 import { SO_NO_EASYSTOK, textoNaoLigado } from './naoLigadas'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -49,10 +51,14 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   const avisar = (mensagem) => despachar({ tipo: acao.AVISO_API, mensagem })
   // #1474: o aviso de uma tentativa que falhou some quando a ação seguinte dá certo.
   const limparAviso = () => despachar({ tipo: acao.FECHAR_AVISO_API })
-  const pedidoDe = (id) => estadoRef.current.conversas.find((c) => c.id === id)?.pedido ?? null
+  const conversaDe = (id) => estadoRef.current.conversas.find((c) => c.id === id)
+  // #4136: a faixa segue na tela ao trocar de conversa; o aviso do pagamento diz de quem é.
+  const nomeDe = (id) => {
+    const conversa = conversaDe(id)
+    return apresentacaoDoNome(nomeDaConversa(conversa), { comanda: conversa?.numeroComanda }).titulo
+  }
+  const pedidoDe = (id) => conversaDe(id)?.pedido ?? null
   const pedidoCriado = (id) => pedidoDe(id)?.pedidoId ?? null
-  // Pagamento parcial repetido depois de "sem conexão" não pode entrar duas vezes: a chave vive no registro.
-  const registrarPagamentoDoPedido = criarRegistroDePagamento()
 
   // O meio escolhido na tela vai junto: a API devolve a forma, não o meio (F07, item 5).
   // #1683: o POST diz se o resumo saiu ao cliente; a leitura do pedido não diz. A marca fica
@@ -76,11 +82,12 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   // #1510: só a MESMA ação herda a promessa; outra ação com a primeira em voo avisa e não
   // roda (antes recebia a promessa da primeira e sumia sem aviso).
   const AGUARDE = 'Aguarde a ação anterior terminar e tente de novo.'
+  const esperarAVez = () => { avisar(AGUARDE); return Promise.resolve({ erro: AGUARDE }) }
   const emVoo = new Map()
   const umaPorConversa = (id, nome, fazer) => {
     const atual = emVoo.get(id)
     if (atual?.nome === nome) return atual.promessa
-    if (atual) { avisar(AGUARDE); return Promise.resolve({ erro: AGUARDE }) }
+    if (atual) return esperarAVez()
     const promessa = fazer()
     // Recusa decidida na hora (`{ erro }`) não tem o que esperar: não segura a conversa.
     if (!promessa?.finally) return promessa
@@ -275,11 +282,39 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     return undefined
   }
 
+  // #4136: o pagamento está registrado. O formulário fecha, porque outro Enter cobraria de novo, e o que o pedido na tela não
+  // mostra vira aviso, na faixa e na janela Pagamento, que a cobre. A chave só é esquecida (`visto`) aqui, com quem enviou
+  // ainda na frente: antes de a pessoa ver que ele entrou, ou ouvir que já estava lá, repetir não pode cobrar em dobro. Ou com
+  // o pedido quitado: não há o que repetir e, desfeito depois, a chave velha responderia "já registrado" sem nada no caixa.
+  const contarQueEntrou = async ({ id, pedidoId, valor, metodo, naFrente, jaRegistrado, visto, lembrar }) => {
+    limparAviso()
+    const atual = await recarregar(id).catch(() => null)
+    const viu = naFrente()
+    const aoVer = atual || jaRegistrado ? visto : undefined
+    const quitado = atual && saldoApi(atual) === 0 // não sobra outro para registrar
+    if (viu || quitado) aoVer?.()
+    const frase = (complemento) => `${nomeDe(id)}: o pagamento de ${moeda(valor)} (${rotuloDoMetodo(metodo)}) `
+      + (jaRegistrado ? 'enviado antes já tinha sido registrado' : 'foi registrado') + complemento
+    const outro = frase('. Se este é outro, registre de novo.')
+    const noAnterior = atual && atual.pedidoId !== pedidoId
+    const aviso = noAnterior ? frase(' no pedido anterior.')
+      : jaRegistrado ? !quitado && outro
+        : !atual && frase('. Se o saldo não mudou na tela, espere atualizar antes de registrar outro.')
+    if (!aviso) {
+      // O saldo já mostra. Quem fechou o formulário para corrigir o valor ou a forma ouve antes de registrar o mesmo dinheiro.
+      if (!viu) lembrar(outro)
+      return { ok: true }
+    }
+    avisar(aviso)
+    return { ok: true, aviso, aoVer }
+  }
+
   // #1474: com o link do Mercado Pago pendente o EasyStok recusa a baixa à mão (pedido ainda
   // pré-operacional). Primeiro a forma vira "na entrega" (cancela o link, o pedido entra na
   // fila), depois o recebido é registrado. A tela já avisou a dona antes de confirmar.
   // #1586: a recusa volta como `{ erro }`; o formulário só fecha no sucesso, com valor e método.
-  const receber = (id, valor, metodo) => {
+  // #4136: `naFrente` diz, quando o resultado chega, se o formulário que enviou continua na frente da pessoa.
+  const receber = (id, valor, metodo, naFrente = () => true) => {
     const pedidoId = pedidoCriado(id)
     if (!pedidoId) return soNoEasyStok('Receber pagamento')(id)
     const recusado = recusaPorStatusDesconhecido(id)
@@ -293,23 +328,34 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       avisar(MOTIVO_BAIXA_SEM_APROVACAO)
       return Promise.resolve({ erro: MOTIVO_BAIXA_SEM_APROVACAO })
     }
-    return umaPorConversa(id, 'receber', () => registrarPagamentoDoPedido({ pedidoId, pedido, valor, metodo })
+    // #4136: um pagamento por vez, nem que a tela tenha sido refeita com ele no ar. Com o formulário fechado e reaberto pode ser
+    // outro dinheiro, então nem o igual herda a promessa: espera a vez.
+    if (pagamentoNoAr(id)) return esperarAVez()
+    // O resultado que chegou com o formulário fechado no máximo ficou na faixa, que a próxima ação apaga: é dito antes de sair outro.
+    const recado = proximoRecado(id, { pedidoId, valor, metodo })
+    if (recado) return Promise.resolve({ erro: `Este ainda não foi registrado. ${recado}` })
+    const dequem = `${nomeDe(id)}, ${moeda(valor)} (${rotuloDoMetodo(metodo)}). `
+    const recusar = (erro) => { avisar(dequem + erro); return { erro } }
+    return umaPorConversa(id, 'receber', () => segurarConversa(id, registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo })
       .then((resultado) => {
-        if (resultado.ok) {
-          limparAviso()
-          return recarregar(id).catch(() => avisar('Pagamento registrado. Atualizando a tela…'))
-        }
+        if (resultado.ok) return contarQueEntrou({ id, pedidoId, valor, metodo, naFrente, ...resultado })
         const { erro: naoRegistrado, semConfirmacao: semRede, linkCancelado } = resultado
-        if (!linkCancelado && semRede) { avisar(naoRegistrado); return conferir(id).then(() => ({ erro: naoRegistrado })) }
-        const recusar = (mensagem) => { avisar(mensagem); return { erro: mensagem } }
-        if (!linkCancelado) return recusar(naoRegistrado)
+        if (!linkCancelado) {
+          const recusa = recusar(naoRegistrado)
+          return semRede ? conferir(id).then(() => recusa) : recusa
+        }
         // O link pode já ter sido cancelado: a tela mostra o pedido como o EasyStok ficou. Sem
         // o `requerAprovacao` no pedido da conversa, só depois da troca se sabe que ele passou
         // a esperar aprovação; o aviso diz o próximo passo em vez do erro cru.
         return recarregar(id)
           .then((atual) => recusar(aguardaAprovacao(atual) ? LINK_CANCELADO_ESPERA_APROVACAO : naoRegistrado))
           .catch(() => recusar(naoRegistrado))
-      }))
+      })
+      .then((resultado) => {
+        const texto = resultado.erro ? dequem + resultado.erro : resultado.aviso
+        if (texto && !naFrente()) guardarRecado(id, { texto, visto: resultado.aoVer })
+        return resultado
+      })))
   }
 
   // #1474 (R1): a esteira da Ficha anda pelo mesmo PATCH da Cozinha (máquina de estados da
@@ -342,11 +388,12 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     ))
   }
   const desfazer = (id, motivo) => {
-    if (!pedidoCriado(id)) return soNoEasyStok('Desfazer pagamento')(id)
+    const pedidoId = pedidoCriado(id)
+    if (!pedidoId) return soNoEasyStok('Desfazer pagamento')(id)
     const pagamentoId = ultimoPagamentoApi(pedidoDe(id))?.pagamentoId ?? null
     // #1586: como na baixa, a recusa volta como `{ erro }` e o motivo digitado fica na tela.
-    return umaPorConversa(id, 'desfazer', () => desfazerPagamentoManual(pedidoCriado(id), motivo, pagamentoId).then(
-      () => { limparAviso(); return recarregar(id).catch(() => avisar('Pagamento desfeito. Atualizando a tela…')) },
+    return umaPorConversa(id, 'desfazer', () => desfazerPagamentoManual(pedidoId, motivo, pagamentoId).then(
+      () => { esquecerOsQueEntraram(pedidoId); limparAviso(); return recarregar(id).catch(() => avisar('Pagamento desfeito. Atualizando a tela…')) },
       (erro) => {
         if (semConfirmacao(erro)) {
           const mensagem = 'Não foi possível confirmar se o pagamento foi desfeito. Conferindo o pedido.'

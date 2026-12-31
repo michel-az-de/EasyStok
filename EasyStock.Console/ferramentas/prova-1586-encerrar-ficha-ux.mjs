@@ -634,7 +634,7 @@ await confere('D  "Marcar pago" só fecha o formulário no sucesso e devolve a r
 await confere('D  formulário da baixa mostra a recusa e guarda valor e método', async () => {
   let devolver = { erro: 'Pagamento não registrado: Falha ao gravar' }
   const idas = []
-  const tela = new Tela(BaixaAMao, { valorCobrado: 50, pedido: pedidoComLink(), aoCancelar: nada, aoConfirmar: async (...args) => { idas.push(args); return devolver } })
+  const tela = new Tela(BaixaAMao, { valorCobrado: 50, pedido: pedidoComLink(), aoCancelar: nada, aoConfirmar: async (valor, metodo) => { idas.push([valor, metodo]); return devolver } })
   // #1683: a baixa é formulário (Enter registra); o botão é o envio dele.
   const enviar = () => nos(tela.arvore).find((n) => n.type === 'form').props.onSubmit({ preventDefault: nada })
   assert.equal(botao(tela, 'Marcar pago').props.tipo, 'submit')

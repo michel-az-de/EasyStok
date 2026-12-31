@@ -95,10 +95,13 @@ let testes = 0
 {
   const raiz = new URL('../src/', import.meta.url)
   const ler = (caminho) => readFileSync(new URL(caminho, raiz), 'utf8')
+  // #4136: a conversa passa por `pagamentoDaConversa.js`, que guarda a chave do envio sem resposta e usa a mesma função.
+  for (const arquivo of ['aplicacao/pagamentoDaConversa.js', 'aplicacao/pedidosCadastro.js']) {
+    assert.match(ler(arquivo), /criarRegistroDePagamento\(/, `${arquivo} usa a função compartilhada`)
+  }
+  assert.match(ler('aplicacao/api/comanda.js'), /registrarPagamentoDaConversa\(/, 'a conversa usa o registro dela')
   for (const arquivo of ['aplicacao/api/comanda.js', 'aplicacao/pedidosCadastro.js']) {
-    const fonte = ler(arquivo)
-    assert.match(fonte, /criarRegistroDePagamento\(/, `${arquivo} usa a função compartilhada`)
-    assert.doesNotMatch(fonte, /registrarPagamentoManual\(/, `${arquivo} não chama o POST de pagamento por fora`)
+    assert.doesNotMatch(ler(arquivo), /registrarPagamentoManual\(/, `${arquivo} não chama o POST de pagamento por fora`)
   }
   testes++
 }

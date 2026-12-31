@@ -73,23 +73,22 @@ export function FaixaApi() {
   const soNaJanela = Boolean(janelaDoPedido && sincronizacao?.aviso?.startsWith(FICHA_NAO_CARREGOU))
   const avisoDeAcao = (soNaJanela ? null : sincronizacao?.aviso) ?? null
   const avisoFixo = sincronizacao?.avisoFixo && sincronizacao.avisoFixo !== dispensado ? sincronizacao.avisoFixo : null
-  const aviso = !carregando && !falhou ? avisoDeAcao ?? avisoFixo : null
+  // #4136: com a leitura falhando, o aviso de ação sai junto: é o único lugar em que o "Marcar pago" da Ficha conta o que houve.
+  const aviso = carregando ? null : avisoDeAcao ?? (falhou ? null : avisoFixo)
   if (!falhou && !aviso && !integracaoParada && !vencimento) return null
-  const texto = falhou
-    ? `Conversas sem atualização: ${sincronizacao.mensagem || 'a consulta não foi concluída.'} Tento de novo em instantes.`
-    : aviso
   return (
     <output data-faixa-api data-aviso-fechavel={aviso ? '' : undefined} className={`${css.faixa} ${falhou ? css.falha : aviso ? css.aviso : ''}`}>
-      {(falhou || aviso) && <span className={css.texto}>
-        {texto}
-        {aviso && (
-          <button type="button" className={css.sair} onClick={(evento) => {
-            // O aviso some e o foco iria ao body: devolve ao conteúdo, como o Dispensar das notificações.
-            evento.currentTarget.closest('[tabindex="-1"]')?.focus()
-            if (!avisoDeAcao) { gravarDispensaDaLoja(empresa, aviso); definirDispensado(aviso) }
-            fecharAvisoApi({ fixo: !avisoDeAcao })
-          }}>Fechar aviso</button>
-        )}
+      {falhou && <span className={css.texto}>
+        {`Conversas sem atualização: ${sincronizacao.mensagem || 'a consulta não foi concluída.'} Tento de novo em instantes.`}
+      </span>}
+      {aviso && <span className={css.texto}>
+        {aviso}
+        <button type="button" className={css.sair} onClick={(evento) => {
+          // O aviso some e o foco iria ao body: devolve ao conteúdo, como o Dispensar das notificações.
+          evento.currentTarget.closest('[tabindex="-1"]')?.focus()
+          if (!avisoDeAcao) { gravarDispensaDaLoja(empresa, aviso); definirDispensado(aviso) }
+          fecharAvisoApi({ fixo: !avisoDeAcao })
+        }}>Fechar aviso</button>
       </span>}
       {integracaoParada && <span className={css.texto}>{integracaoParada} <a className={css.link} href={hashDoModulo('configuracoes', 'integracoes')}>Ver integrações</a></span>}
       <span className={css.quem}>
