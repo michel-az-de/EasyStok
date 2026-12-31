@@ -54,9 +54,11 @@ public sealed record FechamentoCaixaResult(
     /// <summary>
     /// #2507: a sessão fechada tinha lançamentos em dias intermediários que não entraram neste fechamento (o mesmo
     /// caso do aviso gravado em <see cref="Observacoes"/>). É o sinal que a tela usa para avisar; o texto é só para
-    /// leitura. Só vem verdadeiro no fechamento que acabou de ser gravado; a releitura idempotente devolve falso.
+    /// leitura.
     /// </summary>
-    bool LancamentosForaDoFechamento = false
+    bool LancamentosForaDoFechamento = false,
+    /// <summary>#4146: só na resposta de fechar. O caixa já estava fechado quando o pedido chegou, e nada foi gravado.</summary>
+    bool JaEstavaFechado = false
 );
 
 /// <summary>

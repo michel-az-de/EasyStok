@@ -10,7 +10,7 @@ using System.Text.Json.Serialization;
 namespace EasyStock.Infra.Postgre.Repositories;
 
 /// <summary>Consultas de analytics para receita, margem e vendas por canal.</summary>
-internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDistributedCache? cache = null)
+internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDistributedCache? cache = null, TimeProvider? relogio = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -38,6 +38,8 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
     private static readonly TimeSpan MargemTtl = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan CanalTtl = TimeSpan.FromMinutes(10);
 
+    private DateTime Agora => (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+
     public async Task<IReadOnlyList<ReceitaPorPeriodo>> GetReceitaPorPeriodoAsync(Guid empresaId, int meses = 12, Guid? lojaId = null)
     {
         var cacheKey = $"analytics:receita:{empresaId}:{meses}:{lojaId}";
@@ -46,7 +48,7 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
 
         // #3792: a regra unica do faturamento. O mes e o de Brasilia: agrupar por Year/Month em UTC jogava a venda das
         // 22h as 23h59 no mes seguinte, na virada. #3809: a janela comeca no dia 1, para o mes mais antigo sair inteiro.
-        var agora = DateTime.UtcNow;
+        var agora = Agora;
         var hoje = HorarioBrasil.DataOperacional(agora);
         var inicio = HorarioBrasil.InicioRealDoDiaUtc(new DateOnly(hoje.Year, hoje.Month, 1).AddMonths(-meses));
         var lancamentos = await dbContext.LancamentosDeFaturamentoAsync(empresaId, inicio, agora, lojaId);
@@ -84,7 +86,7 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
         var cached = await GetCachedAsync<List<MargemPorProduto>>(cacheKey);
         if (cached is not null) return cached;
 
-        var de = DateTime.UtcNow.AddDays(-dias);
+        var de = Agora.AddDays(-dias);
 
         var movQuery = dbContext.MovimentacoesEstoque
             .AsNoTracking()

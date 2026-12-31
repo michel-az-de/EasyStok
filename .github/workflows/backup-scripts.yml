@@ -3,12 +3,21 @@ name: Backup scripts
 # Testes do backup restic (E3, #2977, ADR-0068): backup.sh contra um postgres:17 descartavel,
 # instalar.sh com as units validadas pelo systemd-analyze e a restauracao da estacao nos 4 itens.
 # Nao toca na VPS nem no Drive: restic e rclone sao falsos ou nem sao chamados.
+# Tambem roda o teste do portao de CI dos deploys (#4181), que le os filtros de caminho dos cinco
+# workflows abaixo: mudar um deles sem mudar o portao-ci.sh cai aqui.
 on:
   pull_request:
     paths:
       - 'scripts/backup/**'
       - 'scripts/espelho/**'
       - 'scripts/deploy/vps-deploy*.sh'
+      - 'scripts/deploy/console-deploy*.sh'
+      - 'scripts/deploy/portao-ci*.sh'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/ci-docs.yml'
+      - '.github/workflows/build-images.yml'
+      - '.github/workflows/secret-scan.yml'
+      - '.github/workflows/console.yml'
       - '.github/workflows/backup-scripts.yml'
 
 permissions:
@@ -38,3 +47,5 @@ jobs:
         run: bash scripts/backup/vps/backup-all.test.sh
       - name: gancho no vps-deploy.sh
         run: bash scripts/deploy/vps-deploy.test.sh
+      - name: portao de CI dos deploys (#4181)
+        run: bash scripts/deploy/portao-ci.test.sh

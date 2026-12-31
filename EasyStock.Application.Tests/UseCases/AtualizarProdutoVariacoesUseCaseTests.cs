@@ -1,4 +1,3 @@
-using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Tests.Helpers;
@@ -21,7 +20,6 @@ public class AtualizarProdutoVariacoesUseCaseTests
     private readonly IProdutoVariacaoRepository _variacoes = Substitute.For<IProdutoVariacaoRepository>();
     private readonly IItemEstoqueRepository _itens = Substitute.For<IItemEstoqueRepository>();
     private readonly ICardapioItemRepository _cardapio = Substitute.For<ICardapioItemRepository>();
-    private readonly IProdutoCacheInvalidator _cacheProdutos = Substitute.For<IProdutoCacheInvalidator>();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly List<ProdutoVariacao> _atualizadas = [];
     private readonly List<ProdutoVariacao> _inseridas = [];
@@ -74,7 +72,7 @@ public class AtualizarProdutoVariacoesUseCaseTests
             null, null, enviadas);
 
     private GerenciarVariacaoProdutoUseCase Avulso() =>
-        new(_produtos, _variacoes, _itens, _cardapio, _unitOfWork, _cacheProdutos,
+        new(_produtos, _variacoes, _itens, _cardapio, _unitOfWork,
             Substitute.For<ILogger<GerenciarVariacaoProdutoUseCase>>());
 
     [Fact]
@@ -110,30 +108,30 @@ public class AtualizarProdutoVariacoesUseCaseTests
         NadaGravado();
     }
 
+    /// <summary>#4146: inativa não prende o código, e restaurar confere.</summary>
     [Theory]
-    [InlineData("criar")]
-    [InlineData("alterar")]
-    [InlineData("excluir")]
-    [InlineData("restaurar")]
-    public async Task Operacao_avulsa_derruba_o_cache_do_produto_depois_de_gravar(string operacao)
+    [InlineData("alterar", true)]
+    [InlineData("alterar", false)]
+    [InlineData("criar", true)]
+    [InlineData("criar", false)]
+    public async Task Avulsa_so_confere_o_sku_de_quem_fica_ativa(string operacao, bool ativa)
     {
-        var atual = Atual("Meia");
+        var atual = Atual("Meia", "LAS-A", ativa: false);
         _produtos.GetByIdAsync(_empresaId, _produtoId).Returns(new Produto { Id = _produtoId, Status = StatusProduto.Ativo });
         _variacoes.GetByIdAsync(_empresaId, _produtoId, atual.Id).Returns(atual);
-        var gravacoesAntes = new List<int>();
-        _cacheProdutos.When(c => c.InvalidarSaldoAsync(_empresaId, Arg.Is<IEnumerable<Guid>>(ids => ids.Single() == _produtoId)))
-            .Do(_ => gravacoesAntes.Add(_unitOfWork.CommitCount));
-        var sut = Avulso();
+        _variacoes.ExistsSkuAsync(_empresaId, "LAS-M", Arg.Any<Guid?>(), Arg.Any<Guid?>()).Returns(true);
 
-        await (operacao switch
+        var act = () => operacao == "criar"
+            ? Avulso().CriarAsync(new(_empresaId, _produtoId, "Inteira", null, null, null, "LAS-M", null, null, null, ativa))
+            : Avulso().AtualizarAsync(Alteracao(atual, ativa) with { Sku = "LAS-M" });
+
+        if (ativa)
         {
-            "criar" => sut.CriarAsync(new(_empresaId, _produtoId, "Inteira", null, null, null, null, null, null, null)),
-            "alterar" => sut.AtualizarAsync(Alteracao(atual, ativa: true)),
-            "excluir" => sut.RemoverAsync(_empresaId, _produtoId, atual.Id),
-            _ => sut.RestaurarVariacaoAsync(_empresaId, _produtoId, atual.Id),
-        });
-
-        gravacoesAntes.Should().Equal(1);
+            await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("SKU duplicado*");
+            NadaGravado();
+        }
+        else
+            (await act()).Sku.Should().Be("LAS-M");
     }
 
     [Theory]
@@ -313,6 +311,25 @@ public class AtualizarProdutoVariacoesUseCaseTests
         await act.Should().ThrowAsync<UseCaseValidationException>()
             .WithMessage($"{campo} da variação deve ter no máximo {limite} caracteres.");
         NadaGravado();
+    }
+
+    /// <summary>#4146: o Web devolve a variação de cada característica, e salvar mantém o vínculo.</summary>
+    [Fact]
+    public async Task Caracteristica_mantem_a_variacao_do_produto()
+    {
+        var meia = Atual("Meia");
+        Gravadas(meia);
+        var caracteristicas = Substitute.For<IProdutoCaracteristicaRepository>();
+
+        await new AtualizarProdutoUseCase(
+                _produtos, _categorias, _variacoes, caracteristicas, Substitute.For<IProdutoEmbalagemRepository>(),
+                _unitOfWork, _itens, _cardapio)
+            .ExecuteAsync(Comando([Enviada("Meia")]) with
+            {
+                Caracteristicas = [new ProdutoCaracteristicaInput("Molho", null, null, null, 0, meia.Id)],
+            });
+
+        await caracteristicas.Received(1).InsertAsync(Arg.Is<ProdutoCaracteristica>(c => c.VariacaoId == meia.Id));
     }
 
     [Fact]

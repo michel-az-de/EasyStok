@@ -82,6 +82,52 @@ public sealed class MobileCashPromoverIntegrationTests(PostgreSqlDatabaseFixture
         (await MovimentosAsync(empresaId)).Should().ContainSingle("o mesmo lançamento do aparelho entra uma vez no caixa");
     }
 
+    /// <summary>
+    /// #4149: o lançamento era lido antes da trava. Excluído ou corrigido no aparelho enquanto a promoção esperava o
+    /// fechamento, entrava no caixa como estava antes. Promovido por outra requisição, não entra de novo, e o segundo
+    /// clique recebe a resposta do primeiro.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(true, "excluido")]
+    [InlineData(true, "corrigido")]
+    [InlineData(true, "promovido")]
+    [InlineData(false, "excluido")]
+    [InlineData(false, "corrigido")]
+    [InlineData(false, "promovido")]
+    public async Task LancamentoMudaDuranteAEspera_OCaixaRecebeOQueFicouNoAparelho(bool peloPromover, string mudanca)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = await SemearAsync();
+        await using var db = Contexto(empresaId);
+        IActionResult? resposta = null;
+        var promovido = Guid.NewGuid();
+
+        var espera = await TravaDoCaixaTeste.SegurarDuranteAsync(fixture, empresaId,
+            async () =>
+            {
+                if (peloPromover) resposta = await Controller(db, empresaId).Promover(Lancamento, null, default);
+                else await new CashEntryLinker(db, NullLogger<CashEntryLinker>.Instance, new CaixaRepository(db)).ExecuteAsync([Lancamento], empresaId);
+            },
+            aparelho =>
+            {
+                var lancamento = aparelho.Set<CashEntry>().Single(c => c.Id == Lancamento);
+                if (mudanca == "excluido") lancamento.DeletedAt = DateTime.UtcNow;
+                else if (mudanca == "promovido") lancamento.ErpMovimentoCaixaId = promovido;
+                else lancamento.Amount = 45m;
+            });
+        await espera.Operacao;
+
+        var movimentos = await MovimentosAsync(empresaId);
+        if (mudanca == "corrigido") movimentos.Should().ContainSingle().Which.Valor.Should().Be(45m, "vale o valor corrigido no aparelho");
+        else movimentos.Should().BeEmpty("lançamento {0} durante a espera não entra no caixa por aqui", mudanca);
+        if (peloPromover && mudanca == "excluido") resposta.Should().BeOfType<BadRequestObjectResult>();
+        else if (peloPromover && mudanca == "promovido") resposta.Should().BeOfType<OkObjectResult>()
+            .Which.Value.Should().BeEquivalentTo(new { erpMovimentoCaixaId = promovido }, "o segundo clique recebe a resposta do primeiro");
+        else if (peloPromover) resposta.Should().BeOfType<OkObjectResult>();
+        espera.Esperou.Should().BeTrue();
+        espera.SeguravaLinha.Should().BeFalse();
+    }
+
     [SkippableFact]
     public async Task Promover_ComMovimentoEstornado_RecusaEmVezDeReligar()
     {
@@ -172,7 +218,7 @@ public sealed class MobileCashPromoverIntegrationTests(PostgreSqlDatabaseFixture
         var registrar = new RegistrarMovimentoCaixaUseCase(repo, db,
             new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo), repo),
             NullLogger<RegistrarMovimentoCaixaUseCase>.Instance);
-        return new MobileCashController(db, registrar, currentUser, NullLogger<MobileCashController>.Instance)
+        return new MobileCashController(db, registrar, repo, currentUser, NullLogger<MobileCashController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

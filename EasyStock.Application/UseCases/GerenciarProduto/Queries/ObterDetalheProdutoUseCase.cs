@@ -6,7 +6,7 @@ namespace EasyStock.Application.UseCases.GerenciarProduto.Queries;
 /// Query: detalhe completo do produto. Carrega produto + variacoes + caracteristicas
 /// + embalagens + fotos (via ProdutoFotosSerializer) + itens de estoque + nomes de
 /// usuario (criado/alterado por). Cache em memoria 120s por (empresa, produto), invalidado
-/// por mutacao de saldo via EstoqueSaldoCacheInvalidationInterceptor (BUG-009/#517).
+/// por mutacao de saldo ou de variacao via EstoqueSaldoCacheInvalidationInterceptor (BUG-009/#517).
 ///
 /// Extraido do god-UseCase <c>GerenciarProdutoUseCase</c> (F9b). O facade continua
 /// expondo <c>ObterDetalheAsync</c> via delegacao, preservando contrato publico (R8).
@@ -25,7 +25,7 @@ public sealed class ObterDetalheProdutoUseCase(
 
         // Cache de 120s — detalhe de produto inclui fotos, variações e itens de estoque (queries pesadas).
         // TTL deliberado (BUG-009/#517): o EstoqueSaldoCacheInvalidationInterceptor invalida
-        // esta chave em toda mutação de saldo, então o TTL deixou de ser a única defesa e virou
+        // esta chave em toda mutação de saldo ou de variação, então o TTL deixou de ser a única defesa e virou
         // rede de segurança das races residuais (read-repopulate + pré-commit) — 120s as estreita.
         if (cacheService is not null)
         {

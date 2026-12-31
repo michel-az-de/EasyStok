@@ -58,6 +58,7 @@ public class FinalizarVendaBalcaoUseCase(
     AtualizarStatusPedidoUseCase atualizarStatusUC,
     RegistrarPagamentoPedidoUseCase registrarPagamentoUC,
     IUnitOfWork uow,
+    ICaixaRepository caixa,
     ILogger<FinalizarVendaBalcaoUseCase> logger)
 {
     private static readonly string[] PassosAteEntregue = { "preparando", "pronto", "entregue" };
@@ -77,8 +78,12 @@ public class FinalizarVendaBalcaoUseCase(
         // provider ("does not support user-initiated transactions"). O SemRetry preserva a
         // semantica original — creates com Guids novos NAO sao reexecutados em falha.
         var aposCommit = new List<Func<Task>>();
-        var resultado = await uow.ExecuteInTransactionSemRetryAsync(
-            token => ExecutarNaTransacaoAsync(cmd, origem, formaPagamento, aposCommit, token), ct);
+        var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            // #4149: venda paga espera o fechamento antes de travar cliente, produto e pedido (ordem da #4032).
+            if (cmd.Pagou) await caixa.TravarSaidasAsync(cmd.EmpresaId, null, token);
+            return await ExecutarNaTransacaoAsync(cmd, origem, formaPagamento, aposCommit, token);
+        }, ct);
         foreach (var avisar in aposCommit) await avisar();
         return resultado;
     }

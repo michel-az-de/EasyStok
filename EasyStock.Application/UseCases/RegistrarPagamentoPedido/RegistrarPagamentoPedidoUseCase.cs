@@ -3,8 +3,10 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Sales;
 using EasyStock.Domain.Financeiro;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.RegistrarPagamentoPedido;
 
@@ -30,7 +32,10 @@ public sealed record RegistrarPagamentoPedidoCommand(
     bool ConfirmadoPeloProvedor = false,
     // #1724-12: data da aprovação no provedor (date_approved). Só vale com ConfirmadoPeloProvedor; a baixa manual
     // grava sempre o instante do registro.
-    DateTime? AprovadoNoProvedorEm = null);
+    DateTime? AprovadoNoProvedorEm = null,
+    // #4169: quanto faltava receber na tela de quem registra. Se mudou (o cliente pagou pelo link, um colega registrou),
+    // nada é gravado e a resposta é 409 com o valor atual. Sem o campo, a regra é a de antes.
+    decimal? AReceberVisto = null);
 
 public class RegistrarPagamentoPedidoUseCase(
     IPedidoRepository repo,
@@ -39,7 +44,7 @@ public class RegistrarPagamentoPedidoUseCase(
     CalculadoraInicioPrevistoPedido inicioPrevisto,
     QuitacaoPedido quitacao,
     SaldoFinanceiroPedido saldos,
-    ICaixaRepository? caixaRepo = null,
+    ICaixaRepository caixaRepo,
     EasyStock.Application.UseCases.ListarFechamentosCaixa.ListarFechamentosCaixaUseCase? fechamentos = null,
     ICadastrosFinanceirosRepository? cadastrosFinanceiros = null,
     IContaReceberRepository? contaReceberRepo = null)
@@ -83,7 +88,7 @@ public class RegistrarPagamentoPedidoUseCase(
         {
         resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
-            await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, token);
+            await TravarAsync(cmd, token);
             var pedido = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
             if (pedido == null || pedido.EmpresaId != cmd.EmpresaId) return null;
 
@@ -136,8 +141,8 @@ public class RegistrarPagamentoPedidoUseCase(
             // deliberado de acidental. Overpay so passa com PermitirExcedente=true, enviado
             // SOMENTE pelo Detail.cshtml (onde o aviso de gorjeta/arredondamento ja existe).
             // C2-2: pagamento confirmado pelo provedor (iFood, Mercado Pago) ja ocorreu la; nao se descarta com 400.
-            var alocado = (await saldos.ConsultarAsync(pedido, token)).Alocado;
-            var pendente = Math.Max(0m, pedido.Total.Valor - alocado);
+            var pendente = SaldoFinanceiroPedido.AReceber(pedido, await saldos.ConsultarAsync(pedido, token));
+            if (!cmd.ConfirmadoPeloProvedor) RecusarSeOSaldoMudou(cmd.AReceberVisto, pendente);
             if (cmd.Valor > pendente && !cmd.PermitirExcedente && !cmd.ConfirmadoPeloProvedor)
             {
                 throw new UseCaseValidationException(
@@ -223,6 +228,27 @@ public class RegistrarPagamentoPedidoUseCase(
         return resultado;
     }
 
+    /// <summary>#4149: espera o fechamento, que soma os recebimentos do dia. A trava do Caixa vem antes da do pedido (#4032).</summary>
+    private async Task TravarAsync(RegistrarPagamentoPedidoCommand cmd, CancellationToken ct)
+    {
+        await caixaRepo.TravarSaidasAsync(cmd.EmpresaId, null, ct);
+        await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, ct);
+    }
+
+    /// <summary>
+    /// #4169: quem registra à mão diz quanto a tela mostrava a receber. Se outro pagamento entrou nesse meio tempo (o link do
+    /// cliente, um colega), pode ser o mesmo dinheiro: nada é gravado, e a tela conta o que mudou antes de registrar outro.
+    /// </summary>
+    private static void RecusarSeOSaldoMudou(decimal? visto, decimal aReceber)
+    {
+        if (visto is not { } mostrado || Dinheiro.Arredondar(mostrado) == Dinheiro.Arredondar(aReceber)) return;
+        throw aReceber == 0m
+            ? new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.PedidoJaPago,
+                "O pedido já está pago. Nada foi registrado agora.", aReceber)
+            : new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.PendenteMudou,
+                $"O que falta receber mudou para {aReceber.ToString("C", Cultura.PtBr)}. Nada foi registrado agora.", aReceber);
+    }
+
     /// <summary>
     /// #3759 (checkout-pedido-3): o dinheiro entrou pelo pagamento do pedido, entao a conta a receber gerada do mesmo
     /// pedido deixa de cobrar (baixar as duas lancaria a entrada duas vezes no caixa). So cancela a que ainda nao teve
@@ -240,7 +266,7 @@ public class RegistrarPagamentoPedidoUseCase(
         var agora = DateTime.UtcNow;
         if (!cmd.ConfirmadoPeloProvedor || DataUtc.ParaUtcOpcional(cmd.AprovadoNoProvedorEm) is not { } aprovado || aprovado >= agora)
             return agora;
-        if (caixaRepo is not null && await CaixaFechadoGuard.DiaFechadoAsync(caixaRepo, cmd.EmpresaId, aprovado, lojaId))
+        if (await CaixaFechadoGuard.DiaFechadoAsync(caixaRepo, cmd.EmpresaId, aprovado, lojaId))
             return agora;
         return aprovado;
     }
@@ -255,7 +281,6 @@ public class RegistrarPagamentoPedidoUseCase(
         // (corrida perdida) ou não — pode derrubá-lo. TryAddMovimentoAsync trata a corrida
         // como caso normal (retorna false); o catch abaixo é so para falhas inesperadas
         // (timeout, conexão, etc.) que não devem propagar como 500 pro operador.
-        if (caixaRepo is null) return;
         // #1889: pagamento do provedor não entra na gaveta e chega a qualquer hora. Abrir o caixa com R$ 0 de
         // madrugada fazia o console pular a conferência do troco inicial; o pagamento entra no dia do mesmo jeito.
         if (cmd.ConfirmadoPeloProvedor) return;

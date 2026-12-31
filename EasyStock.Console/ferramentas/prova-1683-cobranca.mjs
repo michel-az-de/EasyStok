@@ -406,7 +406,8 @@ await confere('10  receber distingue sinal manual de quitação, com ação secu
   assert.match(naEntrega, /variante="secundario"[\s\S]*sinalPendente \? 'Registrar sinal' : 'Marcar pago'/)
   assert.doesNotMatch(naEntrega, /variante="primario"/)
   const baixa = trecho(bloco, 'export function BaixaAMao(', '// "Alterar forma de pagamento"')
-  assert.match(baixa, /enviando \? 'Registrando…' : aguardaSinalManual\(pedido\) \? 'Registrar sinal' : 'Marcar pago'/)
+  assert.match(baixa, /: aguardaSinalManual\(pedido\) \? 'Registrar sinal' : 'Marcar pago'/)
+  assert.match(baixa, /enviando \? 'Registrando…' : rotulo\}/)
   assert.doesNotMatch(baixa, /'Confirmar'/)
 })
 

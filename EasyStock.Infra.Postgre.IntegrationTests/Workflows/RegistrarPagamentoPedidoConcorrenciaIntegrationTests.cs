@@ -41,6 +41,9 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
 ///   <item>os DOIS pagamentos persistem (nenhum e descartado pela corrida da abertura);</item>
 ///   <item>exatamente UMA abertura automatica existe no dia (a unique parcial nao dobra).</item>
 /// </list>
+///
+/// <para>A trava do dia do Caixa (#4149) agora põe os dois pagamentos em fila antes da abertura;
+/// o índice único fica como segunda barreira.</para>
 /// </summary>
 [Collection("PostgreSqlTestCollection")]
 public sealed class RegistrarPagamentoPedidoConcorrenciaIntegrationTests(PostgreSqlDatabaseFixture fixture)
@@ -238,6 +241,89 @@ public sealed class RegistrarPagamentoPedidoConcorrenciaIntegrationTests(Postgre
         salvo.TotalPago.Should().Be(pagamentoPrimeiro ? 10m : 0m);
     }
 
+    /// <summary>
+    /// #4169: o cliente paga o sinal pelo link, ou um colega o registra, no mesmo instante em que alguém marca esse sinal
+    /// à mão. Quem marca manda quanto faltava na tela dele: o pedido fica com um pagamento só, e o valor de volta deixa
+    /// registrar o próximo. Quem não manda o campo segue como antes.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData("link", true)]
+    [InlineData("colega", true)]
+    [InlineData("link", false)]
+    public async Task Registro_a_mao_junto_com_outro_pagamento_so_entra_se_viu_o_saldo_certo(string primeiro, bool mandaOVisto)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var empresaId = Guid.NewGuid();
+        var loja = Loja.Criar(empresaId, "Loja sinal");
+        var pedido = NovoPedidoOperacional(empresaId, loja.Id); // R$ 200
+        var agora = DateTime.UtcNow;
+        await using (var seed = fixture.CreateDbContext())
+        {
+            seed.Empresas.Add(new Empresa { Id = empresaId, Nome = "Teste sinal", Documento = "55443322110099",
+                CriadoEm = agora, AlteradoEm = agora });
+            seed.Lojas.Add(loja);
+            if (primeiro == "link")
+            {
+                pedido.Status = "aguardando_pagamento";
+                pedido.AgendadoParaEm = agora.AddDays(2);
+                seed.CobrancasPedido.Add(CobrancaPedido.CriarOnline(empresaId, pedido.Id, 100m, "pref-sinal",
+                    "https://mp.test/sinal", agora.AddMinutes(30), 1, agora));
+            }
+            seed.Pedidos.Add(pedido);
+            await seed.SaveChangesAsync();
+        }
+        await using var provider = BuildProductionProvider();
+        async Task<T> NoEscopoAsync<T>(Func<IServiceProvider, Task<T>> acao)
+        {
+            await using var scope = provider.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(empresaId);
+            return await acao(scope.ServiceProvider);
+        }
+        async Task<bool> MarcarAMaoAsync(IServiceProvider sp, decimal? visto) =>
+            await sp.GetRequiredService<RegistrarPagamentoPedidoUseCase>().ExecuteAsync(
+                new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m, AReceberVisto: visto)) is not null;
+
+        var primeiroAplicado = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liberarCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var outro = NoEscopoAsync(sp => sp.GetRequiredService<IUnitOfWork>().ExecuteInTransactionSemRetryAsync(async _ =>
+        {
+            if (primeiro == "colega") await MarcarAMaoAsync(sp, 200m);
+            else
+                await sp.GetRequiredService<ConfirmarPagamentoPedidoUseCase>().ExecuteAsync(new ConfirmarPagamentoPedidoInput(
+                    pedido.Id, "pay-sinal", "approved", 100m, MetodoPagamentoExterno: "pix", PagoEm: agora, ReferenciaExterna: "pref-sinal"));
+            primeiroAplicado.SetResult();
+            await liberarCommit.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            return true;
+        }));
+        await primeiroAplicado.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var meu = NoEscopoAsync(sp => MarcarAMaoAsync(sp, mandaOVisto ? 200m : null));
+        try
+        {
+            await Task.Delay(200);
+            meu.IsCompleted.Should().BeFalse("o registro à mão precisa esperar o lock do pedido");
+        }
+        finally { liberarCommit.TrySetResult(); }
+        await outro;
+
+        async Task<List<decimal>> PagamentosAsync()
+        {
+            await using var db = fixture.CreateDbContext();
+            db.SetMobileTenantContext(empresaId);
+            return await db.Set<PedidoPagamento>().Where(p => p.PedidoId == pedido.Id).Select(p => p.Valor).ToListAsync();
+        }
+        if (mandaOVisto)
+        {
+            var recusa = (await FluentActions.Invoking(() => meu).Should().ThrowAsync<CobrancaPedidoConflitoException>()).Which;
+            recusa.Codigo.Should().Be(CobrancaPedidoConflitoException.PendenteMudou);
+            recusa.AReceber.Should().Be(100m);
+            (await PagamentosAsync()).Should().Equal(100m);
+            (await NoEscopoAsync(sp => MarcarAMaoAsync(sp, recusa.AReceber))).Should().BeTrue("quem viu o valor novo registra");
+        }
+        else await meu;
+        (await PagamentosAsync()).Should().Equal(100m, 100m);
+    }
+
     [SkippableFact]
     public async Task Dois_pagamentos_concorrentes_primeiros_do_dia_persistem_ambos_e_abrem_o_caixa_uma_vez()
     {
@@ -289,6 +375,7 @@ public sealed class RegistrarPagamentoPedidoConcorrenciaIntegrationTests(Postgre
         var resultados = await Task.WhenAll(task1, task2);
 
         // ── Asserts: nenhum pagamento pode ter sido descartado pela corrida da abertura ────
+        // A trava do dia (#4149) enfileira os dois pagamentos; o índice único segue como segunda barreira.
         resultados.Should().OnlyContain(r => r != null,
             "o pagamento nunca pode ser derrubado por uma falha na abertura automatica de caixa (issue 951)");
 

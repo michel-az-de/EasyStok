@@ -355,5 +355,5 @@ public class EncomendaSinalManualTests
     private static RegistrarPagamentoPedidoUseCase Manual(CobrancaPedidoFixture f) =>
         new(f.PedidoRepo, f.Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
             new CalculadoraInicioPrevistoPedido(f.PrazoQueries),
-            QuitacaoPedidoTeste.Criar(f.PedidoRepo, f.CobrancaRepo, f.ConversaRepo, f.ImpressaoRepo, f.Publicador, f.OperacaoEventos, f.PrazoQueries), SaldoComBaixaDaConta.SemEstorno());
+            QuitacaoPedidoTeste.Criar(f.PedidoRepo, f.CobrancaRepo, f.ConversaRepo, f.ImpressaoRepo, f.Publicador, f.OperacaoEventos, f.PrazoQueries), SaldoComBaixaDaConta.SemEstorno(), f.CaixaRepo);
 }

@@ -50,7 +50,7 @@ public class ConfirmarPagamentoPedidoUseCaseTests
             f.ImpressaoRepo, f.Publicador, f.OperacaoEventos);
         var registrar = new RegistrarPagamentoPedidoUseCase(f.PedidoRepo, f.Uow,
             NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-            new CalculadoraInicioPrevistoPedido(f.PrazoQueries), quitacao, SaldoComBaixaDaConta.SemEstorno());
+            new CalculadoraInicioPrevistoPedido(f.PrazoQueries), quitacao, SaldoComBaixaDaConta.SemEstorno(), f.CaixaRepo);
         await registrar.ExecuteAsync(new RegistrarPagamentoPedidoCommand(
             f.EmpresaId, f.Pedido.Id, "dinheiro", 12.50m, Origem: "web"));
 

@@ -103,7 +103,7 @@ public sealed class SyncPushErroTransitorioTests : IDisposable
             new ConfigurationBuilder().Build(),
             TimeProvider.System,
             new NumeroCurtoDosLotesMobile(_db, Substitute.For<ILoteNumeroCurtoRepository>(), NullLogger<NumeroCurtoDosLotesMobile>.Instance),
-            NullLogger<SyncController>.Instance)
+            NullLogger<SyncController>.Instance, null!)
         { ControllerContext = new ControllerContext { HttpContext = http } };
 
         var result = await controller.Push(new SyncPushRequest("dev", [Mut("m1", "product.ok"), Mut("m2", "product.falha")]));

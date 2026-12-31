@@ -268,23 +268,27 @@ public class MobileSaleSyncService(
     }
 
     /// <summary>
-    /// #950: a Venda entra no caixa no lugar dos recebimentos do pedido (<c>Pedido.VendaId</c>). Quando eles já
-    /// cobrem o total, ela carrega o instante do último, e o dinheiro fica no dia em que entrou. Recebimento
-    /// parcial devolve null: a Venda segue no instante da entrega.
+    /// #950: a Venda entra no caixa no lugar dos recebimentos do pedido (<c>Pedido.VendaId</c>). Quando eles
+    /// somam o total, ela carrega o instante do último, e o dinheiro fica no dia em que entrou. Recebimento
+    /// parcial, ou acima do total (prato retirado), devolve null: a Venda segue no instante da entrega, e o
+    /// caixa desconta dela o que já entrou.
     /// </summary>
     private async Task<DateTime?> InstanteDoRecebimentoIntegralAsync(Order order, CancellationToken ct)
     {
         if (order.ErpPedidoId is not { } pedidoId) return null;
-        var total = await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
-            .Where(p => p.Id == pedidoId && p.EmpresaId == order.EmpresaId)
-            .Select(p => p.Total)
-            .FirstOrDefaultAsync(ct);
+        // O ajuste que veio no mesmo envio ainda não foi gravado: vale o total que ele deixou no pedido.
+        var total = _db.Set<Pedido>().Local.FindEntry(pedidoId) is { State: EntityState.Modified } ajustado
+            ? ajustado.Entity.Total
+            : await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.Id == pedidoId && p.EmpresaId == order.EmpresaId)
+                .Select(p => p.Total)
+                .FirstOrDefaultAsync(ct);
         if (total is null || total.Valor <= 0) return null;
         var recebimentos = await _db.Set<PedidoPagamento>().IgnoreQueryFilters().AsNoTracking()
             .Where(pg => pg.PedidoId == pedidoId)
             .Select(pg => new { pg.Valor, pg.PagoEm })
             .ToListAsync(ct);
-        if (recebimentos.Count == 0 || recebimentos.Sum(r => r.Valor) < total.Valor) return null;
+        if (recebimentos.Count == 0 || recebimentos.Sum(r => r.Valor) != total.Valor) return null;
         return recebimentos.Max(r => r.PagoEm);
     }
 

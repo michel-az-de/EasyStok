@@ -2,6 +2,7 @@ using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Services.Pedidos;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.RegistrarPagamentoPedido;
 using EasyStock.TestHelpers;
 using Microsoft.Extensions.Logging;
@@ -34,7 +35,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         metodo.Configurar(0, Guid.NewGuid(), false, Guid.NewGuid());
         cadastros.ObterMetodoAsync(empresa, "pix", Arg.Any<CancellationToken>()).Returns(metodo);
         var caso = new RegistrarPagamentoPedidoUseCase(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
-            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo), cadastrosFinanceiros: cadastros);
+            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo), _caixaRepo, cadastrosFinanceiros: cadastros);
         var manual = () => caso.ExecuteAsync(new(empresa, pedido.Id, "pix", 10));
         await manual.Should().ThrowAsync<EasyStock.Application.UseCases.Common.UseCaseValidationException>();
         pedido.TotalPago.Should().Be(0);
@@ -47,10 +48,10 @@ public class RegistrarPagamentoPedidoUseCaseTests
     private readonly FakeUnitOfWork _uow = new();
     private readonly IPrazoPreparoPedidoQueries _prazoQueries = Substitute.For<IPrazoPreparoPedidoQueries>();
 
-    private RegistrarPagamentoPedidoUseCase UC(bool comCaixa = true) =>
+    private RegistrarPagamentoPedidoUseCase UC() =>
         new(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
             new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo),
-            SaldoComBaixaDaConta.SemEstorno(_repo), comCaixa ? _caixaRepo : null);
+            SaldoComBaixaDaConta.SemEstorno(_repo), _caixaRepo);
 
     private Pedido NovoPedidoOperacional(Guid empresaId, Guid? lojaId = null)
     {
@@ -90,7 +91,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var publicador = Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>();
         var uc = new RegistrarPagamentoPedidoUseCase(_repo, _uow,
             Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(), new CalculadoraInicioPrevistoPedido(_prazoQueries),
-            QuitacaoPedidoTeste.Criar(_repo, publicador: publicador, eventos: eventos), SaldoComBaixaDaConta.SemEstorno(_repo));
+            QuitacaoPedidoTeste.Criar(_repo, publicador: publicador, eventos: eventos), SaldoComBaixaDaConta.SemEstorno(_repo), _caixaRepo);
         await uc.ExecuteAsync(new(empresaId, pedido.Id, "dinheiro", 100m, Origem: origemComando));
         pedido.TotalPago.Should().Be(100m);
         publicador.ReceivedCalls().Should().BeEmpty();
@@ -112,7 +113,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         contas.GetByOrigemAsync(empresaId, EasyStock.Domain.Enums.Financeiro.OrigemContaFinanceira.Pedido, pedido.Id, Arg.Any<CancellationToken>())
             .Returns(cr);
         var uc = new RegistrarPagamentoPedidoUseCase(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
-            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo, contas: contas), contaReceberRepo: contas);
+            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo, contas: contas), _caixaRepo, contaReceberRepo: contas);
 
         await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", pago));
 
@@ -132,7 +133,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         contas.GetByOrigemAsync(empresaId, EasyStock.Domain.Enums.Financeiro.OrigemContaFinanceira.Pedido, pedido.Id, Arg.Any<CancellationToken>())
             .Returns(cr);
         var uc = new RegistrarPagamentoPedidoUseCase(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
-            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo, contas: contas), contaReceberRepo: contas);
+            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo, contas: contas), _caixaRepo, contaReceberRepo: contas);
 
         await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", 30m));
 
@@ -163,7 +164,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         _prazoQueries.ObterAsync(empresaId, pedido.Id, Arg.Any<CancellationToken>())
             .Returns(new PrazoPreparoPedidoLeitura(null, null, [null], TempoPreparoPadraoMinutos: 60, RespiroMinutos: 40));
 
-        await UC(comCaixa: false).ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m));
+        await UC().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m));
 
         pedido.InicioPrevistoEm.Should().Be(entrega.AddMinutes(-100));
     }
@@ -175,7 +176,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = NovoPedidoOperacional(empresaId);
 
-        await UC(comCaixa: false).ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m,
+        await UC().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m,
             ConfirmadoPeloProvedor: true));
 
         await _prazoQueries.DidNotReceiveWithAnyArgs().ObterAsync(default, default, default);
@@ -397,19 +398,6 @@ public class RegistrarPagamentoPedidoUseCaseTests
         await _caixaRepo.Received(1).TryAddMovimentoAsync(Arg.Any<MovimentoCaixa>(), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Sem_caixaRepo_injetado_pagamento_persiste_normalmente()
-    {
-        var empresaId = Guid.NewGuid();
-        var pedido = NovoPedidoOperacional(empresaId);
-
-        var result = await UC(comCaixa: false).ExecuteAsync(
-            new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m));
-
-        result.Should().NotBeNull();
-        pedido.Pagamentos.Should().ContainSingle();
-    }
-
     // issue 962 (BUG-002 do QA): o guard client-side do cockpit e' sobre dado carregado --
     // uma aba stale repete o superpagamento acidental. O servidor agora rejeita overpay
     // salvo quando o CALLER sinaliza PermitirExcedente=true (Detail.cshtml, onde o aviso
@@ -421,7 +409,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = NovoPedidoOperacional(empresaId); // Total = 100m
 
-        var act = () => UC(comCaixa: false).ExecuteAsync(
+        var act = () => UC().ExecuteAsync(
             new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 150m));
 
         await act.Should().ThrowAsync<UseCaseValidationException>();
@@ -434,7 +422,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = NovoPedidoOperacional(empresaId); // Total = 100m
 
-        var result = await UC(comCaixa: false).ExecuteAsync(
+        var result = await UC().ExecuteAsync(
             new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 150m, PermitirExcedente: true));
 
         result.Should().NotBeNull();
@@ -448,7 +436,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = NovoPedidoOperacional(empresaId); // Total = 100m
 
-        var result = await UC(comCaixa: false).ExecuteAsync(
+        var result = await UC().ExecuteAsync(
             new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m));
 
         result.Should().NotBeNull();
@@ -475,11 +463,83 @@ public class RegistrarPagamentoPedidoUseCaseTests
             Id = Guid.NewGuid(), PedidoId = pedido.Id, Metodo = "pix", Valor = 299.40m, PagoEm = DateTime.UtcNow
         });
 
-        var act = () => UC(comCaixa: false).ExecuteAsync(
+        var act = () => UC().ExecuteAsync(
             new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 299.40m));
 
         await act.Should().ThrowAsync<UseCaseValidationException>();
         pedido.Pagamentos.Should().ContainSingle("o segundo pagamento nao pode ter sido persistido");
+    }
+
+    // #4169: o cliente paga pelo link, ou um colega registra, com o formulário aberto. O valor digitado era da conta
+    // antiga: a tela manda quanto faltava quando abriu, e o servidor só grava se ainda falta o mesmo.
+    private Pedido PedidoDe100Com(Guid empresaId, decimal jaPago)
+    {
+        var pedido = NovoPedidoOperacional(empresaId);
+        pedido.Pagamentos.Add(new PedidoPagamento
+        {
+            Id = Guid.NewGuid(), PedidoId = pedido.Id, Metodo = "pix", Valor = jaPago, PagoEm = DateTime.UtcNow
+        });
+        return pedido;
+    }
+
+    [Theory]
+    [InlineData(40, CobrancaPedidoConflitoException.PendenteMudou, 60)]
+    [InlineData(100, CobrancaPedidoConflitoException.PedidoJaPago, 0)]
+    [InlineData(120, CobrancaPedidoConflitoException.PedidoJaPago, 0)] // pago a mais: falta zero, nunca menos.
+    public async Task Saldo_visto_diferente_do_atual_nao_grava_e_devolve_quanto_falta(decimal jaPago, string codigo, decimal falta)
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = PedidoDe100Com(empresaId, jaPago);
+
+        var act = () => UC().ExecuteAsync(
+            new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m, AReceberVisto: 100m));
+
+        var recusa = (await act.Should().ThrowAsync<CobrancaPedidoConflitoException>()).Which;
+        recusa.Codigo.Should().Be(codigo);
+        recusa.AReceber.Should().Be(falta);
+        pedido.Pagamentos.Should().ContainSingle("o registro que viu a conta antiga nao entra");
+    }
+
+    [Theory]
+    [InlineData(null)] // Entregas e o app nao mandam: o parcial segue entrando como antes.
+    [InlineData("60")]
+    [InlineData("60.000000000000007")] // numero do navegador: a comparacao e em centavos.
+    public async Task Saldo_visto_ausente_ou_igual_ao_atual_grava(string? visto)
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = PedidoDe100Com(empresaId, 40m);
+
+        await UC().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m,
+            AReceberVisto: visto is null ? null : decimal.Parse(visto, System.Globalization.CultureInfo.InvariantCulture)));
+
+        pedido.TotalPago.Should().Be(80m);
+    }
+
+    [Fact]
+    public async Task Saldo_visto_nao_barra_o_dinheiro_que_o_provedor_ja_recebeu()
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = PedidoDe100Com(empresaId, 40m);
+
+        await UC().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 60m,
+            Referencia: "mp:1", ConfirmadoPeloProvedor: true, AReceberVisto: 100m));
+
+        pedido.TotalPago.Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task Repeticao_do_registro_que_entrou_devolve_o_recibo_mesmo_com_o_saldo_visto_antigo()
+    {
+        // #4136: o reenvio leva o mesmo corpo, e o saldo que ele viu ja mudou por causa dele mesmo.
+        var empresaId = Guid.NewGuid();
+        var pedido = NovoPedidoOperacional(empresaId); // Total = 100m
+        var envio = new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m, AReceberVisto: 100m);
+        var entrou = await UC().ExecuteAsync(envio);
+
+        var repetido = await UC().ExecuteAsync(envio, recuperarRecibo: _ => Task.FromResult(entrou));
+
+        repetido.Should().BeSameAs(entrou);
+        pedido.Pagamentos.Should().ContainSingle();
     }
 
     [Fact]
@@ -493,7 +553,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = NovoPedidoOperacional(empresaId);
 
-        await UC(comCaixa: false).ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m));
+        await UC().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 100m));
 
         pedido.Pagamentos.Should().HaveCount(1);
     }
@@ -517,7 +577,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = NovoPedidoOperacional(empresaId); // Total = 100m
 
-        var result = await UC(comCaixa: false).ExecuteAsync(
+        var result = await UC().ExecuteAsync(
             new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m));
 
         result.Should().NotBeNull();
@@ -537,7 +597,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
             Id = Guid.NewGuid(), PedidoId = pedido.Id, Metodo = "dinheiro", Valor = 60m, PagoEm = DateTime.UtcNow
         });
 
-        var result = await UC(comCaixa: false).ExecuteAsync(
+        var result = await UC().ExecuteAsync(
             new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m));
 
         result.Should().NotBeNull();

@@ -82,7 +82,7 @@ public sealed class SyncPullServerTimeTests : IDisposable
             new ConfigurationBuilder().Build(),
             relogio,
             new EasyStock.Api.Mobile.Services.NumeroCurtoDosLotesMobile(_db, NSubstitute.Substitute.For<EasyStock.Application.Ports.Output.Persistence.ILoteNumeroCurtoRepository>(), NullLogger<EasyStock.Api.Mobile.Services.NumeroCurtoDosLotesMobile>.Instance),
-            NullLogger<SyncController>.Instance)
+            NullLogger<SyncController>.Instance, null!)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
@@ -134,7 +134,7 @@ public sealed class SyncPullServerTimeTests : IDisposable
             new ConfigurationBuilder().Build(),
             relogio,
             new EasyStock.Api.Mobile.Services.NumeroCurtoDosLotesMobile(_db, Substitute.For<ILoteNumeroCurtoRepository>(), NullLogger<EasyStock.Api.Mobile.Services.NumeroCurtoDosLotesMobile>.Instance),
-            NullLogger<SyncController>.Instance)
+            NullLogger<SyncController>.Instance, null!)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };

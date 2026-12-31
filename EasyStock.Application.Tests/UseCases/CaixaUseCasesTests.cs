@@ -180,6 +180,7 @@ public class CaixaUseCasesTests
 
         result.Id.Should().Be(existente.Id);
         result.SaldoFinal.Should().Be(existente.SaldoFinal);
+        result.JaEstavaFechado.Should().BeTrue();
         await _repo.DidNotReceive().AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
         await _uow.DidNotReceive().CommitAsync();
     }
@@ -218,6 +219,7 @@ public class CaixaUseCasesTests
         result.TotalEntradasExtras.Should().Be(80m);
         result.TotalSaidasExtras.Should().Be(20m);
         result.SaldoFinal.Should().Be(780m);
+        result.JaEstavaFechado.Should().BeFalse("quem fechou foi este pedido");
 
         await _repo.Received(1).AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
         await _repo.Received(1).AddMovimentoAsync(Arg.Is<MovimentoCaixa>(m => m.Tipo == "fechamento"));
@@ -343,8 +345,39 @@ public class CaixaUseCasesTests
 
         result.Id.Should().Be(fechadoAgora.Id);
         result.LancamentosForaDoFechamento.Should().Be(haLancamentoOrfao);
+        result.JaEstavaFechado.Should().BeTrue();
         await _repo.DidNotReceive().AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
         await _uow.DidNotReceive().CommitAsync();
+    }
+
+    /// <summary>#4146: a conexão cai na confirmação. O fechamento relido só "já estava fechado" se for de outro pedido.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FecharCaixa_ConexaoCaiNaConfirmacao_DizSeOFechamentoEraDeOutro(bool deOutro)
+    {
+        var empresaId = Guid.NewGuid();
+        var dia = HorarioBrasil.Hoje();
+        FechamentoCaixa? noBanco = null;
+        _repo.GetAberturaPendenteAsync(empresaId, null).Returns(MovimentoCaixa.Criar(empresaId, "abertura", 100m, DateTime.UtcNow));
+        _repo.GetFechamentoDoDiaAsync(empresaId, dia, null).Returns(_ => noBanco);
+        await _repo.AddFechamentoAsync(Arg.Do<FechamentoCaixa>(novo =>
+            noBanco = deOutro ? FechamentoCaixa.Criar(empresaId, dia, 100, 0, 0, 0, 0) : novo));
+        _uow.ExecuteInTransactionSemRetryAsync(
+                Arg.Any<Func<CancellationToken, Task<FechamentoCaixaResult>>>(), Arg.Any<CancellationToken>())
+            .Returns(chamada => GravarEPerderAConfirmacaoAsync(chamada.Arg<Func<CancellationToken, Task<FechamentoCaixaResult>>>()));
+
+        var result = await new FecharCaixaUseCase(_repo, _uow, Substitute.For<ILogger<FecharCaixaUseCase>>())
+            .ExecuteAsync(new FecharCaixaCommand(empresaId));
+
+        result.Id.Should().Be(noBanco!.Id);
+        result.JaEstavaFechado.Should().Be(deOutro);
+
+        static async Task<FechamentoCaixaResult> GravarEPerderAConfirmacaoAsync(Func<CancellationToken, Task<FechamentoCaixaResult>> gravar)
+        {
+            await gravar(CancellationToken.None);
+            throw new TimeoutException();
+        }
     }
 
     [Theory]
@@ -472,7 +505,8 @@ public class CaixaUseCasesTests
 
         var json = System.Text.Json.JsonSerializer.Serialize(result,
             new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-        json.Should().Contain($"\"lancamentosForaDoFechamento\":{(haLancamentoOrfao ? "true" : "false")}");
+        json.Should().Contain($"\"lancamentosForaDoFechamento\":{(haLancamentoOrfao ? "true" : "false")}")
+            .And.Contain("\"jaEstavaFechado\":false");
     }
 
     // ════════════════════════════════════════════════════════════════════
