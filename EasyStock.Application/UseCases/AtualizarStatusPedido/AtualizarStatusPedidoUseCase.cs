@@ -58,7 +58,12 @@ public class AtualizarStatusPedidoUseCase(
     ICobrancaPedidoRepository? cobrancas = null,
     Lazy<TrocarFormaPagamentoPedidoUseCase>? trocarForma = null)
 {
-    public async Task<PedidoResult?> ExecuteAsync(AtualizarStatusPedidoCommand cmd)
+    /// <param name="aposCommitExterno">
+    /// Dentro de uma transação maior (venda de balcão), o commit daqui não é o definitivo: o aviso às telas entra nesta
+    /// lista e quem chamou o publica depois do commit externo. Sem a lista, sai aqui.
+    /// </param>
+    public async Task<PedidoResult?> ExecuteAsync(AtualizarStatusPedidoCommand cmd,
+        ICollection<Func<Task>>? aposCommitExterno = null)
     {
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
         UseCaseGuards.EnsureNotEmpty(cmd.Id, "Id");
@@ -68,7 +73,8 @@ public class AtualizarStatusPedidoUseCase(
 
         if (statusNovo == StatusPedido.Cancelado)
             return await cancelarPedido.ExecuteAsync(new CancelarPedidoCommand(cmd.EmpresaId, cmd.Id,
-                cmd.UsuarioId, cmd.UsuarioNome, "Cancelado pela troca de status", cmd.Origem, cmd.NivelSolicitante, cmd.OcorridoEm));
+                cmd.UsuarioId, cmd.UsuarioNome, "Cancelado pela troca de status", cmd.Origem, cmd.NivelSolicitante, cmd.OcorridoEm),
+                aposCommitExterno: aposCommitExterno);
 
         // #2401: o FOR UPDATE do estoque e o status só valem dentro de transação. Trava o pedido (mesmo lock do
         // recebimento e do cancelamento), relê, desconta e grava tudo junto; eventos de UI e CAR só depois do commit.
@@ -205,8 +211,10 @@ public class AtualizarStatusPedidoUseCase(
         logger.LogInformation("Pedido {Id} status {Antigo} → {Novo}.", pedido.Id, statusAntigoStr, statusNovoStr);
 
         // SSE de operação (S18): evento de UI, só depois do commit — commit que lança não publica.
-        await operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, pedido.EmpresaId,
-            new PedidoMudouStatusOperacao(pedido.Id, statusAntigoStr, statusNovoStr));
+        Task AvisarTelas() => operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, cmd.EmpresaId,
+            new PedidoMudouStatusOperacao(cmd.Id, statusAntigoStr, statusNovoStr));
+        if (aposCommitExterno is null) await AvisarTelas();
+        else aposCommitExterno.Add(AvisarTelas);
 
         // Integracao automatica CAP/CAR (P1): se status novo coincide com configuracao,
         // gera ContaReceber. Best-effort: falha aqui nao reverte status do pedido

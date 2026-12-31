@@ -451,4 +451,24 @@ public class AtualizarStatusPedidoUseCaseTests
         await act.Should().ThrowAsync<InvalidOperationException>();
         operacao.ReceivedCalls().Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("preparando")]
+    [InlineData("cancelado")]
+    public async Task Dentro_de_transacao_externa_o_aviso_as_telas_espera_quem_chamou(string status)
+    {
+        var operacao = Substitute.For<IOperacaoEventPublisher>();
+        var (uc, repo, _, _, _, _) = Build(operacaoEventos: operacao);
+        var empresaId = Guid.NewGuid();
+        var pedido = NovoPedido(empresaId, Guid.NewGuid(), Guid.NewGuid(), 1);
+        repo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+        List<Func<Task>> depois = [];
+
+        await uc.ExecuteAsync(new AtualizarStatusPedidoCommand(empresaId, pedido.Id, status), depois);
+
+        operacao.ReceivedCalls().Should().BeEmpty("a transação de quem chamou ainda pode ser desfeita");
+        foreach (var acao in depois) await acao();
+        await operacao.Received(1).PublicarAsync(EventosOperacao.PedidoMudouStatus, empresaId,
+            Arg.Is<PedidoMudouStatusOperacao>(e => e.PedidoId == pedido.Id && e.StatusNovo == status), Arg.Any<CancellationToken>());
+    }
 }
