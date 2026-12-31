@@ -12,25 +12,52 @@
 # Em 2026-10-02 o console no ar era de 01/10 23:06 UTC enquanto a API estava no
 # master; a copia manual escondia a discrepancia.
 #
+# Portao de CI (#4181, regra em portao-ci.sh): antes de montar, o commit precisa de CI,
+# CI docs, build-images, secret-scan e console verdes no master. Em andamento: espera ate
+# ESPERA_CI. Vermelho, cancelado, ausente, GitHub sem resposta ou prazo esgotado: sai 10.
+# Emergencia: --urgente --motivo pula o portao e pede confirmacao. Tambem recusa rodar a
+# partir de uma copia diferente da do origin/master (worktree antigo). Cada publicacao,
+# certa ou falha, grava uma linha no deploy-history.log do servidor: data, modo (console
+# ou console-urgente), sha, rc, quem e motivo.
+#
 # Uso:
 #   scripts/deploy/console-deploy.sh              # monta e publica o origin/master
-#   scripts/deploy/console-deploy.sh --so-montar  # so monta e confere, sem SSH
+#   scripts/deploy/console-deploy.sh --so-montar  # so monta e confere, sem portao nem SSH
+#   scripts/deploy/console-deploy.sh --urgente --motivo "<por que>"
+#                                                 # emergencia: pula o portao de CI; pede
+#                                                 # para digitar o sha (ou URGENTE_CONFIRMA=<sha8>)
+#
+# Saidas: 0 publicado e conferido | 1 falha | 2 uso ou SHA esperado invalido | 7 SHA divergente,
+# copia antiga do script ou master que andou na espera | 8 --urgente sem confirmacao
+# | 9 SHA servido diferente do publicado | 10 recusado pelo portao de CI.
 #
 # Variaveis: VPS_HOST (hostinger), DESTINO (/opt/stacks/shared/docs/easystok-console),
 # URL_CONSOLE (https://app.easystok.online), URL_VERSAO_API (https://api.easystok.online/health/version),
-# CONSOLE_SHA_ESPERADO (opcional, SHA completo revisado; recusa outro master antes de publicar).
-# Saidas: 0 publicado e conferido | 1 falha | 2 SHA esperado invalido | 7 SHA divergente | 9 SHA servido diferente do publicado.
+# CONSOLE_SHA_ESPERADO (opcional, SHA completo revisado; recusa outro master antes de publicar)
+# e as do portao: ESPERA_CI (3600 s; 0 nao espera) e ESPERA_CI_PASSO (20 s).
 # =============================================================================
 set -euo pipefail
+. "$(dirname "$0")/portao-ci.sh"
 
 VPS_HOST="${VPS_HOST:-hostinger}"
 DESTINO="${DESTINO:-/opt/stacks/shared/docs/easystok-console}"
 URL_CONSOLE="${URL_CONSOLE:-https://app.easystok.online}"
 URL_VERSAO_API="${URL_VERSAO_API:-https://api.easystok.online/health/version}"
-SO_MONTAR=0
-[ "${1:-}" = "--so-montar" ] && SO_MONTAR=1
+SO_MONTAR=0 URGENTE=0 MOTIVO=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --so-montar) SO_MONTAR=1 ;;
+    --urgente) URGENTE=1 ;;
+    --motivo) [ -n "${2:-}" ] || uso "--motivo exige um texto"; MOTIVO="$(coluna "$2")"; shift ;;
+    *) uso "opcao desconhecida: $1" ;;
+  esac
+  shift
+done
+[ "$URGENTE" = 0 ] || [ -n "$MOTIVO" ] || uso "--urgente exige --motivo \"<por que>\""
+[ "$URGENTE" = 1 ] || [ -z "$MOTIVO" ] || uso "--motivo so vale com --urgente"
 
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+cd "$REPO"   # o gh e o portao leem o repositorio da pasta atual
 git -C "$REPO" fetch -q origin
 SHA="$(git -C "$REPO" rev-parse --verify 'origin/master^{commit}')"
 if [ -n "${CONSOLE_SHA_ESPERADO:-}" ]; then
@@ -38,6 +65,8 @@ if [ -n "${CONSOLE_SHA_ESPERADO:-}" ]; then
   [ "$SHA" = "$CONSOLE_SHA_ESPERADO" ] || { echo "ERRO: master divergiu do SHA revisado; nada publicado." >&2; exit 7; }
 fi
 echo "==> Console de ${SHA:0:8} ($(git -C "$REPO" log -1 --format=%s "$SHA" | cut -c1-70))"
+copia_do_master origin/master "$SO_MONTAR" console-deploy.sh portao-ci.sh
+[ "$SO_MONTAR" = 1 ] || portao_ci "$SHA"
 
 API_SHA="$(curl -s -m 15 "$URL_VERSAO_API" | sed -n 's/.*"buildSha":"\([0-9a-f]*\)".*/\1/p' || true)"
 if [ -z "$API_SHA" ]; then
@@ -72,6 +101,15 @@ if [ "$SO_MONTAR" = 1 ]; then
 fi
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
+MODO=console; [ "$URGENTE" = 0 ] || MODO=console-urgente
+registra() { # as seis colunas do vps-deploy.sh; o texto vai pelo stdin do ssh, sem passar pelo shell de la
+  local rc=$?
+  printf '%s\t%s\t%s\trc=%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MODO" "${SHA:0:8}" "$rc" "$(quem_publica)" "$MOTIVO" \
+    | ssh -o BatchMode=yes "$VPS_HOST" 'cat >> "$HOME/build/deploy-history.log"' \
+    || echo "AVISO: esta publicacao (rc=$rc) nao ficou no historico de deploy." >&2
+  rm -rf "$TMP"
+}
+trap registra EXIT
 VPS_HOST="$VPS_HOST" bash "$REPO/scripts/deploy/console-cache.sh"
 ssh -o BatchMode=yes "$VPS_HOST" "set -e; cp $DESTINO/index.html $DESTINO/index.html.antes-$TS; if [ -f $DESTINO/versao.json ]; then cp $DESTINO/versao.json $DESTINO/versao.json.antes-$TS; fi"
 # O manifesto muda por último: uma aba só anuncia uma versão já publicada.

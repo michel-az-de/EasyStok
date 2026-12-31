@@ -2,7 +2,7 @@
 
 Cópia bare do repositório na VPS, atualizada a cada 15 min a partir do GitHub, para dois usos:
 
-1. **Deploy com o GitHub fora**: `scripts/deploy/vps-deploy.sh --origem espelho`.
+1. **Deploy com o GitHub fora**: `scripts/deploy/vps-deploy.sh --origem espelho --urgente --motivo "<por que>"`.
 2. **Recuperação do código**: o `backup.sh` da E3 (ADR-0068) leva o `git bundle --all` do
    espelho e o JSON de issues e PRs no snapshot diário cifrado.
 
@@ -36,8 +36,11 @@ A primeira sincronização baixa cerca de 60 MB. Sem o linger (`loginctl enable-
 ## Deploy com o GitHub fora
 
 ```powershell
-bash scripts/deploy/vps-deploy.sh --origem espelho
+bash scripts/deploy/vps-deploy.sh --origem espelho --urgente --motivo "GitHub fora"
 ```
+
+O `--urgente` é necessário porque o portão de CI (#4181) consulta o GitHub. Ele pede para digitar o
+SHA e grava o modo `urgente` e o motivo no histórico de deploy.
 
 A guarda da #1336 continua valendo, agora contra o master do espelho. O log mostra
 `origem: ESPELHO da VPS`. Se o espelho estiver atrasado, o master dele é o último que chegou antes
