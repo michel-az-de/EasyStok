@@ -113,7 +113,7 @@ public class PedidosControllerTests
 
         var addPag = new RegistrarPagamentoPedidoUseCase(
             _pedidoRepo, _uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-            new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_pedidoRepo), SaldoDeTeste.SemEstorno(_pedidoRepo));
+            new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_pedidoRepo), SaldoDeTeste.SemEstorno(_pedidoRepo), Substitute.For<ICaixaRepository>());
 
         var removePag = new RemoverPagamentoPedidoUseCase(
             _pedidoRepo, Substitute.For<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository>(), _uow,
@@ -131,7 +131,7 @@ public class PedidosControllerTests
             Substitute.For<IMovimentacaoEstoqueRepository>(), _uow, NullLogger<RegistrarEntradaEstoqueUseCase>.Instance);
         var finalizarBalcao = new FinalizarVendaBalcaoUseCase(
             criarCliente, cadastrarProduto, registrarEntrada, criar, status, addPag,
-            _uow, NullLogger<FinalizarVendaBalcaoUseCase>.Instance);
+            _uow, Substitute.For<ICaixaRepository>(), NullLogger<FinalizarVendaBalcaoUseCase>.Instance);
 
         _controller = new PedidosController(
             criar, status, cancelar, agendamento,

@@ -3,6 +3,7 @@ using System.Text.Json;
 using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Api.Mobile.Security;
 using EasyStock.Api.Mobile.Services;
+using EasyStock.Api.Mobile.Services.Linkers;
 using EasyStock.Api.Services.Operacao;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Mobile;
@@ -46,6 +47,7 @@ public class SyncController(
     TimeProvider relogio,
     NumeroCurtoDosLotesMobile numerosCurtos,
     ILogger<SyncController> log,
+    ICaixaRepository caixa,
     SaldoFinanceiroPedido? saldos = null,
     ExpiracaoPreferenciaMercadoPago? expiracao = null) : ControllerBase
 {
@@ -60,6 +62,7 @@ public class SyncController(
     private readonly IConfiguration _appConfig = appConfig;
     private readonly TimeProvider _relogio = relogio;
     private readonly ILogger<SyncController> _log = log;
+    private readonly ICaixaRepository _caixa = caixa;
 
     // deviceId, type e id vêm do corpo do push: sem CR e LF não dá para forjar uma linha de log (CodeQL cs/log-forging).
     private static string SemQuebraDeLinha(string? valor) =>
@@ -87,6 +90,13 @@ public class SyncController(
         && mutation.Payload.ValueKind == System.Text.Json.JsonValueKind.Object
         && mutation.Payload.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String
             ? "mobile-cadastro:" + mutation.Type + ":" + id.GetString() : null;
+
+    // Lançamento, e pedido entregue: a Venda dele nasce no envio e o fechamento a soma.
+    private static bool MexeNoCaixa(MutationDto mutation) =>
+        mutation.Type?.StartsWith("cashEntry.", StringComparison.Ordinal) == true
+        || (mutation.Type == "order.upsert" && mutation.Payload.ValueKind == JsonValueKind.Object
+            && mutation.Payload.EnumerateObject().Any(p => p.Name.Equals("status", StringComparison.OrdinalIgnoreCase)
+                && p.Value.ValueKind == JsonValueKind.String && OrderLinker.EhEntregue(p.Value.GetString())));
 
     [HttpPost]
     public async Task<ActionResult<SyncPushResponse>> Push([FromBody] SyncPushRequest req)
@@ -289,16 +299,24 @@ public class SyncController(
         // #2343: Id é global. Aguarda o mesmo tipo/id antes do apply e da deduplicação;
         // o cadastro e as deltas dependentes são aplicados juntos, sem pular mutações.
         // Ordem fixa evita deadlock; SemRetry não reaplica o lote. Auto-link fica fora.
+        // #4149: o lote que mexe no Caixa espera o fechamento. A trava do dia vem depois das de cadastro e antes da
+        // primeira gravação de pedido e estoque (#4032).
         var chaves = req.Mutations.Select(ChaveDoCadastro).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
+        var empresaDoCaixa = req.Mutations.Any(MexeNoCaixa) ? empresaId : null;
         try
         {
-            if (_db.Database.IsNpgsql() && chaves.Length > 0)
+            if (_db.Database.IsNpgsql() && (chaves.Length > 0 || empresaDoCaixa is not null))
                 await _db.ExecuteInTransactionSemRetryAsync(async ct =>
                 {
                     foreach (var chave in chaves)
                         await _db.Database.ExecuteSqlInterpolatedAsync(
                             $"SELECT pg_advisory_xact_lock(hashtextextended({chave}, 0))", ct);
+                    if (empresaDoCaixa is { } comCaixa) await _caixa.TravarSaidasAsync(comCaixa, null, ct);
                     await AplicarLoteAsync(ct);
+                    // A Venda do lote já sai ligada ao pedido: o fechamento que está na fila passa na frente do vínculo e
+                    // somaria a Venda e os recebimentos do mesmo pedido.
+                    foreach (var entregue in _db.Set<Order>().Local.Where(o => OrderLinker.EhEntregue(o.Status)).ToList())
+                        await OrderLinker.LigarPedidoDoErpAVendaAsync(_db, entregue, ct);
                     return true;
                 }, HttpContext.RequestAborted);
             else

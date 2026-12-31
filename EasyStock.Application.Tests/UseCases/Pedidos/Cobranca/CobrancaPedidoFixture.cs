@@ -236,7 +236,7 @@ internal sealed class CobrancaPedidoFixture
     /// <summary>Baixa manual pelo console (Pix, dinheiro, maquininha) sobre o mesmo pedido.</summary>
     public RegistrarPagamentoPedidoUseCase RegistrarManual() =>
         new(PedidoRepo, Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance, new CalculadoraInicioPrevistoPedido(PrazoQueries),
-            Quitacao(), SaldoComBaixaDaConta.SemEstorno(PedidoRepo));
+            Quitacao(), SaldoComBaixaDaConta.SemEstorno(PedidoRepo), CaixaRepo);
 
     /// <summary>Clientes do aviso de status; o pedido da fixture tem telefone e não tem cliente cadastrado.</summary>
     public IClienteRepository ClienteRepo { get; } = Substitute.For<IClienteRepository>();
@@ -246,9 +246,9 @@ internal sealed class CobrancaPedidoFixture
     public ConfirmarPagamentoPedidoUseCase Confirmar(CalculadoraInicioPrevistoPedido? calculadora = null) =>
         new(CobrancaRepo, PedidoStorefrontRepo,
             new RegistrarPagamentoPedidoUseCase(PedidoRepo, Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
-                new CalculadoraInicioPrevistoPedido(PrazoQueries), Quitacao(), SaldoComBaixaDaConta.SemEstorno(PedidoRepo)),
+                new CalculadoraInicioPrevistoPedido(PrazoQueries), Quitacao(), SaldoComBaixaDaConta.SemEstorno(PedidoRepo), CaixaRepo),
             Publicador, OperacaoEventos, Quitacao(), Tenant, Uow, Relogio, NullLogger<ConfirmarPagamentoPedidoUseCase>.Instance,
-            calculadora ?? new CalculadoraInicioPrevistoPedido(PrazoQueries), Estorno, Aviso(), PedidoRepo, Saldos(), Notificador);
+            calculadora ?? new CalculadoraInicioPrevistoPedido(PrazoQueries), Estorno, Aviso(), PedidoRepo, Saldos(), CaixaRepo, Notificador);
 
     public NotificarAtrasoPedidoUseCase NotificarAtraso() =>
         new(PedidoStorefrontRepo, OperacaoEventos, Tenant, Uow, Notificador, Options.Create(Prazos), Relogio,

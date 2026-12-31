@@ -91,7 +91,7 @@ public class DependenciaOpcionalNaApplicationTests
         ["UseCases.RefreshToken.RefreshTokenUseCase"] = "IProtetorRefreshNativo, IRowLevelSecurityBypass",
         ["UseCases.RegistrarEntradaEstoque.RegistrarEntradaEstoqueUseCase"] = "IConfiguracaoLojaRepository, ICurrentUserAccessor, ILojaRepository, ILoteRepository, IPublicadorEventos",
         ["UseCases.RegistrarMovimentoCaixa.RegistrarMovimentoCaixaUseCase"] = "ILojaRepository",
-        ["UseCases.RegistrarPagamentoPedido.RegistrarPagamentoPedidoUseCase"] = "ICadastrosFinanceirosRepository, ICaixaRepository, IContaReceberRepository, ListarFechamentosCaixaUseCase",
+        ["UseCases.RegistrarPagamentoPedido.RegistrarPagamentoPedidoUseCase"] = "ICadastrosFinanceirosRepository, IContaReceberRepository, ListarFechamentosCaixaUseCase",
         ["UseCases.RegistrarSaidaEstoque.RegistrarSaidaEstoqueUseCase"] = "IConfiguracaoLojaRepository, ICurrentUserAccessor, ILojaRepository, IPublicadorEventos, IUsuarioEmpresaRepository",
         ["UseCases.RemoverItemPedido.RemoverItemPedidoUseCase"] = "ExpiracaoPreferenciaMercadoPago, ICobrancaPedidoRepository",
         ["UseCases.Reports.CancelReportRunUseCase"] = "IRowLevelSecurityBypass",

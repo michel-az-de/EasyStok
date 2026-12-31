@@ -89,8 +89,11 @@ public class SyncAutoLinker(
     /// <summary>Quantos pedidos órfãos uma leitura tenta de novo: ela é um GET do aparelho e não pode demorar.</summary>
     private const int OrfaosPorLeitura = 10;
 
-    /// <summary>Quanto o envio e o backfill esperam a trava dos pedidos antes de deixá-los para a próxima tentativa.</summary>
-    public static readonly TimeSpan EsperaDaTravaDePedidos = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// Quanto o envio e o backfill esperam a trava dos pedidos antes de deixá-los para a próxima tentativa. Passa do limite
+    /// do comando (30 s), porque quem segura a trava pode estar esperando o fechamento do Caixa (#4149).
+    /// </summary>
+    public static readonly TimeSpan EsperaDaTravaDePedidos = TimeSpan.FromSeconds(40);
 
     // #3892: o console que reagenda o órfão põe "console" como autor; sem esse caso ele sairia da repescagem do aparelho.
     private Task<List<string>> PedidosOrfaosAsync(Guid empresaId, string deviceId, int quantos = OrfaosPorEnvio)

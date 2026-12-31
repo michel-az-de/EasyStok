@@ -41,6 +41,9 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
 ///   <item>os DOIS pagamentos persistem (nenhum e descartado pela corrida da abertura);</item>
 ///   <item>exatamente UMA abertura automatica existe no dia (a unique parcial nao dobra).</item>
 /// </list>
+///
+/// <para>A trava do dia do Caixa (#4149) agora põe os dois pagamentos em fila antes da abertura;
+/// o índice único fica como segunda barreira.</para>
 /// </summary>
 [Collection("PostgreSqlTestCollection")]
 public sealed class RegistrarPagamentoPedidoConcorrenciaIntegrationTests(PostgreSqlDatabaseFixture fixture)
@@ -372,6 +375,7 @@ public sealed class RegistrarPagamentoPedidoConcorrenciaIntegrationTests(Postgre
         var resultados = await Task.WhenAll(task1, task2);
 
         // ── Asserts: nenhum pagamento pode ter sido descartado pela corrida da abertura ────
+        // A trava do dia (#4149) enfileira os dois pagamentos; o índice único segue como segunda barreira.
         resultados.Should().OnlyContain(r => r != null,
             "o pagamento nunca pode ser derrubado por uma falha na abertura automatica de caixa (issue 951)");
 

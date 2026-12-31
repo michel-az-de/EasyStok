@@ -379,7 +379,7 @@ public sealed class SyncPullCarimboServidorTests : IDisposable
             new SyncAutoLinker(_db, config, NullLogger<SyncAutoLinker>.Instance, null!, null!, null!, null!, null!),
             new SyncReversePullService(_db, config, NullLogger<SyncReversePullService>.Instance, numerosCurtos), broker, produtoRepo, config, relogio ?? TimeProvider.System,
             numerosCurtos,
-            NullLogger<SyncController>.Instance)
+            NullLogger<SyncController>.Instance, null!)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
