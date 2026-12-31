@@ -239,12 +239,18 @@ async function redimensionar(page, largura) {
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
   }, aperto ?? null)
 }
+const larguraDentro = (page) => page.locator('[data-cabecalho-conversa]').evaluate((cab) => {
+  const estilo = getComputedStyle(cab)
+  return cab.getBoundingClientRect().width - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight)
+})
 async function conferirLargas(page, cena, hora, c) {
   await redimensionar(page, 1440)
   await abrirConversa(page, c)
   for (const [largura, dentro] of Object.entries(LARGAS)) {
     await redimensionar(page, largura)
     await page.locator('[data-cabecalho-conversa]').waitFor()
+    // A lista e a ficha se ajustam depois da janela: com a máquina ocupada, dois quadros não bastam. A medida abaixo é a que decide.
+    for (let i = 0; i < 40 && (await larguraDentro(page)) !== dentro; i++) await page.waitForTimeout(100)
     const rotulo = c.quem ?? 'Você respondendo', r = { ...await medir(page, rotulo), ...await textosDoCabecalho(page), lido: await page.locator('[data-cabecalho-conversa]').ariaSnapshot() }
     caso(`${c.id} ${cena} ${largura}`, r, () => {
       const estreito = r.dentro < 590

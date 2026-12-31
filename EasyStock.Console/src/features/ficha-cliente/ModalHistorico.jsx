@@ -8,7 +8,7 @@ import { Pilula } from '../../componentes/Pilula'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
-import { useChaveDaNota, useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
+import { useChaveDaNota, useEnviosSemResposta, useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
 import { envioDaNota, envioQueSobra, falhaDaNota } from '../../aplicacao/envioDaNota'
 import { useAvisoDaNota } from '../../componentes/avisoDaNota'
 import { FalhaDoEnvio } from '../../componentes/FalhaDoEnvio'
@@ -160,8 +160,10 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, rascunho, aoMudarRascunh
   }, [aviso])
   const notas = conversa.cliente.notas
   const texto = rascunho?.texto ?? ''
-  // #4174: o envio (chave e rota) acompanha o rascunho. Com o campo vazio fica só aqui: rascunho sem texto contaria como alteração por salvar.
-  const ultimoEnvio = useRef(rascunho?.envio ?? null)
+  // #4174: o envio (chave e rota) acompanha o rascunho e, com o campo vazio ou a nota descartada, espera fora dele.
+  const semResposta = useEnviosSemResposta()
+  const ultimoEnvio = useRef(rascunho?.envio ?? semResposta.get(conversa.id) ?? null)
+  const lembrar = (envio) => { ultimoEnvio.current = envio; semResposta.set(conversa.id, envio) }
   const guardar = (proximo) => aoMudarRascunho(proximo ? { texto: proximo, envio: ultimoEnvio.current } : null)
 
   async function salvar(repetindo = false) {
@@ -169,19 +171,20 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, rascunho, aoMudarRascunh
     const concluirGravacao = iniciarGravacao()
     if (!concluirGravacao) return
     if (!repetindo) { campo.current?.focus(); setAviso(null) }
-    const envio = ultimoEnvio.current = envioDaNota(ultimoEnvio.current, texto.trim(), conversa.clienteId)
+    const envio = envioDaNota(ultimoEnvio.current, texto.trim(), conversa.clienteId)
+    lembrar(envio)
     guardar(texto)
     try {
       if (await salvarNota(conversa.id, envio.texto, envio) === false) {
         setAviso({ erro: true, texto: falhaDaNota(null).texto })
       } else {
-        ultimoEnvio.current = null
+        lembrar(null)
         aoMudarRascunho(null)
         setAviso({ erro: false, texto: 'Nota salva.' })
       }
     } catch (erro) {
       const falha = falhaDaNota(erro)
-      ultimoEnvio.current = envioQueSobra(envio, erro)
+      lembrar(envioQueSobra(envio, erro))
       guardar(texto)
       if (montada.current) setAviso({ erro: true, ...falha })
       else avisarFora(conversa.nome, falha)

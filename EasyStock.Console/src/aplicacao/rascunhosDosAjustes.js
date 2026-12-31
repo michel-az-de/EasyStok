@@ -6,6 +6,7 @@ export const ContextoRascunhosDosAjustes = createContext(null)
 export function useGravacoesDosAjustes() {
   const emAndamento = useRef(new Map())
   const [gravando, setGravando] = useState({})
+  const [enviosSemResposta] = useState(() => new Map())
   const estaGravando = useCallback((chave) => emAndamento.current.has(chave), [])
   const iniciarGravacao = useCallback((chave) => {
     if (emAndamento.current.has(chave)) return null
@@ -18,7 +19,15 @@ export function useGravacoesDosAjustes() {
       setGravando((atuais) => { const proximos = { ...atuais }; delete proximos[chave]; return proximos })
     }
   }, [])
-  return { gravando, iniciarGravacao, estaGravando }
+  return { gravando, iniciarGravacao, estaGravando, enviosSemResposta }
+}
+
+// #4174: descartada, a nota sem resposta pode ter entrado: o envio dela (texto e chave) espera aqui, por conversa, e escrever a
+// mesma de novo não duplica. Fora dos rascunhos, onde contaria como alteração por salvar.
+export function useEnviosSemResposta() {
+  const contexto = useContext(ContextoRascunhosDosAjustes)
+  const [local] = useState(() => new Map())
+  return contexto?.enviosSemResposta ?? local
 }
 
 export function useGravacaoDoAjuste(chave) {

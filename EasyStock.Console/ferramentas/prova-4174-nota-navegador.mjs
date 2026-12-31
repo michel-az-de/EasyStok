@@ -76,6 +76,7 @@ async function abrir(largura) {
       const foto = { ...dossie(mock.clienteDaConversa ? { id: mock.clienteDaConversa, nome: NOME[mock.clienteDaConversa] } : null), notas: [...mock.notas] }
       const espera = mock.esperaDoDossie
       mock.leituras++
+      if (mock.semDossie) return route.abort()
       await espera
       return ok(foto)
     }
@@ -379,6 +380,25 @@ casos.push(['historico: a releitura que chega depois de repetir não tira a nota
   await chegou
   await cena.page.waitForTimeout(300)
   assert.equal(await naLista(tela.onde), 1, 'a nota sumiu da lista')
+}])
+casos.push(['historico: descartada com a conexão fora e escrita de novo igual, a nota não duplica', async (cena) => {
+  const tela = await historico.abrir(cena)
+  cena.mock.semDossie = true
+  await tela.campo.fill('Prefere massa al dente.')
+  cena.mock.falhas.push('perdida-depois')
+  await tela.salvar.click()
+  await alerta(tela.onde, SEM_RESPOSTA)
+  await botao(tela.onde, 'Fechar').last().click()
+  await botao(tela.onde, 'Sair').click()
+  await tela.onde.waitFor({ state: 'detached' })
+  cena.mock.semDossie = false
+  await cena.page.getByRole('button', { name: /^Abrir ficha de/ }).click()
+  const volta = await historico.notas(tela.onde)
+  assert.equal(await volta.campo.inputValue(), '', 'a nota descartada voltou ao campo')
+  await volta.campo.fill('Prefere massa al dente.')
+  await volta.salvar.click()
+  await historico.salvou(cena, volta)
+  umaNotaComAMesmaChave(cena.mock)
 }])
 casos.push(['historico: desistir de cadastrar o cliente não apaga a nota que falhou', async (cena) => {
   const { page, largura } = cena
