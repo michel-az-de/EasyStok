@@ -3,7 +3,8 @@
 //   - tocar no contador do cartão (ou segurar o cartão) abre o campo com a quantidade atual;
 //   - confirmar troca o valor de uma vez; 0 tira o prato do lote;
 //   - porção fracionária ou acima do teto do lote (9.999, o da API) é recusada com mensagem;
-//   - o toque simples continua somando 1.
+//   - o toque simples continua somando 1;
+//   - a linha do Planejamento ainda sem o tamanho é usada, não somada ao lado (#4127).
 //   Tela real compilada com hooks de mentira (harness da prova-1624). Toque real pede navegador.
 //
 //   node ferramentas/prova-2364-quantidade-no-card.mjs
@@ -196,6 +197,7 @@ const rotasDaProducao = () => [[LER_ESTOQUE, { data: ESTOQUE }], [LER_SUGESTAO, 
 
 const AbaProducaoDoDiaApi = (await import('../src/features/gestao/producao/AbaProducaoDoDiaApi.jsx')).AbaProducaoDoDiaApi
 const { dispensarLote, guardarRascunho, lotesLancados } = await import('../src/aplicacao/producaoDoDia.js')
+const { levarParaProducao } = await import('../src/aplicacao/planejamento.js')
 const zerarProducao = () => { guardarRascunho(null); for (const l of [...lotesLancados()]) dispensarLote(l.loteId) }
 const cartoesDaTela = (no) => andar(no, (n) => n.type === 'li' && n.props['data-prato'])
 const itensDoLote = (no) => andar(no, (n) => n.type === 'li' && String(n.props.className).includes('itemDoLote'))
@@ -213,8 +215,9 @@ const noLote = (t, nome) => {
   const c = comRotulo(t.renderizar(), `Digitar a quantidade de ${nome}`)[0]
   return c ? Number(texto(doTipo(c, 'span')[0])) : 0
 }
-const abrirTela = async () => {
+const abrirTela = async (planejadas = []) => {
   zerarProducao()
+  levarParaProducao(planejadas)
   montarFetch(rotasDaProducao())
   const t = montar(AbaProducaoDoDiaApi)
   await t.assentar()
@@ -322,6 +325,78 @@ await confere('cartão: toque rápido soma 1 e não abre o campo', async () => {
   await esperar(550)
   assert.equal(modal(t), undefined)
   assert.equal(noLote(t, 'Talharim 500 g'), 1)
+})
+
+// #4127: a linha do Planejamento de prato com tamanhos chega sem o tamanho. O toque já a usava; digitar
+// criava outra ao lado, e 6 planejadas viravam 12.
+const PLANEJADAS = [{ sku: 'i-2', porcoes: '6' }]
+const digitarNoCartao = async (t, nome, valor) => {
+  const cartao = () => comRotulo(t.renderizar(), `Somar 1 porção de ${nome}`)[0]
+  cartao().props.onPointerDown({ pointerType: 'touch' })
+  await esperar(650)
+  cartao().props.onClick()
+  digitarNoModal(t, valor)
+  return usar(t)
+}
+
+await confere('Planejamento sem o tamanho: digitar no cartão usa a linha planejada, como o toque (#4127)', async () => {
+  const t = await abrirTela(PLANEJADAS)
+  revisar(t)
+  const doItem = (rotulo) => campos(itensDoLote(t.renderizar())[0], rotulo)[0].props
+  doItem('Validade (dias)').onChange(digitar('10'))
+  modal(t).props.aoFechar()
+  await digitarNoCartao(t, 'Lasanha 600 g', '6')
+  assert.match(texto(t.arvore), /No lote: 6 porções · 1 prato/, 'as 6 são as planejadas, não outras 6')
+  assert.equal(noLote(t, 'Lasanha 600 g'), 6)
+  revisar(t)
+  assert.equal(itensDoLote(t.arvore).length, 1)
+  assert.match(texto(doTipo(itensDoLote(t.arvore)[0], 'summary')[0]), /Lasanha 600 g/)
+  assert.equal(doItem('Peso de cada porção (g)').value, '600')
+  assert.equal(doItem('Validade (dias)').value, '10', 'é a mesma linha: o que ela já mudou nela continua')
+})
+
+await confere('Planejamento sem o tamanho: digitar menos não deixa sobra, e o resto vai no outro tamanho (#4127)', async () => {
+  const t = await abrirTela(PLANEJADAS)
+  await digitarNoCartao(t, 'Lasanha 600 g', '4')
+  assert.match(texto(t.arvore), /No lote: 4 porções · 1 prato/)
+  await digitarNoCartao(t, 'Lasanha Família', '2')
+  assert.match(texto(t.arvore), /No lote: 6 porções · 2 pratos/)
+})
+
+await confere('Planejamento sem o tamanho: 0 tira o prato (#4127)', async () => {
+  const t = await abrirTela(PLANEJADAS)
+  await digitarNoCartao(t, 'Lasanha 600 g', '0')
+  assert.match(texto(t.arvore), /Lote vazio/)
+})
+
+await confere('Planejamento sem o tamanho: o teto não conta as planejadas que o número troca (#4127)', async () => {
+  const t = await abrirTela([...PLANEJADAS, { sku: 'i-3', porcoes: '9990' }])
+  await digitarNoCartao(t, 'Lasanha 600 g', '10')
+  assert.match(String(campo(t).props.erro), /cabem 9\./)
+  digitarNoModal(t, '9')
+  usar(t)
+  assert.match(texto(t.arvore), /No lote: 9999 porções · 2 pratos/)
+})
+
+await confere('Planejamento sem o tamanho: número recusado não mexe na linha planejada (#4127)', async () => {
+  const t = await abrirTela(PLANEJADAS)
+  await digitarNoCartao(t, 'Lasanha 600 g', '2,5')
+  assert.match(String(campo(t).props.erro), /inteir/)
+  modal(t).props.aoFechar()
+  assert.match(texto(t.renderizar()), /No lote: 6 porções · 1 prato/)
+  assert.equal(noLote(t, 'Lasanha 600 g'), 0, 'continua sem tamanho')
+})
+
+await confere('cartão que já tem as dele: digitar troca só essas, e a linha sem o tamanho fica, como no toque (#4127)', async () => {
+  const t = await abrirTela()
+  tocar(t, 'Lasanha 600 g')
+  tocar(t, 'Lasanha Família')
+  revisar(t)
+  doTipo(itensDoLote(t.arvore)[1], 'CampoSelecao').find((c) => c.props.rotulo === 'Porção').props.onChange(digitar(''))
+  modal(t).props.aoFechar()
+  await digitarNoCartao(t, 'Lasanha 600 g', '5')
+  assert.equal(noLote(t, 'Lasanha 600 g'), 5)
+  assert.match(texto(t.arvore), /No lote: 6 porções · 2 pratos/)
 })
 
 // Revisão do polimento: com "Ver o prato" (só o que vence) ligado, a busca e a categoria só procuravam
