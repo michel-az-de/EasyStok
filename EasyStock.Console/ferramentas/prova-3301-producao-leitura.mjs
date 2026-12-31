@@ -179,13 +179,13 @@ confere('respeita o teto de 9.999 porções do lote e conta o que ficou com meno
   assert.equal(resumoDoLote(cheio.linhas).porcoes, TETO_PORCOES_POR_LOTE, 'lote cheio não passa do teto')
 })
 
-confere('#3316: prato de um tamanho só com linha do Planejamento ainda sem ele: entra só o que falta para fechar a conta', () => {
+confere('#3316, #4176: prato de um tamanho só com linha ainda sem ele (cardápio que chegou depois): entra só o que falta, na mesma linha', () => {
   const pratos = [prato('i-20', 'Canja', { porcao: '', porcoes: [{ id: 'v-1', rotulo: '1 L', peso: '1 L', padrao: true }] })]
-  const planejada = [{ ...novaLinha(), sku: 'i-20', porcoes: '4' }]
+  const semTamanho = [{ ...novaLinha(), sku: 'i-20', porcoes: '4' }]
   const pedida = faltaProduzir([sug('i-20', 0, 0, 6, 0, 6)], cartoesDaGrade(pratos))
-  assert.equal(descontarDoLote(pedida, planejada)[0].restante, 2, 'a ficha diz 2')
-  const r = porTudoNoLote(planejada, pedida, { pratos, novaLinha })
-  assert.deepEqual(r.linhas.map((l) => [l.variacaoId, l.porcoes]), [['', '4'], ['v-1', '2']], 'e entram 2: 6 no lote, não 10')
+  assert.equal(descontarDoLote(pedida, semTamanho)[0].restante, 2, 'a ficha diz 2')
+  const r = porTudoNoLote(semTamanho, pedida, { pratos, novaLinha })
+  assert.deepEqual(r.linhas.map((l) => [l.variacaoId, l.porcoes]), [['v-1', '6']], 'e entram 2: uma linha com 6, não outra ao lado nem 10')
 })
 
 confere('#3316: o que está no lote desconta do total do topo, como nas fichas; de prato com tamanhos conta qualquer um', () => {
