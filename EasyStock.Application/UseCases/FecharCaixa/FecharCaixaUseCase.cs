@@ -69,7 +69,7 @@ public class FecharCaixaUseCase(
             logger.LogInformation(ex,
                 "Fechamento {Dia} race-resolved: outra TX venceu o indice unico (empresa {Empresa}).",
                 dia, cmd.EmpresaId);
-            return Map(vencedor) with { JaEstavaFechado = true };
+            return Map(vencedor) with { JaEstavaFechado = vencedor.Id != gravacao.Novo?.Id };
         }
 
         if (gravacao.Novo is { } novo)

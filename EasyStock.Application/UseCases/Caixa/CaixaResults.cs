@@ -57,7 +57,7 @@ public sealed record FechamentoCaixaResult(
     /// leitura.
     /// </summary>
     bool LancamentosForaDoFechamento = false,
-    /// <summary>#4146: este caixa já estava fechado quando o pedido chegou, e nada foi gravado agora.</summary>
+    /// <summary>#4146: só na resposta de fechar. O caixa já estava fechado quando o pedido chegou, e nada foi gravado.</summary>
     bool JaEstavaFechado = false
 );
 

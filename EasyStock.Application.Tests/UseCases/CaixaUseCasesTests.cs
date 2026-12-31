@@ -350,6 +350,36 @@ public class CaixaUseCasesTests
         await _uow.DidNotReceive().CommitAsync();
     }
 
+    /// <summary>#4146: a conexão cai na confirmação. O fechamento relido só "já estava fechado" se for de outro pedido.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FecharCaixa_ConexaoCaiNaConfirmacao_DizSeOFechamentoEraDeOutro(bool deOutro)
+    {
+        var empresaId = Guid.NewGuid();
+        var dia = HorarioBrasil.Hoje();
+        FechamentoCaixa? noBanco = null;
+        _repo.GetAberturaPendenteAsync(empresaId, null).Returns(MovimentoCaixa.Criar(empresaId, "abertura", 100m, DateTime.UtcNow));
+        _repo.GetFechamentoDoDiaAsync(empresaId, dia, null).Returns(_ => noBanco);
+        _repo.AddFechamentoAsync(Arg.Do<FechamentoCaixa>(novo =>
+            noBanco = deOutro ? FechamentoCaixa.Criar(empresaId, dia, 100, 0, 0, 0, 0) : novo));
+        _uow.ExecuteInTransactionSemRetryAsync(
+                Arg.Any<Func<CancellationToken, Task<FechamentoCaixaResult>>>(), Arg.Any<CancellationToken>())
+            .Returns(chamada => GravarEPerderAConfirmacaoAsync(chamada.Arg<Func<CancellationToken, Task<FechamentoCaixaResult>>>()));
+
+        var result = await new FecharCaixaUseCase(_repo, _uow, Substitute.For<ILogger<FecharCaixaUseCase>>())
+            .ExecuteAsync(new FecharCaixaCommand(empresaId));
+
+        result.Id.Should().Be(noBanco!.Id);
+        result.JaEstavaFechado.Should().Be(deOutro);
+
+        static async Task<FechamentoCaixaResult> GravarEPerderAConfirmacaoAsync(Func<CancellationToken, Task<FechamentoCaixaResult>> gravar)
+        {
+            await gravar(CancellationToken.None);
+            throw new TimeoutException();
+        }
+    }
+
     [Theory]
     [InlineData(-1, false)] // fechado ontem: não há o que repetir hoje
     [InlineData(0, true)]   // a data informada manda: o fechamento de outro dia não serve de resposta
@@ -475,7 +505,8 @@ public class CaixaUseCasesTests
 
         var json = System.Text.Json.JsonSerializer.Serialize(result,
             new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-        json.Should().Contain($"\"lancamentosForaDoFechamento\":{(haLancamentoOrfao ? "true" : "false")}");
+        json.Should().Contain($"\"lancamentosForaDoFechamento\":{(haLancamentoOrfao ? "true" : "false")}")
+            .And.Contain("\"jaEstavaFechado\":false");
     }
 
     // ════════════════════════════════════════════════════════════════════

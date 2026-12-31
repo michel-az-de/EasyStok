@@ -117,6 +117,17 @@ public class CaixaFechamentoAvisoTests
     }
 
     [Fact]
+    public async Task Observacao_de_quem_chegou_depois_nao_some_calada()
+    {
+        // #4146: fica gravada a de quem fechou primeiro.
+        var controller = Montar(null, foraDoFechamento: false, jaEstavaFechado: true);
+
+        await controller.Fechar("Diferença de troco", DiaDaTela);
+
+        controller.TempData["Toast"]!.ToString().Should().EndWith("A sua observação não foi gravada.");
+    }
+
+    [Fact]
     public async Task Fechamento_com_lancamentos_fora_avisa()
     {
         var controller = Montar(AvisoAtual, foraDoFechamento: true);
