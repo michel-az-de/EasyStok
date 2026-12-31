@@ -3,6 +3,7 @@ using EasyStock.Api.Mobile.Services;
 using EasyStock.Api.Mobile.Services.Linkers;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Domain.Entities.Mobile;
+using EasyStock.Infra.Postgre.Concurrency;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Api.Mobile.Controllers;
@@ -20,6 +21,7 @@ public class MobileOrdersController(
     CriarPedidoUseCase criarPedidoUseCase,
     MobileSaleSyncService saleSync,
     ICurrentUserAccessor currentUser,
+    IServiceScopeFactory escopos,
     ILogger<MobileOrdersController> log) : MobileManagementControllerBase(currentUser)
 {
     // #2828: traz total; mesma regra da leitura dos pedidos do ERP.
@@ -169,6 +171,7 @@ public class MobileOrdersController(
     /// chama-se este endpoint pra criar as Vendas que ficaram pendentes.
     ///
     /// Idempotente via <c>Order.ErpVendaId</c> (gate dentro do service).
+    /// Uma chamada por empresa de cada vez: a segunda recebe 409 (#4146).
     /// Pageado: até <c>limit</c> registros por chamada (default 100, max 500).
     /// Resposta inclui <c>hasMore</c> pra cliente saber se precisa repaginar.
     /// </summary>
@@ -181,8 +184,16 @@ public class MobileOrdersController(
     {
         if (!TryResolveEmpresaId(empresaId, out var emp, out var err)) return err!;
 
-        var take = Math.Clamp(limit ?? 100, 1, 500);
+        IActionResult? resposta = null;
+        var rodou = await PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(escopos, LockKeys.BackfillVendasMobile(emp),
+            async token => resposta = await BackfillComTravaAsync(emp, Math.Clamp(limit ?? 100, 1, 500), token), ct);
+        return rodou
+            ? resposta!
+            : Conflict(new { error = "Já há um preenchimento de vendas em andamento nesta empresa. Tente de novo em instantes." });
+    }
 
+    private async Task<IActionResult> BackfillComTravaAsync(Guid emp, int take, CancellationToken ct)
+    {
         var pendentes = await db.Set<Order>().Include(o => o.Items)
             .Where(o => o.EmpresaId == emp
                         && o.Status == "entregue"
