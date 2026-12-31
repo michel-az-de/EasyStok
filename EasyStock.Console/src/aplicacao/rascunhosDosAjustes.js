@@ -22,8 +22,8 @@ export function useGravacoesDosAjustes() {
   return { gravando, iniciarGravacao, estaGravando, enviosSemResposta }
 }
 
-// #4174: descartada, a nota sem resposta pode ter entrado: o envio dela (texto e chave) espera aqui, por conversa, e escrever a
-// mesma de novo não duplica. Fora dos rascunhos, onde contaria como alteração por salvar.
+// #4174: descartada, a nota sem resposta pode ter entrado: o último envio de cada conversa (texto e chave) espera aqui, e
+// escrever a mesma de novo não duplica. Fora dos rascunhos, onde contaria como alteração por salvar.
 export function useEnviosSemResposta() {
   const contexto = useContext(ContextoRascunhosDosAjustes)
   const [local] = useState(() => new Map())

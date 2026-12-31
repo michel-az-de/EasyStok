@@ -164,14 +164,20 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, rascunho, aoMudarRascunh
   const semResposta = useEnviosSemResposta()
   const ultimoEnvio = useRef(rascunho?.envio ?? semResposta.get(conversa.id) ?? null)
   const lembrar = (envio) => { ultimoEnvio.current = envio; semResposta.set(conversa.id, envio) }
-  const guardar = (proximo) => aoMudarRascunho(proximo ? { texto: proximo, envio: ultimoEnvio.current } : null)
+  // Com o campo vazio e a nota já na lista, a chave cumpriu o papel: a mesma frase, escrita de novo, é outra nota.
+  const quantasComo = (frase) => notas.filter((n) => n.texto === frase).length
+  const guardar = (proximo) => {
+    const anterior = ultimoEnvio.current
+    if (proximo && !texto && anterior && quantasComo(anterior.texto) > anterior.jaNaLista) lembrar(null)
+    aoMudarRascunho(proximo ? { texto: proximo, envio: ultimoEnvio.current } : null)
+  }
 
   async function salvar(repetindo = false) {
     if (!texto.trim()) return
     const concluirGravacao = iniciarGravacao()
     if (!concluirGravacao) return
     if (!repetindo) { campo.current?.focus(); setAviso(null) }
-    const envio = envioDaNota(ultimoEnvio.current, texto.trim(), conversa.clienteId)
+    const envio = { jaNaLista: quantasComo(texto.trim()), ...envioDaNota(ultimoEnvio.current, texto.trim(), conversa.clienteId) }
     lembrar(envio)
     guardar(texto)
     try {

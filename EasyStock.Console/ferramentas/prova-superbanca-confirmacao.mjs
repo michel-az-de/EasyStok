@@ -19,8 +19,8 @@ registerHooks({
 })
 const { comApi } = await import('../src/aplicacao/acoesApi.js')
 const acao = await import('../src/aplicacao/acoes.js')
-let naConta = true
-globalThis.sessionStorage = { getItem: () => (naConta ? JSON.stringify({ token: 'fixture', expiraEm: Date.now() + 60000, empresa: { id: 'empresa-fixture' } }) : null) }
+let naConta = true, leiturasVencidas = 0
+globalThis.sessionStorage = { getItem: () => (naConta ? JSON.stringify({ token: 'fixture', expiraEm: Date.now() + (leiturasVencidas-- > 0 ? -1 : 60000), empresa: { id: 'empresa-fixture' } }) : null) }
 const conversa = { id: 'c1', nome: 'Cliente fixture', clienteId: 'cli1', mensagens: [] }
 const estadoRef = { current: { conversas: [conversa] } }
 const despachos = [], chamadas = []
@@ -122,6 +122,17 @@ for (const [quando, fim] of [['sem resposta', () => resposta('Fora do ar', 503)]
     await assentar()
     naConta = true
     assert.deepEqual(chamadas.map(c => c.metodo ?? 'GET'), ['POST'])
+  })
+}
+// No aplicativo, o toque pode pegar a sessão vencida, e o próprio envio a renova.
+for (const [quando, fim] of [['sem resposta', () => resposta('Fora do ar', 503)], ['gravada', () => resposta({ id: 'nota-fixture' })]]) {
+  await provar(`#4174: a sessão renovada no envio é a mesma conta, e a ficha da nota ${quando} se relê`, async () => {
+    atender = (url, opcoes) => opcoes.method === 'POST' ? fim() : ficha('Nota fixture')
+    leiturasVencidas = 1
+    await api.salvarNota('c1', 'Nota fixture').catch(() => {})
+    await assentar()
+    leiturasVencidas = 0
+    assert.equal(despachos.filter(d => d.tipo === acao.CLIENTE_DA_API).length, 1)
   })
 }
 console.log(`${provas} cenários de confirmação de envio e nota aprovados.`)

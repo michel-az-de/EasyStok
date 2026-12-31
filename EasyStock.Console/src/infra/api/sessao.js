@@ -16,6 +16,9 @@ export const permitePersistir = (token) => cargaDoToken(token)?.sessaoPersistent
 // #2201: a sessão aberta pela chave de acesso é do aparelho da pessoa e sobrevive ao Android fechar o app.
 const podePersistir = (sessao) => permitePersistir(sessao?.token) || sessao?.dispositivo === true
 export const identidadeDaSessao = (sessao) => `${sessao?.empresa?.id ?? '-'}:${sessao?.usuario?.id ?? '-'}`
+const guardada = () => ler('sessionStorage') ?? semStorage ?? ler('localStorage')
+// De quem é a sessão do aparelho, ainda que vencida: sair a apaga, vencer só pede outra.
+export const donoDaSessaoGuardada = () => identidadeDaSessao(guardada())
 
 export function lerSessao() {
   const temporaria = ler('sessionStorage') ?? semStorage
@@ -56,7 +59,7 @@ export function gravarSessaoNativa(dados) {
 }
 
 export function limparSessao() {
-  const anterior = ler('sessionStorage') ?? semStorage ?? ler('localStorage')
+  const anterior = guardada()
   remover('sessionStorage')
   remover('localStorage')
   semStorage = null

@@ -152,8 +152,11 @@ const LUGARES = {
     },
   },
   historico: {
-    async abrirFicha({ page, largura }) {
-      await page.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 60000 })
+    async abrirFicha(cena) {
+      await cena.page.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 60000 })
+      return this.daFila(cena)
+    },
+    async daFila({ page, largura }) {
       await page.locator('button[data-conversa-id]').first().waitFor({ timeout: 30000 })
       await abrirFilaInteira(page)
       await atendimento(page)
@@ -381,24 +384,90 @@ casos.push(['historico: a releitura que chega depois de repetir não tira a nota
   await cena.page.waitForTimeout(300)
   assert.equal(await naLista(tela.onde), 1, 'a nota sumiu da lista')
 }])
-casos.push(['historico: descartada com a conexão fora e escrita de novo igual, a nota não duplica', async (cena) => {
+// Sem resposta e sem a ficha reler, a nota é descartada: a lista não diz se ela entrou.
+async function descartarSemReler(cena) {
   const tela = await historico.abrir(cena)
   cena.mock.semDossie = true
-  await tela.campo.fill('Prefere massa al dente.')
-  cena.mock.falhas.push('perdida-depois')
-  await tela.salvar.click()
+  await escreverDeNovo(tela, cena, 'perdida-depois')
   await alerta(tela.onde, SEM_RESPOSTA)
-  await botao(tela.onde, 'Fechar').last().click()
-  await botao(tela.onde, 'Sair').click()
-  await tela.onde.waitFor({ state: 'detached' })
-  cena.mock.semDossie = false
-  await cena.page.getByRole('button', { name: /^Abrir ficha de/ }).click()
+  await descartar(tela)
+  return tela
+}
+async function escreverDeNovo(tela, cena, falha) {
+  await tela.campo.fill('Prefere massa al dente.')
+  if (falha) cena.mock.falhas.push(falha)
+  await tela.salvar.click()
+}
+async function descartar({ onde }) {
+  await botao(onde, 'Fechar').last().click()
+  await botao(onde, 'Sair').click()
+  await onde.waitFor({ state: 'detached' })
+}
+async function voltarAsNotas({ page }, tela) {
+  await page.getByRole('button', { name: /^Abrir ficha de/ }).click()
   const volta = await historico.notas(tela.onde)
   assert.equal(await volta.campo.inputValue(), '', 'a nota descartada voltou ao campo')
-  await volta.campo.fill('Prefere massa al dente.')
-  await volta.salvar.click()
+  return volta
+}
+const ficouCom = (cena, quantas, mensagem) => ate(cena.page, () => cena.mock.notas.length === quantas, mensagem)
+casos.push(['historico: descartada com a conexão fora e escrita de novo igual, a nota não duplica', async (cena) => {
+  const tela = await descartarSemReler(cena)
+  cena.mock.semDossie = false
+  const volta = await voltarAsNotas(cena, tela)
+  await escreverDeNovo(volta, cena)
   await historico.salvou(cena, volta)
   umaNotaComAMesmaChave(cena.mock)
+}])
+casos.push(['historico: descartada com uma igual de antes na lista, a nota escrita de novo não duplica', async (cena) => {
+  cena.mock.notas.push({ id: 'n0', texto: 'Prefere massa al dente.', autor: 'Pessoa de teste', criadoEm: antes(900) })
+  const tela = await descartarSemReler(cena)
+  const volta = await voltarAsNotas(cena, tela)
+  assert.equal(await naLista(volta.onde), 1, 'a lista devia mostrar só a de antes')
+  cena.mock.semDossie = false
+  await escreverDeNovo(volta, cena)
+  await ate(cena.page, () => cena.mock.envios.length === 2, 'a nota não saiu de novo')
+  await historico.salvou(cena, volta)
+  assert.equal(cena.mock.notas.length, 2, 'a nota duplicou')
+}])
+casos.push(['historico: descartada já à vista na lista, a mesma frase escrita depois é outra nota', async (cena) => {
+  const tela = await escrever(cena, historico, 'perdida-depois')
+  await alerta(tela.onde, SEM_RESPOSTA)
+  await ate(cena.page, async () => (await naLista(tela.onde)) === 1, 'a lista não mostra a nota que entrou')
+  // Repetir e ficar sem resposta outra vez não muda a conta: a nota já estava na lista.
+  cena.mock.falhas.push('perdida-depois')
+  await botao(tela.onde, 'Tentar de novo').click()
+  await ate(cena.page, () => cena.mock.envios.length === 2, '"Tentar de novo" não enviou')
+  await botao(tela.onde, 'Tentar de novo').waitFor()
+  await descartar(tela)
+  const volta = await voltarAsNotas(cena, tela)
+  await escreverDeNovo(volta, cena)
+  await ficouCom(cena, 2, 'a segunda nota não foi gravada')
+  await ate(cena.page, async () => (await naLista(volta.onde)) === 2, 'a lista não mostra as duas')
+}])
+casos.push(['historico: à vista na lista e ainda no campo, a nota mexida e refeita igual não duplica', async (cena) => {
+  const tela = await escrever(cena, historico, 'perdida-depois')
+  await alerta(tela.onde, SEM_RESPOSTA)
+  await ate(cena.page, async () => (await naLista(tela.onde)) === 1, 'a lista não mostra a nota que entrou')
+  await tela.campo.fill('Prefere massa')
+  await escreverDeNovo(tela, cena)
+  await historico.salvou(cena, tela)
+  umaNotaComAMesmaChave(cena.mock)
+}])
+casos.push(['historico: salva, a mesma frase escrita de novo é outra nota, mesmo sem a ficha reler', async (cena) => {
+  const tela = await historico.abrir(cena)
+  cena.mock.semDossie = true
+  for (const quantas of [1, 2]) {
+    await escreverDeNovo(tela, cena)
+    await ficouCom(cena, quantas, `só ${cena.mock.notas.length} de ${quantas} nota(s)`)
+    await ate(cena.page, async () => (await tela.campo.inputValue()) === '', 'o campo não esvaziou')
+  }
+}])
+casos.push(['historico: outra conta não herda a chave da nota descartada', async (cena) => {
+  await descartarSemReler(cena)
+  await trocarDeConta(cena)
+  const volta = await historico.notas(await historico.daFila(cena))
+  await escreverDeNovo(volta, cena)
+  await ficouCom(cena, 2, 'a nota da outra conta não foi gravada')
 }])
 casos.push(['historico: desistir de cadastrar o cliente não apaga a nota que falhou', async (cena) => {
   const { page, largura } = cena

@@ -3,7 +3,7 @@ import { alterarVinculoCliente, obterVinculoCliente } from '../../infra/api/vinc
 import {
   adicionarNotaCliente, adicionarNotaConversa, bloquearClienteApi, cadastrarClienteDaConversa, desbloquearClienteApi, obterDossie,
 } from '../../infra/api/conversasApi'
-import { identidadeDaSessao, lerSessao } from '../../infra/api/sessao'
+import { donoDaSessaoGuardada } from '../../infra/api/sessao'
 import { clienteDoDossie, contatoInformadoDoDossie, enderecoParaApi, notaDaApi } from '../../infra/api/traducaoCliente'
 import { exigirChaveNoPrazo } from '../envioDaNota'
 import { deveCarregarDossie } from '../planoDeSincronizacao'
@@ -241,8 +241,8 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
       const vez = {}
       ultimaNota.set(id, vez)
       // Quem saiu da conta não relê: sem sessão, a leitura faria a entrada dizer que ela venceu.
-      const dono = identidadeDaSessao(lerSessao())
-      const naConta = () => identidadeDaSessao(lerSessao()) === dono
+      const dono = donoDaSessaoGuardada()
+      const naConta = () => donoDaSessaoGuardada() === dono
       // #4070: sem cadastro a nota fica na conversa; o servidor a leva para a ficha quando virar cliente.
       return (clienteId ? adicionarNotaCliente(clienteId, texto.trim(), envio?.chave) : adicionarNotaConversa(id, texto.trim(), envio?.chave))
         .then(async () => {
