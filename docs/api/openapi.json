@@ -21927,7 +21927,7 @@
         "tags": [
           "MobileOrders"
         ],
-        "summary": "Onda 3 retroativa — para mobile_orders com Status='entregue' e ErpVendaId\r\nainda nulo, dispara M:EasyStock.Api.Mobile.Services.MobileSaleSyncService.CreateVendaForDeliveredOrderAsync(EasyStock.Domain.Entities.Mobile.Order,System.Collections.Generic.IList{EasyStock.Api.Mobile.DTOs.OrderItemDto},System.Threading.CancellationToken)\r\nem lote. Cenário típico: pedidos chegaram do PWA antes dos mobile_products\r\nterem sido linkados ao ERP (ErpProductId=null), então a Onda 3 do sync\r\nfalhou silenciosamente. Após linkagem dos produtos via /api/mobile/products/{id}/link,\r\nchama-se este endpoint pra criar as Vendas que ficaram pendentes.\r\n            \r\nIdempotente via `Order.ErpVendaId` (gate dentro do service).\r\nPageado: até `limit` registros por chamada (default 100, max 500).\r\nResposta inclui `hasMore` pra cliente saber se precisa repaginar.",
+        "summary": "Onda 3 retroativa — para mobile_orders com Status='entregue' e ErpVendaId\r\nainda nulo, dispara M:EasyStock.Api.Mobile.Services.MobileSaleSyncService.CreateVendaForDeliveredOrderAsync(EasyStock.Domain.Entities.Mobile.Order,System.Collections.Generic.IList{EasyStock.Api.Mobile.DTOs.OrderItemDto},System.Threading.CancellationToken)\r\nem lote. Cenário típico: pedidos chegaram do PWA antes dos mobile_products\r\nterem sido linkados ao ERP (ErpProductId=null), então a Onda 3 do sync\r\nfalhou silenciosamente. Após linkagem dos produtos via /api/mobile/products/{id}/link,\r\nchama-se este endpoint pra criar as Vendas que ficaram pendentes.\r\n            \r\nIdempotente via `Order.ErpVendaId` (gate dentro do service).\r\nUma por vez em cada empresa, na mesma trava da ligação de pedidos: com ela ocupada, responde 409 (#4146).\r\nPageado: até `limit` registros por chamada (default 100, max 500).\r\nResposta inclui `hasMore` pra cliente saber se precisa repaginar.",
         "parameters": [
           {
             "name": "empresaId",
@@ -22506,49 +22506,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/mobile/vendas": {
-      "post": {
-        "tags": [
-          "MobileVendas"
-        ],
-        "parameters": [
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for distributed tracing.",
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.MobileVendasController.MobileVendaRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.MobileVendasController.MobileVendaRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.MobileVendasController.MobileVendaRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success"
           }
         }
       }
@@ -33603,57 +33560,6 @@
         },
         "additionalProperties": false
       },
-      "EasyStock.Api.Mobile.Controllers.MobileVendasController.MobileVendaItemRequest": {
-        "type": "object",
-        "properties": {
-          "itemEstoqueId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quantidade": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "precoUnitario": {
-            "type": "number",
-            "format": "double"
-          },
-          "descricao": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "EasyStock.Api.Mobile.Controllers.MobileVendasController.MobileVendaRequest": {
-        "type": "object",
-        "properties": {
-          "itens": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.MobileVendasController.MobileVendaItemRequest"
-            },
-            "nullable": true
-          },
-          "canal": {
-            "$ref": "#/components/schemas/EasyStock.Domain.Enums.CanalVenda"
-          },
-          "numeroNotaFiscal": {
-            "type": "string",
-            "nullable": true
-          },
-          "observacoes": {
-            "type": "string",
-            "nullable": true
-          },
-          "dataVenda": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
       "EasyStock.Api.Mobile.Controllers.MobileVersionResponse": {
         "type": "object",
         "properties": {
@@ -39052,7 +38958,7 @@
     },
     {
       "name": "MobileEstoque",
-      "description": "Busca de itens de estoque autenticada por device api key.\r\nSuporta o fluxo de PDV mobile: digitar termo, escolher item, vender."
+      "description": "Busca de itens de estoque autenticada por device api key."
     },
     {
       "name": "MobileOrders",
@@ -39069,10 +38975,6 @@
     {
       "name": "MobileTickets",
       "description": "Abertura automatica de tickets a partir do app mobile (sem usuario humano\r\nlogado). Usado por sync.js quando detecta erros graves (pareamento 3x\r\nfalhas, sync 5x falhas, exception nao capturada) e quer notificar suporte.\r\n            \r\nDiferencas pro TicketsController web:\r\n - Auth via X-Mobile-Api-Key (device pareado), nao JWT humano.\r\n - empresaId vem do device, nao do JWT.\r\n - autorId da mensagem busca PairedByUserId, com fallback pra primeiro\r\n   usuario ativo da empresa (FK Restrict em admin_ticket_mensagens)."
-    },
-    {
-      "name": "MobileVendas",
-      "description": "PDV mobile — venda direta autenticada via device api key.\r\nReutiliza RegistrarSaidaEstoqueUseCase (mesma lógica do POST /api/vendas),\r\nmas autenticado por X-Mobile-Api-Key em vez de JWT Bearer."
     },
     {
       "name": "MobileVersion",

@@ -60,7 +60,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     {
         // Antes de construir: o ResolvedorCanal indexa os adaptadores pelo Canal no construtor.
         _canalWhatsApp.Canal.Returns(CanalConversa.WhatsApp);
-        _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem, IdentificacaoCliente?)>();
+        _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem, bool)>();
         _unitOfWork.SetupExecuteInTransactionSemRetry<Mensagem?>();
         _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem)?>();
 
@@ -993,15 +993,36 @@ public class ProcessarEventoWhatsAppUseCaseTests
         _conversaRepository.DevolverAberta(aberta);
         _consentimentoRepository.ListarDoClienteAsync(_empresaId, clienteId, Arg.Any<CancellationToken>())
             .Returns(new List<ConsentimentoContato>());
+        bool? saiuNoCommitDaEntrada = null;
+        _unitOfWork.When(u => u.CommitAsync()).Do(_ => saiuNoCommitDaEntrada ??=
+            _consentimentoRepository.ReceivedCalls().Any(c => c.GetMethodInfo().Name == nameof(IConsentimentoContatoRepository.AddAsync)));
 
         await _useCase.ExecuteAsync(PayloadTexto("wamid.sair", "Sair"));
 
+        saiuNoCommitDaEntrada.Should().BeTrue("gravada depois, a saída se perde numa falha: a reentrega pula a mensagem já gravada (#4146)");
         await _consentimentoRepository.Received(1).AddAsync(
             Arg.Is<ConsentimentoContato>(c => c.Canal == CanalConversa.WhatsApp
                 && c.Finalidade == FinalidadeContato.Marketing && c.Situacao == SituacaoConsentimento.Revogado),
             Arg.Any<CancellationToken>());
         await _canalWhatsApp.Received(1).EnviarTextoAsync(ContatoWaId, OptOutPorPalavra.Confirmacao, Arg.Any<CancellationToken>());
         _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
+    }
+
+    /// <summary>#4146: sem a revogação gravada, a entrada volta inteira e o cliente não lê "Pronto!".</summary>
+    [Fact]
+    public async Task SairComFalhaAoRevogarPedeReenvioENaoConfirma()
+    {
+        var aberta = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddMinutes(-5), "Fulano");
+        aberta.VincularCliente(Guid.NewGuid());
+        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(aberta);
+        _conversaRepository.DevolverAberta(aberta);
+        _consentimentoRepository.ListarDoClienteAsync(default, default, default)
+            .ReturnsForAnyArgs<IReadOnlyList<ConsentimentoContato>>(_ => throw new TimeoutException("Banco fora do ar."));
+
+        (await _useCase.ExecuteAsync(PayloadTexto("wamid.sair.falha", "Sair"))).Should().BeFalse();
+
+        await _canalWhatsApp.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);
     }
 
     [Fact]

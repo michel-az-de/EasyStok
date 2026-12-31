@@ -45,13 +45,13 @@
 @media (max-width: 700px) {
   .grupo { padding: var(--e-2) var(--e-3); }
   .numero { font-size: var(--t-titulo); }
-  .resumoMovel { padding-block: var(--e-1); line-height: var(--lh-compacto); row-gap: 0; }
+  .resumoMovel { padding-block: var(--e-1); line-height: var(--lh-compacto); gap: 0 var(--e-2); }
   /* #4168: fechado em duas linhas. Os valores em cima; atrasados, contagem e "Ver tudo" embaixo. O recorte, os
      filtros logo acima já dizem. */
   .valores { flex: 0 0 100%; }
   .resumoMovel .quando { display: none; }
 }
-@media (max-width: 380px) { .resumoMovel { padding-inline: var(--e-2); font-size: var(--t-micro); } }
+@media (max-width: 380px) { .resumoMovel { padding-inline: var(--e-2); font-size: var(--t-micro); } .resumoMovel .recorte { font-size: inherit; } }
 /* #3490: na mesa, título e número na mesma linha e "Para resolver agora" em duas colunas: a faixa ocupa metade da altura. */
 @media (min-width: 1101px) {
   /* As ações ganham largura para os rótulos não quebrarem em 1366. */

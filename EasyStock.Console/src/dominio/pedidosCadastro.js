@@ -35,6 +35,8 @@ export const STATUS_ABERTOS = Object.freeze([
 ])
 // #3457: opção só do filtro Situação. Fica fora de SITUACOES_PEDIDO para a linha seguir com a situação de cada pedido.
 export const SITUACAO_EM_ABERTO = Object.freeze({ valor: STATUS_ABERTOS.join(','), rotulo: 'Em aberto' })
+// #4175: não é situação do pedido, é o recorte que a API filtra com a regra do número de atrasados.
+export const SITUACAO_ATRASADOS = Object.freeze({ valor: 'atrasado', rotulo: 'Atrasados' })
 
 const situacaoDoToken = (status) => SITUACOES_PEDIDO.find((s) => s.valor.split(',').includes(status))
 
@@ -121,7 +123,7 @@ export const ORDENS_PEDIDO = [
   { valor: 'cliente', rotulo: 'Cliente (A a Z)', sort: 'cliente', order: 'asc' },
   // #3076 (E4, L2): pelo dia da entrega (agendado ou, sem agendamento, o dia em que foi feito), a mais cedo primeiro.
   { valor: 'entrega', rotulo: 'Entrega (mais cedo)', sort: 'entrega', order: 'asc' },
-  // #4124: ligada pelo número de atrasados da faixa; a API já põe os atrasados primeiro.
+  // #4124: só com a situação "Atrasados" (#4175); o número de atrasados da faixa já liga as duas.
   { valor: 'urgencia', rotulo: 'Mais atrasados primeiro', sort: 'urgencia', order: 'asc' },
 ]
 

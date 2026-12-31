@@ -21,7 +21,8 @@ const PEDIDOS = [
   pedido(2, 'Cliente Glória', 'entregue', 55, { totalPago: 55, aReceber: 0 }),
   pedido(1, 'Cliente Heitor', 'cancelado', 90),
 ]
-const ABERTOS = [...PEDIDOS.filter((p) => p.atrasado), ...PEDIDOS.filter((p) => !p.atrasado && !['entregue', 'cancelado'].includes(p.status))]
+// #4175: o atalho pede `status=atrasado` e a lista traz só eles, o mesmo número do botão.
+const ATRASADOS = PEDIDOS.filter((p) => p.atrasado)
 const maisVendido = (nome) => ({ nome, quantidade: 20, unidade: 'un' })
 const RESUMO = {
   pedidos: 114, vendas: 104, vendido: 21237, ticketMedio: 204.2, aReceber: { valor: 8509, pedidos: 38 }, aguardandoPagamento: 0, aguardandoAprovacao: 0, emAndamento: 13, atrasados: 3,
@@ -29,7 +30,7 @@ const RESUMO = {
   maisVendidos: ['Panqueca de Carne 400 g', 'Ravioli de Abóbora e Alho-Poró 500 g', 'Ravioli de Ricota e Espinafre 1 kg'].map(maisVendido),
 }
 const NADA = { aguardandoPagamento: 0, aguardandoAprovacao: 0, emAndamento: 0, atrasados: 0 }
-const GRANDES = { vendido: 121237, aReceber: { valor: 98509, pedidos: 38 } }
+const GRANDES = { vendido: 121237, aReceber: { valor: 98509, pedidos: 38 }, atrasados: 12 }
 const ACOES = Object.fromEntries(['verPedidos', 'cancelarPedido', 'atenderConversas'].map((n) => [n, true]))
 
 const browser = await chromium.launch({ headless: true })
@@ -47,7 +48,7 @@ async function abrirCena(largura, { resumo = {}, falhaFiltrada = false, seguraFi
     if (path === '/api/pedidos') {
       if (!url.searchParams.get('status')) return ok(PEDIDOS, { meta: { totalCount: 114 } })
       await seguraFiltrada
-      return falhaFiltrada ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Erro interno' } } }) : ok(ABERTOS, { meta: { totalCount: 13 } })
+      return falhaFiltrada ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'Erro interno' } } }) : ok(ATRASADOS, { meta: { totalCount: resumo.atrasados ?? ATRASADOS.length } })
     }
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
@@ -70,8 +71,8 @@ const contagem = (faixa) => faixa.locator('strong').filter({ hasText: /pedidos?$
 const grupo = (faixa, titulo) => faixa.locator('h3').filter({ hasText: titulo }).locator('xpath=..')
 const abrirFaixa = ({ faixa, tocar }) => tocar(faixa.getByText('Ver tudo'))
 const verAtrasados = async ({ page, faixa, tocar }) => {
-  await tocar(faixa.getByRole('button', { name: '3 atrasados', exact: true }))
-  await page.waitForFunction((n) => document.querySelectorAll('tbody tr').length === n, ABERTOS.length)
+  await tocar(faixa.getByRole('button', { name: /^\d+ atrasados$/ }))
+  await page.waitForFunction((n) => document.querySelectorAll('tbody tr').length === n, ATRASADOS.length)
 }
 // Fechado, o resumo tem os valores numa linha e atalho, contagem e "Ver tudo" na de baixo.
 async function duasLinhas({ faixa }) {
@@ -160,7 +161,7 @@ await emTrios([
     assert.match(texto, /Nenhuma venda nestes filtros/)
     assert.match(texto, /Nenhuma compra com cliente nestes filtros/)
   }, { resumo: { vendas: 0, vendido: 0, primeiraCompra: 0, recompra: 0, maisVendidos: [] } }),
-  caso('P3 lendo a lista filtrada segue o total; lida, "13 de 114"', 1440, async ({ page, faixa }) => {
+  caso('P3 lendo a lista filtrada segue o total; lida, "3 de 114"', 1440, async ({ page, faixa }) => {
     assert.equal(await limpo(contagem(faixa)), 'Em todo o período · 114 pedidos')
     await page.evaluate(() => {
       window.vistos = []
@@ -170,7 +171,7 @@ await emTrios([
     await page.waitForTimeout(400)
     assert.equal(await limpo(contagem(faixa)), 'Em todo o período · 114 pedidos', 'enquanto carrega')
     portao.soltar()
-    await faixa.getByText('13 de 114 pedidos').waitFor()
+    await faixa.getByText('3 de 114 pedidos').waitFor()
     assert.deepEqual(await page.evaluate(() => window.vistos.filter((t) => t?.includes('114 de 114'))), [], 'nunca o total da lista anterior')
   }, { seguraFiltrada: portao.espera }),
   caso('P3 lista que falhou não inventa número', 1440, async ({ page, faixa }) => {
@@ -178,10 +179,10 @@ await emTrios([
     await page.getByRole('alert').first().waitFor()
     assert.equal(await limpo(contagem(faixa)), 'Em todo o período · 114 pedidos')
   }, { falhaFiltrada: true }),
-  caso('P3 com situação escolhida, "13 de 114"', 1440, async (c) => {
+  caso('P3 com situação escolhida, "3 de 114"', 1440, async (c) => {
     await verAtrasados(c)
-    await c.faixa.getByText('13 de 114 pedidos').waitFor()
-    assert.equal(await limpo(contagem(c.faixa)), 'Em todo o período · 13 de 114 pedidos')
+    await c.faixa.getByText('3 de 114 pedidos').waitFor()
+    assert.equal(await limpo(contagem(c.faixa)), 'Em todo o período · 3 de 114 pedidos')
   }),
   caso('P4 fechado em duas linhas, sem o recorte', 390, async (c) => {
     assert.doesNotMatch(await limpo(c.faixa.locator('summary')), /Em todo o período/)
@@ -190,7 +191,7 @@ await emTrios([
   }),
   ...[360, 381, 390].map((largura) => caso('P4 valores grandes e filtrado, duas linhas', largura, async (c) => {
     await verAtrasados(c)
-    await c.faixa.getByText('13 de 114 pedidos').waitFor()
+    await c.faixa.getByText('12 de 114 pedidos').waitFor()
     await duasLinhas(c)
     await semRolagem(c.page)
   }, { resumo: GRANDES })),

@@ -1,4 +1,5 @@
 import { analisarReceitas, nomeSemTamanho, tamanhoDoTexto, temReceita } from './analiseDeReceitas'
+import { decimalBr } from './formato'
 
 // #3556: o que a janela de receita calcula sobre o rascunho. Puro. O custo da unidade vendida e a margem seguem a mesma
 // regra da lista (`analiseDeReceitas`). Sem dado seguro, o valor é null com o motivo.
@@ -90,12 +91,12 @@ export function copiaDaReceita(origem, razao, insumos = []) {
   const embalagem = (linha) => insumos.find((i) => i.id === linha.insumoId)?.embalagem === true
   const escalar = origem.unidadeRendimento === 'Un'
   return {
-    rendimento: String(origem.rendimento),
+    rendimento: decimalBr(origem.rendimento),
     unidadeRendimento: origem.unidadeRendimento,
     comEmbalagem: origem.linhas.some(embalagem),
     linhas: origem.linhas.map((l) => ({
       ...l,
-      quantidade: String(escalar && !embalagem(l) ? Math.round(l.quantidade * razao * 1e6) / 1e6 : l.quantidade),
+      quantidade: decimalBr(escalar && !embalagem(l) ? Math.round(l.quantidade * razao * 1e6) / 1e6 : l.quantidade),
     })),
   }
 }

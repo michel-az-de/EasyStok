@@ -344,9 +344,9 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
         var empresa = await _s.SemearEmpresaAsync();
-        var parcela = await SemearParcelaPagarVencendoHojeAsync(empresa);
+        var parcela = await SemearParcelaPagarVencendoAmanhaAsync(empresa);
         var notificador = Substitute.For<INotificadorService>();
-        notificador.PublicarEventoAsync(default, default, default, default!, default, default)
+        notificador.EnfileirarEventoAsync(default, default, default!, default, default, default)
             .ThrowsForAnyArgs(new InvalidOperationException("falha simulada na publicação"));
         await using var provider = _s.ConstruirProviderDeJobDaApi(papelRls: true,
             ajustar: services => services.AddScoped(_ => notificador));
@@ -356,20 +356,21 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
 
         await job.ProcessarAsync(CancellationToken.None);
 
+        await notificador.ReceivedWithAnyArgs(1).EnfileirarEventoAsync(default, default, default!, default, default, default);
         await using var db = fixture.CreateDbContext();
         var gravada = await db.ParcelasPagar.AsNoTracking().IgnoreQueryFilters().SingleAsync(p => p.Id == parcela);
-        gravada.NotificadaD1Em.Should().BeNull("a publicação falhou: sem carimbo, a próxima rodada tenta de novo");
+        gravada.NotificadaD1Em.Should().BeNull("a publicação falhou: o carimbo diria que o aviso saiu");
     }
 
-    private async Task<Guid> SemearParcelaPagarVencendoHojeAsync(Guid empresaId)
+    private async Task<Guid> SemearParcelaPagarVencendoAmanhaAsync(Guid empresaId)
     {
-        var hoje = DateTime.UtcNow.Date;
+        var amanha = DateTime.UtcNow.Date.AddDays(1);
         await using var db = fixture.CreateDbContext();
         using var _ = db.UseRowLevelSecurityBypass();
         var categoria = CategoriaFinanceira.Criar(empresaId, "Despesa de teste", TipoCategoriaFinanceira.Despesa);
         db.CategoriasFinanceiras.Add(categoria);
-        var conta = ContaPagar.Criar(empresaId, null, categoria.Id, "Conta que vence hoje", hoje);
-        conta.AdicionarParcela(1, 100m, hoje.AddHours(10));
+        var conta = ContaPagar.Criar(empresaId, null, categoria.Id, "Conta que vence amanhã", amanha);
+        conta.AdicionarParcela(1, 100m, amanha.AddHours(10));
         conta.Emitir();
         db.ContasPagar.Add(conta);
         await db.SaveChangesAsync();

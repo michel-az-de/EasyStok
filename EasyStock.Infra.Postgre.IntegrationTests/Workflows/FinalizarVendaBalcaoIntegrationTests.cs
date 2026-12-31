@@ -1,9 +1,13 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Atendimento;
+using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.FinalizarVendaBalcao;
 using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums;
+using EasyStock.Domain.Enums.Financeiro;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.DependencyInjection;
 using FluentAssertions;
@@ -33,10 +37,11 @@ public class FinalizarVendaBalcaoIntegrationTests(PostgreSqlDatabaseFixture fixt
     private sealed record VendaFeita(Guid EmpresaId, Guid LojaId, FinalizarVendaBalcaoResult Resultado, DateTime Antes, DateTime Depois);
 
     /// <summary>
-    /// Zera o banco e faz a venda balcao paga (3 x R$ 25, cliente e produto novos) pelo DI de producao. Antes e Depois
+    /// Zera o banco e faz a venda balcao (3 x R$ 25, cliente e produto novos) pelo DI de producao. Antes e Depois
     /// cercam o use case: o PagoEm que ele grava com UtcNow cai entre os dois.
     /// </summary>
-    private async Task<VendaFeita> VenderAsync()
+    private async Task<VendaFeita> VenderAsync(bool pagou = true, string formaPagamento = "dinheiro",
+        bool contaAutomatica = false, IOperacaoEventPublisher? telas = null)
     {
         await fixture.ResetDatabaseAsync();
 
@@ -72,11 +77,18 @@ public class FinalizarVendaBalcaoIntegrationTests(PostgreSqlDatabaseFixture fixt
                 CriadoEm = DateTime.UtcNow,
                 AlteradoEm = DateTime.UtcNow
             });
+            if (contaAutomatica)
+            {
+                var configuracao = ConfiguracaoLoja.CriarPadrao(lojaId);
+                configuracao.GerarContaReceberAutomaticaDePedido = true;
+                seed.Add(configuracao);
+                seed.Add(CategoriaFinanceira.Criar(empresaId, "Vendas", TipoCategoriaFinanceira.Receita));
+            }
             await seed.SaveChangesAsync();
         }
 
         // ── 2. Orquestrador via DI de producao ─────────────────────────────
-        await using var provider = BuildProductionProvider();
+        await using var provider = BuildProductionProvider(telas);
         FinalizarVendaBalcaoResult result;
         var antes = DateTime.UtcNow;
         await using (var scope = provider.CreateAsyncScope())
@@ -105,8 +117,8 @@ public class FinalizarVendaBalcaoIntegrationTests(PostgreSqlDatabaseFixture fixt
                         CategoriaId: categoriaId,
                         CustoReferencia: 10m)
                 },
-                Pagou: true,
-                FormaPagamento: "dinheiro",
+                Pagou: pagou,
+                FormaPagamento: formaPagamento,
                 Observacoes: null,
                 CriadoPorUserId: null,
                 CriadoPorNome: "Operador E2E"));
@@ -208,7 +220,59 @@ public class FinalizarVendaBalcaoIntegrationTests(PostgreSqlDatabaseFixture fixt
         new EasyStock.Infra.Postgre.Repositories.CaixaRepository(db)
             .GetTotalPagamentosPedidosDoDiaAsync(empresaId, HorarioBrasil.DataOperacional(pagamento.PagoEm), lojaId);
 
-    private ServiceProvider BuildProductionProvider()
+    // #4146: quem recebe o aviso relê o pedido. Avisada antes do commit, a tela não acha a venda e fica desatualizada.
+    [SkippableFact]
+    public async Task Telas_so_sao_avisadas_depois_que_a_venda_esta_gravada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var relidos = new List<string?>();
+        var telas = Substitute.For<IOperacaoEventPublisher>();
+        telas.PublicarAsync(default!, default, default!, default).ReturnsForAnyArgs(async ci =>
+        {
+            await using var outraConexao = fixture.CreateDbContext();
+            outraConexao.SetMobileTenantContext(ci.ArgAt<Guid>(1));
+            relidos.Add(await outraConexao.Pedidos.Select(p => p.Status).SingleOrDefaultAsync());
+        });
+
+        await VenderAsync(telas: telas);
+
+        relidos.Should().Equal("entregue", "entregue", "entregue");
+    }
+
+    [SkippableFact]
+    public async Task Venda_desfeita_nao_avisa_as_telas()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var telas = Substitute.For<IOperacaoEventPublisher>();
+
+        // A forma de pagamento só é conferida no último passo: o pedido já passou por todos os status quando a venda cai.
+        await FluentActions.Awaiting(() => VenderAsync(formaPagamento: "bitcoin", telas: telas))
+            .Should().ThrowAsync<UseCaseValidationException>().WithMessage("*Método inválido*");
+
+        await telas.DidNotReceiveWithAnyArgs().PublicarAsync(default!, default, default!, default);
+        await using var db = fixture.CreateDbContext();
+        (await db.Pedidos.IgnoreQueryFilters().CountAsync()).Should().Be(0);
+    }
+
+    // #4146: a conta automática fica na transação, antes do pagamento. É ele que a cancela, e é a remoção dele que a
+    // reabre: criada depois, a venda paga ficaria sem conta para reabrir.
+    [SkippableTheory]
+    [InlineData(true, StatusContaFinanceira.Cancelada)]
+    [InlineData(false, StatusContaFinanceira.Aberta)]
+    public async Task Conta_automatica_da_venda_so_segue_aberta_quando_ninguem_pagou(bool pagou, StatusContaFinanceira esperado)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+
+        var venda = await VenderAsync(pagou, contaAutomatica: true);
+
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(venda.EmpresaId);
+        var conta = await db.Set<ContaReceber>().SingleAsync();
+        conta.OrigemRefId.Should().Be(venda.Resultado.PedidoId);
+        conta.Status.Should().Be(esperado);
+    }
+
+    private ServiceProvider BuildProductionProvider(IOperacaoEventPublisher? telas = null)
     {
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
@@ -223,6 +287,7 @@ public class FinalizarVendaBalcaoIntegrationTests(PostgreSqlDatabaseFixture fixt
         services.AddSingleton(Substitute.For<EasyStock.Application.Ports.Output.ICacheService>());
         services.AddEasyStockPostgreInfrastructure(fixture.ConnectionString, config);
         services.AddEasyStockApplication();
+        if (telas is not null) services.AddSingleton(telas);
         // #3759: IEfiPixService e da Infra.Async (so a API a registra); a remocao de Pix da quitacao precisa de um duble.
         services.AddSingleton(Substitute.For<IEfiPixService>());
         // #2211: a quitação avisa a equipe; o renderer real vem de AddNotificationsInfra (API e Worker), aqui basta o dublê.

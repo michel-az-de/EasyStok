@@ -324,11 +324,11 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         var enviadaEm = msg.Timestamp.UtcDateTime;
         Conversa conversa;
         Mensagem mensagemEntidade;
-        IdentificacaoCliente? identificacao;
+        bool pediuParaSair;
         try
         {
             // #1792: a conversa fica travada até o commit; outro webhook ou o marcar-lida não grava não lidas velhas por cima.
-            (conversa, mensagemEntidade, identificacao) = await unitOfWork.ExecuteInTransactionSemRetryAsync(
+            (conversa, mensagemEntidade, pediuParaSair) = await unitOfWork.ExecuteInTransactionSemRetryAsync(
                 token => GravarEntradaAsync(empresaId, entrada, msg, enviadaEm, token), ct);
             // #2280: gravada a entrada, nada mais depende da requisição. A Meta desiste em poucos segundos e a reentrega
             // acha a mensagem e não refaz os efeitos: com o token dela, o job de mídia se perdia.
@@ -350,7 +350,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             return true;
         }
 
-        await DispararEfeitosAposGravarAsync(empresaId, conversa, mensagemEntidade, msg, identificacao, CancellationToken.None);
+        await DispararEfeitosAposGravarAsync(empresaId, conversa, mensagemEntidade, msg, pediuParaSair, CancellationToken.None);
         return true;
     }
 
@@ -391,7 +391,17 @@ public sealed class ProcessarEventoWhatsAppUseCase(
     private static OrigemAnuncio? OrigemDoAnuncio(MensagemRecebidaWhatsApp msg) =>
         msg.Referral is { } r ? OrigemAnuncio.DoAnuncioWhatsApp(r.SourceId, r.Headline, ctwaClid: null, msg.Timestamp) : null;
 
-    private async Task<(Conversa, Mensagem, IdentificacaoCliente?)> GravarEntradaAsync(
+    /// <summary>
+    /// S38: "SAIR" revoga o marketing do canal (conformidade) no commit da entrada: gravada depois, a revogação se perdia numa
+    /// falha, porque a reentrega pula a mensagem já gravada (#4146). Não vale para vínculo em revisão, contato barrado nem
+    /// entrada só de registro (reação, sem suporte, sistema).
+    /// </summary>
+    private async Task<bool> RevogarSePediuParaSairAsync(
+        Guid empresaId, Conversa conversa, string? texto, MensagemRecebidaWhatsApp msg, IdentificacaoCliente? identificacao, CancellationToken ct) =>
+        !conversa.VinculoEmRevisao && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg)
+        && await optOut.RevogarAsync(empresaId, conversa, texto, relogio.GetUtcNow().UtcDateTime, ct);
+
+    private async Task<(Conversa, Mensagem, bool PediuParaSair)> GravarEntradaAsync(
         Guid empresaId, EntradaWhatsApp entrada, MensagemRecebidaWhatsApp msg, DateTime enviadaEm, CancellationToken ct)
     {
         IdentificacaoCliente? identificacao = null;
@@ -489,8 +499,9 @@ public sealed class ProcessarEventoWhatsAppUseCase(
 
         await AtualizarUltimaMensagemRecebidaAsync(empresaId, enviadaEm);
 
+        var pediuParaSair = await RevogarSePediuParaSairAsync(empresaId, conversa, mensagemEntidade.Texto, msg, identificacao, ct);
         await unitOfWork.CommitAsync();
-        return (conversa, mensagemEntidade, identificacao);
+        return (conversa, mensagemEntidade, pediuParaSair);
     }
 
     /// <summary>
@@ -521,7 +532,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
     /// </summary>
     private async Task DispararEfeitosAposGravarAsync(
         Guid empresaId, Conversa conversa, Mensagem mensagem, MensagemRecebidaWhatsApp msg,
-        IdentificacaoCliente? identificacao, CancellationToken ct)
+        bool pediuParaSair, CancellationToken ct)
     {
         // #1765-6: o "lida" não sai daqui. Gravar não é ler; o console marca ao abrir a conversa (marcar-lida).
         try
@@ -540,18 +551,16 @@ public sealed class ProcessarEventoWhatsAppUseCase(
                     new ColetarFotoPerfilWhatsAppJob(empresaId, clienteDaConversa, conversa.ContatoIdExterno));
             }
 
-            // S38: "SAIR" revoga o marketing do canal e confirma (conformidade). Não vale para vínculo em revisão, contato
-            // barrado nem entrada só de registro (reação, sem suporte, sistema).
-            if (!conversa.VinculoEmRevisao && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg))
-                await optOut.TentarAsync(empresaId, conversa, mensagem.Texto, relogio.GetUtcNow().UtcDateTime, ct);
+            if (pediuParaSair) // S38: a revogação já foi gravada com a entrada; falta confirmar ao cliente.
+                await optOut.ConfirmarAsync(empresaId, conversa, relogio.GetUtcNow().UtcDateTime, ct);
 
             await eventPublisher.PublicarAsync("conversa.mensagem_recebida", empresaId,
                 new { conversaId = conversa.Id, mensagemId = mensagem.Id }, ct);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Webhook WhatsApp: mensagem {Rastro} gravada, mas falhou o que vem depois (mídia, foto, opt-out, SSE).", RastroWamid.De(msg.Wamid));
-            // #1787: o opt-out pela metade não pode entrar no commit da próxima mensagem do lote.
+            logger.LogError(ex, "Webhook WhatsApp: mensagem {Rastro} gravada, mas falhou o que vem depois (mídia, foto, confirmação do opt-out, SSE).", RastroWamid.De(msg.Wamid));
+            // #1787: a confirmação pela metade não pode entrar no commit da próxima mensagem do lote.
             unitOfWork.DescartarAlteracoesPendentes();
         }
     }

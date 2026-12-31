@@ -511,7 +511,7 @@ const atalho = (nome, acionar) => caso(nome, 390, async (cena) => {
   const antes = cena.mock.listas.length
   await acionar(cena, alvo)
   await ate(() => cena.mock.listas.length > antes && cena.mock.listas.at(-1).sort === 'urgencia', 'pediu a lista por atraso')
-  assert.match(cena.mock.listas.at(-1).status ?? '', /aguardando/, 'Em aberto')
+  assert.equal(cena.mock.listas.at(-1).status, 'atrasado', 'só os atrasados (#4175)')
   await ate(async () => (await alvo.getAttribute('aria-pressed')) === 'true', 'ligado')
   assert.equal(await quadro.evaluate((d) => d.open), false, 'quadro fechado')
   await acionar(cena, alvo)

@@ -258,13 +258,16 @@ export function AbaProducaoDoDiaApi() {
     setDigitando({ cartao, texto: atual > 0 ? String(atual) : '', erro: undefined })
   }
   const usarQuantidade = () => {
-    const lida = quantidadeDigitada(digitando.texto, linhas, digitando.cartao)
+    const { cartao, texto } = digitando
+    // #4127: digitar começa como um toque: a linha do Planejamento ainda sem o tamanho vira deste cartão, em vez
+    // de ficar ao lado e somar em dobro. O 1 do toque não conta: o número digitado entra no lugar dele.
+    const tocado = (lote) => somarNoLote(lote, cartao, 1, apoio)
+    const lida = quantidadeDigitada(texto, tocado(linhas), cartao)
     if (lida.erro) {
       setDigitando({ ...digitando, erro: lida.erro })
       return
     }
-    const { cartao } = digitando
-    mexerNoLote((atual) => definirNoLote(atual, cartao, lida.valor, apoio))
+    mexerNoLote((atual) => definirNoLote(tocado(atual), cartao, lida.valor, apoio))
     setDigitando(null)
   }
   // Segurar o cartão abre o campo; o clique que vem junto ao soltar não soma. Rolar a grade
