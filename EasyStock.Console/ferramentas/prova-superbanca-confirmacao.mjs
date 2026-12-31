@@ -64,7 +64,10 @@ await provar('nota sem cliente ou POST recusado não é confirmada', async () =>
   atender = () => resposta('Nota recusada', 503)
   // #4174: a recusa sobe para a tela dizer a frase ao lado do campo; aqui não há mais aviso em cima.
   await assert.rejects(api.salvarNota('c1', 'Nota fixture'), { status: 503 })
-  assert.equal(chamadas.length, 1)
+  await turno()
+  // #4174: sem resposta, a ficha é relida uma vez; a nota pode ter entrado.
+  assert.deepEqual(chamadas.map(c => c.metodo ?? 'GET'), ['POST', 'GET'])
+  assert.match(chamadas[1].url, /\/dossie$/)
   assert.ok(!despachos.some(d => d.tipo === acao.AVISO_API))
 })
 await provar('nota confirmada continua confirmada quando a recarga da ficha falha', async () => {
