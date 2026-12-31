@@ -4,6 +4,7 @@ using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.ValueObjects;
+using EasyStock.Infra.Postgre.IntegrationTests.Notifications;
 using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
 
@@ -61,16 +62,11 @@ public sealed class ReceitaPorMesInteiroTests(PostgreSqlDatabaseFixture fixture)
         await db.SaveChangesAsync();
 
         db.SetMobileTenantContext(empresaId);
-        var repo = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)), relogio: new RelogioFixo(agora));
+        var repo = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)), relogio: new RelogioManual(agora));
 
         (await repo.GetReceitaPorPeriodoAsync(empresaId, meses: 1)).Should().ContainSingle(m => m.Ano == 2026 && m.Mes == 3);
         (await repo.GetDashboardResumoAsync(empresaId)).ReceitaEstimadaPeriodo.Should().Be(30m);
         (await repo.GetNovosClientesPorMesAsync(empresaId, meses: 1)).Should().Equal(new NovosClientesMes("03/2026", 1));
-    }
-
-    private sealed class RelogioFixo(DateTime agora) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(agora);
     }
 
     private static Venda Venda(Guid empresaId, decimal total, DateTime em) => new()
