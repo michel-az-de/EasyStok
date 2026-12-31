@@ -69,7 +69,7 @@ public class FecharCaixaUseCase(
             logger.LogInformation(ex,
                 "Fechamento {Dia} race-resolved: outra TX venceu o indice unico (empresa {Empresa}).",
                 dia, cmd.EmpresaId);
-            return Map(vencedor);
+            return Map(vencedor) with { JaEstavaFechado = true };
         }
 
         if (gravacao.Novo is { } novo)
@@ -78,7 +78,7 @@ public class FecharCaixaUseCase(
                 novo.Data, novo.SaldoFinal, novo.TotalVendas);
             await ResolverAvisosDoSinoAsync(cmd.EmpresaId);
         }
-        return resultado;
+        return resultado with { JaEstavaFechado = gravacao.Novo is null };
     }
 
     /// <summary>Dia do retrato em gravação e o fechamento gravado; o tratamento da corrida e os avisos pós-commit

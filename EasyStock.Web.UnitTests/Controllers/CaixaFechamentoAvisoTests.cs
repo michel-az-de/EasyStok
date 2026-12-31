@@ -26,6 +26,8 @@ public class CaixaFechamentoAvisoTests
         "Atenção: há lançamentos entre 12/10/2026 e 27/10/2026 nesta sessão que não entraram neste fechamento. " +
         "Revise e reconcilie manualmente.";
 
+    private static readonly DateOnly DiaDaTela = new(2026, 10, 11);
+
     private string? _corpoEnviado;
 
     private sealed class RespostaFixa(string json, Action<string> aoEnviar) : HttpMessageHandler
@@ -54,13 +56,14 @@ public class CaixaFechamentoAvisoTests
         public bool TryGetValue(string key, out byte[] value) => _store.TryGetValue(key, out value!);
     }
 
-    private CaixaController Montar(string? observacoes, bool? foraDoFechamento)
+    private CaixaController Montar(string? observacoes, bool? foraDoFechamento, bool jaEstavaFechado = false)
     {
         var obs = observacoes is null ? "null" : System.Text.Json.JsonSerializer.Serialize(observacoes);
         var sinal = foraDoFechamento is null ? "" : $""","lancamentosForaDoFechamento":{(foraDoFechamento.Value ? "true" : "false")}""";
         var json = """{"data":{"id":"22222222-2222-2222-2222-222222222222","empresaId":""" + $"\"{EmpresaId}\"" +
             ""","data":"2026-10-11","saldoInicial":100,"saldoFinal":350,"observacoes":""" + obs +
-            ""","fechadoEm":"2026-10-28T12:00:00Z" """ + sinal + """},"meta":{}}""";
+            ""","fechadoEm":"2026-10-28T12:00:00Z","fechadoPorNome":"Ana" """ + sinal +
+            (jaEstavaFechado ? ""","jaEstavaFechado":true""" : "") + """},"meta":{}}""";
         var api = new ApiClient(new HttpClient(new RespostaFixa(json, corpo => _corpoEnviado = corpo)) { BaseAddress = new Uri("http://api.test/") },
             NullLogger<ApiClient>.Instance);
         var http = new DefaultHttpContext { Session = new SessaoEmMemoria() };
@@ -81,9 +84,36 @@ public class CaixaFechamentoAvisoTests
         // #4159: sem o dia, a tela parada no caixa de ontem fechava o de hoje.
         var controller = Montar(null, foraDoFechamento: false);
 
-        await controller.Fechar(null, new DateOnly(2026, 10, 11));
+        await controller.Fechar(null, DiaDaTela);
 
         _corpoEnviado.Should().Contain("\"data\":\"2026-10-11\"");
+    }
+
+    [Fact]
+    public async Task Pedido_sem_o_dia_da_tela_nao_chega_a_API()
+    {
+        // #4146: a aba aberta antes da #4159 não manda o dia, e fechamento não se desfaz.
+        var controller = Montar(null, foraDoFechamento: false);
+
+        await controller.Fechar(null, null);
+
+        _corpoEnviado.Should().BeNull();
+        controller.TempData["Toast"]!.ToString().Should().StartWith("error|").And.Contain("Nada foi fechado");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Caixa_que_ja_estava_fechado_diz_quem_fechou_e_quando(bool foraDoFechamento)
+    {
+        // #4146: a API responde 200 com o fechamento antigo a quem chega depois, e a tela dizia "fechado" a essa pessoa.
+        var controller = Montar(null, foraDoFechamento, jaEstavaFechado: true);
+
+        await controller.Fechar(null, DiaDaTela);
+
+        var aviso = controller.TempData["Toast"]!.ToString();
+        aviso.Should().StartWith("warning|Caixa de 11/10/2026 já tinha sido fechado em 28/10 às 09:00 por Ana");
+        aviso!.Contains("há lançamentos em dias anteriores").Should().Be(foraDoFechamento);
     }
 
     [Fact]
@@ -91,7 +121,7 @@ public class CaixaFechamentoAvisoTests
     {
         var controller = Montar(AvisoAtual, foraDoFechamento: true);
 
-        await controller.Fechar(null);
+        await controller.Fechar(null, DiaDaTela);
 
         controller.TempData["Toast"]!.ToString().Should().StartWith("warning|")
             .And.Contain("11/10/2026");
@@ -103,7 +133,7 @@ public class CaixaFechamentoAvisoTests
         // A decisão é do sinal: a nota do operador (ou a frase antiga gravada em fechamento legado) não liga o aviso.
         var controller = Montar("Conferi tudo, nao foram incluidos os vales.", foraDoFechamento: false);
 
-        await controller.Fechar(null);
+        await controller.Fechar(null, DiaDaTela);
 
         controller.TempData["Toast"]!.ToString().Should().StartWith("success|");
     }
@@ -114,7 +144,7 @@ public class CaixaFechamentoAvisoTests
         // Api antiga (ou fechamento idempotente) não traz o sinal: não inventa aviso.
         var controller = Montar(null, foraDoFechamento: null);
 
-        await controller.Fechar(null);
+        await controller.Fechar(null, DiaDaTela);
 
         controller.TempData["Toast"]!.ToString().Should().StartWith("success|");
     }

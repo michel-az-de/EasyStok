@@ -180,6 +180,7 @@ public class CaixaUseCasesTests
 
         result.Id.Should().Be(existente.Id);
         result.SaldoFinal.Should().Be(existente.SaldoFinal);
+        result.JaEstavaFechado.Should().BeTrue();
         await _repo.DidNotReceive().AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
         await _uow.DidNotReceive().CommitAsync();
     }
@@ -218,6 +219,7 @@ public class CaixaUseCasesTests
         result.TotalEntradasExtras.Should().Be(80m);
         result.TotalSaidasExtras.Should().Be(20m);
         result.SaldoFinal.Should().Be(780m);
+        result.JaEstavaFechado.Should().BeFalse("quem fechou foi este pedido");
 
         await _repo.Received(1).AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
         await _repo.Received(1).AddMovimentoAsync(Arg.Is<MovimentoCaixa>(m => m.Tipo == "fechamento"));
@@ -343,6 +345,7 @@ public class CaixaUseCasesTests
 
         result.Id.Should().Be(fechadoAgora.Id);
         result.LancamentosForaDoFechamento.Should().Be(haLancamentoOrfao);
+        result.JaEstavaFechado.Should().BeTrue();
         await _repo.DidNotReceive().AddFechamentoAsync(Arg.Any<FechamentoCaixa>());
         await _uow.DidNotReceive().CommitAsync();
     }

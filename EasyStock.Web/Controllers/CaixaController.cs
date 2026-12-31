@@ -48,19 +48,33 @@ public class CaixaController(CaixaService svc, SessionService session) : BaseCon
     {
         // Leva o dia da sessão que a tela mostrou: sem ele, a tela parada no caixa de ontem fechava o de hoje (#4159).
         // O servidor segue decidindo: confere o dia com a sessão aberta e data o fechamento na abertura (#640).
+        // A aba aberta antes da #4159 não manda o dia, e fechamento não se desfaz (#4146).
+        if (data is null)
+        {
+            Toast("error", "Nada foi fechado: a tela estava desatualizada. Confira o caixa e feche de novo.");
+            return RedirectToAction(nameof(Index));
+        }
+
         var result = await svc.FecharAsync(data, observacoes);
         if (HasError(result)) return RedirectToAction(nameof(Index));
 
         var fech = result.Data;
+        // #4146: a API responde 200 com o fechamento antigo a quem chega depois; a tela diz quem fechou e quando.
+        var jaFechado = fech?.JaEstavaFechado == true;
+        var desfecho = jaFechado
+            ? $"já tinha sido fechado em {fech!.FechadoEm.ParaBrasilia():dd/MM 'às' HH:mm}" +
+              (string.IsNullOrWhiteSpace(fech.FechadoPorNome) ? "" : $" por {fech.FechadoPorNome}")
+            : "fechado";
         // Toast usa a data efetivamente fechada pelo servidor (não um palpite do cliente).
         // Toast() grava uma única chave em TempData → emitir um só toast (aviso engloba sucesso).
         // #2507: decide pelo sinal tipado da API, não pelo texto das observações.
         var temAviso = fech?.LancamentosForaDoFechamento == true;
         if (temAviso)
-            Toast("warning", $"Caixa de {fech?.Data:dd/MM/yyyy} fechado (saldo {fech?.SaldoFinal:C}). " +
+            Toast("warning", $"Caixa de {fech?.Data:dd/MM/yyyy} {desfecho} (saldo {fech?.SaldoFinal:C}). " +
                 "Atenção: há lançamentos em dias anteriores não incluídos — revise no histórico.");
         else
-            Toast("success", $"Caixa de {fech?.Data:dd/MM/yyyy} fechado. Saldo final: {fech?.SaldoFinal:C}.");
+            Toast(jaFechado ? "warning" : "success",
+                $"Caixa de {fech?.Data:dd/MM/yyyy} {desfecho}. Saldo final: {fech?.SaldoFinal:C}.");
         return RedirectToAction(nameof(Index));
     }
 
