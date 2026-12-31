@@ -180,6 +180,8 @@ for (const largura of (process.env.LARGURAS ?? '1366').split(',').map(Number)) {
       const antes = c.listas.length
       await trocar(c)
       await c.atalho.waitFor()
+      // O número e a lista saem juntos, em dois pedidos: o número pode voltar antes de o da lista chegar.
+      await ate(() => c.listas.length > antes, 'a lista relida')
       assert.equal(c.listas.length, antes + 1, 'a lista é lida uma vez só')
       for (const [campo, valor] of Object.entries(pede)) assert.equal(c.listas.at(-1)[campo], valor, `a lista pede ${campo}`)
     }, { atrasados: 2, total: 40 })
