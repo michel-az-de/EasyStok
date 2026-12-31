@@ -4,6 +4,7 @@ import { decimalBr } from '../dominio/formato'
 // #4129: "1.500" serve a mil e quinhentos e a um e meio, e nenhum dos dois é lido calado. A dúvida só existe com 1 a 3
 // dígitos antes do ponto e três depois: "0.125", "1.25" e "1250.500" não são milhar. Valor que já é número não tem dúvida.
 const PONTO_EM_DUVIDA = /^0*[1-9]\d{0,2}\.\d{3}$/
+const PONTO_DE_MILHAR = /^\d{1,3}(?:\.\d{3})+(?:,\d*)?$/
 export const numeroDaReceita = (valor) => {
   const texto = String(valor ?? '').trim()
   if (typeof valor !== 'number' && PONTO_EM_DUVIDA.test(texto)) return NaN
@@ -16,8 +17,10 @@ export function avisoDoNumero(valor) {
   const texto = String(valor ?? '').trim()
   const semPontos = texto.replace(/\./g, '')
   if (PONTO_EM_DUVIDA.test(texto)) return `É ${Number(semPontos)} ou ${decimalBr(Number(texto))}? Escreva sem o ponto.`
-  if (numeroDaReceita(semPontos) > 0) return 'Escreva sem ponto de milhar.'
-  return parseInt(semPontos, 10) >= 1000000 ? 'O número passa de 1.000.000.' : null
+  if (PONTO_DE_MILHAR.test(texto) && numeroDaReceita(semPontos) > 0) return 'Escreva sem ponto de milhar.'
+  if (parseInt(semPontos, 10) >= 1000000) return 'O número passa de 1.000.000.'
+  // "1,500.00", colado de planilha em inglês: quem tirasse só o ponto gravaria 1,5.
+  return /^[\d.,]*\d[\d.,]*$/.test(texto) ? 'Use só vírgula, e apenas nos decimais.' : null
 }
 export const quantidadeDaReceita = (valor) => Number(valor).toLocaleString('pt-BR', { maximumSignificantDigits: 12 })
 

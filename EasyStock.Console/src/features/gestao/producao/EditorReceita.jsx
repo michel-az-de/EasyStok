@@ -154,12 +154,13 @@ export function EditorReceita({
     focoPedido.current = naLinha(linha.chave)
     setLinhas((atual) => [...atual, linha])
   }
+  // #4129: o aviso da recusa sai no rodapé, e o foco leva ao primeiro campo em dúvida.
   const salvar = (depois) => {
     if (salvando) return
     setSalvando(true)
     Promise.resolve(aoSalvar(prato.produtoId, {
       rendimento, unidadeRendimento: unidade, unidadeMedidaBase: detalhe.unidadeMedidaBase, linhas: preenchidas.length ? preenchidas : linhas,
-    }, prato)).then((ok) => { if (ok !== false) depois() }).finally(() => setSalvando(false))
+    }, prato)).then((ok) => { if (ok !== false) depois(); else focoPedido.current = '[aria-invalid="true"]' }).finally(() => setSalvando(false))
   }
   // O Cancelar passa pela mesma pergunta do Esc: quem decide é a janela.
   const cancelar = (e) => e.currentTarget.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))
