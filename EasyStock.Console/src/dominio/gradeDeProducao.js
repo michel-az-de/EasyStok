@@ -98,8 +98,10 @@ export function definirNoLote(linhas, cartao, quantidade, { pratos, novaLinha })
   return ordenarPeloCardapio([...linhas, { ...linha, porcoes: String(alvo) }], pratos)
 }
 
-// A porção pelo peso ou, sem peso legível, pelo nome.
-const qualPorcao = (porcao) => gramasDaPorcao(porcao) ?? (porcao?.rotulo || porcao?.peso)
+// É a mesma porção pelo nome ou pelo peso: "500 ml" que ganha 520 g no Cardápio continua sendo ela.
+const nomeDaPorcao = (porcao) => semAcento(porcao?.rotulo || porcao?.peso).trim()
+const mesmaPorcao = (a, b) => nomeDaPorcao(a) === nomeDaPorcao(b)
+  || (gramasDaPorcao(a) != null && gramasDaPorcao(a) === gramasDaPorcao(b))
 
 // Linha do Planejamento de prato com porções chega sem a porção (o plano é por prato); a de prato que
 // ganhou tamanhos com o lote aberto, também. O primeiro toque num cartão do prato, ou a ficha, diz de qual
@@ -111,7 +113,7 @@ function comOTamanhoDoCartao(linhas, cartao, { pratos }) {
   const unico = pratos.find((p) => p.sku === cartao.sku)?.porcoes?.length === 1
   const noCartao = (linha) => linhaComPorcao(linha, pratos, cartao.variacaoId)
   const semTamanho = linhas.find((l) => l.sku === cartao.sku && !l.variacaoId
-    && (unico || !l.porcaoDoPeso || qualPorcao(l.porcaoDoPeso) === qualPorcao(noCartao(l).porcaoDoPeso)))
+    && (unico || !nomeDaPorcao(l.porcaoDoPeso) || mesmaPorcao(l.porcaoDoPeso, noCartao(l).porcaoDoPeso)))
   return semTamanho ? ordenarPeloCardapio(linhas.map((l) => (l === semTamanho ? noCartao(l) : l)), pratos) : linhas
 }
 

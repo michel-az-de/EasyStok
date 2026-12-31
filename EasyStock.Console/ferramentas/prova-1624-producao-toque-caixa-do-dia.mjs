@@ -535,59 +535,64 @@ await confere('lote: a linha do Planejamento de prato de um tamanho só nasce co
 // #4176: o cardápio pode mudar com o lote aberto. A linha entra pelo toque ou pelo Planejamento.
 const comOTalharim = (mudanca) => CARDAPIO.map((p) => (p.sku === 'i-1' ? { ...p, ...mudanca } : p))
 const tamanhoPorcoesEPeso = (linhas) => linhas.map((l) => [l.variacaoId, l.porcoes, l.pesoPorPorcaoG])
+const tamanho = (id, rotulo, peso = '') => ({ id, rotulo, peso })
+const FAMILIA = tamanho('v-12', 'Família', '1,2 kg')
 
-await confere('lote: o cardápio muda com o lote aberto: o que já estava no lote não vira de outro tamanho; quem soma é o cartão tocado (#4176)', async () => {
-  const { definirNoLote, linhasIniciais, porTudoNoLote, somarNoLote } = await import('../src/dominio/gradeDeProducao.js')
+await confere('lote: o cardápio muda com o lote aberto: o que já estava no lote não vira de outra porção; quem soma é o cartão tocado (#4176)', async () => {
+  const { definirNoLote, porTudoNoLote, somarNoLote } = await import('../src/dominio/gradeDeProducao.js')
   const novaLinha = novaLinhaDeProva()
-  const p = { id: 'v-6', rotulo: '600 g', peso: '600 g' }
-  const pRefeito = { id: 'v-65', rotulo: '650 g', peso: '650 g' }
-  const familia = { id: 'v-12', rotulo: 'Família', peso: '1,2 kg' }
-  for (const [caso, antes, depois] of [
-    ['um de dois tamanhos refeito', [p, familia], [pRefeito, familia]],
-    ['um de dois tamanhos apagado', [p, familia], [familia]],
-    ['o único tamanho trocado', [p], [familia]],
-    ['prato que ganha dois tamanhos', [], [p, familia]],
-    ['prato que fica sem tamanhos', [p], []],
+  const p = tamanho('v-6', '600 g')
+  for (const [caso, antes, depois, peso] of [
+    ['um de dois tamanhos refeito', { porcoes: [p, FAMILIA] }, { porcoes: [tamanho('v-65', '650 g'), FAMILIA] }, '1200'],
+    ['um de dois tamanhos apagado', { porcoes: [p, FAMILIA] }, { porcoes: [FAMILIA] }, '1200'],
+    ['um de dois tamanhos do mesmo peso apagado', { porcoes: [p, tamanho('v-7', 'Bandeja', '600 g')] }, { porcoes: [tamanho('v-7', 'Bandeja', '600 g')] }, '600'],
+    ['o único tamanho trocado', { porcoes: [p] }, { porcoes: [FAMILIA] }, '1200'],
+    ['prato que fica sem tamanhos', { porcoes: [p] }, { porcoes: [], porcao: '1,2 kg' }, '1200'],
+    ['prato que ganha dois tamanhos', { porcao: '600 g' }, { porcoes: [p, FAMILIA] }, '1200'],
+    ['prato que ganha dois tamanhos sem peso, e nenhum é o de antes', { porcao: 'Individual' }, { porcoes: [tamanho('v-1', 'Meia'), tamanho('v-2', 'Inteira')] }, ''],
   ]) {
-    const deAntes = { pratos: comOTalharim({ porcoes: antes }), novaLinha }
-    const deAgora = { pratos: comOTalharim({ porcoes: depois }), novaLinha }
-    const cartao = { sku: 'i-1', variacaoId: depois.at(-1)?.id ?? '' }
-    const pesoDoCartao = depois.length > 0 ? '1200' : '500'
-    const doToque = definirNoLote([], { sku: 'i-1', variacaoId: antes[0]?.id ?? '' }, 5, deAntes)
-    const doPlanejamento = linhasIniciais([{ sku: 'i-1', porcoes: '5' }], deAntes)
-    // Planejado em prato de dois tamanhos, ninguém disse o tamanho: aí o primeiro toque diz.
-    for (const linhas of antes.length > 1 ? [doToque] : [doToque, doPlanejamento]) {
-      const [jaNoLote] = tamanhoPorcoesEPeso(linhas)
-      const tocado = somarNoLote(linhas, cartao, 1, deAgora)
-      assert.deepEqual(tamanhoPorcoesEPeso(tocado), [jaNoLote, [cartao.variacaoId, '1', pesoDoCartao]], `${caso}, pelo toque`)
-      assert.deepEqual(tamanhoPorcoesEPeso(definirNoLote(tocado, cartao, 3, deAgora)), [jaNoLote, [cartao.variacaoId, '3', pesoDoCartao]], `${caso}, pelo número`)
+    const deAgora = { pratos: comOTalharim(depois), novaLinha }
+    const cartao = { sku: 'i-1', variacaoId: depois.porcoes.at(-1)?.id ?? '' }
+    const linhas = definirNoLote([], { sku: 'i-1', variacaoId: antes.porcoes?.[0].id ?? '' }, 5, { pratos: comOTalharim(antes), novaLinha })
+    const [jaNoLote] = tamanhoPorcoesEPeso(linhas)
+    const tocado = somarNoLote(linhas, cartao, 1, deAgora)
+    assert.deepEqual(tamanhoPorcoesEPeso(tocado), [jaNoLote, [cartao.variacaoId, '1', peso]], `${caso}, pelo toque`)
+    assert.deepEqual(tamanhoPorcoesEPeso(definirNoLote(tocado, cartao, 3, deAgora)), [jaNoLote, [cartao.variacaoId, '3', peso]], `${caso}, pelo número`)
+    // A ficha só leva o cartão quando o prato tem um só.
+    if (depois.porcoes.length < 2) {
       assert.deepEqual(tamanhoPorcoesEPeso(porTudoNoLote(linhas, [{ sku: 'i-1', quantidade: 8, cartao }], deAgora).linhas),
-        [jaNoLote, [cartao.variacaoId, '3', pesoDoCartao]], `${caso}, pela ficha`)
+        [jaNoLote, [cartao.variacaoId, '3', peso]], `${caso}, pela ficha`)
     }
   }
   // O tamanho sai do cardápio com o campo da quantidade aberto: o número confirmado ainda é dele.
-  const soFamilia = { pratos: comOTalharim({ porcoes: [familia] }), novaLinha }
+  const soFamilia = { pratos: comOTalharim({ porcoes: [FAMILIA] }), novaLinha }
   const doTamanhoQueSaiu = definirNoLote([], { sku: 'i-1', variacaoId: p.id }, 5, soFamilia)
-  assert.deepEqual(tamanhoPorcoesEPeso(somarNoLote(doTamanhoQueSaiu, { sku: 'i-1', variacaoId: familia.id }, 1, soFamilia)), [['v-6', '5', ''], ['v-12', '1', '1200']])
+  assert.deepEqual(tamanhoPorcoesEPeso(somarNoLote(doTamanhoQueSaiu, { sku: 'i-1', variacaoId: FAMILIA.id }, 1, soFamilia)), [['v-6', '5', ''], ['v-12', '1', '1200']])
 })
 
-await confere('lote: o prato ganha tamanhos com o lote aberto: a linha vira a do cartão da mesma porção, ou do único tamanho; não nasce outra (#4176)', async () => {
-  const { definirNoLote, porTudoNoLote, somarNoLote } = await import('../src/dominio/gradeDeProducao.js')
+await confere('lote: o cardápio muda com o lote aberto: a linha sem tamanho vira a do cartão da mesma porção, ou do único que o prato tem (#4176)', async () => {
+  const { definirNoLote, linhasIniciais, porTudoNoLote, somarNoLote } = await import('../src/dominio/gradeDeProducao.js')
   const novaLinha = novaLinhaDeProva()
-  // "Adicionar porção", no Cardápio, faz do texto do prato o nome do primeiro tamanho, sem peso.
-  const tamanho = (id, rotulo, peso = '') => ({ id, rotulo, peso })
-  const familia = tamanho('v-12', 'Família', '1,2 kg')
-  for (const [caso, porcao, porcoes, tocado, depoisDoToque, depoisDaFicha] of [
-    ['a mesma porção e outra', '500 g', [tamanho('v-5', '500 g'), familia], 'v-5', [['v-5', '5', '500']], [['v-5', '8', '500']]],
-    ['a mesma porção, sem peso no nome, e outra', 'Individual', [tamanho('v-5', 'Individual'), familia], 'v-5', [['v-5', '5', '']], [['v-5', '8', '']]],
-    ['duas sem peso no nome, e nenhuma é a de antes', 'Individual', [tamanho('v-1', 'Meia'), tamanho('v-2', 'Inteira')], 'v-2', [['', '5', ''], ['v-2', '1', '']], [['', '5', ''], ['v-2', '3', '']]],
-    ['um tamanho só', '500 g', [familia], 'v-12', [['v-12', '5', '1200']], [['v-12', '8', '1200']]],
+  // "Adicionar porção", no Cardápio, faz do texto do prato o nome do primeiro tamanho; o peso, ela escreve.
+  for (const [caso, porcao, porcoes, peso] of [
+    ['a mesma porção', '500 g', [tamanho('v-5', '500 g'), FAMILIA], '500'],
+    ['a mesma porção, agora com peso', '500 ml', [tamanho('v-5', '500 ml', '520 g'), FAMILIA], '520'],
+    ['a mesma porção, com outro nome', '500 g', [tamanho('v-5', 'Individual', '500 g'), FAMILIA], '500'],
+    ['prato que não dizia a porção', '', [tamanho('v-5', '500 g'), FAMILIA], '500'],
+    ['um tamanho só, de outra porção', '500 g', [FAMILIA], '1200'],
   ]) {
-    const linhas = definirNoLote([], { sku: 'i-1', variacaoId: '' }, 5, { pratos: comOTalharim({ porcao }), novaLinha })
+    const deAntes = { pratos: comOTalharim({ porcao }), novaLinha }
     const deAgora = { pratos: comOTalharim({ porcao, porcoes }), novaLinha }
-    const cartao = { sku: 'i-1', variacaoId: tocado }
-    assert.deepEqual(tamanhoPorcoesEPeso(somarNoLote(linhas, cartao, 1, deAgora)), depoisDoToque, `${caso}, pelo toque`)
-    assert.deepEqual(tamanhoPorcoesEPeso(porTudoNoLote(linhas, [{ sku: 'i-1', quantidade: 8, cartao }], deAgora).linhas), depoisDaFicha, `${caso}, pela ficha`)
+    const variacaoId = porcoes[0].id
+    const cartao = { sku: 'i-1', variacaoId }
+    for (const linhas of [definirNoLote([], { sku: 'i-1', variacaoId: '' }, 5, deAntes), linhasIniciais([{ sku: 'i-1', porcoes: '5' }], deAntes)]) {
+      const tocado = somarNoLote(linhas, cartao, 1, deAgora)
+      assert.deepEqual(tamanhoPorcoesEPeso(tocado), [[variacaoId, '5', peso]], `${caso}, pelo toque`)
+      assert.deepEqual(tamanhoPorcoesEPeso(definirNoLote(tocado, cartao, 3, deAgora)), [[variacaoId, '3', peso]], `${caso}, pelo número`)
+      if (porcoes.length < 2) {
+        assert.deepEqual(tamanhoPorcoesEPeso(porTudoNoLote(linhas, [{ sku: 'i-1', quantidade: 8, cartao }], deAgora).linhas), [[variacaoId, '8', peso]], `${caso}, pela ficha`)
+      }
+    }
   }
 })
 
