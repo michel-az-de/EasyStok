@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useReceitasApi } from '../../../aplicacao/useReceitasApi'
-import { calcularReceita, numeroDaReceita, quantidadeDaReceita as qtd } from '../../../aplicacao/calculosReceita'
+import { avisoDoNumero, calcularReceita, numeroDaReceita, quantidadeDaReceita as qtd } from '../../../aplicacao/calculosReceita'
 import { rotuloDaUnidade } from '../../../aplicacao/insumos'
 import { Botao } from '../../../componentes/Botao'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
@@ -87,7 +87,7 @@ export function AbaCalculadoraApi() {
         aria-invalid={faltaReceita || undefined} dica={faltaReceita ? 'Escolha a receita para calcular.' : undefined}
         opcoes={[{ valor: '', rotulo: 'Escolha uma receita' }, ...montadas.map((r) => ({ valor: r.produtoId, rotulo: r.nome }))]} />
       <CampoTexto rotulo="Quantidade desejada" aria-required="true" inputMode="decimal" placeholder="Ex.: 12" disabled={ocupado} value={quantidade} onChange={(e) => setQuantidade(e.target.value)}
-        aria-invalid={faltaQuantidade || undefined} dica={faltaQuantidade ? 'Diga quanto quer produzir, maior que zero.' : undefined} />
+        aria-invalid={faltaQuantidade || undefined} dica={faltaQuantidade ? avisoDoNumero(quantidade) ?? 'Diga quanto quer produzir, maior que zero.' : undefined} />
       <CampoSelecao rotulo="Unidade desejada" disabled={ocupado} value={unidadeValida} onChange={(e) => setUnidade(e.target.value)}
         opcoes={UNIDADES.filter((u) => unidadesDaReceita.includes(u.valor))} />
       <Botao tipo="submit" variante="primario" icone="nota" className={css.semQuebra} disabled={ocupado}>{ocupado ? 'Calculando…' : 'Calcular insumos e custo'}</Botao>
