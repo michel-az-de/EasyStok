@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EasyStock.Api.BackgroundServices;
 using EasyStock.Api.Configuration;
 using EasyStock.Application.Ports.Output.Notifications;
@@ -39,6 +40,22 @@ public class ContaFinanceiraNotificacoesDesligadasIntegrationTests(PostgreSqlDat
             conta.AdicionarParcela(i + 1, 100m, hoje.AddDays(diasAteVencer[i]).AddHours(10));
         conta.Emitir();
         db.ContasPagar.Add(conta);
+        await db.SaveChangesAsync();
+        return conta.Parcelas.OrderBy(p => p.Numero).Select(p => p.Id).ToList();
+    }
+
+    private async Task<List<Guid>> SemearAReceberAsync(Guid empresaId, params int[] diasAteVencer)
+    {
+        var hoje = DateTime.UtcNow.Date;
+        await using var db = fixture.CreateDbContext();
+        using var _ = db.UseRowLevelSecurityBypass();
+        var categoria = CategoriaFinanceira.Criar(empresaId, "Receita de teste", TipoCategoriaFinanceira.Receita);
+        db.CategoriasFinanceiras.Add(categoria);
+        var conta = ContaReceber.Criar(empresaId, null, categoria.Id, "Conta de teste", hoje.AddDays(-5));
+        for (var i = 0; i < diasAteVencer.Length; i++)
+            conta.AdicionarParcela(i + 1, 100m, hoje.AddDays(diasAteVencer[i]).AddHours(10));
+        conta.Emitir();
+        db.ContasReceber.Add(conta);
         await db.SaveChangesAsync();
         return conta.Parcelas.OrderBy(p => p.Numero).Select(p => p.Id).ToList();
     }
@@ -119,13 +136,24 @@ public class ContaFinanceiraNotificacoesDesligadasIntegrationTests(PostgreSqlDat
     public async Task AvisaTresDiasEUmDiaAntesDoVencimento()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
-        var parcelas = await SemearAsync(await _s.SemearEmpresaAsync(), 0, 1, 2, 3, 4);
+        var empresa = await _s.SemearEmpresaAsync();
+        var pagar = await SemearAsync(empresa, 0, 1, 2, 3, 4);
+        var receber = await SemearAReceberAsync(empresa, 0, 1, 2, 3, 4);
 
         await RodarAsync(avisos: true, () => Task.CompletedTask);
 
-        var lidas = await Task.WhenAll(parcelas.Select(LerParcelaAsync));
+        var lidas = await Task.WhenAll(pagar.Select(LerParcelaAsync));
         lidas.Select(p => p.NotificadaD1Em is not null).Should().Equal(false, true, false, false, false);
         lidas.Select(p => p.NotificadaD3Em is not null).Should().Equal(false, false, false, true, false);
+        var avisos = (await _s.LerEventosDaEmpresaAsync(empresa)).Select(e => JsonDocument.Parse(e.PayloadJson).RootElement);
+        avisos.ToDictionary(a => a.GetProperty("parcelaId").GetGuid(), a => a.GetProperty("situacao_texto").GetString())
+            .Should().BeEquivalentTo(new Dictionary<Guid, string?>
+            {
+                [pagar[1]] = "vence amanhã",
+                [pagar[3]] = "vence em 3 dias",
+                [receber[1]] = "vence amanhã",
+                [receber[3]] = "vence em 3 dias"
+            });
     }
 
     [SkippableFact]
@@ -138,7 +166,7 @@ public class ContaFinanceiraNotificacoesDesligadasIntegrationTests(PostgreSqlDat
         await Record.ExceptionAsync(() => RodarAsync(avisos: true, () => throw new TimeoutException("Banco fora do ar.")));
 
         (await LerParcelaAsync(vencida)).NotificadaVencidaEm.Should().BeNull();
-        (await _s.LerEventosDaEmpresaAsync(empresa)).Should().BeEmpty("evento sem carimbo sai de novo na rodada seguinte");
+        (await _s.LerEventosDaEmpresaAsync(empresa)).Should().BeEmpty("evento sem carimbo se repete em outra rodada do mesmo dia");
 
         await RodarAsync(avisos: true, () => Task.CompletedTask);
 

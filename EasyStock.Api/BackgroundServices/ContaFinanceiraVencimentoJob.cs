@@ -126,7 +126,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                 .ToListAsync(ct);
             foreach (var p in parcelasD3Pagar)
             {
-                if (!await PublicarNotificacaoAsync(notificador, TipoEventoNotificacao.ContaPagarVencendo, p, "d3", ct)) continue; // falhou: sem carimbo, tenta amanhã
+                if (!await PublicarNotificacaoAsync(notificador, TipoEventoNotificacao.ContaPagarVencendo, p, "d3", ct)) continue; // falhou: sem carimbo
                 p.CarimbarNotificacao(TipoEventoContaFinanceira.NotificadaD3, DateTime.UtcNow);
                 processadasD3++;
             }
@@ -145,7 +145,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                 .ToListAsync(ct);
             foreach (var p in parcelasD3Receber)
             {
-                if (!await PublicarNotificacaoAsync(notificador, TipoEventoNotificacao.ContaReceberVencendo, p, "d3", ct)) continue; // falhou: sem carimbo, tenta amanhã
+                if (!await PublicarNotificacaoAsync(notificador, TipoEventoNotificacao.ContaReceberVencendo, p, "d3", ct)) continue; // falhou: sem carimbo
                 p.CarimbarNotificacao(TipoEventoContaFinanceira.NotificadaD3, DateTime.UtcNow);
                 processadasD3++;
             }
@@ -164,7 +164,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                 .ToListAsync(ct);
             foreach (var p in parcelasD1Pagar)
             {
-                if (!await PublicarNotificacaoAsync(notificador, TipoEventoNotificacao.ContaPagarVencendo, p, "d1", ct)) continue; // falhou: sem carimbo, tenta amanhã
+                if (!await PublicarNotificacaoAsync(notificador, TipoEventoNotificacao.ContaPagarVencendo, p, "d1", ct)) continue; // falhou: sem carimbo
                 p.CarimbarNotificacao(TipoEventoContaFinanceira.NotificadaD1, DateTime.UtcNow);
                 processadasD1++;
             }
@@ -181,7 +181,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                 .ToListAsync(ct);
             foreach (var p in parcelasD1Receber)
             {
-                if (!await PublicarNotificacaoAsync(notificador, TipoEventoNotificacao.ContaReceberVencendo, p, "d1", ct)) continue; // falhou: sem carimbo, tenta amanhã
+                if (!await PublicarNotificacaoAsync(notificador, TipoEventoNotificacao.ContaReceberVencendo, p, "d1", ct)) continue; // falhou: sem carimbo
                 p.CarimbarNotificacao(TipoEventoContaFinanceira.NotificadaD1, DateTime.UtcNow);
                 processadasD1++;
             }
@@ -257,7 +257,7 @@ public sealed class ContaFinanceiraVencimentoJob(
 
     /// <summary>
     /// Enfileira o evento, gravado com o carimbo. Devolve se deu certo: o chamador só carimba o dedup (<c>Notificada*Em</c>) quando sim (N1);
-    /// falha ou ausência do notificador deixam a parcela sem carimbo e a rodada seguinte tenta de novo.
+    /// falha ou ausência do notificador deixam a parcela sem carimbo. Cada janela dura um dia: o aviso perdido não volta.
     /// </summary>
     private async Task<bool> PublicarNotificacaoAsync(
         INotificadorService? notificador,
@@ -285,7 +285,7 @@ public sealed class ContaFinanceiraVencimentoJob(
 
     /// <summary>
     /// Enfileira o evento, gravado com o carimbo. Devolve se deu certo: o chamador só carimba o dedup (<c>Notificada*Em</c>) quando sim (N1);
-    /// falha ou ausência do notificador deixam a parcela sem carimbo e a rodada seguinte tenta de novo.
+    /// falha ou ausência do notificador deixam a parcela sem carimbo. Cada janela dura um dia: o aviso perdido não volta.
     /// </summary>
     private async Task<bool> PublicarNotificacaoAsync(
         INotificadorService? notificador,

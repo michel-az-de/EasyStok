@@ -31,8 +31,20 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
 /// gravado em notif_eventos, com uma chave que cabe em CorrelationId (64).
 /// </summary>
 [Collection("PostgreSqlTestCollection")]
-public sealed class AvisoDeEstornoAEquipePostgresTests(PostgreSqlDatabaseFixture fixture)
+public sealed class AvisoDeEstornoAEquipePostgresTests(PostgreSqlDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    // O banco é da coleção inteira: com o gatilho lá, o teste seguinte não grava mensagem.
+    public async Task DisposeAsync()
+    {
+        if (fixture.IsAvailable)
+        {
+            await using var db = fixture.CreateDbContext();
+            await db.Database.ExecuteSqlRawAsync("DROP FUNCTION IF EXISTS barrar_mensagem() CASCADE");
+        }
+    }
+
     [SkippableFact]
     public async Task EstornoAutomatico_MensagemBarrada_GravaOAlerta()
     {
