@@ -313,6 +313,25 @@ public class AtualizarProdutoVariacoesUseCaseTests
         NadaGravado();
     }
 
+    /// <summary>#4146: o Web devolve a variação de cada característica, e salvar mantém o vínculo.</summary>
+    [Fact]
+    public async Task Caracteristica_mantem_a_variacao_do_produto()
+    {
+        var meia = Atual("Meia");
+        Gravadas(meia);
+        var caracteristicas = Substitute.For<IProdutoCaracteristicaRepository>();
+
+        await new AtualizarProdutoUseCase(
+                _produtos, _categorias, _variacoes, caracteristicas, Substitute.For<IProdutoEmbalagemRepository>(),
+                _unitOfWork, _itens, _cardapio)
+            .ExecuteAsync(Comando([Enviada("Meia")]) with
+            {
+                Caracteristicas = [new ProdutoCaracteristicaInput("Molho", null, null, null, 0, meia.Id)],
+            });
+
+        await caracteristicas.Received(1).InsertAsync(Arg.Is<ProdutoCaracteristica>(c => c.VariacaoId == meia.Id));
+    }
+
     [Fact]
     public async Task Caracteristica_apontando_variacao_de_fora_do_produto_recusa()
     {

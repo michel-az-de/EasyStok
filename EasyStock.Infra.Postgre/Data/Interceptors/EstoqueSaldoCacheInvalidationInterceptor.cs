@@ -107,7 +107,7 @@ public sealed class EstoqueSaldoCacheInvalidationInterceptor(
                 || entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
                 continue;
 
-            // EmpresaId/ProdutoId sao escalares nas duas entidades — nao dependem da navegacao
+            // EmpresaId/ProdutoId sao escalares nas duas entidades: nao dependem da navegacao
             // Produto (nula num Added).
             var atual = Dono(entry.CurrentValues);
             TryAdd(context, atual.Empresa, atual.Produto);
@@ -129,7 +129,7 @@ public sealed class EstoqueSaldoCacheInvalidationInterceptor(
             // do save (nenhum interceptor os carimba). LogWarning em vez de skip silencioso
             // — e um bug de staleness silencioso, tem que ficar alto se o impossivel ocorrer.
             logger.LogWarning(
-                "EstoqueSaldoCacheInvalidationInterceptor: lote ou variacao com EmpresaId/ProdutoId vazio (empresa={Empresa}, produto={Produto}) — invalidacao pulada.",
+                "EstoqueSaldoCacheInvalidationInterceptor: lote ou variacao com EmpresaId/ProdutoId vazio (empresa={Empresa}, produto={Produto}): invalidacao pulada.",
                 empresa, produto);
             return;
         }

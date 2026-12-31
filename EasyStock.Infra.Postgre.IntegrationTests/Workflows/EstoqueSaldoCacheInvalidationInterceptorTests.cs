@@ -162,6 +162,30 @@ public class EstoqueSaldoCacheInvalidationInterceptorTests(PostgreSqlDatabaseFix
         }
     }
 
+    /// <summary>#4146: só cai depois de gravar. Caindo antes, uma leitura no meio guardaria de novo a lista velha.</summary>
+    [SkippableFact]
+    public async Task Variacao_que_o_banco_recusa_nao_derruba_o_detalhe()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var (empresaId, produtoId) = (Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(empresaId, produtoId, quantidade: 56);
+        var cache = new SpyCacheService();
+        await using var provider = BuildProductionProvider(cache);
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        db.SetMobileTenantContext(empresaId);
+        db.ProdutosVariacao.Add(new ProdutoVariacao
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produtoId, Nome = new string('x', 121),
+            CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow,
+        });
+
+        await db.Awaiting(d => d.SaveChangesAsync()).Should().ThrowAsync<DbUpdateException>();
+
+        cache.RemovedKeys.Should().BeEmpty();
+    }
+
     [SkippableFact]
     public async Task SaveChanges_SINCRONO_tambem_invalida_branch_defensivo()
     {
