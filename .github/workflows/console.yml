@@ -1,7 +1,10 @@
 name: console
 
-# Console do operador (ADR-0054): lint (oxlint), fronteira de camadas e build.
+# Console do operador (ADR-0054): lint (oxlint), fronteira de camadas, provas e build.
 # Inclui a guarda da publicação do Console; o gate .NET fica no ci.yml.
+#
+# As provas rodam em partes, uma por máquina (#4156), e o resultado único é o job `qualidade`. Ele só entra na lista de
+# checks quando as partes terminam: antes do merge, confira esse nome, e não só que nada está vermelho.
 on:
   pull_request:
     paths:
@@ -23,12 +26,19 @@ on:
 permissions:
   contents: read
 
+# Commit novo na PR derruba a volta anterior e devolve as máquinas. No master e no disparo à mão, cada volta termina sempre.
+concurrency:
+  group: console-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: EasyStock.Console
+
 jobs:
-  qualidade:
+  verificar:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: EasyStock.Console
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,123 +48,57 @@ jobs:
           cache-dependency-path: EasyStock.Console/package-lock.json
       - run: bash ../scripts/deploy/console-deploy.test.sh
       - run: npm ci
-      # #2410: as provas de navegador do `npm run provas` abrem o console no Chromium.
+      - run: npm run verificacoes
+      - run: npm run build
+
+  provas:
+    name: Provas (parte ${{ matrix.parte }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      # O número de partes é o tamanho desta lista; a divisão sai do rodar-provas.mjs.
+      matrix:
+        parte: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: EasyStock.Console/package-lock.json
+      - run: npm ci
+      # #2410: as provas de navegador abrem o console no Chromium.
       - run: npx playwright install --with-deps chromium
-      - run: npm run qualidade
-      - run: node ferramentas/prova-2146-componentes-gramatica.mjs
-      - run: node --test ferramentas/prova-2021-frete.mjs ferramentas/prova-2021-midias.mjs ferramentas/prova-2021-galeria.mjs
-      - run: node ferramentas/prova-comanda-compartilhada.mjs
-      - run: node ferramentas/prova-1683-ficha-comanda.mjs
-      - run: node ferramentas/prova-1785-ficha.mjs
-      - run: node ferramentas/prova-1426-notificacoes-console.mjs
-      - run: node ferramentas/prova-1430-contato-informado.mjs
-      - run: node ferramentas/prova-1255-pagamento-manual-api.mjs
-      - run: node ferramentas/prova-1586-encerrar-ficha-ux.mjs
-      - run: node ferramentas/prova-foto-cliente.mjs
-      - run: node ferramentas/prova-ficha-cliente-pdf.mjs
-      - run: node ferramentas/prova-postits-cliente.mjs
-      - run: node ferramentas/prova-painel-movel.mjs
-      - run: node ferramentas/prova-ficha-colaborativa-ia.mjs
-      - run: node ferramentas/prova-mapa-viagem.mjs
-      - run: node ferramentas/prova-1683-operacao.mjs
-      - run: node ferramentas/prova-2178-rascunhos-notas.mjs
-      - run: node ferramentas/prova-2178-notas-sessao.mjs
-      - run: node ferramentas/prova-2395-cadastros.mjs
-      - run: node ferramentas/prova-2395-vinculo.mjs
-      - run: node ferramentas/prova-2395-proposta-identidade.mjs
-      - run: node ferramentas/prova-2395-ficha-identidade.mjs
-      - run: node ferramentas/prova-2395-pagamento-recebido.mjs
-      - run: node ferramentas/prova-1738-visita-sessao.mjs
-      - run: node ferramentas/prova-2184-sessao-nativa.mjs
-      - run: node ferramentas/prova-2184-api-sessao-nativa.mjs
-      - run: node ferramentas/prova-1432-atendimento-email.mjs
-      - run: node ferramentas/prova-f06-honestidade.mjs
-      - run: node ferramentas/prova-f11-lote-papel.mjs
-      - run: node ferramentas/prova-f11-cardapio-do-dia.mjs
-      - run: node ferramentas/prova-f11-cardapio-itens.mjs
-      - run: node ferramentas/prova-f11-link-na-conversa.mjs
-      - run: node ferramentas/prova-1587-conversa-comanda-ux.mjs
-      - run: node ferramentas/prova-1697-ux-desktop.mjs
-      - run: node ferramentas/prova-1447-hall-modulos.mjs
-      - run: node ferramentas/prova-congelados.mjs
-      - run: node ferramentas/prova-2162-corrida-lalamove.mjs
-      - run: node ferramentas/prova-2168-cartao-corrida.mjs
-      - run: node ferramentas/prova-1608-painel-agora.mjs
-      - run: node ferramentas/prova-onda1-shell.mjs
-      - run: node ferramentas/prova-perfis-modulos.mjs
-      - run: node ferramentas/prova-financeiro.mjs
-      - run: node ferramentas/prova-1442-balcao-simples.mjs
-      - run: node ferramentas/prova-sessao-cozinha.mjs
-      - run: node ferramentas/prova-notificacoes-sessao.mjs
-      - run: node ferramentas/prova-1446-cozinha-viva.mjs
-      - run: node ferramentas/prova-1584-operacao-ux.mjs
-      - run: node ferramentas/prova-1474-revisao-visual.mjs
-      - run: node ferramentas/prova-1474-ficha-api.mjs
-      - run: node ferramentas/prova-1481-gestao-cardapio.mjs
-      - run: node ferramentas/prova-1482-item-cardapio.mjs
-      - run: node ferramentas/prova-1483-categorias-cardapio.mjs
-      - run: node ferramentas/prova-1490-estoque-do-dia.mjs
-      - run: node ferramentas/prova-1491-producao-do-dia.mjs
-      - run: node ferramentas/prova-1496-insumos.mjs
-      - run: node ferramentas/prova-1498-receitas.mjs
-      - run: node ferramentas/prova-1499-baixa-insumo.mjs
-      - run: node ferramentas/prova-1502-planejamento.mjs
-      - run: node ferramentas/prova-1511-perdas.mjs
-      - run: node ferramentas/prova-1585-producao-ux.mjs
-      - run: node ferramentas/prova-1624-producao-toque-caixa-do-dia.mjs
-      - run: node ferramentas/prova-1523-embalagens.mjs
-      - run: node ferramentas/prova-1529-porcoes.mjs
-      - run: node ferramentas/prova-1531-porcao-no-pedido.mjs
-      - run: node ferramentas/prova-1537-saldo-por-porcao.mjs
-      - run: node ferramentas/prova-1540-banca-console.mjs
-      - run: node ferramentas/prova-1542-ajuste-por-porcao.mjs
-      - run: node ferramentas/prova-1552-receita-por-porcao.mjs
-      - run: node ferramentas/prova-1551-delta-console.mjs
-      - run: node ferramentas/prova-1565-console-ocioso.mjs
-      - run: node ferramentas/prova-1650-impressao-banca.mjs
-      - run: node ferramentas/prova-1577-telas-console.mjs
-      - run: node ferramentas/prova-1576-laco-sincronizacao.mjs
-      - run: node ferramentas/prova-1577-balcao-render.mjs
-      - run: node ferramentas/prova-1548-banca-console.mjs
-      - run: node ferramentas/prova-1563-estorno-fuso-minimo.mjs
-      - run: node ferramentas/prova-1600-custo-fuso-reabertura.mjs
-      - run: node ferramentas/prova-1424-mensagem-programada-api.mjs
-      - run: node ferramentas/prova-1427-sla-resposta.mjs
-      - run: node ferramentas/prova-1606-triagem-urgente.mjs
-      - run: node ferramentas/prova-onda2-cancelamento.mjs
-      - run: node ferramentas/prova-onda2-reagendamento.mjs
-      - run: node ferramentas/prova-m36-reabrir-conversa.mjs
-      - run: node ferramentas/prova-editor-cardapio.mjs
-      - run: node ferramentas/prova-m36-modelos.mjs
-      - run: node ferramentas/prova-m37-atendentes.mjs
-      - run: node ferramentas/prova-m38-lembretes-agendados.mjs
-      - run: node ferramentas/prova-ux-sistema.mjs
-      - run: node ferramentas/prova-1595-moeda-cursor.mjs
-      - run: node ferramentas/prova-superbanca-acessibilidade.mjs
-      - run: node ferramentas/prova-superbanca-navegacao.mjs
-      - run: node ferramentas/prova-1616-janela-avulsa-pix.mjs
-      - run: node ferramentas/prova-1683-cobranca.mjs
-      - run: node ferramentas/prova-premium-hall.mjs
-      - run: node ferramentas/prova-hub-dinamico.mjs
-      - run: node ferramentas/prova-premium-cozinha.mjs
-      - run: node ferramentas/prova-premium-comanda.mjs
-      - run: node ferramentas/prova-1632-impressos.mjs
-      - run: node ferramentas/prova-piloto-impressao.mjs
-      - run: node ferramentas/prova-1582-navegacao-ux.mjs
-      - run: node ferramentas/prova-producao-calculo-ia.mjs
-      - run: node ferramentas/prova-1653-busca.mjs
-      - run: node ferramentas/prova-1653-configuracoes.mjs
-      - run: node ferramentas/prova-1653-configuracao-sessao.mjs
-      - run: node ferramentas/prova-1653-expediente-concorrente.mjs
-      - run: node ferramentas/prova-1804-balcao-fim.mjs
-      - run: node ferramentas/prova-1803-categorias.mjs
-      - run: node ferramentas/prova-1808-acervo-prato.mjs
-      - run: node ferramentas/prova-1808-ia-cardapio.mjs
-      - run: node ferramentas/prova-2081-producao-paridade.mjs
-      - run: node ferramentas/prova-1809-producao-cardapio.mjs
-      - run: node ferramentas/prova-1806-paineis.mjs
-      - run: node ferramentas/prova-1806-lead-cadastro.mjs
-      - run: node ferramentas/prova-1807-avisos.mjs
-      - run: node ferramentas/prova-1810-entrada-google.mjs
-      - run: node ferramentas/prova-2225-google-celular.mjs
-      - run: node ferramentas/prova-r11-impressao.mjs
+      - run: npm run provas -- --parte ${{ matrix.parte }}/${{ strategy.job-total }} --resultado "$RUNNER_TEMP/parte-${{ matrix.parte }}.json"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: provas-parte-${{ matrix.parte }}
+          path: ${{ runner.temp }}/parte-${{ matrix.parte }}.json
+          retention-days: 14
+
+  qualidade:
+    needs: [verificar, provas]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: provas-parte-*
+          path: ${{ runner.temp }}/partes
+          merge-multiple: true
+      - name: Cada prova rodou em uma parte só
+        run: npm run provas -- --conferir "$RUNNER_TEMP/partes"
+      - name: Todos os jobs verdes
+        if: always()
+        env:
+          RESULTADOS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTADOS"
+          jq -e 'all(. == "success")' <<< "$RESULTADOS"

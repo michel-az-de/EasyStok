@@ -24,7 +24,8 @@ na ordem da [matriz de paridade](../docs/plan/atendimento-whatsapp/10-console.md
 | Comando | O que faz |
 |---|---|
 | `npm run dev` | Tela com recarga automática em `http://localhost:5173`. |
-| `npm run qualidade` | Lint, verificação de fronteira de camadas e build. Os três precisam passar |
+| `npm run qualidade` | Verificações (lint, fronteira de camadas e afins), provas e build, nessa ordem. No CI são jobs paralelos, com as provas divididas em partes |
+| `npm run provas` | Todas as provas de `ferramentas/`. `npm run provas -- 2017 r12` roda só as que casam com os termos |
 
 
 ## Navegador mínimo
