@@ -22,7 +22,7 @@ public interface IPedidoImpressoQueries
 /// <param name="NumeroDoDia"><c>Pedido.NumeroDoDia</c> (S53); nulo antes de o pedido entrar na fila.</param>
 /// <param name="AReceber">
 /// Falta receber pela regra do domínio (<c>Pedido.AReceberPelosPagamentos</c>, #2813): o quitado do histórico é zero
-/// mesmo sem pagamento. Nulo: o impresso calcula pelos <c>Pagamentos</c>.
+/// mesmo sem pagamento.
 /// </param>
 public sealed record PedidoImpressoLeitura(
     Guid Id,
@@ -39,8 +39,8 @@ public sealed record PedidoImpressoLeitura(
     PedidoImpressoEntregaLeitura? Entrega,
     int TempoPreparoPadraoMinutos,
     IReadOnlyList<PedidoImpressoItemLeitura> Itens,
+    decimal AReceber,
     int? NumeroDoDia = null,
-    decimal? AReceber = null,
     decimal Desconto = 0m);
 
 public sealed record PedidoImpressoJanelaLeitura(DateOnly Data, TimeOnly Inicio, TimeOnly Fim);
