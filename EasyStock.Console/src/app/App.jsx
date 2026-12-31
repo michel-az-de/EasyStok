@@ -34,6 +34,7 @@ import { Botao } from '../componentes/Botao'
 import { BotaoIcone } from '../componentes/BotaoIcone'
 import { Modal } from '../componentes/Modal'
 import { LimiteDeErro } from '../componentes/LimiteDeErro'
+import { AvisoDaSessao } from '../componentes/Aviso'
 import { useAvisoDaNota } from '../componentes/avisoDaNota'
 import { TelaLogin } from '../features/login/TelaLogin'
 import { TelaConvite } from '../features/login/TelaConvite'
@@ -593,7 +594,7 @@ export function App() {
     return <TelaConfirmarEmail key={tokenDaConfirmacao ?? 'sem-token'} token={tokenDaConfirmacao} aoConcluir={aoConcluir} />
   }
   if (FONTE_API && !sessao) return <TelaLogin entrarNaEmpresa={entrarNaEmpresa} entrarPorCodigo={entrarPorCodigo} google={google} avisoSaida={avisoSaida} retomando={retomando} erroRetomada={erroRetomada} />
-  if (FONTE_API) return <><NavegacaoDoConsole hash={hash} /><AppComAcesso key={identidadeDaSessao(sessao)} rota={rota} sessao={sessao} aoSair={encerrarSessao} /></>
+  if (FONTE_API) return <><NavegacaoDoConsole hash={hash} /><AvisoDaSessao key={identidadeDaSessao(sessao)}><AppComAcesso key={identidadeDaSessao(sessao)} rota={rota} sessao={sessao} aoSair={encerrarSessao} /></AvisoDaSessao></>
   // #3330 (F23): a demonstração também tem o "Pular para o conteúdo" que o modo API já monta (o Ctrl+K não: a Busca na Casa só existe com a API).
   if (!FONTE_API && rota.modulo) return <><NavegacaoDoConsole hash={hash} /><AppPrincipal rota={rota} sessao={sessao} /></>
   if (rota.tipo === ROTA_ENTREGAS) return FONTE_API ? <EntregasApi rota={rota} sessao={sessao} /> : <NoModulo rota={rota}><TelaEntregas /></NoModulo>

@@ -104,6 +104,8 @@ export function RelacionamentoCliente({ clienteId, nome, relacionamento, context
     emVoo.current = true; ocupar(true)
     if (!repetindo) falhar(null)
     const envio = acao === 'nota' ? envioDaNota(pendente?.envio ?? envioDescartado.current, valor.trim(), clienteId) : null
+    // Daqui em diante quem a guarda é o rascunho: vencida, mandaria conferir a cada toque.
+    if (envio) envioDescartado.current = null
     try {
       exigirChaveNoPrazo(envio)
       const gravado = envio ? await adicionarNotaCadastro(envio.clienteId, envio.texto, contexto, envio.chave)
@@ -111,7 +113,7 @@ export function RelacionamentoCliente({ clienteId, nome, relacionamento, context
         : await removerTagCadastro(clienteId, alvo, contexto)
       // A Ficha do Atendimento relê a pessoa mesmo que este editor já tenha fechado, e também sem resposta: pode ter entrado.
       aoGravar?.()
-      if (envio) { envioDescartado.current = null; guardarPendente(null) }
+      if (envio) guardarPendente(null)
       if (!montado.current) return
       // O que o servidor devolveu entra na lista na hora; a releitura do dossiê só confirma.
       // #4174: a resposta repetida traz a nota que a releitura já pode ter listado.

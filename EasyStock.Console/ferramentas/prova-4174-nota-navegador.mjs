@@ -34,7 +34,7 @@ async function abrir(largura) {
   const toque = largura < 700
   const contexto = await browser.newContext({ viewport: { width: largura, height: toque ? 844 : 900 }, isMobile: toque, hasTouch: toque, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.addInitScript((expiraEm) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm, empresa: { id: 'empresa', nome: 'Loja' }, usuario: { id: 'dona', nome: 'Pessoa de teste' } })), AGORA.getTime() + 720000000)
-  const mock = { notas: [], envios: [], falhas: [], guardadas: new Map(), clienteDaConversa: null }
+  const mock = { notas: [], envios: [], falhas: [], guardadas: new Map(), clienteDaConversa: null, leituras: 0 }
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -71,7 +71,14 @@ async function abrir(largura) {
     if (path.endsWith('/mensagens')) return ok([{ id: 'm1', direcao: 'Entrada', texto: 'Oi', enviadaEm: antes(2), tipoConteudo: 'Texto', autor: 'Cliente' }])
     if (path.endsWith('/pedido') || path.endsWith('/rascunho-assistente')) return ok(null)
     if (path.endsWith('/c-dois/dossie')) return ok({ ...dossie(null), notas: [] })
-    if (path.endsWith('/c-zap/dossie')) return ok(dossie(mock.clienteDaConversa ? { id: mock.clienteDaConversa, nome: NOME[mock.clienteDaConversa] } : null))
+    if (path.endsWith('/c-zap/dossie')) {
+      // A resposta é a de quando o pedido chegou, mesmo que saia depois.
+      const foto = { ...dossie(mock.clienteDaConversa ? { id: mock.clienteDaConversa, nome: NOME[mock.clienteDaConversa] } : null), notas: [...mock.notas] }
+      const espera = mock.esperaDoDossie
+      mock.leituras++
+      await espera
+      return ok(foto)
+    }
     if (path === '/api/atendimento/expediente') return ok({ horarios: [], controleManual: 'ForcarAberta', mensagemLojaFechada: '' })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
@@ -334,7 +341,45 @@ casos.push(['clientes: descartada e escrita de novo igual, a nota não duplica',
   await clientes.salvou(cena, tela)
   umaNotaComAMesmaChave(cena.mock)
 }])
+casos.push(['clientes: descartada e escrita de novo depois do prazo da chave, manda conferir uma vez só', async (cena) => {
+  const tela = await escrever(cena, clientes, 'perdida-depois')
+  await alerta(tela.onde, SEM_RESPOSTA)
+  await botao(tela.onde, 'Cancelar').click()
+  await botao(tela.onde, 'Sair').click()
+  await tela.onde.waitFor({ state: 'hidden' })
+  await cena.page.clock.fastForward('24:00:00')
+  await botao(cena.page.getByRole('dialog', { name: 'Ficha do cliente', exact: true }), 'Adicionar nota').click()
+  await tela.campo.fill('Prefere massa al dente.')
+  await tela.salvar.click()
+  await alerta(tela.onde, CONFIRA)
+  assert.equal(cena.mock.envios.length, 1, 'enviou sem mandar conferir')
+  await tela.salvar.click()
+  await ate(cena.page, () => cena.mock.envios.length === 2, 'o toque seguinte não enviou')
+}])
 const historico = LUGARES.historico
+const naLista = (onde) => onde.locator('li').filter({ hasText: 'massa' }).count()
+casos.push(['historico: sem resposta, a lista relida mostra a nota que entrou', async (cena) => {
+  const tela = await escrever(cena, historico, 'perdida-depois')
+  await alerta(tela.onde, SEM_RESPOSTA)
+  await ate(cena.page, async () => (await naLista(tela.onde)) === 1, 'a lista não mostra a nota que entrou')
+}])
+casos.push(['historico: a releitura que chega depois de repetir não tira a nota da lista', async (cena) => {
+  const tela = await historico.abrir(cena)
+  const lidas = cena.mock.leituras
+  const soltar = segurar(cena.mock, 'esperaDoDossie')
+  await tela.campo.fill('Prefere massa al dente.')
+  cena.mock.falhas.push('perdida-antes')
+  await tela.salvar.click()
+  await ate(cena.page, () => cena.mock.leituras > lidas, 'a falha não releu a ficha')
+  cena.mock.esperaDoDossie = null
+  await botao(tela.onde, 'Tentar de novo').click()
+  await historico.salvou(cena, tela)
+  const chegou = cena.page.waitForResponse((r) => r.url().endsWith('/c-zap/dossie'))
+  soltar()
+  await chegou
+  await cena.page.waitForTimeout(300)
+  assert.equal(await naLista(tela.onde), 1, 'a nota sumiu da lista')
+}])
 casos.push(['historico: desistir de cadastrar o cliente não apaga a nota que falhou', async (cena) => {
   const { page, largura } = cena
   const tela = await escrever(cena, historico, 'perdida-depois')
@@ -528,6 +573,38 @@ for (const [lugar, onde] of [...Object.keys(SAIDAS).map((saida) => ['flutuante',
     await SAIDAS[onde](cena, tela)
     soltar()
     await avisoDaNota(cena, RECUSA_FORA).waitFor()
+  }])
+}
+// O que o "Sair" faz com a sessão (`limparSessao`).
+async function sairDaConta({ page }) {
+  await page.evaluate(() => { sessionStorage.removeItem('easystok.sessao'); window.dispatchEvent(new Event('easystok:sessao-alterada')) })
+  await page.getByRole('textbox', { name: /^E-mail/ }).waitFor()
+}
+async function trocarDeConta({ page }) {
+  const recomecou = page.waitForRequest((r) => r.url().endsWith('/api/auth/me/modulos'))
+  await page.evaluate(() => {
+    const sessao = JSON.parse(sessionStorage.getItem('easystok.sessao'))
+    sessionStorage.setItem('easystok.sessao', JSON.stringify({ ...sessao, usuario: { id: 'outra', nome: 'Outra pessoa' } }))
+    window.dispatchEvent(new Event('easystok:sessao-alterada'))
+  })
+  await recomecou
+}
+for (const [quando, aCaminho, deixarAConta] of [
+  ['sai da conta com a nota a caminho', true, sairDaConta], ['sai da conta com o aviso na tela', false, sairDaConta],
+  ['troca de conta com a nota a caminho', true, trocarDeConta],
+]) {
+  casos.push([`flutuante: quem ${quando} não deixa o nome do cliente para trás`, async (cena) => {
+    const soltar = segurar(cena.mock)
+    const respondida = cena.page.waitForResponse((r) => r.url().endsWith('/notas'))
+    const tela = await escrever(cena, flutuante, 400)
+    await saiu(cena)
+    await SAIDAS.fechada(cena, tela)
+    if (!aCaminho) { soltar(); await avisoDaNota(cena, RECUSA_FORA).waitFor() }
+    await deixarAConta(cena)
+    soltar()
+    await respondida
+    await cena.page.waitForTimeout(400)
+    assert.equal(await cena.page.getByText(/^Nota de /).count(), 0, 'o nome do cliente ficou na tela')
   }])
 }
 casos.push(['flutuante: à vista, a falha fica só na faixa da nota', async (cena) => {

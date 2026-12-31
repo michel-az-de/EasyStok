@@ -8,6 +8,7 @@ import { exigirChaveNoPrazo } from '../envioDaNota'
 import { deveCarregarDossie } from '../planoDeSincronizacao'
 import { textoNaoLigado } from './naoLigadas'
 import { nomeConhecidoDoLead, nomeGenerico, recusaDoEndereco } from '../../dominio/cliente'
+import { semConfirmacao } from '../../dominio/falha'
 import { ERRO_IDENTIDADE_DA_EDICAO, mesmaIdentidadeDaEdicao } from '../../dominio/identidadeDaEdicao'
 import { vinculoDoCadastro } from '../../dominio/vinculoCliente'
 
@@ -35,10 +36,11 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
   const conversaDe = (id) => estadoRef.current.conversas.find((c) => c.id === id) ?? null
   const conferirIdentidade = (id, identidade) => mesmaIdentidadeDaEdicao(identidade, conversaDe(id)) ? null : { erro: ERRO_IDENTIDADE_DA_EDICAO, codigo: 'VINCULO_CLIENTE_ALTERADO' }
   const lendoDossie = new Map()
+  let enviosDeNota = 0
 
-  async function carregar(id, revisao = conversaDe(id)?.vinculoRevisao ?? 0) {
+  async function carregar(id, revisao = conversaDe(id)?.vinculoRevisao ?? 0, aindaVale = () => true) {
     const dossie = await obterDossie(id)
-    if ((conversaDe(id)?.vinculoRevisao ?? 0) !== revisao) return false
+    if (!aindaVale() || (conversaDe(id)?.vinculoRevisao ?? 0) !== revisao) return false
     const cliente = clienteDoDossie(dossie)
     if (cliente) despachar({ tipo: acao.CLIENTE_DA_API, id, ...cliente })
     else despachar({ tipo: acao.NOTAS_DA_CONVERSA, id, notas: (dossie?.notas ?? []).map(notaDaApi) })
@@ -233,6 +235,7 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
       if (!conversaDe(id)) return false
       exigirChaveNoPrazo(envio)
       const clienteId = envio ? envio.clienteId : conversaDe(id).clienteId
+      const vez = ++enviosDeNota
       // #4070: sem cadastro a nota fica na conversa; o servidor a leva para a ficha quando virar cliente.
       return (clienteId ? adicionarNotaCliente(clienteId, texto.trim(), envio?.chave) : adicionarNotaConversa(id, texto.trim(), envio?.chave))
         .then(async () => {
@@ -240,6 +243,10 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
           try { await carregar(id) }
           catch (erro) { avisar(`Nota salva, mas a ficha não atualizou: ${erro.message}`) }
           return true
+        }, (erro) => {
+          // Pode ter entrado: relida, a lista a mostra antes que a pessoa escreva outra igual. Outro envio faz a leitura dele.
+          if (semConfirmacao(erro)) carregar(id, undefined, () => vez === enviosDeNota).catch(() => {})
+          throw erro
         })
     },
 
