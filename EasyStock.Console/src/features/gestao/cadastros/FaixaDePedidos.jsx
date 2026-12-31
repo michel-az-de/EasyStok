@@ -41,7 +41,7 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
   const paraResolver = [
     (resumo.aguardandoPagamento > 0 || situacao === 'aguardando_pagamento') && <li key="pagamento"><Filtro {...filtro} valor="aguardando_pagamento" quantidade={resumo.aguardandoPagamento} tom="atencao">aguardando pagamento</Filtro></li>,
     (resumo.aguardandoAprovacao > 0 || situacao === 'aguardando_aprovacao_baba') && <li key="aprovacao"><Filtro {...filtro} valor="aguardando_aprovacao_baba" quantidade={resumo.aguardandoAprovacao} tom="atencao">aguardando aprovação</Filtro></li>,
-    (resumo.atrasados > 0 || atrasadosLigado) && <li key="atrasados"><Filtro ligado={atrasadosLigado} aoClicar={() => aoVerAtrasados(!atrasadosLigado)} dica="Mostrar os mais atrasados primeiro" quantidade={resumo.atrasados} tom="perigo">{resumo.atrasados === 1 ? 'atrasado' : 'atrasados'}</Filtro></li>,
+    (resumo.atrasados > 0 || atrasadosLigado) && <li key="atrasados"><Filtro ligado={atrasadosLigado} aoClicar={() => aoVerAtrasados(!atrasadosLigado)} dica="Mostrar só os atrasados" quantidade={resumo.atrasados} tom="perigo">{resumo.atrasados === 1 ? 'atrasado' : 'atrasados'}</Filtro></li>,
     resumo.emAndamento > 0 && <li key="andamento"><span className={css.n}>{resumo.emAndamento}</span> na cozinha ou na rua</li>,
   ].filter(Boolean)
   return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>

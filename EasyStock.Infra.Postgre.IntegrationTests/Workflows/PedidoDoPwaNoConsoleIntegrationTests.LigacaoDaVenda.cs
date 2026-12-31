@@ -13,6 +13,7 @@ using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -135,6 +136,99 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         relatorio.Mensagem.Should().Contain("Há mais pendentes — chamar de novo.");
     }
 
+    /// <summary>#4146: uma chamada no meio da outra lia os mesmos pedidos ainda sem Venda, e cada uma criava a sua.</summary>
+    [SkippableFact]
+    public async Task BackfillDeVendas_OutraChamadaNoMeio_Recebe409EFicaUmaVenda()
+    {
+        var corrida = new NaGravacaoDaVenda();
+        var (s, provider) = await ComecarAsync(corrida);
+        await using var _ = provider;
+        await SemearEntregaAguardandoVinculoAsync(provider, s, PedidoNoAparelho);
+        IActionResult? outra = null;
+        corrida.Acao = async () => outra = await RodarBackfillAsync(provider, s);
+
+        var primeira = await RodarBackfillAsync(provider, s);
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(s.EmpresaId);
+        (await leitura.Set<Venda>().IgnoreQueryFilters().CountAsync()).Should().Be(1);
+        primeira.Should().BeOfType<OkObjectResult>();
+        outra.Should().BeOfType<ConflictObjectResult>();
+        (await RodarBackfillAsync(provider, s)).Should().BeOfType<OkObjectResult>("a trava termina com a chamada");
+    }
+
+    /// <summary>#4146: a ligação de pedidos (#3375) também cria a Venda. As duas usam a mesma trava, uma por empresa.</summary>
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BackfillDeVendas_ComLigacaoDePedidosEmAndamento_SoRecusaAPropriaEmpresa(bool mesmaEmpresa)
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await SemearEntregaAguardandoVinculoAsync(provider, s, PedidoNoAparelho);
+        await using var ligacao = fixture.CreateDbContext();
+        await ligacao.Database.OpenConnectionAsync();
+        var chave = SyncAutoLinker.ChaveDaTravaDePedidos(mesmaEmpresa ? s.EmpresaId : Guid.NewGuid());
+        await ligacao.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({chave}, 0))");
+
+        var resposta = await RodarBackfillAsync(provider, s);
+
+        // Solta de propósito: fechar a conexão só a devolve ao pool, e a trava de sessão seguiria com ela.
+        await ligacao.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({chave}, 0))");
+        resposta.Should().BeOfType(mesmaEmpresa ? typeof(ConflictObjectResult) : typeof(OkObjectResult));
+    }
+
+    /// <summary>#4146: a trava não junta os pedidos numa transação só. O erro do banco num deles não impede a Venda do outro.</summary>
+    [SkippableFact]
+    public async Task BackfillDeVendas_ErroDoBancoNumPedido_CriaAVendaDoOutro()
+    {
+        var erro = new ErroNaLeituraDoEstoque();
+        var (s, provider) = await ComecarAsync(erro);
+        await using var _ = provider;
+        await SemearEntregaAguardandoVinculoAsync(provider, s, PedidoNoAparelho, "o-2");
+        erro.Armado = true;
+
+        async Task<int?> CriadosAsync() => ((await RodarBackfillAsync(provider, s) as OkObjectResult)?.Value as BackfillVendasResponse)?.Criados;
+
+        (await CriadosAsync()).Should().Be(1);
+        erro.Armado.Should().BeFalse("o erro aconteceu");
+        (await CriadosAsync()).Should().Be(1, "o pedido que falhou segue pendente");
+    }
+
+    /// <summary>Roda a ação uma vez, quando a primeira chamada vai gravar a Venda.</summary>
+    private sealed class NaGravacaoDaVenda : SaveChangesInterceptor
+    {
+        public Func<Task>? Acao { get; set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Acao is { } acao && eventData.Context!.ChangeTracker.Entries<Venda>().Any())
+            {
+                Acao = null;
+                await acao();
+            }
+            return result;
+        }
+    }
+
+    /// <summary>Troca a primeira leitura do estoque por um comando que o próprio PostgreSQL recusa.</summary>
+    private sealed class ErroNaLeituraDoEstoque : DbCommandInterceptor
+    {
+        public bool Armado { get; set; }
+
+        public override ValueTask<InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command,
+            CommandEventData eventData, InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (Armado && command.CommandText.Contains("FROM itens_estoque", StringComparison.Ordinal))
+            {
+                Armado = false;
+                command.CommandText = "SELECT 1 / 0";
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
     /// <summary>Entrega "entregue" do aparelho com a torta ainda sem vínculo (sem Venda), e depois a torta vinculada.</summary>
     private async Task<List<OrderItemDto>> SemearEntregaAguardandoVinculoAsync(ServiceProvider provider, Semente s, params string[] pedidos)
     {
@@ -177,7 +271,8 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             usuario.Nivel.Returns(NivelAcesso.Gerente);
             var controller = new MobileOrdersController(
                 sp.GetRequiredService<EasyStockDbContext>(), Substitute.For<IPedidoRepository>(), null!,
-                sp.GetRequiredService<MobileSaleSyncService>(), usuario, NullLogger<MobileOrdersController>.Instance);
+                sp.GetRequiredService<MobileSaleSyncService>(), usuario, sp.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<MobileOrdersController>.Instance);
             resposta = await controller.BackfillVendas(null, limit, CancellationToken.None);
         });
         return resposta!;

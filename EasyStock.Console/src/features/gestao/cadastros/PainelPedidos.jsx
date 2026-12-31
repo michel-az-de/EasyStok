@@ -26,7 +26,7 @@ import { hashDoModulo } from '../../../dominio/modulos'
 import { planilhaDePedidos } from '../../../dominio/planilhaDePedidos'
 import {
   compraDoClienteNaLinha, ENTREGAS_PEDIDO, ERRO_MOTIVO_CANCELAMENTO, itensDaLinha, MOTIVO_CANCELAMENTO_MAXIMO, motivoDoCancelamentoValido, motivoParaNaoCancelarPedido, numeroDoPedido, ORDENS_PEDIDO, PAGINA_PEDIDOS, PERIODOS_PEDIDO,
-  quandoEntregar, recorteDaHash, rotuloDaSituacao, rotuloDoCanal, rotuloDoRecorte, situacaoDoPagamento, situacaoPedeAcao, SITUACAO_EM_ABERTO, SITUACOES_PEDIDO, tempoNaSituacao, tituloDoPedido,
+  quandoEntregar, recorteDaHash, rotuloDaSituacao, rotuloDoCanal, rotuloDoRecorte, situacaoDoPagamento, situacaoPedeAcao, SITUACAO_ATRASADOS, SITUACAO_EM_ABERTO, SITUACOES_PEDIDO, tempoNaSituacao, tituloDoPedido,
 } from '../../../dominio/pedidosCadastro'
 import { DetalhePedido } from './DetalhePedido'
 import { FaixaDePedidos } from './FaixaDePedidos'
@@ -34,7 +34,7 @@ import { useRolagemDaLista } from './rolagemDaLista'
 import base from './cadastros.module.css'
 import css from './pedidos.module.css'
 
-const SITUACOES = [{ valor: '', rotulo: 'Todas' }, SITUACAO_EM_ABERTO, ...SITUACOES_PEDIDO]
+const SITUACOES = [{ valor: '', rotulo: 'Todas' }, SITUACAO_EM_ABERTO, SITUACAO_ATRASADOS, ...SITUACOES_PEDIDO]
 const INICIAL = { busca: '', pagina: 1, situacao: '', periodo: 'tudo', entrega: 'tudo', ordem: 'mais-recentes', posicao: 0 }
 const FILTROS = ['busca', 'situacao', 'periodo', 'entrega', 'ordem']
 
@@ -68,7 +68,14 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const { busca, pagina, situacao, periodo, ordem } = memoria
   const entrega = memoria.entrega ?? INICIAL.entrega
   const definir = (valores) => guardar({ ...memoria, ...valores })
-  const filtrar = (valores) => definir({ ...valores, pagina: 1, posicao: 0 })
+  const vendoAtrasados = situacao === SITUACAO_ATRASADOS.valor
+  // #4175: o pedido se atrasa sozinho, com a hora: nos atrasados, quem relê a lista relê o número do botão, e os dois dizem o mesmo.
+  const filtrar = (valores, atrasados = vendoAtrasados) => { definir({ pagina: 1, posicao: 0, ...valores }); if (atrasados) consulta.recarregar() }
+  // A ordem de urgência só existe nos atrasados; sair deles não a deixa para trás.
+  const escolherSituacao = (valor, comOrdem = ordem) => {
+    const atrasados = valor === SITUACAO_ATRASADOS.valor
+    filtrar({ situacao: valor, ordem: comOrdem === 'urgencia' && !atrasados ? INICIAL.ordem : comOrdem }, atrasados)
+  }
   const consulta = useListaPedidos({ busca, pagina, situacao, periodo, ordem, entrega }, contexto)
   // #3294: os indicadores do recorte (sem situação nem página) recarregam junto com a lista.
   const resumo = useResumoPedidos({ busca, periodo, entrega }, contexto, consulta.revisao)
@@ -90,6 +97,8 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const novoPedido = useNovoPedidoDoCliente()
   const celular = useMidia('(max-width: 700px)')
   const comFiltro = FILTROS.some((campo) => memoria[campo] !== INICIAL[campo])
+  // Só depois de lidos a lista e o número: a tela não nega o atraso que o botão ao lado mostra.
+  const nenhumAtrasado = vendoAtrasados && naLista === 0 && resumo.resumo?.atrasados === 0 && ['busca', 'periodo', 'entrega'].every((campo) => (memoria[campo] ?? INICIAL[campo]) === INICIAL[campo])
   const paginas = Math.max(1, Math.ceil(consulta.total / PAGINA_PEDIDOS))
   useEffect(() => () => leitura.current?.abort(), [])
   // #2792: a lista de Pedidos usa a mesma classe e também deixou de rolar sozinha.
@@ -166,17 +175,17 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         <CampoTexto rotulo="Buscar pedido" tipo="search" data-lupa placeholder="Nº, nome ou telefone" value={busca} onChange={(e) => filtrar({ busca: e.target.value })} />
         <Combobox rotulo="Feito em" valor={periodo} opcoes={PERIODOS_PEDIDO} aoMudar={(valor) => filtrar({ periodo: valor })} />
         <Combobox rotulo="Entrega" valor={entrega} opcoes={ENTREGAS_PEDIDO} aoMudar={(valor) => filtrar({ entrega: valor })} />
-        <Combobox rotulo="Situação" valor={situacao} opcoes={SITUACOES} aoMudar={(valor) => filtrar({ situacao: valor })} />
-        <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO.filter((o) => o.valor !== 'urgencia' || ordem === o.valor)} aoMudar={(valor) => filtrar({ ordem: valor })} />
+        <Combobox rotulo="Situação" valor={situacao} opcoes={SITUACOES} aoMudar={escolherSituacao} />
+        <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO.filter((o) => o.valor !== 'urgencia' || vendoAtrasados)} aoMudar={(valor) => filtrar({ ordem: valor })} />
       </BarraDeFiltros>
       <FaixaDePedidos {...resumo} recorte={rotuloDoRecorte({ periodo, entrega, busca })} periodo={periodo} situacao={situacao}
-        aoFiltrar={(valor) => filtrar({ situacao: valor })} aoTentar={consulta.recarregar} listaFalhou={Boolean(consulta.erro)} naLista={naLista}
-        atrasadosLigado={situacao === SITUACAO_EM_ABERTO.valor && ordem === 'urgencia'}
-        aoVerAtrasados={(ligar) => filtrar(ligar ? { situacao: SITUACAO_EM_ABERTO.valor, ordem: 'urgencia' } : { situacao: '', ordem: INICIAL.ordem })} />
+        aoFiltrar={escolherSituacao} aoTentar={consulta.recarregar} listaFalhou={Boolean(consulta.erro)} naLista={naLista}
+        atrasadosLigado={vendoAtrasados}
+        aoVerAtrasados={(ligar) => (ligar ? escolherSituacao(SITUACAO_ATRASADOS.valor, 'urgencia') : escolherSituacao(''))} />
       {primeiraCarga ? <Vazio titulo="Carregando pedidos">Aguarde um instante.</Vazio>
-        : lista.length === 0 && !consulta.erro ? <Vazio titulo={comFiltro ? 'Nenhum pedido com estes filtros' : 'Nenhum pedido ainda'}
+        : lista.length === 0 && !consulta.erro ? <Vazio titulo={nenhumAtrasado ? 'Nenhum pedido atrasado' : comFiltro ? 'Nenhum pedido com estes filtros' : 'Nenhum pedido ainda'}
           acao={comFiltro ? <Botao onClick={() => filtrar({ busca: '', situacao: '', periodo: 'tudo', entrega: 'tudo', ordem: 'mais-recentes' })}>Limpar filtros</Botao> : <Botao onClick={() => { window.location.hash = hashDoModulo('atendimento', 'balcao') }}>Abrir Conversas</Botao>}>
-          {comFiltro ? 'Tente outro número, nome ou período.' : 'Os pedidos do site, do WhatsApp e do balcão aparecem aqui.'}</Vazio>
+          {nenhumAtrasado ? 'Nenhum passou da hora marcada.' : comFiltro ? 'Tente outro número, nome ou período.' : 'Os pedidos do site, do WhatsApp e do balcão aparecem aqui.'}</Vazio>
         : lista.length > 0 && <div ref={tabela} className={`${base.lista} ${css.tabela}`} aria-busy={consulta.carregando}>
           <table>
             <caption className="sr">Pedidos, página {pagina} de {paginas}</caption>
@@ -218,9 +227,9 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
       <footer className={base.rodape}>
         <span role="status">{consulta.carregando ? 'Atualizando…' : consulta.carregado && consulta.total > 0 ? `${consulta.total} ${consulta.total === 1 ? 'pedido' : 'pedidos'}` : ''}</span>
         {paginas > 1 && <div className={base.acoes}>
-          <Botao disabled={pagina <= 1 || consulta.carregando} onClick={() => definir({ pagina: pagina - 1, posicao: 0 })}>Anterior</Botao>
+          <Botao disabled={pagina <= 1 || consulta.carregando} onClick={() => filtrar({ pagina: pagina - 1 })}>Anterior</Botao>
           <span>Página {pagina} de {paginas}</span>
-          <Botao disabled={pagina >= paginas || consulta.carregando} onClick={() => definir({ pagina: pagina + 1, posicao: 0 })}>Próxima</Botao>
+          <Botao disabled={pagina >= paginas || consulta.carregando} onClick={() => filtrar({ pagina: pagina + 1 })}>Próxima</Botao>
         </div>}
       </footer>
     </div>

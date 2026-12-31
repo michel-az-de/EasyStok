@@ -1,3 +1,4 @@
+using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Infra.Postgre.Repositories;
@@ -9,6 +10,9 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// </summary>
 public static class PedidoFiltroDaLista
 {
+    /// <summary>#4175: no <c>status</c> não é situação, é o recorte dos atrasados (<see cref="RegraDeAtraso"/>).</summary>
+    public const string Atrasados = "atrasado";
+
     public static IQueryable<Pedido> Aplicar(
         IQueryable<Pedido> query, string? status, Guid? clienteId, DateTime? desde, DateTime? ate,
         string? search, DateTime? entregaDesde, DateTime? entregaAte)
@@ -16,6 +20,12 @@ public static class PedidoFiltroDaLista
         // #2478: uma situação ou várias separadas por vírgula ("aguardando,aprovado_baba" é a "Na fila" da Cozinha).
         var situacoes = (status ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // #4175: a mesma regra do número do botão; as outras situações filtram por cima.
+        if (situacoes.Contains(Atrasados))
+        {
+            query = query.Where(RegraDeAtraso.Pedido(DateTime.UtcNow));
+            situacoes = situacoes.Where(s => s != Atrasados).ToArray();
+        }
         if (situacoes.Length == 1) query = query.Where(p => p.Status == situacoes[0]);
         else if (situacoes.Length > 1) query = query.Where(p => situacoes.Contains(p.Status));
         if (clienteId.HasValue && clienteId.Value != Guid.Empty)

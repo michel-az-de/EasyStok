@@ -133,6 +133,7 @@ public class ProdutosService(ApiClient api, SessionService session) : TenantServ
                     descricao = c.Descricao,
                     quantidadeReferencia = c.QuantidadeReferencia,
                     variacaoPadrao = c.VariacaoPadrao,
+                    variacaoId = c.VariacaoId,
                     ordemExibicao = i
                 }).ToArray(),
             embalagens = (vm.Embalagens ?? [])
