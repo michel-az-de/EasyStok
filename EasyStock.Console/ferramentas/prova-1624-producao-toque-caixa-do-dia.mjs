@@ -578,6 +578,7 @@ await confere('lote: o cardápio muda com o lote aberto: a linha sem tamanho vir
     ['a mesma porção', '500 g', [tamanho('v-5', '500 g'), FAMILIA], '500'],
     ['a mesma porção, agora com peso', '500 ml', [tamanho('v-5', '500 ml', '520 g'), FAMILIA], '520'],
     ['a mesma porção, com outro nome', '500 g', [tamanho('v-5', 'Individual', '500 g'), FAMILIA], '500'],
+    ['a mesma porção, escrita de outro jeito', 'porcao unica ', [tamanho('v-5', 'Porção Única'), FAMILIA], ''],
     ['prato que não dizia a porção', '', [tamanho('v-5', '500 g'), FAMILIA], '500'],
     ['um tamanho só, de outra porção', '500 g', [FAMILIA], '1200'],
   ]) {
@@ -589,6 +590,11 @@ await confere('lote: o cardápio muda com o lote aberto: a linha sem tamanho vir
       const tocado = somarNoLote(linhas, cartao, 1, deAgora)
       assert.deepEqual(tamanhoPorcoesEPeso(tocado), [[variacaoId, '5', peso]], `${caso}, pelo toque`)
       assert.deepEqual(tamanhoPorcoesEPeso(definirNoLote(tocado, cartao, 3, deAgora)), [[variacaoId, '3', peso]], `${caso}, pelo número`)
+      // Tocar antes em outro tamanho não esconde a linha: a porção dela ainda é a mesma.
+      if (porcao && porcoes.length > 1) {
+        const primeiroNoOutro = somarNoLote(linhas, { sku: 'i-1', variacaoId: FAMILIA.id }, 1, deAgora)
+        assert.deepEqual(tamanhoPorcoesEPeso(somarNoLote(primeiroNoOutro, cartao, 1, deAgora)), [[variacaoId, '5', peso], ['v-12', '1', '1200']], `${caso}, depois de outro tamanho`)
+      }
       if (porcoes.length < 2) {
         assert.deepEqual(tamanhoPorcoesEPeso(porTudoNoLote(linhas, [{ sku: 'i-1', quantidade: 8, cartao }], deAgora).linhas), [[variacaoId, '8', peso]], `${caso}, pela ficha`)
       }

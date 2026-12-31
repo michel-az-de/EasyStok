@@ -103,8 +103,8 @@ const nomeDaPorcao = (porcao) => semAcento(porcao?.rotulo || porcao?.peso).trim(
 const mesmaPorcao = (a, b) => nomeDaPorcao(a) === nomeDaPorcao(b)
   || (gramasDaPorcao(a) != null && gramasDaPorcao(a) === gramasDaPorcao(b))
 
-// Linha do Planejamento de prato com porções chega sem a porção (o plano é por prato); a de prato que
-// ganhou tamanhos com o lote aberto, também. O primeiro toque num cartão do prato, ou a ficha, diz de qual
+// Linha do Planejamento de prato com dois tamanhos ou mais chega sem nenhum (o plano é por prato); a de prato
+// que ganhou tamanhos com o lote aberto, também. O primeiro toque num cartão do prato, ou a ficha, diz de qual
 // porção ela é: a linha vira daquela, com as porções que já tinha, em vez de nascer outra ao lado, que o
 // servidor recusa. A que já era de outra porção não vira (#4176): 3 de 500 g não são 3 de 800 g, a não ser
 // que 800 g seja o único tamanho.
