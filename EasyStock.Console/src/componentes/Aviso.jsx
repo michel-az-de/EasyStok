@@ -37,6 +37,19 @@ export function useAviso() {
   return useContext(ContextoAviso) ?? SEM_PROVEDOR
 }
 
+// #4174: o provedor mora acima da sessão, e o aviso pode trazer o nome do cliente. Encerrada a sessão, some o que está na
+// tela, e o que a resposta atrasada ainda diria não aparece para quem está na entrada.
+export function AvisoDaSessao({ children }) {
+  const { mostrar, dispensar } = useAviso()
+  const aberta = useRef(true)
+  useEffect(() => {
+    aberta.current = true
+    return () => { aberta.current = false; dispensar() }
+  }, [dispensar])
+  const valor = useMemo(() => ({ mostrar: (aviso) => (aberta.current ? mostrar(aviso) : undefined), dispensar }), [mostrar, dispensar])
+  return <ContextoAviso.Provider value={valor}>{children}</ContextoAviso.Provider>
+}
+
 export function ProvedorDeAviso({ children }) {
   const [aviso, setAviso] = useState(null)
   const contador = useRef(0)

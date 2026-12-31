@@ -74,6 +74,8 @@ try {
   const erros = []
   pagina.on('pageerror', erro => erros.push(erro.message))
   await pagina.setContent('<div id="root"></div>')
+  // #4174: a página montada à mão não é contexto seguro e não tem `randomUUID`; o Console real (HTTPS) tem.
+  await pagina.evaluate(() => { crypto.randomUUID ??= () => `prova-${Math.random()}` })
   for (const arquivo of arquivos) {
     if (arquivo.type === 'asset' && arquivo.fileName.endsWith('.css')) await pagina.addStyleTag({ content: String(arquivo.source) })
     if (arquivo.type === 'chunk') await pagina.addScriptTag({ content: arquivo.code })
@@ -187,7 +189,7 @@ try {
   await pagina.waitForFunction(() => [...document.querySelectorAll('button')].some(botao => botao.textContent === 'Fechar' && botao.disabled))
   assert.equal(await cadastroCliente.getByRole('button', { name: 'Fechar', exact: true }).isDisabled(), true)
   await pagina.evaluate(() => window.responderCadastro(false))
-  await cadastroCliente.getByRole('alert').filter({ hasText: 'Sem confirmação da nota' }).waitFor()
+  await cadastroCliente.getByRole('alert').filter({ hasText: 'A nota não foi salva. O que você digitou continua aqui.' }).waitFor()
   assert.equal(await notaCadastro.inputValue(), 'Privada da Marina', 'falha preserva o rascunho')
   await cadastroCliente.getByRole('button', { name: 'Salvar nota', exact: true }).click()
   await pagina.evaluate(() => window.responderCadastro(true))

@@ -40,6 +40,16 @@ public class IdempotencyOptionsTests
             .PathMatchesAny($"/api/atendimento/conversas/{Guid.NewGuid()}/{sufixo}").Should().BeTrue();
     }
 
+    // #4174: "pode tentar de novo: não vai duplicar" só vale com as duas rotas da nota protegidas.
+    [Theory]
+    [InlineData("/api/atendimento/conversas/3f2504e0-4f89-11d3-9a0c-0305e82c3301/notas")]
+    [InlineData("/api/clientes/3f2504e0-4f89-11d3-9a0c-0305e82c3301/notas")]
+    public void Nota_do_cliente_usa_a_protecao_de_retentativa(string rota)
+    {
+        EasyStock.Api.Hosting.PipelineExtensions.ConfigurarRotasIdempotentes(new IdempotencyOptions())
+            .PathMatchesAny(rota).Should().BeTrue();
+    }
+
     // #2462: timeout que gravou e o mesmo cadastro enviado de novo criavam um segundo registro.
     [Theory]
     [InlineData("/api/clientes")]

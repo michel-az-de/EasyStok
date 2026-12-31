@@ -46,7 +46,7 @@ export function atalhoLivre(e) {
 }
 
 // Só o diálogo modal tranca a página; a Gaveta da Ficha no tablet é um <dialog> não modal e J, K e "/" seguem com ela aberta.
-function dialogoModalAberto() {
+export function dialogoModalAberto() {
   try { return Boolean(document.querySelector('dialog:modal')) } catch { return Boolean(document.querySelector('dialog[open]')) }
 }
 

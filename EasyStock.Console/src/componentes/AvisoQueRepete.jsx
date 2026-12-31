@@ -1,13 +1,13 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Botao } from '../../../componentes/Botao'
-import css from './cadastros.module.css'
+import { Botao } from './Botao'
+import css from './AvisoQueRepete.module.css'
 
 // #4168: sem este mínimo, repetir e falhar de novo em 20 ms não dava sinal nenhum. Conta do quadro em que o sinal aparece: do
 // toque, o aparelho lento passaria dele ainda desenhando.
 const MS_TENTANDO = 600
 const minimoNaTela = () => new Promise((pronto) => requestAnimationFrame(() => setTimeout(pronto, MS_TENTANDO)))
 
-export function AvisoQueRepete({ texto, aoRepetir, ocupado = false, focoDepois, ref }) {
+export function AvisoQueRepete({ texto, aoRepetir, ocupado = false, focoDepois, ref, className = '' }) {
   const faixa = useRef(null)
   const [esperando, esperar] = useState(false)
   const [congelada, congelar] = useState(null)
@@ -31,7 +31,7 @@ export function AvisoQueRepete({ texto, aoRepetir, ocupado = false, focoDepois, 
     try { await Promise.all([aoRepetir(), minimoNaTela()]) } finally { esperar(false) }
   }
 
-  return <div ref={faixa} tabIndex={-1} className={`${css.erro} ${css.avisoDoEditor} ${css.erroComBotao}`} role="alert">
+  return <div ref={faixa} tabIndex={-1} className={`${css.faixa} ${className}`} role="alert">
     <p>{tentando ? congelada ?? texto : texto}</p>
     {(aoRepetir || tentando) && <Botao ocupado={tentando} disabled={tentando} onClick={repetir}>{tentando ? 'Tentando…' : 'Tentar de novo'}</Botao>}
   </div>

@@ -9,6 +9,11 @@ const armazenamentoDaAba = () => {
   try { return globalThis.sessionStorage ?? null } catch { return null }
 }
 
+// #4174: o envio da nota (chave e rota) só volta inteiro.
+const envioGuardado = (dado) => (typeof dado?.texto === 'string' && typeof dado.chave === 'string' && dado.chave
+  && (dado.clienteId === null || typeof dado.clienteId === 'string') && Number.isFinite(dado.em)
+  ? { texto: dado.texto, clienteId: dado.clienteId, chave: dado.chave, em: dado.em } : null)
+
 function lerGuardado(identidade, armazenamento) {
   try {
     const dados = JSON.parse(armazenamento?.getItem(chaveGuardada(identidade)) ?? 'null')
@@ -18,7 +23,7 @@ function lerGuardado(identidade, armazenamento) {
       .map((n) => ({
         id: n.id, nome: String(n.nome ?? ''), chave: n.chave, texto: n.texto,
         inicio: Number.isFinite(n.inicio) ? n.inicio : n.texto.length, fim: Number.isFinite(n.fim) ? n.fim : n.texto.length,
-        rolagem: 0, versao: 0, gravando: false, erro: null,
+        rolagem: 0, versao: 0, gravando: false, erro: null, envio: envioGuardado(n.envio),
       }))
     return { rascunhos, sequencia: Number.isFinite(dados.sequencia) ? dados.sequencia : rascunhos.length }
   } catch { return { rascunhos: [], sequencia: 0 } }
@@ -35,12 +40,14 @@ export function criarRascunhosDeNotas(identidade, armazenamento = armazenamentoD
   let sequencia = guardado.sequencia
   const ouvintes = new Set()
   const publicar = (proximo) => { estado = proximo; ouvintes.forEach((ouvinte) => ouvinte()) }
+  let descartada = false
   const persistir = () => {
+    if (descartada) return
     try {
       if (estado.rascunhos.length === 0) { armazenamento?.removeItem(chaveGuardada(identidade)); return }
       armazenamento?.setItem(chaveGuardada(identidade), JSON.stringify({
         sequencia,
-        rascunhos: estado.rascunhos.map(({ id, nome, chave, texto, inicio, fim }) => ({ id, nome, chave, texto, inicio, fim })),
+        rascunhos: estado.rascunhos.map(({ id, nome, chave, texto, inicio, fim, envio }) => ({ id, nome, chave, texto, inicio, fim, envio })),
       }))
     } catch { /* sem armazenamento: o rascunho segue só na memória */ }
   }
@@ -56,7 +63,7 @@ export function criarRascunhosDeNotas(identidade, armazenamento = armazenamentoD
       const proposta = textoInicial.trim()
       if (!nota) {
         nota = { id, nome, chave: novaChave(id), texto: textoInicial,
-          inicio: textoInicial.length, fim: textoInicial.length, rolagem: 0, versao: 0, gravando: false, erro: null }
+          inicio: textoInicial.length, fim: textoInicial.length, rolagem: 0, versao: 0, gravando: false, erro: null, envio: null }
         estado = { ...estado, rascunhos: [...estado.rascunhos, nota] }
       } else if (proposta && !temParagrafo(nota.texto, proposta) && !nota.gravando) {
         const texto = somarProposta(nota.texto, proposta)
@@ -76,16 +83,22 @@ export function criarRascunhosDeNotas(identidade, armazenamento = armazenamentoD
       }
     },
     pausar() { if (estado.ativa) publicar({ ...estado, ativa: null }) },
-    iniciarGravacao(chave) {
+    // #4174: vai para o armazenamento ANTES do POST: o F5 no meio do envio não perde a chave.
+    guardarEnvio(chave, envio) {
+      const nota = estado.rascunhos.find((item) => item.chave === chave)
+      if (nota) { nota.envio = envio; persistir() }
+    },
+    // #4174: na repetição a falha fica, senão a faixa e o "Tentando…" somem do lugar.
+    iniciarGravacao(chave, repetindo = false) {
       const nota = estado.rascunhos.find((item) => item.chave === chave)
       if (!nota || nota.gravando) return false
-      Object.assign(nota, { gravando: true, erro: null })
+      Object.assign(nota, { gravando: true, erro: repetindo ? nota.erro : null })
       publicar({ ...estado })
       return true
     },
-    falharGravacao(chave, erro) {
+    falharGravacao(chave, erro, repetir = false) {
       const nota = estado.rascunhos.find((item) => item.chave === chave)
-      if (nota) { Object.assign(nota, { gravando: false, erro }); publicar({ ...estado }) }
+      if (nota) { Object.assign(nota, { gravando: false, erro, repetir }); publicar({ ...estado }) }
     },
     concluir(chave, confirmado) {
       if (confirmado !== true || !estado.rascunhos.some((item) => item.chave === chave)) return false
@@ -94,8 +107,9 @@ export function criarRascunhosDeNotas(identidade, armazenamento = armazenamentoD
       persistir()
       return true
     },
-    // Conta que saiu ou trocou: nada do rascunho dela fica no armazenamento da aba.
+    // Conta que saiu ou trocou: nada do rascunho dela fica no armazenamento da aba, nem o do envio que ainda responde.
     descartar() {
+      descartada = true
       try { armazenamento?.removeItem(chaveGuardada(identidade)) } catch { /* nada a limpar */ }
     },
   }

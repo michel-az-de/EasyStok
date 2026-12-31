@@ -1,0 +1,5 @@
+/* #4168: frase à esquerda e "Tentar de novo" à direita; sem largura, o botão desce. */
+.faixa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2) var(--e-3); margin: 0; padding: var(--e-3); border-radius: var(--r-1); color: var(--erro); background: var(--erro-pastel); overflow-wrap: anywhere; }
+.faixa p { flex: 1 1 14em; margin: 0; }
+.faixa button { max-width: 100%; margin-inline-start: auto; white-space: normal; }
+dialog div.faixa:not(:last-child) { margin-bottom: var(--e-3); }

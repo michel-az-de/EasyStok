@@ -127,12 +127,12 @@ export const obterDossie = (id) => chamarApi(`${BASE}/${id}/dossie`)
 // #1839: uma ou duas frases sobre o cliente, pela IA; texto nulo com a IA desligada.
 export const obterResumoDoCliente = (id, sinal) => chamarApi(`${BASE}/${id}/resumo-cliente`, { sinal, prazoComCancelamento: true })
 // #1436: nota interna no cadastro do cliente (o cliente nunca vê).
-export const adicionarNotaCliente = (clienteId, texto) =>
-  chamarApi(`/api/clientes/${clienteId}/notas`, { metodo: 'POST', corpo: { texto } })
+export const adicionarNotaCliente = (clienteId, texto, chave) =>
+  chamarApi(`/api/clientes/${clienteId}/notas`, { metodo: 'POST', corpo: { texto }, chave })
 
 // #4070: nota de quem ainda não tem cadastro.
-export const adicionarNotaConversa = (conversaId, texto) =>
-  chamarApi(`/api/atendimento/conversas/${conversaId}/notas`, { metodo: 'POST', corpo: { texto } })
+export const adicionarNotaConversa = (conversaId, texto, chave) =>
+  chamarApi(`/api/atendimento/conversas/${conversaId}/notas`, { metodo: 'POST', corpo: { texto }, chave })
 // #1474 (R2): bloqueio do cadastro em todos os canais (policy Gerente na API).
 export const bloquearClienteApi = (clienteId, motivo) =>
   chamarApi(`/api/clientes/${clienteId}/bloquear`, { metodo: 'POST', corpo: { motivo } })

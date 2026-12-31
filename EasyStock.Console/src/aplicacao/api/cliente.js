@@ -3,10 +3,13 @@ import { alterarVinculoCliente, obterVinculoCliente } from '../../infra/api/vinc
 import {
   adicionarNotaCliente, adicionarNotaConversa, bloquearClienteApi, cadastrarClienteDaConversa, desbloquearClienteApi, obterDossie,
 } from '../../infra/api/conversasApi'
+import { donoDaSessaoGuardada } from '../../infra/api/sessao'
 import { clienteDoDossie, contatoInformadoDoDossie, enderecoParaApi, notaDaApi } from '../../infra/api/traducaoCliente'
+import { exigirChaveNoPrazo } from '../envioDaNota'
 import { deveCarregarDossie } from '../planoDeSincronizacao'
 import { textoNaoLigado } from './naoLigadas'
 import { nomeConhecidoDoLead, nomeGenerico, recusaDoEndereco } from '../../dominio/cliente'
+import { semConfirmacao } from '../../dominio/falha'
 import { ERRO_IDENTIDADE_DA_EDICAO, mesmaIdentidadeDaEdicao } from '../../dominio/identidadeDaEdicao'
 import { vinculoDoCadastro } from '../../dominio/vinculoCliente'
 
@@ -29,15 +32,18 @@ export const FICHA_NAO_CARREGOU = 'A ficha do cliente não carregou.'
 // Código do 409 de `POST .../cliente` quando o telefone informado pelo visitante já é de um cadastro (#1430).
 const TELEFONE_JA_CADASTRADO = 'TELEFONE_JA_CADASTRADO'
 
+// #4174: a última gravação de nota de cada conversa. Fora da fábrica, que é refeita quando a sessão se renova.
+const ultimaNota = new Map()
+
 export function criarAcoesClienteApi({ despachar, estadoRef }) {
   const avisar = (mensagem) => despachar({ tipo: acao.AVISO_API, mensagem })
   const conversaDe = (id) => estadoRef.current.conversas.find((c) => c.id === id) ?? null
   const conferirIdentidade = (id, identidade) => mesmaIdentidadeDaEdicao(identidade, conversaDe(id)) ? null : { erro: ERRO_IDENTIDADE_DA_EDICAO, codigo: 'VINCULO_CLIENTE_ALTERADO' }
   const lendoDossie = new Map()
 
-  async function carregar(id, revisao = conversaDe(id)?.vinculoRevisao ?? 0) {
+  async function carregar(id, revisao = conversaDe(id)?.vinculoRevisao ?? 0, aindaVale = () => true) {
     const dossie = await obterDossie(id)
-    if ((conversaDe(id)?.vinculoRevisao ?? 0) !== revisao) return false
+    if (!aindaVale() || (conversaDe(id)?.vinculoRevisao ?? 0) !== revisao) return false
     const cliente = clienteDoDossie(dossie)
     if (cliente) despachar({ tipo: acao.CLIENTE_DA_API, id, ...cliente })
     else despachar({ tipo: acao.NOTAS_DA_CONVERSA, id, notas: (dossie?.notas ?? []).map(notaDaApi) })
@@ -227,20 +233,27 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
     },
 
     // #1436: nota interna vai ao cadastro do cliente; a Ficha relê o dossiê. Lead não tem cadastro.
-    salvarNota: (id, texto) => {
-      if (!conversaDe(id)) return Promise.resolve(false)
-      const clienteId = conversaDe(id).clienteId
+    // #4174: a falha sobe para a tela dizer a frase ao lado do campo. `envio` traz a chave e a rota da primeira tentativa.
+    salvarNota: async (id, texto, envio) => {
+      if (!conversaDe(id)) return false
+      exigirChaveNoPrazo(envio)
+      const clienteId = envio ? envio.clienteId : conversaDe(id).clienteId
+      const vez = {}
+      ultimaNota.set(id, vez)
+      // Quem saiu da conta não relê: sem sessão, a leitura faria a entrada dizer que ela venceu.
+      const dono = donoDaSessaoGuardada()
+      const naConta = () => donoDaSessaoGuardada() === dono
       // #4070: sem cadastro a nota fica na conversa; o servidor a leva para a ficha quando virar cliente.
-      return (clienteId ? adicionarNotaCliente(clienteId, texto.trim()) : adicionarNotaConversa(id, texto.trim()))
+      return (clienteId ? adicionarNotaCliente(clienteId, texto.trim(), envio?.chave) : adicionarNotaConversa(id, texto.trim(), envio?.chave))
         .then(async () => {
           // A nota já foi gravada: falha na leitura não deve incentivar outro POST.
-          try { await carregar(id) }
+          try { if (naConta()) await carregar(id) }
           catch (erro) { avisar(`Nota salva, mas a ficha não atualizou: ${erro.message}`) }
           return true
-        })
-        .catch((erro) => {
-          avisar(`Nota do cliente: ${erro.message}`)
-          return false
+        }, (erro) => {
+          // Pode ter entrado: relida, a lista a mostra antes que a pessoa escreva outra igual. Outro envio faz a leitura dele.
+          if (semConfirmacao(erro) && naConta()) carregar(id, undefined, () => ultimaNota.get(id) === vez).catch(() => {})
+          throw erro
         })
     },
 

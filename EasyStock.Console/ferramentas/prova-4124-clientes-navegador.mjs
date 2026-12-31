@@ -257,7 +257,7 @@ await caso('L05 nota e tag', 1440, async ({ page, mock }) => {
   mock.escrita = INTERNO
   const lidas = mock.lidos.dossie
   await botao(modal, 'Fixar nota').click()
-  await alerta(modal, 'Não deu para saber se a nota foi salva. Confira na ficha antes de repetir.')
+  await alerta(modal, 'Não deu para saber se a nota foi salva. Pode tentar de novo: não vai duplicar.')
   for (let i = 0; i < 40 && mock.lidos.dossie === lidas; i += 1) await page.waitForTimeout(50)
   assert.ok(mock.lidos.dossie > lidas, 'releu a ficha: conferir só vale com ela de agora')
   await botao(modal, 'Cancelar').click()
@@ -289,27 +289,27 @@ await caso('L05 telefone e inativar', 1440, async ({ page, mock }) => {
   await botao(confirma, 'Inativar cliente').click()
   await alerta(confirma, `O cliente não foi inativado. ${MOTIVO}`)
 })
-// "Confira na ficha" só vale com ela de agora: se a releitura também cai, a ficha diz e deixa ler de novo.
+// A dúvida só se desfaz com a ficha de agora: se a releitura também cai, a ficha diz e deixa ler de novo.
 for (const largura of [1440, 390]) await caso('L05 a releitura que também cai', largura, async ({ page, mock }) => {
   const d = await ficha(page)
   mock.escrita = INTERNO; Object.assign(mock.falha, { dossie: INTERNO, ficha: INTERNO })
-  const semResposta = async (abrirPor, campo, valor, gravar, frase) => {
+  const semResposta = async (abrirPor, campo, valor, gravar, aviso) => {
     await botao(d, abrirPor).click()
     const modal = page.getByRole('dialog').last()
     await modal.getByLabel(campo).fill(valor)
     await botao(modal, gravar).click()
-    await alerta(modal, `Não deu para saber se ${frase}. Confira na ficha antes de repetir.`)
+    await alerta(modal, aviso)
     await botao(modal, 'Cancelar').click()
     await botao(page, 'Sair').click()
   }
-  await semResposta('Adicionar nota', 'Texto da nota', 'Prefere sem cebola.', 'Fixar nota', 'a nota foi salva')
+  await semResposta('Adicionar nota', 'Texto da nota', 'Prefere sem cebola.', 'Fixar nota', 'Não deu para saber se a nota foi salva. Pode tentar de novo: não vai duplicar.')
   const notas = await alerta(d, 'Não deu para atualizar as notas e as tags.')
   delete mock.falha.dossie; mock.notas = [{ id: 'n1', texto: 'Prefere sem cebola.', autor: 'Pessoa de teste', criadoEm: agora }]
   await botao(notas, 'Tentar de novo').click()
   await d.getByText('Prefere sem cebola.', { exact: true }).waitFor()
   assert.equal(await d.getByRole('alert').count(), 0, 'com a ficha em dia, nenhum aviso sobra')
   await d.getByRole('tab', { name: /Telefones/ }).click()
-  await semResposta('Adicionar telefone', /^Telefone/, '11988887777', 'Adicionar telefone', 'o telefone foi salvo')
+  await semResposta('Adicionar telefone', /^Telefone/, '11988887777', 'Adicionar telefone', 'Não deu para saber se o telefone foi salvo. Confira na ficha antes de repetir.')
   const contatos = await alerta(d, 'Não deu para atualizar os endereços e os telefones.')
   delete mock.falha.ficha; mock.telefones = [{ id: 't2', numero: '+5511988887777', principal: false }]
   await botao(contatos, 'Tentar de novo').click()

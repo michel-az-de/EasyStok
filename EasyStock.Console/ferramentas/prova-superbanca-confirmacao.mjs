@@ -19,11 +19,13 @@ registerHooks({
 })
 const { comApi } = await import('../src/aplicacao/acoesApi.js')
 const acao = await import('../src/aplicacao/acoes.js')
-globalThis.sessionStorage = { getItem: () => JSON.stringify({ token: 'fixture', expiraEm: Date.now() + 60000, empresa: { id: 'empresa-fixture' } }) }
+let naConta = true, leiturasVencidas = 0
+globalThis.sessionStorage = { getItem: () => (naConta ? JSON.stringify({ token: 'fixture', expiraEm: Date.now() + (leiturasVencidas-- > 0 ? -1 : 60000), empresa: { id: 'empresa-fixture' } }) : null) }
 const conversa = { id: 'c1', nome: 'Cliente fixture', clienteId: 'cli1', mensagens: [] }
 const estadoRef = { current: { conversas: [conversa] } }
 const despachos = [], chamadas = []
-const api = comApi({}, { despachar: d => despachos.push(d), agoraRef: { current: Date.now() }, estadoRef })
+const montar = () => comApi({}, { despachar: d => despachos.push(d), agoraRef: { current: Date.now() }, estadoRef })
+const api = montar()
 const resposta = (data, status = 200) => new Response(JSON.stringify(status === 200 ? { data } : { error: { message: data } }), { status })
 const mensagem = { id: 'm1', texto: 'Mensagem fixture', direcao: 'Saida', autor: 'Dona', enviadaEm: new Date().toISOString(), status: 'Enviada' }
 const pendente = () => { let resolver; const promise = new Promise(r => { resolver = r }); return { promise, resolver } }
@@ -62,9 +64,13 @@ await provar('nota sem cliente ou POST recusado não é confirmada', async () =>
   assert.equal(await api.salvarNota('inexistente', 'Nota fixture'), false)
   assert.equal(chamadas.length, 0)
   atender = () => resposta('Nota recusada', 503)
-  assert.equal(await api.salvarNota('c1', 'Nota fixture'), false)
-  assert.equal(chamadas.length, 1)
-  assert.ok(despachos.some(d => d.tipo === acao.AVISO_API && /Nota/.test(d.mensagem)))
+  // #4174: a recusa sobe para a tela dizer a frase ao lado do campo; aqui não há mais aviso em cima.
+  await assert.rejects(api.salvarNota('c1', 'Nota fixture'), { status: 503 })
+  await turno()
+  // #4174: sem resposta, a ficha é relida uma vez; a nota pode ter entrado.
+  assert.deepEqual(chamadas.map(c => c.metodo ?? 'GET'), ['POST', 'GET'])
+  assert.match(chamadas[1].url, /\/dossie$/)
+  assert.ok(!despachos.some(d => d.tipo === acao.AVISO_API))
 })
 await provar('nota confirmada continua confirmada quando a recarga da ficha falha', async () => {
   atender = (url, opcoes) => opcoes.method === 'POST' ? resposta({ id: 'nota-fixture' }) : resposta('Falha ao atualizar ficha', 503)
@@ -84,4 +90,49 @@ await provar('nota só é confirmada após o POST, com corpo e cliente corretos'
   assert.equal(chamadas[0].url, '/api/clientes/cli1/notas')
   assert.equal(JSON.parse(chamadas[0].corpo).texto, 'Prefere sem cebola fixture.')
 })
+const assentar = () => new Promise(r => setTimeout(r, 20))
+const ficha = (...notas) => resposta({ cliente: { id: 'cli1', nome: 'Cliente fixture' }, enderecos: [], tags: [], ultimosPedidos: [], notas: notas.map(texto => ({ id: texto, texto, criadoEm: new Date().toISOString() })) })
+await provar('#4174: a nota sem resposta relê a ficha e mostra a que entrou', async () => {
+  atender = (url, opcoes) => opcoes.method === 'POST' ? resposta('Fora do ar', 503) : ficha('Nota fixture')
+  await assert.rejects(api.salvarNota('c1', 'Nota fixture'), { status: 503 })
+  await assentar()
+  assert.deepEqual(despachos.filter(d => d.tipo === acao.CLIENTE_DA_API).length, 1)
+})
+await provar('#4174: a releitura atrasada não vale depois de outra nota, mesmo com a sessão renovada no meio', async () => {
+  const espera = pendente()
+  atender = (url, opcoes) => opcoes.method === 'POST' ? resposta('Fora do ar', 503) : espera.promise
+  await assert.rejects(api.salvarNota('c1', 'Nota fixture'), { status: 503 })
+  await assentar()
+  atender = (url, opcoes) => opcoes.method === 'POST' ? resposta({ id: 'nota-fixture' }) : ficha('Nota fixture')
+  // Cada renovação da sessão monta as ações de novo.
+  assert.equal(await montar().salvarNota('c1', 'Nota fixture'), true)
+  espera.resolver(ficha())
+  await assentar()
+  assert.equal(despachos.filter(d => d.tipo === acao.CLIENTE_DA_API).length, 1)
+})
+for (const [quando, fim] of [['sem resposta', () => resposta('Fora do ar', 503)], ['gravada', () => resposta({ id: 'nota-fixture' })]]) {
+  await provar(`#4174: quem saiu da conta não relê a ficha da nota ${quando}`, async () => {
+    const espera = pendente()
+    atender = (url, opcoes) => opcoes.method === 'POST' ? espera.promise : ficha()
+    const nota = api.salvarNota('c1', 'Nota fixture').catch(() => {})
+    await assentar()
+    naConta = false
+    espera.resolver(fim())
+    await nota
+    await assentar()
+    naConta = true
+    assert.deepEqual(chamadas.map(c => c.metodo ?? 'GET'), ['POST'])
+  })
+}
+// No aplicativo, o toque pode pegar a sessão vencida, e o próprio envio a renova.
+for (const [quando, fim] of [['sem resposta', () => resposta('Fora do ar', 503)], ['gravada', () => resposta({ id: 'nota-fixture' })]]) {
+  await provar(`#4174: a sessão renovada no envio é a mesma conta, e a ficha da nota ${quando} se relê`, async () => {
+    atender = (url, opcoes) => opcoes.method === 'POST' ? fim() : ficha('Nota fixture')
+    leiturasVencidas = 1
+    await api.salvarNota('c1', 'Nota fixture').catch(() => {})
+    await assentar()
+    leiturasVencidas = 0
+    assert.equal(despachos.filter(d => d.tipo === acao.CLIENTE_DA_API).length, 1)
+  })
+}
 console.log(`${provas} cenários de confirmação de envio e nota aprovados.`)
