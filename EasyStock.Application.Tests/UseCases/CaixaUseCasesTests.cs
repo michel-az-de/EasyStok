@@ -361,7 +361,7 @@ public class CaixaUseCasesTests
         FechamentoCaixa? noBanco = null;
         _repo.GetAberturaPendenteAsync(empresaId, null).Returns(MovimentoCaixa.Criar(empresaId, "abertura", 100m, DateTime.UtcNow));
         _repo.GetFechamentoDoDiaAsync(empresaId, dia, null).Returns(_ => noBanco);
-        _repo.AddFechamentoAsync(Arg.Do<FechamentoCaixa>(novo =>
+        await _repo.AddFechamentoAsync(Arg.Do<FechamentoCaixa>(novo =>
             noBanco = deOutro ? FechamentoCaixa.Criar(empresaId, dia, 100, 0, 0, 0, 0) : novo));
         _uow.ExecuteInTransactionSemRetryAsync(
                 Arg.Any<Func<CancellationToken, Task<FechamentoCaixaResult>>>(), Arg.Any<CancellationToken>())

@@ -56,13 +56,14 @@ public class CaixaFechamentoAvisoTests
         public bool TryGetValue(string key, out byte[] value) => _store.TryGetValue(key, out value!);
     }
 
-    private CaixaController Montar(string? observacoes, bool? foraDoFechamento, bool jaEstavaFechado = false)
+    private CaixaController Montar(string? observacoes, bool? foraDoFechamento, bool jaEstavaFechado = false,
+        string? fechadoPor = "Ana")
     {
         var obs = observacoes is null ? "null" : System.Text.Json.JsonSerializer.Serialize(observacoes);
         var sinal = foraDoFechamento is null ? "" : $""","lancamentosForaDoFechamento":{(foraDoFechamento.Value ? "true" : "false")}""";
         var json = """{"data":{"id":"22222222-2222-2222-2222-222222222222","empresaId":""" + $"\"{EmpresaId}\"" +
             ""","data":"2026-10-11","saldoInicial":100,"saldoFinal":350,"observacoes":""" + obs +
-            ""","fechadoEm":"2026-10-28T12:00:00Z","fechadoPorNome":"Ana" """ + sinal +
+            ""","fechadoEm":"2026-10-28T12:00:00Z","fechadoPorNome":""" + System.Text.Json.JsonSerializer.Serialize(fechadoPor) + sinal +
             (jaEstavaFechado ? ""","jaEstavaFechado":true""" : "") + """},"meta":{}}""";
         var api = new ApiClient(new HttpClient(new RespostaFixa(json, corpo => _corpoEnviado = corpo)) { BaseAddress = new Uri("http://api.test/") },
             NullLogger<ApiClient>.Instance);
@@ -102,17 +103,18 @@ public class CaixaFechamentoAvisoTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Caixa_que_ja_estava_fechado_diz_quem_fechou_e_quando(bool foraDoFechamento)
+    [InlineData(false, "Ana", " por Ana. ")]
+    [InlineData(true, "Ana", " por Ana (saldo")]
+    [InlineData(false, null, ". ")] // fechamento antigo, sem o nome
+    public async Task Caixa_que_ja_estava_fechado_diz_quem_fechou_e_quando(bool foraDoFechamento, string? fechadoPor, string depoisDaHora)
     {
         // #4146: a API responde 200 com o fechamento antigo a quem chega depois, e a tela dizia "fechado" a essa pessoa.
-        var controller = Montar(null, foraDoFechamento, jaEstavaFechado: true);
+        var controller = Montar(null, foraDoFechamento, jaEstavaFechado: true, fechadoPor);
 
         await controller.Fechar(null, DiaDaTela);
 
         var aviso = controller.TempData["Toast"]!.ToString();
-        aviso.Should().StartWith("warning|Caixa de 11/10/2026 já tinha sido fechado em 28/10 às 09:00 por Ana");
+        aviso.Should().StartWith("warning|Caixa de 11/10/2026 já tinha sido fechado em 28/10 às 09:00" + depoisDaHora);
         aviso!.Contains("há lançamentos em dias anteriores").Should().Be(foraDoFechamento);
     }
 
@@ -124,7 +126,7 @@ public class CaixaFechamentoAvisoTests
 
         await controller.Fechar("Diferença de troco", DiaDaTela);
 
-        controller.TempData["Toast"]!.ToString().Should().EndWith("A sua observação não foi gravada.");
+        controller.TempData["Toast"]!.ToString().Should().EndWith("A observação enviada agora não foi gravada.");
     }
 
     [Fact]

@@ -65,7 +65,7 @@ public class CaixaController(CaixaService svc, SessionService session) : BaseCon
             ? $"já tinha sido fechado em {fech!.FechadoEm.ParaBrasilia():dd/MM 'às' HH:mm}" +
               (string.IsNullOrWhiteSpace(fech.FechadoPorNome) ? "" : $" por {fech.FechadoPorNome}")
             : "fechado";
-        var semNota = jaFechado && !string.IsNullOrWhiteSpace(observacoes) ? " A sua observação não foi gravada." : "";
+        var semNota = jaFechado && !string.IsNullOrWhiteSpace(observacoes) ? " A observação enviada agora não foi gravada." : "";
         // Toast usa a data efetivamente fechada pelo servidor (não um palpite do cliente).
         // Toast() grava uma única chave em TempData → emitir um só toast (aviso engloba sucesso).
         // #2507: decide pelo sinal tipado da API, não pelo texto das observações.
