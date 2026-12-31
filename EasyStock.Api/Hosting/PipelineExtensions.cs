@@ -429,7 +429,6 @@ public static class PipelineExtensions
     /// <summary>Whitelist de POSTs criticos cobertos pelo IdempotencyMiddleware (exposta para teste).</summary>
     public static IdempotencyOptions ConfigurarRotasIdempotentes(IdempotencyOptions opts) => opts
         .Add("/api/vendas")
-        .Add("/api/mobile/vendas")
         .Add("/api/movimentacoes")
         // #920: saida/entrada de estoque batem na rota REAL /api/estoque/* (ItemEstoqueController
         // e [Route("api/estoque")]); /api/estoque/reposicao ainda nao esta na lista (#2015).
