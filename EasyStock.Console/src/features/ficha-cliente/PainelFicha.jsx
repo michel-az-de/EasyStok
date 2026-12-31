@@ -344,7 +344,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
 
       {vinculando && <ConferenciaVinculo key={`vinculo:${selecionada.id}`} conversa={selecionada} aoFechar={() => setVinculando(false)} />}
 
-      {secao === 'cliente' && <FichaDoClienteNoAtendimento key={`ficha:${selecionada.id}:${selecionada.clienteId ?? ''}`} conversa={selecionada} editarAoAbrir={editarFicha} cadastrarLead={cadastrarLead} aoFechar={() => { setSecao(null); setEditarFicha(false); setCadastrarLead(false) }}>
+      {secao === 'cliente' && <FichaDoClienteNoAtendimento key={`ficha:${selecionada.id}`} conversa={selecionada} editarAoAbrir={editarFicha} cadastrarLead={cadastrarLead} aoFechar={() => { setSecao(null); setEditarFicha(false); setCadastrarLead(false) }}>
 
         {/* #3207: aberta por "Cadastrar cliente", o formulário já traz o endereço captado; o banner seria um segundo caminho. */}
         {cliente.enderecoCapturado && !cliente.endereco && bannerDoEnderecoCapturado(cadastrarLead, fonteApi ? null : situacaoDoCep(cliente.enderecoCapturado, prefixosCepAtendidos)) && (

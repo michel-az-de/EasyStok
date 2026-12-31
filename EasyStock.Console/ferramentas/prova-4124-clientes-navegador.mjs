@@ -257,7 +257,7 @@ await caso('L05 nota e tag', 1440, async ({ page, mock }) => {
   mock.escrita = INTERNO
   const lidas = mock.lidos.dossie
   await botao(modal, 'Fixar nota').click()
-  await alerta(modal, 'Não deu para saber se a nota foi salva. Confira na ficha antes de repetir.')
+  await alerta(modal, 'Não deu para saber se a nota foi salva. Pode tentar de novo: não vai duplicar.')
   for (let i = 0; i < 40 && mock.lidos.dossie === lidas; i += 1) await page.waitForTimeout(50)
   assert.ok(mock.lidos.dossie > lidas, 'releu a ficha: conferir só vale com ela de agora')
   await botao(modal, 'Cancelar').click()

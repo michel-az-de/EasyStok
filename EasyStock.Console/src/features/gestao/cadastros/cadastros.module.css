@@ -35,6 +35,8 @@
 /* #4124: no diálogo, o aviso não encosta no campo de cima nem no de baixo. */
 dialog p.erro:not(:first-child) { margin-top: var(--e-3); }
 dialog p.erro:not(:last-child) { margin-bottom: var(--e-3); }
+/* #4174: a faixa da nota vem depois do campo, como o aviso sem botão. */
+.faixaDaNota { margin-top: var(--e-3); }
 /* #2495 (S2): Inativar e Reativar ficam à esquerda do rodapé do editor, longe de Salvar. */
 .acaoAtividade { margin-inline-end: auto; }
 /* #2495 (S4): subcategorias recuadas embaixo da categoria, uma por linha com as ações ao lado. */
@@ -282,7 +284,3 @@ dialog p.erro:not(:last-child) { margin-bottom: var(--e-3); }
 @media (max-width: 639px) { .perguntaDoRepetido > p ~ button { flex: 1 1 100%; } }
 .travaDoRodape { order: -1; flex: 1 1 100%; margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); line-height: var(--lh-compacto); }
 dialog div.avisoDoEditor:not(:last-child) { margin-bottom: var(--e-3); }
-/* #4168: frase à esquerda e "Tentar de novo" à direita; sem largura, o botão desce. */
-.erroComBotao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2) var(--e-3); }
-.erroComBotao p { flex: 1 1 14em; margin: 0; }
-.erroComBotao button { margin-inline-start: auto; }

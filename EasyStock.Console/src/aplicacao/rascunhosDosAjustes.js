@@ -30,6 +30,13 @@ export function useGravacaoDoAjuste(chave) {
   return [gravando[chave] === true, iniciar, consultar]
 }
 
+// #4174: a nota escrita antes do cadastro segue na mesma guarda quando a conversa ganha um; trocada a chave, o texto sumia.
+export const chaveDaNotaSemCadastro = (conversa) => `nota-cadastro:${conversa.id}`
+export function useChaveDaNota(conversa) {
+  const [escritaAntes] = useRascunhoDoAjuste(chaveDaNotaSemCadastro(conversa))
+  return escritaAntes ? chaveDaNotaSemCadastro(conversa) : `nota-cadastro:${conversa.clienteId ?? conversa.cadastroId ?? conversa.id}`
+}
+
 export function useRascunhoDoAjuste(chave) {
   const contexto = useContext(ContextoRascunhosDosAjustes)
   const [local, definirLocal] = useState(null)

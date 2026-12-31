@@ -16,9 +16,10 @@ import { ResumoDoCliente } from './ResumoDoCliente'
 import { RelacionamentoCliente } from './RelacionamentoCliente'
 import { LeituraDoCliente } from './LeituraDoCliente'
 import { FalhasDaFicha } from './FalhasDaFicha'
-import { AvisoQueRepete } from './AvisoQueRepete'
+import { AvisoQueRepete } from '../../../componentes/AvisoQueRepete'
 import { useFalhasDaFicha, useRelatarFalha } from './useFalhasDaFicha'
 import { lerMoeda } from '../../../dominio/formato'
+import { nomeExibido } from '../../../dominio/nomeDoContato'
 import { avisoDeDuplicado, duplicadosDoCliente, recusaDeTelefoneRepetido, termoDeDuplicado } from '../../../dominio/clienteDuplicado'
 import { bloqueiaRepeticaoDoCadastro, CAMPOS_CLIENTE, categoriasRaiz, subcategoriasDe, confirmacaoDeAtividade, emAtividadeCadastro, telefoneCadastro, mensagemDeAtividade, temAtividadeNoEditor, errosDoFormularioCadastro, MENSAGEM_CADASTRO_REPETIDO, mensagemDoQueJaExiste, motivoDoCadastroVazio, mudarDadosCadastro, OBRIGATORIOS_CADASTRO, reconferirCadastroCliente, documentoNaTela, telefoneNaTela } from '../../../dominio/cadastros'
 import css from './cadastros.module.css'
@@ -341,7 +342,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     {/* `key`: o atalho por endereço troca a pessoa sem desmontar o editor; modal, aviso e notas abertas não passam adiante. */}
     {/* #3344: leitura e o que oferecer abrem a coluna; a linha da lista (editor.relacao) dá estágio e risco. */}
     {comRelacionamento && !formularioAberto && <LeituraDoCliente key={`leitura:${id}`} cliente={dados} relacao={editor.relacao} relacionamento={relacionamento.dados} semDossie={Boolean(relacionamento.erro)} contexto={contexto} restricoes={restricoes} relatar={relatar} />}
-    {comRelacionamento && <RelacionamentoCliente key={id} clienteId={id} relacionamento={relacionamento} contexto={contexto} podeEditar={podeEditar} aoGravar={aoGravarRelacionamento} aoRascunhar={aoRascunharRelacionamento} restricoes={restricoes} />}
+    {comRelacionamento && <RelacionamentoCliente key={id} clienteId={id} nome={nomeExibido(inicial)} relacionamento={relacionamento} contexto={contexto} podeEditar={podeEditar} aoGravar={aoGravarRelacionamento} aoRascunhar={aoRascunharRelacionamento} restricoes={restricoes} />}
     {conversa && podeEditar && formularioAberto && <section className={css.areaIa} aria-label="Assistência ao cadastro">
       <div className={css.barra}><strong>Conferir dados da conversa</strong><Botao icone="conversa" disabled={salvando || sugestao.carregando} onClick={sugestao.consultar}>{sugestao.carregando ? 'Consultando…' : 'Consultar com IA'}</Botao></div>
       <p>Usa até 20 mensagens recentes recebidas com texto nesta conversa para sugerir nome, telefone e e-mail.</p>

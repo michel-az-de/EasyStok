@@ -8,7 +8,10 @@ import { Pilula } from '../../componentes/Pilula'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
-import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
+import { useChaveDaNota, useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
+import { envioDaNota, envioQueSobra, falhaDaNota } from '../../aplicacao/envioDaNota'
+import { useAvisoDaNota } from '../../componentes/avisoDaNota'
+import { FalhaDoEnvio } from '../../componentes/FalhaDoEnvio'
 import { ehLead } from '../../dominio/conversa'
 import { diasEntre, quandoRelativo, resumoFinanceiro } from '../../dominio/cliente'
 import { FUSO, moeda } from '../../dominio/formato'
@@ -142,34 +145,53 @@ function AbaAtendimentos({ conversaId, atendimentos }) {
   )
 }
 
-function AbaNotas({ conversa, ocupado, iniciarGravacao, texto, aoMudarTexto }) {
+function AbaNotas({ conversa, ocupado, iniciarGravacao, rascunho, aoMudarRascunho }) {
   const { salvarNota } = useAcoes()
+  const avisarFora = useAvisoDaNota()
   const [aviso, setAviso] = useState(null)
+  const bloco = useRef(null)
   const campo = useRef(null)
+  const resultado = useRef(null)
+  const montada = useRef(true)
+  useEffect(() => { montada.current = true; return () => { montada.current = false } }, [])
+  // #4174: o resultado sai abaixo do botão e, no celular, nascia atrás do rodapé da ficha. Quem já saiu da nota não é puxado de volta.
+  useEffect(() => {
+    if (bloco.current?.contains(document.activeElement)) resultado.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [aviso])
   const notas = conversa.cliente.notas
+  const texto = rascunho?.texto ?? ''
+  // #4174: o envio (chave e rota) acompanha o rascunho. Com o campo vazio fica só aqui: rascunho sem texto contaria como alteração por salvar.
+  const ultimoEnvio = useRef(rascunho?.envio ?? null)
+  const guardar = (proximo) => aoMudarRascunho(proximo ? { texto: proximo, envio: ultimoEnvio.current } : null)
 
-  async function salvar() {
+  async function salvar(repetindo = false) {
     if (!texto.trim()) return
     const concluirGravacao = iniciarGravacao()
     if (!concluirGravacao) return
-    campo.current?.focus()
-    setAviso(null)
+    if (!repetindo) { campo.current?.focus(); setAviso(null) }
+    const envio = ultimoEnvio.current = envioDaNota(ultimoEnvio.current, texto.trim(), conversa.clienteId)
+    guardar(texto)
     try {
-      if (await salvarNota(conversa.id, texto.trim()) === false) {
-        setAviso({ erro: true, texto: 'Sem confirmação da nota. Seu texto continua aqui. Confira a ficha antes de tentar de novo.' })
+      if (await salvarNota(conversa.id, envio.texto, envio) === false) {
+        setAviso({ erro: true, texto: falhaDaNota(null).texto })
       } else {
-        aoMudarTexto('')
+        ultimoEnvio.current = null
+        aoMudarRascunho(null)
         setAviso({ erro: false, texto: 'Nota salva.' })
       }
     } catch (erro) {
-      setAviso({ erro: true, texto: erro.message || 'Não foi possível salvar a nota. Seu texto continua aqui.' })
+      const falha = falhaDaNota(erro)
+      ultimoEnvio.current = envioQueSobra(envio, erro)
+      guardar(texto)
+      if (montada.current) setAviso({ erro: true, ...falha })
+      else avisarFora(conversa.nome, falha)
     } finally {
       concluirGravacao()
     }
   }
 
   return (
-    <div className={css.abaNotas}>
+    <div ref={bloco} className={css.abaNotas}>
       <div className={css.novaNota}>
         <CampoArea
           rotulo="Nova nota"
@@ -178,12 +200,14 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, texto, aoMudarTexto }) {
           ref={campo}
           readOnly={ocupado}
           aria-busy={ocupado}
-          onChange={(e) => aoMudarTexto(e.target.value)}
+          onChange={(e) => guardar(e.target.value)}
           placeholder="Nunca chega ao cliente."
         />
-        <Botao variante="primario" disabled={!texto.trim() || ocupado} onClick={salvar}>{ocupado ? 'Salvando…' : 'Salvar nota'}</Botao>
+        <Botao variante="primario" disabled={!texto.trim() || ocupado} onClick={() => salvar()}>{ocupado ? 'Salvando…' : 'Salvar nota'}</Botao>
       </div>
-      {aviso && <p className={aviso.erro ? css.avisoErro : css.corpoBloco} role={aviso.erro ? 'alert' : 'status'}>{aviso.texto}</p>}
+      {aviso && (aviso.erro
+        ? <FalhaDoEnvio ref={resultado} falha={aviso} enviado={rascunho?.envio?.texto} digitado={texto} classeDoTexto={css.avisoErro} ocupado={ocupado} aoRepetir={() => salvar(true)} focoDepois={campo} />
+        : <p ref={resultado} className={css.corpoBloco} role="status">{aviso.texto}</p>)}
       {notas.length === 0
         ? <p className={css.corpoBloco}>Nenhuma nota.</p>
         : (
@@ -207,7 +231,7 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, texto, aoMudarTexto }) {
 export function ModalHistorico({ conversa, historico, agora, aoFechar, embutido = false, aoOcupar, aoMudarSujo }) {
   const id = useId()
   const [aba, setAba] = useState('pedidos')
-  const chaveNota = `nota-cadastro:${conversa.clienteId ?? conversa.cadastroId ?? conversa.id}`
+  const chaveNota = useChaveDaNota(conversa)
   const [rascunhoNota, definirNota] = useRascunhoDoAjuste(chaveNota)
   const [salvandoNota, iniciarGravacao] = useGravacaoDoAjuste(chaveNota)
   const textoNota = rascunhoNota?.texto ?? ''
@@ -256,8 +280,8 @@ export function ModalHistorico({ conversa, historico, agora, aoFechar, embutido 
           <AbaAtendimentos conversaId={conversa.id} atendimentos={conversa.atendimentos ?? []} />
         )}
         <div hidden={aba !== 'notas'}>
-          <AbaNotas conversa={conversa} ocupado={salvandoNota} iniciarGravacao={iniciarGravacao}
-            texto={textoNota} aoMudarTexto={(texto) => definirNota(texto ? { texto } : null)} />
+          <AbaNotas key={conversa.id} conversa={conversa} ocupado={salvandoNota} iniciarGravacao={iniciarGravacao}
+            rascunho={rascunhoNota} aoMudarRascunho={definirNota} />
         </div>
       </div>
     </>

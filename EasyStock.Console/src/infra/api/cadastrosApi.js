@@ -55,8 +55,8 @@ export async function obterRelacionamentoCliente(clienteId, contexto, sinal) {
   return lido
 }
 // A nota volta na tradução da Ficha e a tag como o servidor normalizou. Resposta sem corpo devolve nulo (a tela relê o dossiê).
-export async function adicionarNotaCadastro(clienteId, texto, contexto) {
-  const nota = await chamarApi(`${subrecurso(clienteId, 'notas')}?empresaId=${contexto.empresaId}`, { ...opcoes(contexto), metodo: 'POST', corpo: { texto } })
+export async function adicionarNotaCadastro(clienteId, texto, contexto, chave) {
+  const nota = await chamarApi(`${subrecurso(clienteId, 'notas')}?empresaId=${contexto.empresaId}`, { ...opcoes(contexto), metodo: 'POST', corpo: { texto }, chave })
   return nota?.id ? notaDaApi(nota) : null
 }
 export async function adicionarTagCadastro(clienteId, tag, contexto) {

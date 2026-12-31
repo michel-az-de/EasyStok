@@ -6,7 +6,7 @@ import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { useResumoDoCliente } from '../../aplicacao/useResumoDoCliente'
 import { useFotoCliente } from '../../aplicacao/useFotoCliente'
-import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
+import { useChaveDaNota, useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
 import { enviarFotoCliente, removerFotoCliente } from '../../aplicacao/fotoCliente'
 import { gerarFichaClientePdf } from '../../aplicacao/fichaClientePdf'
 import { apresentacaoDoNome } from '../../dominio/nomeDoContato'
@@ -28,7 +28,7 @@ export function ModalCliente({ conversa, aoFechar, children, forcarCadastro = fa
   // #2258 (auditoria T17, T18): o cadastro avisa quando há texto digitado e entrega o lugar do botão principal.
   const [cadastroSujo, setCadastroSujo] = useState(false)
   const [notaSuja, setNotaSuja] = useState(false)
-  const [, definirNota] = useRascunhoDoAjuste(`nota-cadastro:${conversa.clienteId ?? conversa.cadastroId ?? conversa.id}`)
+  const [, definirNota] = useRascunhoDoAjuste(useChaveDaNota(conversa))
   const chaveCadastro = `cadastro-conversa:${conversa.id}`
   const [, definirRapido] = useRascunhoDoAjuste(`${chaveCadastro}:rapido`)
   const [, definirNome] = useRascunhoDoAjuste(`${chaveCadastro}:nome`)
@@ -71,7 +71,10 @@ export function ModalCliente({ conversa, aoFechar, children, forcarCadastro = fa
     } finally { setAlterandoFoto(false) }
   }
 
-  const fechar = () => { definirNota(null); definirNome(null); definirTelefone(null); definirEndereco(null); definirRapido(null); aoFechar() }
+  const descartarCadastro = () => { definirNome(null); definirTelefone(null); definirEndereco(null); definirRapido(null) }
+  const fechar = () => { definirNota(null); descartarCadastro(); aoFechar() }
+  // #4174: a janela "Cadastrar cliente" não mostra a nota que falhou: desistir dela, ou cadastrar, não a descarta.
+  const fecharCadastro = () => { descartarCadastro(); aoFechar() }
   // #2734: a mesma pessoa tem um cadastro completo em Cadastros (documentos, endereços, telefones, pedidos). A Ficha
   // leva até ele; com texto por salvar o atalho espera, para a troca de tela não descartar nada em silêncio.
   const sujo = cadastroSujo || notaSuja
@@ -80,14 +83,14 @@ export function ModalCliente({ conversa, aoFechar, children, forcarCadastro = fa
 
   // Um só caminho para "texto não salvo": confirmarDescarte (a pergunta do Modal), o mesmo do resto do sistema.
   // O segurarFechamento da PR (que travava Esc e fundo sem perguntar) saiu: a pergunta já protege o digitado.
-  const blocoDeCadastro = <BlocoCliente conversa={conversa} integrado aoMudarSujo={setCadastroSujo} rodapeDoCadastro={rodapeDoCadastro} forcarCadastro={forcarCadastro} aoCadastrado={forcarCadastro ? fechar : undefined} resumoIa={resumo.texto} fotoCadastro={foto.url}
+  const blocoDeCadastro = <BlocoCliente conversa={conversa} integrado aoMudarSujo={setCadastroSujo} rodapeDoCadastro={rodapeDoCadastro} forcarCadastro={forcarCadastro} aoCadastrado={forcarCadastro ? fecharCadastro : undefined} resumoIa={resumo.texto} fotoCadastro={foto.url}
     aoEscolherFoto={fonteApi && conversa.clienteId ? () => arquivoFoto.current?.click() : undefined}
     aoRemoverFoto={fonteApi && conversa.clienteId && cliente.fotoUrl ? () => alterarFoto() : undefined}
     alterandoFoto={alterandoFoto} />
 
   // #4071: quem ainda não é cliente vê só o formulário; a ficha é de quem já tem cadastro.
   if (forcarCadastro && ehLead(conversa)) {
-    return <Modal titulo="Cadastrar cliente" focarCampo aoFechar={fechar} confirmarDescarte={cadastroSujo}
+    return <Modal titulo="Cadastrar cliente" focarCampo aoFechar={fecharCadastro} confirmarDescarte={cadastroSujo}
       rodape={<><Botao variante="texto" onClick={pedirFechamento}>Cancelar</Botao><span ref={setRodapeDoCadastro} className={css.lugarDoSalvar} /></>}>
       <div className={css.cadastro}>{children}{blocoDeCadastro}</div>
     </Modal>

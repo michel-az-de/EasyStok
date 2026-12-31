@@ -73,9 +73,12 @@ const FALHA_DA_ACAO = {
   endereco: ['O endereço não foi salvo.', CONTINUA_AQUI],
   removerEndereco: ['O endereço não foi removido.'],
 }
-export function mensagemDaFicha(acao, erro) {
+// #4174: a chave da nota passou do prazo do servidor; sem ela, só conferindo.
+export const ENVIO_VENCIDO = 'ENVIO_VENCIDO'
+export function mensagemDaFicha(acao, erro, ondeFicou = null) {
   const [oQue, fica] = FALHA_DA_ACAO[acao]
-  return falhaDeEscrita(oQue, erro, { fica, onde: 'na ficha' })
+  // #4174: a nota vai com chave de envio; repetir não duplica.
+  return falhaDeEscrita(oQue, erro, { fica: ondeFicou ?? fica, comChave: acao === 'nota' && erro?.codigo !== ENVIO_VENCIDO, onde: 'na ficha' })
 }
 
 // #2734: o cadastro mostra o mesmo relacionamento da Ficha do Atendimento (notas, tags, bloqueio e conversas).

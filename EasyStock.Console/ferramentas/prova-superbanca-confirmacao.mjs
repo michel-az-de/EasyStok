@@ -62,9 +62,10 @@ await provar('nota sem cliente ou POST recusado não é confirmada', async () =>
   assert.equal(await api.salvarNota('inexistente', 'Nota fixture'), false)
   assert.equal(chamadas.length, 0)
   atender = () => resposta('Nota recusada', 503)
-  assert.equal(await api.salvarNota('c1', 'Nota fixture'), false)
+  // #4174: a recusa sobe para a tela dizer a frase ao lado do campo; aqui não há mais aviso em cima.
+  await assert.rejects(api.salvarNota('c1', 'Nota fixture'), { status: 503 })
   assert.equal(chamadas.length, 1)
-  assert.ok(despachos.some(d => d.tipo === acao.AVISO_API && /Nota/.test(d.mensagem)))
+  assert.ok(!despachos.some(d => d.tipo === acao.AVISO_API))
 })
 await provar('nota confirmada continua confirmada quando a recarga da ficha falha', async () => {
   atender = (url, opcoes) => opcoes.method === 'POST' ? resposta({ id: 'nota-fixture' }) : resposta('Falha ao atualizar ficha', 503)

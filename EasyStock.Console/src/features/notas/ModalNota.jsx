@@ -3,6 +3,9 @@ import { Botao } from '../../componentes/Botao'
 import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { notasRecentes } from '../../dominio/notas'
 import { somarProposta } from '../../aplicacao/rascunhosDeNotas'
+import { falhaDaNota } from '../../aplicacao/envioDaNota'
+import { dialogoModalAberto } from '../../aplicacao/atalhoDeTecla'
+import { FalhaDoEnvio } from '../../componentes/FalhaDoEnvio'
 import { CampoArea } from '../../componentes/Campo'
 import { limitarPainelMovel, proximaFrentePainel } from '../../hooks/estadoPainelMovel'
 import { janelaDosPaineis, observarAreaDosPaineis } from '../../hooks/areaDosPaineis'
@@ -39,7 +42,9 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
   contextoAtual.current = { visivel, outraConversa }
   const vazio = texto.trim().length === 0
   const emGravacao = ocupado || Boolean(rascunho?.gravando)
-  const falha = rascunho?.erro ?? erro
+  const falha = rascunho ? { texto: rascunho.erro, repetir: rascunho.repetir } : { texto: erro }
+  // #4174: fechada, atrás de outro painel, de outra tela ou de uma janela, a nota não mostra a própria falha.
+  const estaNaTela = () => (postit.current?.getClientRects().length ?? 0) > 0 && !dialogoModalAberto()
   const posicao = useRef(rascunho ?? { texto: textoInicial, inicio: textoInicial.length, fim: textoInicial.length, rolagem: 0 })
   function guardarCampo(no = campo.current) {
     if (!no) return
@@ -91,21 +96,22 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
     campo.current.focus()
   }
 
-  async function salvar() {
+  // #4174: "Tentar de novo" e o botão de sempre fazem o mesmo envio; na repetição o foco fica na faixa.
+  async function salvar(repetindo = false) {
     if (vazio || salvando.current || rascunho?.gravando) return
     salvando.current = true
-    campo.current?.focus()
+    if (!repetindo) campo.current?.focus()
     setOcupado(true)
-    setErro(null)
+    if (!repetindo) setErro(null)
     try {
-      if (await aoSalvar(texto.trim()) !== true) {
-        setErro('Sem confirmação da nota. Seu texto continua aqui. Confira a ficha antes de tentar de novo.')
+      if (await aoSalvar(texto.trim(), repetindo, estaNaTela) !== true) {
+        setErro(falhaDaNota(null).texto)
       } else {
         setConfirmada(true)
         fechar()
       }
-    } catch (falha) {
-      setErro(falha.message || 'Não foi possível salvar a nota. Seu texto continua aqui.')
+    } catch (erroDoEnvio) {
+      setErro(falhaDaNota(erroDoEnvio).texto)
     } finally {
       salvando.current = false
       setOcupado(false)
@@ -178,12 +184,13 @@ export function ModalNota({ nomeCliente, aoSalvar, aoFechar, aoComanda, aoGuarda
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); salvar() } }}
         placeholder="Ex.: prefere a massa mais al dente."
       />
-      {falha && <p className={css.erro} role="alert">{falha}</p>}
+      {falha.texto && <FalhaDoEnvio falha={falha} enviado={rascunho?.envio?.texto} digitado={texto} className={css.faixa} classeDoTexto={css.erro}
+        ocupado={emGravacao} aoRepetir={() => salvar(true)} focoDepois={campo} />}
       {semSugestao && <p role="status">Sem sugestão agora.</p>}
       <div className={css.acoes}>
         {aoSugerir && <Botao variante="texto" icone="sparkles" disabled={sugerindo || emGravacao} onClick={sugerir}>{sugerindo ? 'Pensando…' : 'Sugerir'}</Botao>}
         <Botao variante="texto" icone="shopping-cart" onClick={() => { guardarCampo(); aoComanda?.() }}>Pedido</Botao>
-        <Botao variante="primario" disabled={vazio || emGravacao} onClick={salvar}>
+        <Botao variante="primario" disabled={vazio || emGravacao} onClick={() => salvar()}>
           {confirmada ? 'Nota salva' : emGravacao ? 'Salvando…' : 'Adicionar'}
         </Botao>
       </div>

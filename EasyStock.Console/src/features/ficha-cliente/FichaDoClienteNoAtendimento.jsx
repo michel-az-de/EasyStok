@@ -4,6 +4,7 @@ import { useAtendimento } from '../../aplicacao/contextos'
 import { contextoCadastro, obterCadastro } from '../../aplicacao/cadastros'
 import { useFichaUnicaDoCliente } from '../../aplicacao/fichaUnicaDoCliente'
 import { avisarMudancaNoCliente } from '../../aplicacao/mudancasDoCliente'
+import { chaveDaNotaSemCadastro, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
 import { useResumoDoCliente } from '../../aplicacao/useResumoDoCliente'
 import { AvisosDoCliente } from './AvisosDoCliente'
 import { ModalCliente } from './ModalCliente'
@@ -13,24 +14,31 @@ import css from './ModalCliente.module.css'
 // cliente e não pela conversa. O que só a conversa sabe (avisos, endereço que
 // chegou pela conversa) entra como complemento, depois do resumo. Lead, modo demonstração e leitura que
 // falhou seguem com a ficha da conversa: o clique nunca morre.
-export function FichaDoClienteNoAtendimento({ conversa, aoFechar, editarAoAbrir = false, cadastrarLead = false, children }) {
+export function FichaDoClienteNoAtendimento({ cadastrarLead = false, ...ficha }) {
+  const { conversa, aoFechar, children } = ficha
   const { fonteApi } = useAtendimento()
   const renderizar = useFichaUnicaDoCliente()
-  const clienteId = conversa.clienteId
-  const unica = Boolean(fonteApi && clienteId && renderizar)
+  // #4174: com nota escrita antes do cadastro, a troca de ficha espera a nota entrar: o texto e a repetição moram na da conversa.
+  const [notaSemCadastro] = useRascunhoDoAjuste(chaveDaNotaSemCadastro(conversa))
+  const daConversa = <ModalCliente conversa={conversa} aoFechar={aoFechar} forcarCadastro={cadastrarLead}>{children}</ModalCliente>
+  if (!fonteApi || !conversa.clienteId || !renderizar || notaSemCadastro) return daConversa
+  return <FichaUnica key={conversa.clienteId} {...ficha} renderizar={renderizar} seFalhar={daConversa} />
+}
+
+function FichaUnica({ conversa, aoFechar, editarAoAbrir = false, renderizar, seFalhar, children }) {
+  const { clienteId } = conversa
   const [contexto] = useState(contextoCadastro)
   const [editor, editar] = useState(null)
   const [falhou, falhar] = useState(false)
   useEffect(() => {
-    if (!unica) return undefined
     const controle = new AbortController()
     obterCadastro('clientes', clienteId, contexto, controle.signal)
       .then(dados => { if (!controle.signal.aborted) editar({ tela: 'clientes', dados, inicial: dados }) })
       .catch(() => { if (!controle.signal.aborted) falhar(true) })
     return () => controle.abort()
-  }, [unica, clienteId, contexto])
+  }, [clienteId, contexto])
 
-  if (!unica || falhou) return <ModalCliente conversa={conversa} aoFechar={aoFechar} forcarCadastro={cadastrarLead}>{children}</ModalCliente>
+  if (falhou) return seFalhar
   if (!editor) return <Modal titulo="Ficha do cliente" largura="lg" aoFechar={aoFechar}><p role="status">Abrindo a ficha…</p></Modal>
   return renderizar({
     tela: 'clientes', editor, aoMudar: editar, contexto, conversa, podeEditar: true, editarAoAbrir,

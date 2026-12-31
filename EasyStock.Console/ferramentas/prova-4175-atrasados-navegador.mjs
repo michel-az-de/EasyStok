@@ -1,6 +1,7 @@
 // #4175, área Pedidos: o atalho "N atrasados" mostra só os atrasados.
 // Chromium, Console real, HTTP controlado (a API de mentira filtra `status` de verdade): nada sai para fora.
 //   CONSOLE_URL=http://127.0.0.1:5735 node ferramentas/prova-4175-atrasados-navegador.mjs
+// Uma largura por processo (teto de tempo por arquivo no CI): aqui o computador; o celular está em `-celular`.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -107,7 +108,7 @@ const caso = (nome, largura, fn, opcoes) => casos.push(async () => {
 })
 const negou = (c) => c.page.getByText('Nenhum passou da hora marcada.', { exact: true }).count()
 
-for (const largura of [1366, 390]) {
+for (const largura of (process.env.LARGURAS ?? '1366').split(',').map(Number)) {
   caso('atalho mostra só os atrasados e o segundo toque volta a todos', largura, async (c) => {
     if (!c.toque) assert.equal(await c.atalho.getAttribute('title'), 'Mostrar só os atrasados')
     await pressionado(c.atalho, false)
@@ -173,8 +174,7 @@ for (const largura of [1366, 390]) {
       await temLinhas(c.page, ATRASADOS)
       if (chegar) {
         await chegar(c)
-        await c.page.getByText(/^Página 2/).waitFor()
-        await temLinhas(c.page, ATRASADOS)
+        await ate(async () => c.listas.at(-1).page === '2' && (await contagem(c.faixa).catch(() => '')) === `40 de ${PEDIDOS.length} pedidos`, 'página 2 lida')
       }
       c.servidor.atrasados = ATRASADOS
       const antes = c.listas.length

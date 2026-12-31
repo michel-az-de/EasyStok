@@ -818,7 +818,8 @@ await confere('nota: recusa ou erro conserva o rascunho, sem animar nem anunciar
     await botao(tela, 'Adicionar').props.onClick()
     tela.renderizar()
     assert.equal(doTipo(tela, 'CampoArea')[0].props.value, 'Texto que não pode sumir')
-    assert.equal(alertas(tela).length, 1)
+    // #4174: a falha é a faixa dos três lugares onde se escreve a nota; quem a desenha é a prova-4174.
+    assert.deepEqual(doTipo(tela, 'FalhaDoEnvio').map((n) => /^A nota não foi salva\. .*O que você digitou continua aqui\.$/.test(n.props.falha.texto)), [true])
     assert.deepEqual([animacoes, fechou], [0, 0])
     assert.equal(botao(tela, 'Adicionar').props.disabled, false)
     tela.encerrar()

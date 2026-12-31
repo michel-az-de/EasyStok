@@ -4,6 +4,7 @@ import {
   adicionarNotaCliente, adicionarNotaConversa, bloquearClienteApi, cadastrarClienteDaConversa, desbloquearClienteApi, obterDossie,
 } from '../../infra/api/conversasApi'
 import { clienteDoDossie, contatoInformadoDoDossie, enderecoParaApi, notaDaApi } from '../../infra/api/traducaoCliente'
+import { exigirChaveNoPrazo } from '../envioDaNota'
 import { deveCarregarDossie } from '../planoDeSincronizacao'
 import { textoNaoLigado } from './naoLigadas'
 import { nomeConhecidoDoLead, nomeGenerico, recusaDoEndereco } from '../../dominio/cliente'
@@ -227,20 +228,18 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
     },
 
     // #1436: nota interna vai ao cadastro do cliente; a Ficha relê o dossiê. Lead não tem cadastro.
-    salvarNota: (id, texto) => {
-      if (!conversaDe(id)) return Promise.resolve(false)
-      const clienteId = conversaDe(id).clienteId
+    // #4174: a falha sobe para a tela dizer a frase ao lado do campo. `envio` traz a chave e a rota da primeira tentativa.
+    salvarNota: async (id, texto, envio) => {
+      if (!conversaDe(id)) return false
+      exigirChaveNoPrazo(envio)
+      const clienteId = envio ? envio.clienteId : conversaDe(id).clienteId
       // #4070: sem cadastro a nota fica na conversa; o servidor a leva para a ficha quando virar cliente.
-      return (clienteId ? adicionarNotaCliente(clienteId, texto.trim()) : adicionarNotaConversa(id, texto.trim()))
+      return (clienteId ? adicionarNotaCliente(clienteId, texto.trim(), envio?.chave) : adicionarNotaConversa(id, texto.trim(), envio?.chave))
         .then(async () => {
           // A nota já foi gravada: falha na leitura não deve incentivar outro POST.
           try { await carregar(id) }
           catch (erro) { avisar(`Nota salva, mas a ficha não atualizou: ${erro.message}`) }
           return true
-        })
-        .catch((erro) => {
-          avisar(`Nota do cliente: ${erro.message}`)
-          return false
         })
     },
 

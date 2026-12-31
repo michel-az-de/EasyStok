@@ -1,5 +1,5 @@
 import { falhaDeLeitura, saidaDaFalha } from '../../../dominio/falha'
-import { AvisoQueRepete } from './AvisoQueRepete'
+import { AvisoQueRepete } from '../../../componentes/AvisoQueRepete'
 
 // #4168: sem conexão a ficha empilhava uma faixa por leitura. Cada uma relata aqui e a faixa é uma só.
 const PARTES = { compras: ['compras', 'As compras'], sugestoes: ['sugestões', 'As sugestões'], pedidos: ['pedidos', 'Os pedidos'] }

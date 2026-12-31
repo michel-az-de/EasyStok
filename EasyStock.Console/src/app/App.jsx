@@ -34,6 +34,7 @@ import { Botao } from '../componentes/Botao'
 import { BotaoIcone } from '../componentes/BotaoIcone'
 import { Modal } from '../componentes/Modal'
 import { LimiteDeErro } from '../componentes/LimiteDeErro'
+import { useAvisoDaNota } from '../componentes/avisoDaNota'
 import { TelaLogin } from '../features/login/TelaLogin'
 import { TelaConvite } from '../features/login/TelaConvite'
 import { TelaConfirmarEmail } from '../features/login/TelaConfirmarEmail'
@@ -51,6 +52,7 @@ import {
 } from '../dominio/rota'
 import { EditorItemCardapio } from '../features/cardapio/EditorItemCardapio'
 import { CartaoArrasto, PainelCardapio } from '../features/cardapio/PainelCardapio'
+import { envioDaNota, envioQueSobra, falhaDaNota, falhaSemConversa } from '../aplicacao/envioDaNota'
 import { ModalNota } from '../features/notas/ModalNota'
 import { PainelGaleria } from '../features/anexos/PainelGaleria'
 import { ModalCompartilharComanda } from '../features/atendimento/CompartilharComanda'
@@ -108,6 +110,7 @@ function Composicao({ rota }) {
     definirRascunho,
   } = useAcoes()
   const { janelas } = useCatalogo()
+  const avisarDaNota = useAvisoDaNota()
 
   // Item 8 (rodada 10): título da aba com a contagem de "Precisa de você",
   // para quem trocou de janela no mesmo computador (US-010, saber sem olhar).
@@ -170,10 +173,18 @@ function Composicao({ rota }) {
       aoGuardar={(campo) => memoriaNotas.guardar(nota.chave, campo)}
       aoFechar={() => pausarNota(nota.chave)}
       aoComanda={() => pausarNota(nota.chave, 'ficha')}
-      aoSalvar={async (texto) => {
-        if (!memoriaNotas.iniciarGravacao(nota.chave)) return false
+      aoSalvar={async (texto, repetindo, estaNaTela) => {
+        if (!memoriaNotas.iniciarGravacao(nota.chave, repetindo)) return false
+        const falhou = (falha) => {
+          memoriaNotas.falharGravacao(nota.chave, falha.texto, falha.repetir)
+          // #4174: com a nota à vista, a faixa basta.
+          if (!estaNaTela()) avisarDaNota(nota.nome, falha)
+        }
+        const anterior = nota.envio
+        const envio = envioDaNota(anterior, texto, conversas.find((conversa) => conversa.id === nota.id)?.clienteId)
+        memoriaNotas.guardarEnvio(nota.chave, envio)
         try {
-          const resultado = await salvarNota(nota.id, texto)
+          const resultado = await salvarNota(nota.id, texto, envio)
           const confirmado = resultado === true || (!FONTE_API && resultado !== false)
           const eraAtiva = memoriaNotas.ler().ativa === nota.chave
           if (memoriaNotas.concluir(nota.chave, confirmado) && eraAtiva) {
@@ -181,11 +192,15 @@ function Composicao({ rota }) {
             if (celular) solicitarPainel('atendimento')
             else if (nota.id === selecionada?.id) devolverFocoAoCampo.current = true
           }
-          if (!confirmado) memoriaNotas.falharGravacao(nota.chave, 'Sem confirmação da nota. Seu texto continua aqui. Confira a ficha antes de tentar de novo.')
+          if (!confirmado) {
+            memoriaNotas.guardarEnvio(nota.chave, anterior)
+            falhou(falhaSemConversa(envio === anterior))
+          }
           return confirmado
         } catch (erro) {
-          memoriaNotas.falharGravacao(nota.chave, erro.message || 'Não foi possível salvar a nota. Seu texto continua aqui.')
-          throw erro
+          memoriaNotas.guardarEnvio(nota.chave, envioQueSobra(envio, erro))
+          falhou(falhaDaNota(erro))
+          return false
         }
       }}
     />
