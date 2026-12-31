@@ -87,7 +87,7 @@ public class DependenciaOpcionalNaApplicationTests
         ["UseCases.RefreshToken.RefreshTokenUseCase"] = 2,
         ["UseCases.RegistrarEntradaEstoque.RegistrarEntradaEstoqueUseCase"] = 5,
         ["UseCases.RegistrarMovimentoCaixa.RegistrarMovimentoCaixaUseCase"] = 1,
-        ["UseCases.RegistrarPagamentoPedido.RegistrarPagamentoPedidoUseCase"] = 4,
+        ["UseCases.RegistrarPagamentoPedido.RegistrarPagamentoPedidoUseCase"] = 3,
         ["UseCases.RegistrarSaidaEstoque.RegistrarSaidaEstoqueUseCase"] = 5,
         ["UseCases.RemoverItemPedido.RemoverItemPedidoUseCase"] = 2,
         ["UseCases.Reports.CancelReportRunUseCase"] = 1,

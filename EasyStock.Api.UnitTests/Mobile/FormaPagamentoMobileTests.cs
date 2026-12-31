@@ -12,6 +12,7 @@ using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -40,6 +41,8 @@ public sealed class FormaPagamentoMobileTests : IDisposable
         _db = new EasyStockDbContext(
             new DbContextOptionsBuilder<EasyStockDbContext>()
                 .UseInMemoryDatabase($"forma-pagamento-{Guid.NewGuid()}")
+                // O linker abre transação para travar o Caixa (#4149); o InMemory a ignora.
+                .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
                 .Options,
             currentUser);
 
@@ -132,6 +135,8 @@ public sealed class FormaPagamentoMobileTests : IDisposable
     {
         var pedidoErp = EasyStock.Domain.Entities.Pedido.Criar(_empresaId, lojaId: _lojaId, origem: "mobile");
         pedidoErp.Total = Dinheiro.FromDecimal(80m);
+        // O linker só recebe o que o ERP já dá por entregue, e o espelho de status não roda no InMemory.
+        pedidoErp.Status = "entregue";
         _db.Add(pedidoErp);
         await _db.SaveChangesAsync();
 
@@ -144,7 +149,7 @@ public sealed class FormaPagamentoMobileTests : IDisposable
         var linker = new OrderLinker(
             _db, Substitute.For<IPedidoRepository>(), Reconciler(),
             new MobileSaleSyncService(_db, NullLogger<MobileSaleSyncService>.Instance),
-            null!, NullLogger<OrderLinker>.Instance);
+            null!, NullLogger<OrderLinker>.Instance, Substitute.For<ICaixaRepository>());
         await linker.ExecuteAsync([id], _empresaId);
 
         return _db.Set<PedidoPagamento>().IgnoreQueryFilters().SingleOrDefault(p => p.PedidoId == pedidoErp.Id);

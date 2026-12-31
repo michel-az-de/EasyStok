@@ -55,7 +55,7 @@ public sealed class SyncPushAparelhoTests : IDisposable
             new ConfigurationBuilder().Build(),
             TimeProvider.System,
             new NumeroCurtoDosLotesMobile(_db, Substitute.For<ILoteNumeroCurtoRepository>(), NullLogger<NumeroCurtoDosLotesMobile>.Instance),
-            NullLogger<SyncController>.Instance)
+            NullLogger<SyncController>.Instance, null!)
         { ControllerContext = new ControllerContext { HttpContext = http } };
     }
 

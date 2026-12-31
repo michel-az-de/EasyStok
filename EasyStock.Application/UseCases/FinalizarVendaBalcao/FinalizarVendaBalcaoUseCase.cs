@@ -58,6 +58,7 @@ public class FinalizarVendaBalcaoUseCase(
     AtualizarStatusPedidoUseCase atualizarStatusUC,
     RegistrarPagamentoPedidoUseCase registrarPagamentoUC,
     IUnitOfWork uow,
+    ICaixaRepository caixa,
     ILogger<FinalizarVendaBalcaoUseCase> logger)
 {
     private static readonly string[] PassosAteEntregue = { "preparando", "pronto", "entregue" };
@@ -86,6 +87,9 @@ public class FinalizarVendaBalcaoUseCase(
     private async Task<FinalizarVendaBalcaoResult> ExecutarNaTransacaoAsync(
         FinalizarVendaBalcaoCommand cmd, string origem, string formaPagamento, List<Func<Task>> aposCommit, CancellationToken ct)
     {
+        // #4149: venda paga espera o fechamento antes de travar cliente, produto e pedido (ordem da #4032).
+        if (cmd.Pagou) await caixa.TravarSaidasAsync(cmd.EmpresaId, null, ct);
+
         // 1. Cliente novo (opcional). Falha aqui aborta tudo (atomico).
         var clienteId = cmd.ClienteId;
         if ((clienteId is null || clienteId == Guid.Empty) && !string.IsNullOrWhiteSpace(cmd.NovoClienteNome))

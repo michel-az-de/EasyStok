@@ -183,15 +183,16 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         return resposta!;
     }
 
-    /// <summary>Faz o banco recusar a ligação (<c>pedidos.VendaId</c> preenchido) só nos pedidos da empresa da semente.</summary>
-    private async Task<IAsyncDisposable> RecusarLigacaoDaVendaAsync(Semente s)
+    /// <summary>Faz o banco recusar a ligação (<c>pedidos.VendaId</c> preenchido) só nos pedidos da empresa da semente, ou só no pedido dado.</summary>
+    private async Task<IAsyncDisposable> RecusarLigacaoDaVendaAsync(Semente s, string? soDoPedido = null)
     {
 #pragma warning disable EF1002, EF1003 // DDL de teste: o nome vem do Guid da semente, não de entrada externa.
         var nome = $"zz_recusa_ligacao_4018_{s.EmpresaId:N}";
         await using (var db = fixture.CreateDbContext())
             await db.Database.ExecuteSqlRawAsync(
                 $"CREATE FUNCTION {nome}() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'ligacao recusada'; END $$ LANGUAGE plpgsql; " +
-                $"CREATE TRIGGER {nome} BEFORE UPDATE OF \"VendaId\" ON pedidos FOR EACH ROW WHEN (NEW.\"EmpresaId\" = '{s.EmpresaId}') EXECUTE FUNCTION {nome}();");
+                $"CREATE TRIGGER {nome} BEFORE UPDATE OF \"VendaId\" ON pedidos FOR EACH ROW WHEN (NEW.\"EmpresaId\" = '{s.EmpresaId}' " +
+                (soDoPedido is null ? "" : $"AND NEW.\"MobileOrderId\" = '{soDoPedido}'") + $") EXECUTE FUNCTION {nome}();");
 #pragma warning restore EF1002, EF1003
         return new GatilhoRecusa(fixture, nome);
     }

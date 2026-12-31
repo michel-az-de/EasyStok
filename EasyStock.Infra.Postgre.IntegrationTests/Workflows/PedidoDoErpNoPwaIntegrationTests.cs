@@ -567,6 +567,34 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         (await CaixaDeHoje(provider, s)).TotalVendas.Should().Be(vendas);
     }
 
+    // #4149: o recebimento entrava com a hora do aparelho enquanto o fechamento somava o dia, e o retrato ficava sem ele.
+    // Agora espera a trava; a Venda nasce com a hora do recebimento e os dois contam uma vez, no Caixa seguinte.
+    [SkippableFact]
+    public async Task PedidoDoConsoleEntregueNoAparelho_DuranteOFechamento_EntraDepoisDoRetratoUmaVez()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using var provider = BuildProductionProvider();
+        await AbastecerAsync(provider, s, 10m);
+
+        FechamentoCaixa retrato = null!;
+        var espera = await TravaDoCaixaTeste.SegurarDuranteAsync(fixture, s.EmpresaId, () => EcoarDoAparelho(provider, s, "entregue"),
+            db => db.Add(retrato = FechamentoCaixa.Criar(s.EmpresaId, HorarioBrasil.Hoje(), 0m, 0m, 0m, 0m, 0m)));
+        await espera.Operacao;
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(s.EmpresaId);
+        var pedido = await leitura.Set<Pedido>().Include(p => p.Pagamentos).SingleAsync(p => p.Id == s.PedidoId);
+        var pagamento = pedido.Pagamentos.Should().ContainSingle().Subject;
+        pagamento.PagoEm.Should().BeOnOrAfter(retrato.FechadoEm, "o retrato do dia foi gravado sem este recebimento");
+        var venda = await leitura.Set<Venda>().SingleAsync(v => v.EmpresaId == s.EmpresaId);
+        pedido.VendaId.Should().Be(venda.Id);
+        venda.DataVenda.Should().Be(pagamento.PagoEm, "a Venda soma no lugar do recebimento, no mesmo dia");
+        espera.Esperou.Should().BeTrue("a entrega espera quem segura o Caixa do dia");
+        espera.SeguravaLinha.Should().BeFalse("a trava do Caixa vem antes da linha do pedido e do estoque (#4032)");
+    }
+
     private static async Task<CaixaDiaResult> CaixaDeHoje(ServiceProvider provider, Semente s)
     {
         await using var scope = provider.CreateAsyncScope();

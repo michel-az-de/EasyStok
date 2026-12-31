@@ -18,11 +18,11 @@ namespace EasyStock.Api.IntegrationTests.Mobile;
 /// caixa, a mesma do fechamento (#2613), e só depois lê a guarda de dia fechado (#2736). Os testes do aparelho com
 /// InMemory dispensam a trava (<c>DispatcherDeTeste</c>); aqui ela roda no Postgres real, pelo /api/mobile/sync.
 /// Sem a trava, o estorno que passou pela guarda antes do retrato era gravado depois dele, num dia já fechado.
+/// #4149: a edição do lançamento e a entrega do pedido gravavam sem ela; agora o envio que mexe no caixa espera no começo.
 /// </summary>
 [Collection("MobileE2E")]
 public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
 {
-    private const string Recusa = "Não é possível estornar movimento de dia já fechado.";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [SkippableTheory]
@@ -35,35 +35,74 @@ public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
         var credencial = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
         using var aparelho = fixture.CreateMobileClient(credencial.ApiKey);
         var (lancamento, movimentoId, dia) = await LancarNoAparelhoAsync(aparelho, credencial.DeviceId);
-        Guid? lojaDoFechamento = fechamentoDaLoja ? lojaId : null;
-
-        // Outra conexão faz o papel do fechamento em curso: segura a trava do caixa e grava o retrato do dia.
-        await using var fechamento = NovoContexto();
-        await using var tx = await fechamento.Database.BeginTransactionAsync();
-        await TravarAsync(fechamento, empresaId, lojaDoFechamento);
-
         var exclusao = Mutacao(credencial.DeviceId, "cashEntry.delete", new { id = lancamento });
-        var envio = Task.Run(() => aparelho.PostAsJsonAsync("/api/mobile/sync",
-            new SyncPushRequest(credencial.DeviceId, [exclusao], "Thati"), Json));
-        var esperouATrava = await AlguemEsperaATravaAsync(envio, empresaId, lojaDoFechamento);
 
-        fechamento.FechamentosCaixa.Add(FechamentoCaixa.Criar(empresaId, dia, 100m, 0m, 0m, 0m, 0m, lojaDoFechamento));
-        await fechamento.SaveChangesAsync();
-        await tx.CommitAsync();
+        var (resultado, _, esperouATrava) = await EnviarDuranteOFechamentoAsync(
+            aparelho, empresaId, fechamentoDaLoja ? lojaId : null, dia, exclusao);
 
-        using var resposta = await envio;
-        resposta.StatusCode.Should().Be(HttpStatusCode.OK);
-        var resultado = (await resposta.Content.ReadFromJsonAsync<SyncPushResponse>(Json))!;
         await using var conferir = NovoContexto();
         (await conferir.Set<MovimentoCaixa>().IgnoreQueryFilters().AsNoTracking().SingleAsync(m => m.Id == movimentoId))
             .EstornadoEm.Should().BeNull("o estorno do aparelho não pode entrar num dia que o fechamento já retratou");
         (await conferir.Set<CashEntry>().IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == lancamento))
             .DeletedAt.Should().BeNull("a exclusão recusada não some com o lançamento do aparelho");
-        resultado.Rejected.Should().ContainSingle(r => r.MutationId == exclusao.Id,
-                "a recusa vem da guarda lida atrás da trava, não da conferência do dispatcher antes dela")
-            .Which.Reason.Should().Be(Recusa);
+        resultado.Rejected.Should().ContainSingle(r => r.MutationId == exclusao.Id, "a guarda de dia fechado é lida atrás da trava")
+            .Which.Reason.Should().Contain("já foi fechado: a exclusão do lançamento 'Gás' não foi aplicada");
         resultado.AcceptedIds.Should().NotContain(exclusao.Id);
         esperouATrava.Should().BeTrue("o estorno do aparelho espera quem segura o caixa, como o lançamento manual");
+    }
+
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)] // cadastro no mesmo envio: a trava dele (#2343) e a do caixa ficam na mesma transação
+    public async Task EdicaoNoAparelho_DuranteOFechamento_EsperaATravaERecusaODiaFechado(bool comCadastro)
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var credencial = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        using var aparelho = fixture.CreateMobileClient(credencial.ApiKey);
+        var (lancamento, movimentoId, dia) = await LancarNoAparelhoAsync(aparelho, credencial.DeviceId);
+        var edicao = Mutacao(credencial.DeviceId, "cashEntry.upsert", new
+        {
+            id = lancamento, type = "expense", amount = 99m, description = "Gás", metodo = "pix", createdAt = Ms(DateTime.UtcNow),
+        });
+        var cadastro = Produto(credencial.DeviceId, NovoId("p"));
+
+        var (resultado, _, esperouATrava) = await EnviarDuranteOFechamentoAsync(
+            aparelho, empresaId, null, dia, comCadastro ? [cadastro, edicao] : [edicao]);
+
+        await using var conferir = NovoContexto();
+        (await conferir.Set<MovimentoCaixa>().IgnoreQueryFilters().AsNoTracking().SingleAsync(m => m.Id == movimentoId))
+            .Valor.Should().Be(15m, "a edição do aparelho não muda o movimento de um dia que o fechamento já retratou");
+        (await conferir.Set<CashEntry>().IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == lancamento))
+            .Amount.Should().Be(15m, "a edição recusada não fica no lançamento do aparelho");
+        resultado.Rejected.Should().ContainSingle(r => r.MutationId == edicao.Id)
+            .Which.Reason.Should().Contain("já foi fechado: a alteração do lançamento 'Gás' não foi aplicada");
+        resultado.AcceptedIds.Should().BeEquivalentTo(comCadastro ? new[] { cadastro.Id } : [], "só a edição é recusada");
+        esperouATrava.Should().BeTrue("a edição do aparelho espera quem segura o caixa");
+    }
+
+    /// <summary>A Venda da entrega nasce no envio, com a hora do aparelho: sem a trava ela ficava num dia já retratado sem ela.</summary>
+    [SkippableFact]
+    public async Task EntregaNoAparelho_DuranteOFechamento_VendaERecebimentoEntramDepoisDoRetrato()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var credencial = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        using var aparelho = fixture.CreateMobileClient(credencial.ApiKey);
+        var (produto, pedido) = (NovoId("p"), NovoId("o"));
+        await EnviarAsync(aparelho, Produto(credencial.DeviceId, produto), Pedido(credencial.DeviceId, pedido, produto, "aguardando"));
+
+        var (resultado, fechadoEm, esperouATrava) = await EnviarDuranteOFechamentoAsync(
+            aparelho, empresaId, null, HorarioBrasil.Hoje(), Pedido(credencial.DeviceId, pedido, produto, "entregue"));
+
+        resultado.Rejected.Should().BeNullOrEmpty();
+        await using var conferir = NovoContexto();
+        var venda = await conferir.Set<Venda>().IgnoreQueryFilters().AsNoTracking().SingleAsync(v => v.EmpresaId == empresaId);
+        venda.DataVenda.Should().BeOnOrAfter(fechadoEm, "o retrato do dia foi gravado sem esta Venda");
+        var noErp = await conferir.Set<Pedido>().IgnoreQueryFilters().AsNoTracking().Include(p => p.Pagamentos).SingleAsync(p => p.MobileOrderId == pedido);
+        noErp.VendaId.Should().Be(venda.Id);
+        noErp.Pagamentos.Should().ContainSingle().Which.PagoEm.Should().Be(venda.DataVenda, "a Venda soma no lugar do recebimento, no mesmo dia");
+        esperouATrava.Should().BeTrue("a entrega no aparelho espera quem segura o caixa");
     }
 
     [SkippableFact]
@@ -77,11 +116,8 @@ public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
         var (lancamento, movimentoId, _) = await LancarNoAparelhoAsync(aparelho, credencial.DeviceId);
 
         var exclusao = Mutacao(credencial.DeviceId, "cashEntry.delete", new { id = lancamento });
-        using var resposta = await aparelho.PostAsJsonAsync("/api/mobile/sync",
-            new SyncPushRequest(credencial.DeviceId, [exclusao], "Thati"), Json);
+        var resultado = await EnviarAsync(aparelho, exclusao);
 
-        resposta.StatusCode.Should().Be(HttpStatusCode.OK);
-        var resultado = (await resposta.Content.ReadFromJsonAsync<SyncPushResponse>(Json))!;
         resultado.Rejected.Should().BeNullOrEmpty();
         resultado.AcceptedIds.Should().Contain(exclusao.Id);
         await using var conferir = NovoContexto();
@@ -93,16 +129,54 @@ public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
 
     // ---------- apoio ----------
 
+    /// <summary>Outra conexão faz o papel do fechamento em curso: segura a trava do caixa e grava o retrato do dia.</summary>
+    private async Task<(SyncPushResponse Resultado, DateTime FechadoEm, bool EsperouATrava)> EnviarDuranteOFechamentoAsync(
+        HttpClient aparelho, Guid empresaId, Guid? lojaDoFechamento, DateOnly dia, params MutationDto[] mutacoes)
+    {
+        await using var fechamento = NovoContexto();
+        await using var tx = await fechamento.Database.BeginTransactionAsync();
+        await TravarAsync(fechamento, empresaId, null);
+        if (lojaDoFechamento is not null) await TravarAsync(fechamento, empresaId, lojaDoFechamento);
+
+        var envio = Task.Run(() => EnviarAsync(aparelho, mutacoes));
+        var esperouATrava = await AlguemEsperaATravaAsync(envio, empresaId);
+
+        var retrato = FechamentoCaixa.Criar(empresaId, dia, 100m, 0m, 0m, 0m, 0m, lojaDoFechamento);
+        fechamento.FechamentosCaixa.Add(retrato);
+        await fechamento.SaveChangesAsync();
+        await tx.CommitAsync();
+        return (await envio, retrato.FechadoEm, esperouATrava);
+    }
+
+    private static async Task<SyncPushResponse> EnviarAsync(HttpClient aparelho, params MutationDto[] mutacoes)
+    {
+        using var resposta = await aparelho.PostAsJsonAsync("/api/mobile/sync", new SyncPushRequest(mutacoes[0].DeviceId, [.. mutacoes], "Thati"), Json);
+        resposta.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await resposta.Content.ReadFromJsonAsync<SyncPushResponse>(Json))!;
+    }
+
+    private static MutationDto Produto(string deviceId, string id) => Mutacao(deviceId, "product.upsert", new
+    {
+        id, name = "Talharim " + id, category = "massa", unit = "300g", price = 30m, stock = 0, custom = true,
+    });
+
+    private static MutationDto Pedido(string deviceId, string id, string produto, string status) => Mutacao(deviceId, "order.upsert", new
+    {
+        id, clientId = (string?)null, clientSnapshot = new { name = "Thatiane", @ref = (string?)null },
+        items = new[] { new { productId = produto, name = "Talharim", emoji = (string?)null, unit = "300g", qty = 1, unitPrice = 30m } },
+        notes = (string?)null, total = 30m, status, createdAt = Ms(DateTime.UtcNow), updatedAt = Ms(DateTime.UtcNow), metodo = "dinheiro",
+    });
+
+    private static string NovoId(string prefixo) => $"{prefixo}-{Guid.NewGuid():N}"[..24];
+
     /// <summary>O aparelho lança a saída; o vínculo cria o MovimentoCaixa "mobile:&lt;id&gt;" dentro do push.</summary>
     private async Task<(string Lancamento, Guid MovimentoId, DateOnly Dia)> LancarNoAparelhoAsync(HttpClient aparelho, string deviceId)
     {
         var lancamento = "ce-" + Guid.NewGuid().ToString("N")[..20];
-        var envio = Mutacao(deviceId, "cashEntry.upsert", new
+        await EnviarAsync(aparelho, Mutacao(deviceId, "cashEntry.upsert", new
         {
             id = lancamento, type = "expense", amount = 15m, description = "Gás", metodo = "pix", createdAt = Ms(DateTime.UtcNow),
-        });
-        using var resposta = await aparelho.PostAsJsonAsync("/api/mobile/sync", new SyncPushRequest(deviceId, [envio], "Thati"), Json);
-        resposta.StatusCode.Should().Be(HttpStatusCode.OK);
+        }));
         await using var db = NovoContexto();
         var movimento = await db.Set<MovimentoCaixa>().IgnoreQueryFilters().AsNoTracking()
             .SingleAsync(m => m.Referencia == "mobile:" + lancamento);
@@ -131,9 +205,9 @@ public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
 
     // Determinístico, sem cronômetro: o envio terminou sem esperar (sem trava) ou outra conexão ficou na fila da
     // trava deste caixa. pg_locks guarda a chave de 64 bits partida em classid (alta) e objid (baixa).
-    private async Task<bool> AlguemEsperaATravaAsync(Task envio, Guid empresaId, Guid? lojaId)
+    private async Task<bool> AlguemEsperaATravaAsync(Task envio, Guid empresaId)
     {
-        var chave = $"caixa-saida:{empresaId:N}:{lojaId:N}";
+        var chave = $"caixa-saida:{empresaId:N}:";
         await using var db = NovoContexto();
         var limite = DateTime.UtcNow.AddSeconds(30);
         while (!envio.IsCompleted && DateTime.UtcNow < limite)

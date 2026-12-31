@@ -75,7 +75,8 @@ public sealed record ConfirmarPagamentoPedidoResult(
 /// <para>Fluxo, numa transação só:</para>
 /// <list type="number">
 ///   <item>Descobre o tenant pelas cobranças do pedido (o webhook chega sem JWT) e liga o contexto.</item>
-///   <item><c>SELECT FOR UPDATE</c> no pedido (padrão de <c>AprovarPedidoStorefrontUseCase</c>).</item>
+///   <item>Trava do dia do Caixa, a do fechamento (#4149), e depois <c>SELECT FOR UPDATE</c> no pedido (padrão de
+///     <c>AprovarPedidoStorefrontUseCase</c>). Nesta ordem, senão é deadlock (#4032).</item>
 ///   <item>Mesmo <see cref="ConfirmarPagamentoPedidoInput.PagamentoExternoId"/> já pago → no-op.</item>
 ///   <item>Valor menor que o da cobrança → não confirma, grava o motivo na cobrança e na trilha e registra o valor
 ///     como recebimento devolvível pelo estorno online (#1724-7).</item>
@@ -131,6 +132,7 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
     AvisoCobrancaConversa aviso,
     IPedidoRepository pedidos,
     SaldoFinanceiroPedido saldoFinanceiro,
+    ICaixaRepository caixa,
     INotificadorService? notificador = null)
 {
     public const string StatusAprovado = "approved";
@@ -208,6 +210,7 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
     private async Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, (Guid Conversa, string? Cliente)?)> ConfirmarNoLockAsync(
         ConfirmarPagamentoPedidoInput input, Guid empresaId, CancellationToken ct)
     {
+        await caixa.TravarSaidasAsync(empresaId, null, ct);
         var agora = relogio.GetUtcNow().UtcDateTime;
         var pedido = await pedidoRepository.GetForUpdateAsync(empresaId, input.PedidoId, ct);
         if (pedido is null || pedido.EmpresaId != empresaId)

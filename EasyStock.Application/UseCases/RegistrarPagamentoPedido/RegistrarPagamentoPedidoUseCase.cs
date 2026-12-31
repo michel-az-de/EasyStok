@@ -39,7 +39,7 @@ public class RegistrarPagamentoPedidoUseCase(
     CalculadoraInicioPrevistoPedido inicioPrevisto,
     QuitacaoPedido quitacao,
     SaldoFinanceiroPedido saldos,
-    ICaixaRepository? caixaRepo = null,
+    ICaixaRepository caixaRepo,
     EasyStock.Application.UseCases.ListarFechamentosCaixa.ListarFechamentosCaixaUseCase? fechamentos = null,
     ICadastrosFinanceirosRepository? cadastrosFinanceiros = null,
     IContaReceberRepository? contaReceberRepo = null)
@@ -83,6 +83,8 @@ public class RegistrarPagamentoPedidoUseCase(
         {
         resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
+            // #4149: espera o fechamento, que soma os recebimentos do dia. A trava do Caixa vem antes da do pedido (#4032).
+            await caixaRepo.TravarSaidasAsync(cmd.EmpresaId, null, token);
             await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, token);
             var pedido = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
             if (pedido == null || pedido.EmpresaId != cmd.EmpresaId) return null;
@@ -240,7 +242,7 @@ public class RegistrarPagamentoPedidoUseCase(
         var agora = DateTime.UtcNow;
         if (!cmd.ConfirmadoPeloProvedor || DataUtc.ParaUtcOpcional(cmd.AprovadoNoProvedorEm) is not { } aprovado || aprovado >= agora)
             return agora;
-        if (caixaRepo is not null && await CaixaFechadoGuard.DiaFechadoAsync(caixaRepo, cmd.EmpresaId, aprovado, lojaId))
+        if (await CaixaFechadoGuard.DiaFechadoAsync(caixaRepo, cmd.EmpresaId, aprovado, lojaId))
             return agora;
         return aprovado;
     }
@@ -255,7 +257,6 @@ public class RegistrarPagamentoPedidoUseCase(
         // (corrida perdida) ou não — pode derrubá-lo. TryAddMovimentoAsync trata a corrida
         // como caso normal (retorna false); o catch abaixo é so para falhas inesperadas
         // (timeout, conexão, etc.) que não devem propagar como 500 pro operador.
-        if (caixaRepo is null) return;
         // #1889: pagamento do provedor não entra na gaveta e chega a qualquer hora. Abrir o caixa com R$ 0 de
         // madrugada fazia o console pular a conferência do troco inicial; o pagamento entra no dia do mesmo jeito.
         if (cmd.ConfirmadoPeloProvedor) return;

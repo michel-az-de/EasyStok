@@ -13,7 +13,7 @@ public class FinalizarVendaBalcaoValidacaoTests
         uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<FinalizarVendaBalcaoResult>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<CancellationToken, Task<FinalizarVendaBalcaoResult>>>()(ci.Arg<CancellationToken>()));
         return new FinalizarVendaBalcaoUseCase(null!, null!, null!, null!, null!, null!, uow,
-            NullLogger<FinalizarVendaBalcaoUseCase>.Instance);
+            null!, NullLogger<FinalizarVendaBalcaoUseCase>.Instance);
     }
 
     [Theory]
