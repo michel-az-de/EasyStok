@@ -3,7 +3,7 @@
 // grade; a linha do lote continua a mesma que a API recebe (dominio/producao.js, dominio/porcoes.js).
 import { categoriasComContagem, daCategoria } from './categorias.js'
 import { listaEmPortugues, plural } from './formato.js'
-import { linhaComPorcao, linhaComPrato, porcaoDaLinha } from './porcoes.js'
+import { gramasDaPorcao, linhaComPorcao, linhaComPrato } from './porcoes.js'
 
 export const VALIDADES_RAPIDAS = [3, 5, 7, 10, 15]
 
@@ -81,8 +81,8 @@ export const porcoesNoLote = (linhas, cartao) =>
 
 // Quantas porções do cartão vão no lote: cria a linha, troca o número ou tira a linha (zero).
 // A linha nova já traz o peso que o cardápio diz; peso errado é pior que campo vazio, então só
-// entra o que `dominio/porcoes.js` consegue ler. Na que já existe, o peso que a tela pôs vira o do
-// cardápio de agora (#4176); o digitado e o apagado ficam.
+// entra o que `dominio/porcoes.js` consegue ler. Na que já existe, o peso que a tela pôs, ou que não
+// achou, vira o do cardápio de agora (#4176); o digitado e o apagado ficam.
 export function definirNoLote(linhas, cartao, quantidade, { pratos, novaLinha }) {
   const alvo = Math.max(0, Math.trunc(quantidade))
   if (alvo === 0) return linhas.filter((l) => !ehDoCartao(l, cartao))
@@ -90,22 +90,29 @@ export function definirNoLote(linhas, cartao, quantidade, { pratos, novaLinha })
   // primeira linha fica com o total e as outras saem. Sem isso o "−" somava em vez de tirar.
   const primeira = linhas.find((l) => ehDoCartao(l, cartao))
   if (primeira) {
-    const linha = primeira.pesoPorPorcaoG ? linhaComPorcao(primeira, pratos, cartao.variacaoId) : primeira
+    const apagouOPeso = !primeira.pesoPorPorcaoG && gramasDaPorcao(primeira.porcaoDoPeso) != null
+    const linha = apagouOPeso ? primeira : linhaComPorcao(primeira, pratos, cartao.variacaoId)
     return linhas.flatMap((l) => (l === primeira ? [{ ...linha, porcoes: String(alvo) }] : ehDoCartao(l, cartao) ? [] : [l]))
   }
   const linha = linhaComPorcao(linhaComPrato(novaLinha(), pratos, cartao.sku), pratos, cartao.variacaoId)
   return ordenarPeloCardapio([...linhas, { ...linha, porcoes: String(alvo) }], pratos)
 }
 
-// Linha do Planejamento de prato com porções chega sem a porção (o plano é por prato); a de um tamanho
-// só, quando o cardápio carrega depois dela. A linha também fica sem porção quando o tamanho dela sai do
-// cardápio. O primeiro toque num cartão do prato, ou a ficha, diz de qual porção ela é: a linha vira
-// daquela, com as porções que já tinha, em vez de nascer outra ao lado.
+// A porção pelo peso ou, sem peso legível, pelo nome.
+const qualPorcao = (porcao) => gramasDaPorcao(porcao) ?? (porcao?.rotulo || porcao?.peso)
+
+// Linha do Planejamento de prato com porções chega sem a porção (o plano é por prato); a de prato que
+// ganhou tamanhos com o lote aberto, também. O primeiro toque num cartão do prato, ou a ficha, diz de qual
+// porção ela é: a linha vira daquela, com as porções que já tinha, em vez de nascer outra ao lado, que o
+// servidor recusa. A que já era de outra porção não vira (#4176): 3 de 500 g não são 3 de 800 g, a não ser
+// que 800 g seja o único tamanho.
 function comOTamanhoDoCartao(linhas, cartao, { pratos }) {
-  const semPorcao = linhas.some((l) => ehDoCartao(l, cartao))
-    ? null
-    : linhas.find((l) => l.sku === cartao.sku && !porcaoDaLinha(l, pratos))
-  return semPorcao ? ordenarPeloCardapio(linhas.map((l) => (l === semPorcao ? linhaComPorcao(l, pratos, cartao.variacaoId) : l)), pratos) : linhas
+  if (linhas.some((l) => ehDoCartao(l, cartao))) return linhas
+  const unico = pratos.find((p) => p.sku === cartao.sku)?.porcoes?.length === 1
+  const noCartao = (linha) => linhaComPorcao(linha, pratos, cartao.variacaoId)
+  const semTamanho = linhas.find((l) => l.sku === cartao.sku && !l.variacaoId
+    && (unico || !l.porcaoDoPeso || qualPorcao(l.porcaoDoPeso) === qualPorcao(noCartao(l).porcaoDoPeso)))
+  return semTamanho ? ordenarPeloCardapio(linhas.map((l) => (l === semTamanho ? noCartao(l) : l)), pratos) : linhas
 }
 
 // O toque que diz o tamanho só soma se a linha estava sem porções (#4176).

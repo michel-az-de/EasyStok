@@ -97,8 +97,8 @@ export function pesoAoEscolherPorcao(pesoAtual, porcaoAnterior, porcaoEscolhida)
 }
 
 // De onde a tela tira o peso da linha: do tamanho dela ou, no prato sem tamanhos, do texto do prato. Sem
-// nada quando falta escolher o tamanho, ou quando o tamanho da linha saiu do cardápio.
-export function porcaoDaLinha({ sku, variacaoId }, pratos) {
+// nada quando falta escolher o tamanho.
+function porcaoDaLinha({ sku, variacaoId }, pratos) {
   const prato = pratos.find((p) => p.sku === sku)
   const tamanhos = prato?.porcoes ?? []
   if (variacaoId || tamanhos.length > 0) return tamanhos.find((v) => v.id === variacaoId)
