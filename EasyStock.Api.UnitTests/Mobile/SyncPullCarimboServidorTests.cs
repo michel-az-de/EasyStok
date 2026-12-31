@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -307,16 +308,34 @@ public sealed class SyncPullCarimboServidorTests : IDisposable
         _db.Set<Order>().AsNoTracking().Single(o => o.Id == "o-1").Status.Should().Be("pronto");
     }
 
+    /// <summary>#4146: a data de alteração e o carimbo do servidor saem do relógio registrado na aplicação.</summary>
+    [Fact]
+    public void DatasDeAuditoriaSaemDoRelogioDaAplicacao()
+    {
+        var agora = new DateTimeOffset(2026, 3, 15, 15, 0, 0, TimeSpan.Zero);
+        using var db = Contexto(comCarimbo: true, new RelogioFixo(agora));
+        var categoria = new Categoria { Id = Guid.NewGuid(), EmpresaId = _empresaId, Nome = "Massas" };
+        var lote = new Batch { Id = "b-1", Code = "LOT-1", CreatedAt = _ontem, EmpresaId = _empresaId, LojaId = _lojaId };
+        db.AddRange(categoria, lote);
+        db.SaveChanges();
+        categoria.Nome = "Molhos";
+        db.SaveChanges();
+
+        (categoria.CriadoEm, categoria.AlteradoEm, lote.ServerUpdatedAt)
+            .Should().Be((agora.UtcDateTime, agora.UtcDateTime, agora.UtcDateTime));
+    }
+
     // ---------- apoio ----------
 
-    private EasyStockDbContext Contexto(bool comCarimbo)
+    private EasyStockDbContext Contexto(bool comCarimbo, TimeProvider? relogio = null)
     {
         var currentUser = Substitute.For<ICurrentUserAccessor>();
         currentUser.IsAuthenticated.Returns(true);
         currentUser.EmpresaId.Returns(_empresaId);
         var opcoes = new DbContextOptionsBuilder<EasyStockDbContext>().UseInMemoryDatabase(_banco, _raiz);
         // Em producao o interceptor entra pelo AddDbContext (ServiceCollectionExtensions).
-        if (comCarimbo) opcoes.AddInterceptors(new AuditTimestampsInterceptor());
+        if (comCarimbo) opcoes.AddInterceptors(new ServiceCollection().AddSingleton(relogio ?? TimeProvider.System)
+            .AddSingleton<AuditTimestampsInterceptor>().BuildServiceProvider().GetRequiredService<AuditTimestampsInterceptor>());
         return new EasyStockDbContext(opcoes.Options, currentUser);
     }
 

@@ -20,7 +20,7 @@ namespace EasyStock.Infra.Postgre.Data.Interceptors;
 /// ou default em prod, quebrando relatorios e auditorias.
 /// </para>
 /// </summary>
-public sealed class AuditTimestampsInterceptor : SaveChangesInterceptor
+public sealed class AuditTimestampsInterceptor(TimeProvider? relogio = null) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(
         DbContextEventData eventData,
@@ -39,10 +39,10 @@ public sealed class AuditTimestampsInterceptor : SaveChangesInterceptor
         return base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
-    private static void ApplyAuditing(DbContext? context)
+    private void ApplyAuditing(DbContext? context)
     {
         if (context is null) return;
-        var now = DateTime.UtcNow;
+        var now = (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
         foreach (var entry in context.ChangeTracker.Entries())
         {
