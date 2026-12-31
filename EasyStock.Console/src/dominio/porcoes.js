@@ -98,7 +98,8 @@ export function pesoAoEscolherPorcao(pesoAtual, porcaoAnterior, porcaoEscolhida)
 
 // A linha da produção do dia quando ela troca o prato ou a porção. Trocar o prato zera a porção (era do
 // prato anterior) e leva junto o peso que tinha vindo dela: senão os 300 g da porção de um prato ficavam
-// como "digitados" e iam para os 800 g do outro.
+// como "digitados" e iam para os 800 g do outro. Sem porção escolhida, o peso pode ter vindo do texto do
+// prato (`porcaoDoPrato`), quando ele ainda não tinha tamanhos: também não foi digitado (#4176).
 const porcaoDaLinha = (linha, pratos) =>
   (pratos.find((p) => p.sku === linha.sku)?.porcoes ?? []).find((v) => v.id === linha.variacaoId) ?? null
 export const linhaComPrato = (linha, pratos, sku) => ({
@@ -107,7 +108,7 @@ export const linhaComPrato = (linha, pratos, sku) => ({
 export const linhaComPorcao = (linha, pratos, variacaoId) => ({
   ...linha,
   variacaoId,
-  pesoPorPorcaoG: pesoAoEscolherPorcao(linha.pesoPorPorcaoG, porcaoDaLinha(linha, pratos), porcaoDaLinha({ ...linha, variacaoId }, pratos)),
+  pesoPorPorcaoG: pesoAoEscolherPorcao(linha.pesoPorPorcaoG, porcaoDaLinha(linha, pratos) ?? { peso: linha.porcaoDoPrato }, porcaoDaLinha({ ...linha, variacaoId }, pratos)),
 })
 
 // Compara o que vai com o que veio: sem mudança, o formulário não manda as porções (null = não mexe).

@@ -61,6 +61,13 @@ export function ordenarPeloCardapio(linhas, pratos) {
     .map((item) => item.linha)
 }
 
+// Prato sem tamanhos: o peso é o do texto do prato, que fica anotado na linha (`porcaoDoPrato`) para não
+// passar por digitado se o prato ganhar o primeiro tamanho com o lote aberto (#4176).
+function comOPesoDoPrato(linha, prato) {
+  const peso = pesoDeReferenciaDoPrato(prato)
+  return { ...linha, pesoPorPorcaoG: peso == null ? '' : String(peso), porcaoDoPrato: prato?.porcao }
+}
+
 // As linhas com que a tela abre: o rascunho como ela deixou e, vindo do Planejamento, a linha só
 // com prato e porções. Essa ganha o resto da linha nova, o tamanho quando o prato só tem um (#4176)
 // e o peso que o cardápio diz, igual à linha criada pelo toque. `pesoPorPorcaoG` presente é sinal de
@@ -71,9 +78,8 @@ export function linhasIniciais(guardadas, { pratos, novaLinha }) {
     if (guardada.pesoPorPorcaoG !== undefined) return linha
     const prato = pratos.find((p) => p.sku === guardada.sku)
     const tamanhos = prato?.porcoes ?? []
-    if (tamanhos.length > 0) return tamanhos.length === 1 ? linhaComPorcao(linha, pratos, tamanhos[0].id) : linha
-    const peso = pesoDeReferenciaDoPrato(prato)
-    return { ...linha, pesoPorPorcaoG: peso == null ? '' : String(peso) }
+    if (tamanhos.length === 0) return comOPesoDoPrato(linha, prato)
+    return tamanhos.length === 1 ? linhaComPorcao(linha, pratos, tamanhos[0].id) : linha
   })
   return ordenarPeloCardapio(linhas, pratos)
 }
@@ -94,10 +100,9 @@ export function definirNoLote(linhas, cartao, quantidade, { pratos, novaLinha })
     return linhas.flatMap((l) => (l === primeira ? [{ ...l, porcoes: String(alvo) }] : ehDoCartao(l, cartao) ? [] : [l]))
   }
   const comPrato = linhaComPrato(novaLinha(), pratos, cartao.sku)
-  const peso = pesoDeReferenciaDoPrato(pratos.find((p) => p.sku === cartao.sku))
   const linha = cartao.variacaoId
     ? linhaComPorcao(comPrato, pratos, cartao.variacaoId)
-    : { ...comPrato, pesoPorPorcaoG: peso == null ? '' : String(peso) }
+    : comOPesoDoPrato(comPrato, pratos.find((p) => p.sku === cartao.sku))
   return ordenarPeloCardapio([...linhas, { ...linha, porcoes: String(alvo) }], pratos)
 }
 
