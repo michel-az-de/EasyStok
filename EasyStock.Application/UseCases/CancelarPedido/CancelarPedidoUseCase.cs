@@ -42,8 +42,8 @@ public class CancelarPedidoUseCase(
 
     /// <param name="aposCommitExterno">
     /// Quando o cancelamento roda dentro de uma transação maior (cobrança vencida), o commit deste use case não é o
-    /// definitivo: as chamadas externas irreversíveis (expirar o link, cancelar a corrida) entram nesta lista e quem
-    /// chamou as executa depois do commit externo. Sem a lista, rodam aqui, depois do commit próprio.
+    /// definitivo: o aviso às telas e as chamadas externas irreversíveis (expirar o link, cancelar a corrida) entram nesta
+    /// lista e quem chamou as executa depois do commit externo. Sem a lista, rodam aqui, depois do commit próprio.
     /// </param>
     public async Task<PedidoResult?> ExecuteAsync(CancelarPedidoCommand cmd, bool publicarOperacao = true,
         ICollection<Func<Task>>? aposCommitExterno = null)
@@ -116,13 +116,13 @@ public class CancelarPedidoUseCase(
 
         if (statusAntigo is not null && resultado is not null)
         {
+            // Dentro de transação externa (ProcessarCobrancaVencidaUseCase) tudo daqui espera o commit definitivo (#3842).
+            ICollection<Func<Task>> aposCommit = aposCommitExterno ?? [];
             if (publicarOperacao)
-                await operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, cmd.EmpresaId,
-                    new PedidoMudouStatusOperacao(cmd.Id, statusAntigo, StatusPedidoMapper.Cancelado));
+                aposCommit.Add(() => operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, cmd.EmpresaId,
+                    new PedidoMudouStatusOperacao(cmd.Id, statusAntigo, StatusPedidoMapper.Cancelado)));
             // PEDIDO-05: o link cancelado deixa de aceitar pagamento; best-effort (a falha so loga).
             // entregas-3: a corrida ativa no provedor cancela junto, sem lançar (a falha vira evento na trilha).
-            // Dentro de transação externa (ProcessarCobrancaVencidaUseCase) ambos esperam o commit definitivo (#3842).
-            ICollection<Func<Task>> aposCommit = aposCommitExterno ?? [];
             if (expiracao is not null) aposCommit.Add(() => expiracao.ExpirarAsync(preferenciasCanceladas, CancellationToken.None));
             // #4031: o Pix do resto da conta com baixa sai da Efí depois do commit; a falha só loga e avisa a operação.
             if (remocaoPix is not null && pixARemover.Count > 0) aposCommit.Add(() => remocaoPix.Value.RemoverAsync(pixARemover));

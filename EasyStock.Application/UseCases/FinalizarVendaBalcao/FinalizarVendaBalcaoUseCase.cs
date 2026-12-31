@@ -42,7 +42,7 @@ public sealed record FinalizarVendaBalcaoResult(Guid PedidoId, bool Pago, decima
 ///
 /// NAO reimplementa logica: compoe os use cases ja testados. Cada um chama uow.CommitAsync()
 /// (= SaveChanges, so flush dentro da transacao aberta); o commit real e o da transacao no fim.
-/// Nenhum dos use cases compostos abre transacao propria (so CommitAsync), entao nao ha aninhamento.
+/// Os que abrem transacao propria reaproveitam a daqui, entao nao ha aninhamento. O aviso as telas espera o commit real.
 /// SEM retry de proposito: ExecuteInTransactionAsync reexecutaria os creates (novos Guids)
 /// em falha transitoria, duplicando produto/pedido. O SemRetry (issue 822) satisfaz o guard
 /// do EnableRetryOnFailure sem reexecutar.
@@ -76,12 +76,15 @@ public class FinalizarVendaBalcaoUseCase(
         // issue 822: BeginTransactionAsync direto e rejeitado pelo EnableRetryOnFailure do
         // provider ("does not support user-initiated transactions"). O SemRetry preserva a
         // semantica original — creates com Guids novos NAO sao reexecutados em falha.
-        return await uow.ExecuteInTransactionSemRetryAsync(
-            token => ExecutarNaTransacaoAsync(cmd, origem, formaPagamento, token), ct);
+        var aposCommit = new List<Func<Task>>();
+        var resultado = await uow.ExecuteInTransactionSemRetryAsync(
+            token => ExecutarNaTransacaoAsync(cmd, origem, formaPagamento, aposCommit, token), ct);
+        foreach (var avisar in aposCommit) await avisar();
+        return resultado;
     }
 
     private async Task<FinalizarVendaBalcaoResult> ExecutarNaTransacaoAsync(
-        FinalizarVendaBalcaoCommand cmd, string origem, string formaPagamento, CancellationToken ct)
+        FinalizarVendaBalcaoCommand cmd, string origem, string formaPagamento, List<Func<Task>> aposCommit, CancellationToken ct)
     {
         // 1. Cliente novo (opcional). Falha aqui aborta tudo (atomico).
         var clienteId = cmd.ClienteId;
@@ -204,7 +207,7 @@ public class FinalizarVendaBalcaoUseCase(
         foreach (var status in PassosAteEntregue)
         {
             await atualizarStatusUC.ExecuteAsync(new AtualizarStatusPedidoCommand(
-                cmd.EmpresaId, pedido.Id, status, cmd.CriadoPorUserId, cmd.CriadoPorNome, origem));
+                cmd.EmpresaId, pedido.Id, status, cmd.CriadoPorUserId, cmd.CriadoPorNome, origem), aposCommit);
         }
 
         // 5. Pagamento (se pagou). Caixa reconcilia por agregacao + abre automatico.
