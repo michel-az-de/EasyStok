@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 
@@ -6,7 +7,8 @@ namespace EasyStock.Infra.Postgre.Data.Interceptors;
 
 /// <summary>
 /// Invalida o cache de saldo do produto (produto-detalhe) sempre que um
-/// <see cref="ItemEstoque"/> e adicionado/modificado/removido e o <c>SaveChanges</c>
+/// <see cref="ItemEstoque"/> ou uma <see cref="ProdutoVariacao"/> (o detalhe lista as variacoes, #4146)
+/// e adicionado/modificado/removido e o <c>SaveChanges</c>
 /// sucede. Captura mutacoes de QUALQUER call site — use cases, servicos (pedido),
 /// reconciliador mobile via <c>_db</c> direto — sem que cada um precise lembrar de
 /// invalidar (chokepoint). Espelha <c>AssinaturaCacheInvalidationInterceptor</c>.
@@ -99,25 +101,24 @@ public sealed class EstoqueSaldoCacheInvalidationInterceptor(
     {
         if (context is null) return;
 
-        foreach (var entry in context.ChangeTracker.Entries<ItemEstoque>())
+        foreach (var entry in context.ChangeTracker.Entries())
         {
-            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            if (entry.Entity is not (ItemEstoque or ProdutoVariacao)
+                || entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
                 continue;
 
-            // ATUAL via entry.Entity (CurrentValue). EmpresaId/ProdutoId sao escalares
-            // na entidade — nao dependem da navegacao Produto (nula num Added).
-            TryAdd(context, entry.Entity.EmpresaId, entry.Entity.ProdutoId);
+            // EmpresaId/ProdutoId sao escalares nas duas entidades — nao dependem da navegacao
+            // Produto (nula num Added).
+            var atual = Dono(entry.CurrentValues);
+            TryAdd(context, atual.Empresa, atual.Produto);
 
-            // ORIGINAL mora no state manager (entry.OriginalValues), NAO no entry.Entity.
             // Added nao tem original. Reparent de ProdutoId/EmpresaId -> invalida o antigo tambem.
-            if (entry.State != EntityState.Added)
-            {
-                var empresaOrig = (Guid?)entry.OriginalValues[nameof(ItemEstoque.EmpresaId)] ?? Guid.Empty;
-                var produtoOrig = (Guid?)entry.OriginalValues[nameof(ItemEstoque.ProdutoId)] ?? Guid.Empty;
-                if (produtoOrig != entry.Entity.ProdutoId || empresaOrig != entry.Entity.EmpresaId)
-                    TryAdd(context, empresaOrig, produtoOrig);
-            }
+            if (entry.State != EntityState.Added && Dono(entry.OriginalValues) is var antes && antes != atual)
+                TryAdd(context, antes.Empresa, antes.Produto);
         }
+
+        static (Guid Empresa, Guid Produto) Dono(PropertyValues valores) =>
+            (valores.GetValue<Guid>(nameof(ItemEstoque.EmpresaId)), valores.GetValue<Guid>(nameof(ItemEstoque.ProdutoId)));
     }
 
     private void TryAdd(DbContext context, Guid empresa, Guid produto)
@@ -128,7 +129,7 @@ public sealed class EstoqueSaldoCacheInvalidationInterceptor(
             // do save (nenhum interceptor os carimba). LogWarning em vez de skip silencioso
             // — e um bug de staleness silencioso, tem que ficar alto se o impossivel ocorrer.
             logger.LogWarning(
-                "EstoqueSaldoCacheInvalidationInterceptor: ItemEstoque com EmpresaId/ProdutoId vazio (empresa={Empresa}, produto={Produto}) — invalidacao pulada.",
+                "EstoqueSaldoCacheInvalidationInterceptor: lote ou variacao com EmpresaId/ProdutoId vazio (empresa={Empresa}, produto={Produto}) — invalidacao pulada.",
                 empresa, produto);
             return;
         }
