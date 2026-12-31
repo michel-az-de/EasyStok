@@ -22,6 +22,7 @@ using EasyStock.Infra.Postgre.Repositories;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -227,7 +228,46 @@ public class CorridasAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixtu
             db, TimeProvider.System, Substitute.For<EasyStock.Application.Ports.Output.Atendimento.ICatalogoModelosAtendimento>());
     }
 
-    private static ProcessarEventoWhatsAppUseCase Webhook(EasyStockDbContext db, Guid empresaId)
+    /// <summary>O banco cai entre a entrada gravada e uma gravação só do consentimento.</summary>
+    private sealed class BancoCaiDepoisDaEntrada : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            var pendentes = eventData.Context!.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).Select(e => e.Entity).ToList();
+            return pendentes.OfType<ConsentimentoContato>().Any() && !pendentes.OfType<Mensagem>().Any()
+                ? throw new TimeoutException("Banco fora do ar.")
+                : new(result);
+        }
+    }
+
+    [SkippableFact]
+    public async Task Sair_BancoCaiDepoisDaEntrada_AReentregaNaoPerdeASaidaDaLista()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+        var empresa = Empresa.Criar("Casa da Baba Sair", Guid.NewGuid().ToString("N")[..14]);
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = empresa.Id, Nome = "Maria", Telefone = "11999990077", Ativo = true };
+        await using (var seed = Contexto(empresa.Id))
+        {
+            seed.AddRange(empresa, cliente, Conversa.Abrir(empresa.Id, ContatoWaId, DateTime.UtcNow.AddMinutes(-10), "Maria", cliente.Id));
+            await seed.SaveChangesAsync();
+        }
+
+        for (var entrega = 0; entrega < 2; entrega++)
+        {
+            await using var db = new EasyStockDbContext(new DbContextOptionsBuilder<EasyStockDbContext>()
+                .UseNpgsql(fixture.ConnectionString).AddInterceptors(new BancoCaiDepoisDaEntrada()).Options);
+            db.SetMobileTenantContext(empresa.Id);
+            (await Webhook(db, empresa.Id, new ConsentimentoContatoRepository(db)).ExecuteAsync(PayloadTexto("wamid.corrida.sair", "Sair")))
+                .Should().BeTrue();
+        }
+
+        await using var leitura = Contexto(empresa.Id);
+        (await leitura.ConsentimentosContato.AsNoTracking().Where(c => c.ClienteId == cliente.Id).Select(c => c.Situacao).ToListAsync())
+            .Should().Equal(SituacaoConsentimento.Revogado);
+    }
+
+    private static ProcessarEventoWhatsAppUseCase Webhook(EasyStockDbContext db, Guid empresaId, IConsentimentoContatoRepository? consentimentos = null)
     {
         var empresa = Empresa.Criar("Casa da Baba Corridas", "11111111000191");
         empresa.Id = empresaId;
@@ -244,19 +284,19 @@ public class CorridasAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixtu
             Substitute.For<IOperacaoEventPublisher>(), Substitute.For<ITenantContextAccessor>(), db,
             new IdentificarClientePorTelefoneUseCase(Substitute.For<IClienteRepository>(),
                 Substitute.For<IClienteStorefrontRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IVinculoClienteConversaRepository>(), NullLogger<IdentificarClientePorTelefoneUseCase>.Instance),
-            new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), conversas, new ResolvedorCanal([canal]),
+            new OptOutPorPalavra(consentimentos ?? Substitute.For<IConsentimentoContatoRepository>(), conversas, new ResolvedorCanal([canal]),
                 db, NullLogger<OptOutPorPalavra>.Instance),
             Substitute.For<IEscaladorConversa>(), TimeProvider.System,
             NullLogger<ProcessarEventoWhatsAppUseCase>.Instance);
     }
 
-    private static string PayloadTexto(string wamid) => """
+    private static string PayloadTexto(string wamid, string texto = "Oi") => """
         {"entry":[{"changes":[{"value":{
             "metadata":{"phone_number_id":"__PHONE__"},
             "contacts":[{"profile":{"name":"Maria"},"wa_id":"__WAID__"}],
-            "messages":[{"from":"__WAID__","id":"__WAMID__","timestamp":"__TS__","type":"text","text":{"body":"Oi"}}]
+            "messages":[{"from":"__WAID__","id":"__WAMID__","timestamp":"__TS__","type":"text","text":{"body":"__TEXTO__"}}]
         }}]}]}
         """
-        .Replace("__PHONE__", PhoneNumberId).Replace("__WAID__", ContatoWaId).Replace("__WAMID__", wamid)
+        .Replace("__PHONE__", PhoneNumberId).Replace("__TEXTO__", texto).Replace("__WAID__", ContatoWaId).Replace("__WAMID__", wamid)
         .Replace("__TS__", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
 }

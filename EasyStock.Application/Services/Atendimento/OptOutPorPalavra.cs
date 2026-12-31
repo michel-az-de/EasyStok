@@ -21,8 +21,12 @@ public sealed class OptOutPorPalavra(
     public const string Confirmacao =
         "Pronto! Você não vai mais receber novidades por aqui. Avisos do seu pedido continuam chegando normalmente.";
 
-    /// <returns><c>true</c> quando era opt-out e foi tratado (o chamador não segue com a mensagem).</returns>
-    public async Task<bool> TentarAsync(Guid empresaId, Conversa conversa, string? texto, DateTime agoraUtc, CancellationToken ct = default)
+    /// <summary>
+    /// Deixa a revogação pronta para o commit de quem chama, junto com a mensagem do cliente (#4146). A confirmação sai depois
+    /// dele, por <see cref="ConfirmarAsync"/>.
+    /// </summary>
+    /// <returns><c>true</c> quando era opt-out de cliente identificado, mesmo já revogado: cabe confirmar.</returns>
+    public async Task<bool> RevogarAsync(Guid empresaId, Conversa conversa, string? texto, DateTime agoraUtc, CancellationToken ct = default)
     {
         if (!PoliticaConsentimento.EhPedidoDeOptOut(texto) || conversa.ClienteId is not { } clienteId)
             return false;
@@ -35,24 +39,22 @@ public sealed class OptOutPorPalavra(
         else
             marketing.Alterar(SituacaoConsentimento.Revogado, OrigemPalavra, agoraUtc);
 
-        await unitOfWork.CommitAsync();
-        await ConfirmarAsync(empresaId, conversa, ct);
         return true;
     }
 
-    private async Task ConfirmarAsync(Guid empresaId, Conversa conversa, CancellationToken ct)
+    public async Task ConfirmarAsync(Guid empresaId, Conversa conversa, DateTime agoraUtc, CancellationToken ct = default)
     {
         Mensagem saida;
         try
         {
             var id = await canais.Obter(conversa.Canal).EnviarTextoAsync(conversa.ContatoIdExterno, Confirmacao, ct);
-            saida = Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Sistema, DateTime.UtcNow, TipoConteudoMensagem.Texto, Confirmacao, id);
+            saida = Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Sistema, agoraUtc, TipoConteudoMensagem.Texto, Confirmacao, id);
         }
         catch (Exception ex)
         {
             // O consentimento já foi revogado: a confirmação é cortesia e não desfaz a revogação.
             logger.LogWarning(ex, "Opt-out gravado, mas a confirmação não saiu na conversa {ConversaId}.", conversa.Id);
-            saida = Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Sistema, DateTime.UtcNow, TipoConteudoMensagem.Texto, Confirmacao);
+            saida = Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Sistema, agoraUtc, TipoConteudoMensagem.Texto, Confirmacao);
             saida.RegistrarFalhaEnvio(ClassificadorFalhaEnvio.Motivo(ex), ClassificadorFalhaEnvio.Classificar(ex), saida.EnviadaEm);
         }
 

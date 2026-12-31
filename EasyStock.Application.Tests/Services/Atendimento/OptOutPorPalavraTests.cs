@@ -19,21 +19,19 @@ public class OptOutPorPalavraTests
     {
         var empresa = Guid.NewGuid();
         var conversa = Conversa.Abrir(empresa, "5511987654321", Agora.AddMinutes(-5), "Maria");
-        conversa.VincularCliente(Guid.NewGuid());
         var canal = Substitute.For<ICanalMensageria>();
         canal.Canal.Returns(CanalConversa.WhatsApp);
         var conversas = Substitute.For<IConversaRepository>();
         var gravadas = new List<Mensagem>();
         conversas.When(r => r.AddMensagemAsync(Arg.Any<Mensagem>(), Arg.Any<CancellationToken>())).Do(ci => gravadas.Add(ci.Arg<Mensagem>()));
-        var consentimentos = Substitute.For<IConsentimentoContatoRepository>();
-        consentimentos.ListarDoClienteAsync(empresa, conversa.ClienteId!.Value, Arg.Any<CancellationToken>()).Returns(new List<ConsentimentoContato>());
         var uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
         using var cts = new CancellationTokenSource();
         canal.EnviarTextoAsync(Arg.Any<string>(), OptOutPorPalavra.Confirmacao, Arg.Any<CancellationToken>())
             .Returns(_ => { cts.Cancel(); return "wamid.sair"; });
-        var optOut = new OptOutPorPalavra(consentimentos, conversas, new ResolvedorCanal([canal]), uow, NullLogger<OptOutPorPalavra>.Instance);
+        var optOut = new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), conversas, new ResolvedorCanal([canal]), uow,
+            NullLogger<OptOutPorPalavra>.Instance);
 
-        (await optOut.TentarAsync(empresa, conversa, "sair", Agora, cts.Token)).Should().BeTrue();
+        await optOut.ConfirmarAsync(empresa, conversa, Agora, cts.Token);
 
         gravadas.Should().ContainSingle().Which.Status.Should().Be(StatusMensagem.Enviada);
     }
