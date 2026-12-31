@@ -96,20 +96,24 @@ export function pesoAoEscolherPorcao(pesoAtual, porcaoAnterior, porcaoEscolhida)
   return novo == null ? '' : String(novo)
 }
 
-// A linha da produção do dia quando ela troca o prato ou a porção. Trocar o prato zera a porção (era do
-// prato anterior) e leva junto o peso que tinha vindo dela: senão os 300 g da porção de um prato ficavam
-// como "digitados" e iam para os 800 g do outro. Sem porção escolhida, o peso pode ter vindo do texto do
-// prato (`porcaoDoPrato`), quando ele ainda não tinha tamanhos: também não foi digitado (#4176).
-const porcaoDaLinha = (linha, pratos) =>
-  (pratos.find((p) => p.sku === linha.sku)?.porcoes ?? []).find((v) => v.id === linha.variacaoId) ?? null
-export const linhaComPrato = (linha, pratos, sku) => ({
-  ...linha, sku, variacaoId: '', pesoPorPorcaoG: pesoAoEscolherPorcao(linha.pesoPorPorcaoG, porcaoDaLinha(linha, pratos), null),
-})
-export const linhaComPorcao = (linha, pratos, variacaoId) => ({
-  ...linha,
-  variacaoId,
-  pesoPorPorcaoG: pesoAoEscolherPorcao(linha.pesoPorPorcaoG, porcaoDaLinha(linha, pratos) ?? { peso: linha.porcaoDoPrato }, porcaoDaLinha({ ...linha, variacaoId }, pratos)),
-})
+// De onde a tela tira o peso da linha: do tamanho dela ou, no prato sem tamanhos, do texto do prato. Sem
+// nada quando falta escolher o tamanho, ou quando o tamanho da linha saiu do cardápio.
+export function porcaoDaLinha({ sku, variacaoId }, pratos) {
+  const prato = pratos.find((p) => p.sku === sku)
+  const tamanhos = prato?.porcoes ?? []
+  if (variacaoId || tamanhos.length > 0) return tamanhos.find((v) => v.id === variacaoId)
+  return prato && { peso: prato.porcao }
+}
+
+// A linha da produção do dia quando ela troca a porção ou o prato. `porcaoDoPeso` anota de onde veio o
+// peso, porque o cardápio pode mudar com o lote aberto (#4176): o peso que a tela pôs sai junto com a
+// porção, e só o que ela digitou fica. Trocar o prato zera a porção, que era do prato anterior: senão os
+// 300 g da porção de um prato ficavam como "digitados" e iam para os 800 g do outro.
+export function linhaComPorcao(linha, pratos, variacaoId) {
+  const porcaoDoPeso = porcaoDaLinha({ ...linha, variacaoId }, pratos)
+  return { ...linha, variacaoId, porcaoDoPeso, pesoPorPorcaoG: pesoAoEscolherPorcao(linha.pesoPorPorcaoG, linha.porcaoDoPeso, porcaoDoPeso) }
+}
+export const linhaComPrato = (linha, pratos, sku) => linhaComPorcao({ ...linha, sku }, pratos, '')
 
 // Compara o que vai com o que veio: sem mudança, o formulário não manda as porções (null = não mexe).
 export const porcoesMudaram = (iniciais, linhas) =>

@@ -364,7 +364,7 @@ await confere('Produção do dia: a grade põe no topo o que pede produção, co
 
 // #4176: a Lasanha com um tamanho só não tem o que escolher. Planejada, ela entra no lote já com ele.
 const LASANHA_DE_UM_TAMANHO = CARDAPIO.map((p) => (p.sku === 'i-2' ? { ...p, porcoes: p.porcoes.slice(0, 1) } : p))
-const enviaTresLasanhas = async (planejadas, antes) => {
+const enviaLasanhas = async (planejadas, antes, { porcoes, peso } = { porcoes: 3, peso: 600 }) => {
   zerarProducao()
   const { levarParaProducao } = await import('../src/aplicacao/planejamento.js')
   levarParaProducao([{ sku: 'i-2', porcoes: planejadas }])
@@ -372,19 +372,19 @@ const enviaTresLasanhas = async (planejadas, antes) => {
   const { catalogo } = g
   g.catalogo = { cardapio: LASANHA_DE_UM_TAMANHO }
   try {
-    const t = montar(AbaProducaoDoDiaApi)
+    let t = montar(AbaProducaoDoDiaApi)
     await t.assentar()
-    antes(t)
+    t = antes(t) ?? t
     revisar(t)
-    assert.deepEqual(campos(t.renderizar(), 'Porções').map((c) => c.props.value), ['3'], 'uma linha com as 3')
+    assert.deepEqual(campos(t.renderizar(), 'Porções').map((c) => c.props.value), [String(porcoes)], 'uma linha com todas')
     await doTipo(t.arvore, 'form')[0].props.onSubmit(evento)
     assert.deepEqual(chamadas.filter((c) => c.metodo === 'POST').map((c) => c.corpo),
-      [{ pratos: [{ cardapioItemId: 'i-2', variacaoId: 'v-6', porcoes: 3, pesoPorPorcaoG: 600, pesoRealG: null, validadeDias: 5 }] }])
+      [{ pratos: [{ cardapioItemId: 'i-2', variacaoId: 'v-6', porcoes, pesoPorPorcaoG: peso, pesoRealG: null, validadeDias: 5 }] }])
   } finally { g.catalogo = catalogo }
 }
 
 await confere('Produção do dia: a ficha põe o que falta na linha que veio do Planejamento, sem criar outra (#3316, #4176)', () =>
-  enviaTresLasanhas('1', (t) => {
+  enviaLasanhas('1', (t) => {
     const ficha = () => doTipo(t.renderizar(), 'Chip').find((c) => /× Lasanha/.test(limpo(c)))
     assert.equal(limpo(ficha()), '2× Lasanha (faltam 2 de 3)')
     ficha().props.onClick()
@@ -392,7 +392,16 @@ await confere('Produção do dia: a ficha põe o que falta na linha que veio do 
   }))
 
 await confere('Produção do dia: prato de um tamanho só vindo do Planejamento é confirmado sem escolher a porção (#4176)', () =>
-  enviaTresLasanhas('3', () => {}))
+  enviaLasanhas('3', () => {}))
+
+await confere('Produção do dia: ela sai, corrige o peso do tamanho no Cardápio, volta e toca no prato: vai com o peso novo (#4176)', () =>
+  enviaLasanhas('1', (antes) => {
+    antes.desmontar()
+    g.catalogo = { cardapio: LASANHA_DE_UM_TAMANHO.map((p) => ({ ...p, porcoes: p.porcoes.map((v) => ({ ...v, peso: '700 g' })) })) }
+    const depois = montar(AbaProducaoDoDiaApi)
+    tocar(depois, 'Lasanha 600 g')
+    return depois
+  }, { porcoes: 2, peso: 700 }))
 
 await confere('Produção do dia: validade em um toque; confirmar manda o corpo de sempre, mostra o lote e relê o saldo', async () => {
   zerarProducao()
@@ -540,6 +549,39 @@ await confere('lote: o prato que ganha o primeiro tamanho com o lote aberto leva
       assert.deepEqual(tamanhoPorcoesEPeso(somarNoLote(lote, cartao, 1, { pratos })), [['v-1', '1', peso]], 'pelo toque')
       assert.deepEqual(tamanhoPorcoesEPeso([linhaComPorcao(lote[0], pratos, 'v-1')]), [['v-1', '1', peso]], 'pela conferência')
     }
+    const [comTamanho] = somarNoLote(linhas, cartao, 1, { pratos })
+    const semEscolha = linhaComPorcao({ ...comTamanho, pesoPorPorcaoG: '500' }, pratos, '')
+    assert.equal(linhaComPorcao(semEscolha, pratos, 'v-1').pesoPorPorcaoG, '500', 'digitado igual ao peso antigo do prato também fica')
+  }
+})
+
+await confere('lote: o cardápio muda com o lote aberto: ao mexer no prato, o tamanho e o peso que a tela pôs acompanham; o digitado e o apagado ficam (#4176)', async () => {
+  const { definirNoLote, linhasIniciais, porTudoNoLote, somarNoLote } = await import('../src/dominio/gradeDeProducao.js')
+  const { linhaComPorcao } = await import('../src/dominio/porcoes.js')
+  const novaLinha = novaLinhaDeProva()
+  const comUmTamanho = (id, peso) => CARDAPIO.map((p) => (p.sku === 'i-1' ? { ...p, porcoes: [{ id, rotulo: peso, peso, padrao: true }] } : p))
+  const deAntes = { pratos: comUmTamanho('v-1', '800 g'), novaLinha }
+  const tamanhoPorcoesEPeso = (linhas) => linhas.map((l) => [l.variacaoId, l.porcoes, l.pesoPorPorcaoG])
+  const doToque = definirNoLote([], { sku: 'i-1', variacaoId: 'v-1' }, 1, deAntes)
+  const doPlanejamento = linhasIniciais([{ sku: 'i-1', porcoes: '1' }], deAntes)
+  for (const [daTela] of [doToque, doPlanejamento]) {
+    for (const [caso, pratos, variacaoId, depoisDoToque, pesoNovo] of [
+      ['peso corrigido', comUmTamanho('v-1', '900 g'), 'v-1', '2', '900'],
+      ['tamanho recriado', comUmTamanho('v-2', '1 kg'), 'v-2', '1', '1000'],
+      ['prato que ficou sem tamanhos', CARDAPIO, '', '1', '500'],
+    ]) {
+      const apoio = { pratos, novaLinha }
+      const cartao = { sku: 'i-1', variacaoId }
+      for (const [linha, peso] of [[daTela, pesoNovo], [{ ...daTela, pesoPorPorcaoG: '480' }, '480']]) {
+        // Repetir o envio depois de uma resposta perdida tem de levar o mesmo corpo.
+        assert.deepEqual(linhasIniciais([linha], apoio), [linha], `${caso}: só voltar à tela não mexe na linha`)
+        assert.deepEqual(tamanhoPorcoesEPeso(somarNoLote([linha], cartao, 1, apoio)), [[variacaoId, depoisDoToque, peso]], `${caso}, pelo toque`)
+        assert.deepEqual(tamanhoPorcoesEPeso(porTudoNoLote([linha], [{ sku: 'i-1', quantidade: 3, cartao }], apoio).linhas), [[variacaoId, '3', peso]], `${caso}, pela ficha`)
+        assert.deepEqual(tamanhoPorcoesEPeso([linhaComPorcao(linha, pratos, variacaoId)]), [[variacaoId, '1', peso]], `${caso}, pela conferência`)
+      }
+    }
+    const apagada = somarNoLote([{ ...daTela, pesoPorPorcaoG: '' }], { sku: 'i-1', variacaoId: 'v-1' }, 1, deAntes)
+    assert.deepEqual(tamanhoPorcoesEPeso(apagada), [['v-1', '2', '']], 'o apagado continua vazio: ela ainda vai digitar')
   }
 })
 
