@@ -35,7 +35,7 @@ function filtrar(status) {
 const browser = await chromium.launch({ headless: true })
 const falhas = [], erros = []
 // `servidor`: o que a API responde agora. `atrasados` é o número do resumo, `conhece` se a lista entende
-// `status=atrasado` e `espera` segura a resposta da lista. O caso muda no meio, como a hora que passa.
+// `status=atrasado`, `total` quantos ela diz ter e `espera` segura a resposta dela. O caso muda no meio, como a hora que passa.
 async function abrirCena(largura, inicial = {}) {
   const servidor = { atrasados: ATRASADOS, conhece: true, espera: null, ...inicial }
   const toque = largura < 700
@@ -53,7 +53,7 @@ async function abrirCena(largura, inicial = {}) {
       listas.push(consulta)
       await servidor.espera
       const achados = consulta.status === 'atrasado' && (!servidor.conhece || !servidor.atrasados) ? [] : filtrar(consulta.status)
-      return ok(achados, { meta: { totalCount: achados.length } })
+      return ok(achados, { meta: { totalCount: servidor.total ?? achados.length } })
     }
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
@@ -61,7 +61,7 @@ async function abrirCena(largura, inicial = {}) {
     return ok([], { meta: { total: 0, totalCount: 0 } })
   })
   const page = await contexto.newPage()
-  page.setDefaultTimeout(6000)
+  page.setDefaultTimeout(15000)
   page.on('pageerror', (e) => erros.push(e.message))
   await page.clock.setFixedTime(AGORA)
   await page.goto(`${URL_CONSOLE}/#/m/cadastros/pedidos`, { timeout: 45000 })
@@ -80,7 +80,7 @@ async function abrirCena(largura, inicial = {}) {
 
 const limpo = async (alvo) => (await alvo.innerText()).replace(/\u00a0/g, ' ')
 const ate = async (condicao, oQue) => {
-  for (let i = 0; i < 80; i++) { if (await condicao()) return; await new Promise((r) => setTimeout(r, 75)) }
+  for (const fim = performance.now() + 15000; performance.now() < fim; await new Promise((r) => { setTimeout(r, 75) })) if (await condicao()) return
   assert.fail(`não aconteceu: ${oQue}`)
 }
 const linhas = (page) => page.locator('tbody tr')
@@ -94,7 +94,8 @@ async function soAtrasados({ page, faixa, listas }) {
   await ate(async () => (await contagem(faixa)) === `${ATRASADOS} de ${PEDIDOS.length} pedidos`, 'contagem da lista filtrada')
 }
 
-const caso = (nome, largura, fn, opcoes) => async () => {
+const casos = []
+const caso = (nome, largura, fn, opcoes) => casos.push(async () => {
   let c
   try {
     c = await abrirCena(largura, opcoes)
@@ -103,10 +104,11 @@ const caso = (nome, largura, fn, opcoes) => async () => {
     falhas.push(nome)
     console.log(`FALHA ${largura} ${nome}\n      ${e.message.split('\n').filter(Boolean).slice(0, 5).join(' | ').slice(0, 300)}`)
   } finally { await c?.contexto.close() }
-}
+})
+const negou = (c) => c.page.getByText('Nenhum passou da hora marcada.', { exact: true }).count()
 
 for (const largura of [1366, 390]) {
-  await caso('atalho mostra só os atrasados e o segundo toque volta a todos', largura, async (c) => {
+  caso('atalho mostra só os atrasados e o segundo toque volta a todos', largura, async (c) => {
     if (!c.toque) assert.equal(await c.atalho.getAttribute('title'), 'Mostrar só os atrasados')
     await pressionado(c.atalho, false)
     await c.tocar(c.atalho)
@@ -119,8 +121,8 @@ for (const largura of [1366, 390]) {
     await pressionado(c.atalho, false)
     assert.equal(c.listas.at(-1).status, undefined)
     assert.equal(c.listas.at(-1).sort, 'criadoem')
-  })()
-  await caso('trocar a Situação desliga o atalho e não sobra a ordem de urgência', largura, async (c) => {
+  })
+  caso('trocar a Situação desliga o atalho e não sobra a ordem de urgência', largura, async (c) => {
     await c.tocar(c.atalho)
     await soAtrasados(c)
     await c.escolher('Em preparo')
@@ -128,8 +130,8 @@ for (const largura of [1366, 390]) {
     await pressionado(c.atalho, false)
     assert.equal(c.listas.at(-1).status, 'preparando')
     assert.equal(c.listas.at(-1).sort, 'criadoem')
-  })()
-  await caso('escolher "Atrasados" no filtro liga o atalho e respeita a ordem', largura, async (c) => {
+  })
+  caso('escolher "Atrasados" no filtro liga o atalho e respeita a ordem', largura, async (c) => {
     await c.escolher('Atrasados')
     await soAtrasados(c)
     await pressionado(c.atalho, true)
@@ -138,8 +140,8 @@ for (const largura of [1366, 390]) {
     await temLinhas(c.page, PEDIDOS.length)
     await pressionado(c.atalho, false)
     assert.equal(c.listas.at(-1).sort, 'criadoem')
-  })()
-  await caso('o Excel pede a mesma situação', largura, async (c) => {
+  })
+  caso('o Excel pede a mesma situação', largura, async (c) => {
     await c.tocar(c.atalho)
     await soAtrasados(c)
     const antes = c.listas.length
@@ -148,18 +150,33 @@ for (const largura of [1366, 390]) {
     await c.tocar(excel)
     await ate(() => c.listas.slice(antes).some((l) => l.pageSize !== '20'), 'leitura da planilha')
     assert.equal(c.listas.slice(antes).find((l) => l.pageSize !== '20').status, 'atrasado')
-  })()
+  })
   for (const [por, entrar] of [['pelo atalho', (c) => c.tocar(c.faixa.getByRole('button', { name: '2 atrasados', exact: true }).filter({ visible: true }))], ['pelo filtro', (c) => c.escolher('Atrasados')]]) {
-    await caso(`mais um passou da hora com a tela aberta; ${por}, botão e lista dizem o mesmo número`, largura, async (c) => {
+    caso(`mais um passou da hora com a tela aberta; ${por}, botão e lista dizem o mesmo número`, largura, async (c) => {
       c.servidor.atrasados = ATRASADOS
       const antes = c.listas.length
       await entrar(c)
       await soAtrasados(c)
       await pressionado(c.atalho, true)
       assert.equal(c.listas.length, antes + 1, 'a lista é lida uma vez só')
-    }, { atrasados: 2 })()
+    }, { atrasados: 2 })
   }
-  await caso('a ordem escolhida à mão fica ao entrar e ao sair; a de urgência só existe nos atrasados', largura, async (c) => {
+  for (const [oQue, trocar, pede] of [
+    ['a ordem', (c) => c.escolher('Cliente (A a Z)', 'Ordem'), { sort: 'cliente' }],
+    ['a página', (c) => c.tocar(c.page.getByRole('button', { name: 'Próxima', exact: true })), { page: '2' }],
+  ]) {
+    caso(`mais um passou da hora com os atrasados na tela: trocar ${oQue} também relê o número do botão`, largura, async (c) => {
+      await c.escolher('Atrasados')
+      await temLinhas(c.page, ATRASADOS)
+      c.servidor.atrasados = ATRASADOS
+      const antes = c.listas.length
+      await trocar(c)
+      await c.atalho.waitFor()
+      assert.equal(c.listas.length, antes + 1, 'a lista é lida uma vez só')
+      for (const [campo, valor] of Object.entries(pede)) assert.equal(c.listas.at(-1)[campo], valor, `a lista pede ${campo}`)
+    }, { atrasados: 2, total: 40 })
+  }
+  caso('a ordem escolhida à mão fica ao entrar e ao sair; a de urgência só existe nos atrasados', largura, async (c) => {
     await c.escolher('Cliente (A a Z)', 'Ordem')
     await c.escolher('Atrasados')
     await soAtrasados(c)
@@ -177,8 +194,8 @@ for (const largura of [1366, 390]) {
     await c.tocar(c.page.getByRole('combobox', { name: 'Ordem' }))
     await c.page.getByRole('option', { name: 'Mais recentes', exact: true }).waitFor()
     assert.equal(await c.page.getByRole('option', { name: 'Mais atrasados primeiro' }).count(), 0)
-  })()
-  await caso('outro número da faixa também sai dos atrasados e da ordem de urgência', largura, async (c) => {
+  })
+  caso('outro número da faixa também sai dos atrasados e da ordem de urgência', largura, async (c) => {
     await c.tocar(c.atalho)
     await soAtrasados(c)
     if (c.toque) await c.tocar(c.faixa.getByText('Ver tudo'))
@@ -186,21 +203,31 @@ for (const largura of [1366, 390]) {
     await temLinhas(c.page, 1)
     assert.equal(c.listas.at(-1).status, 'aguardando_pagamento')
     assert.equal(c.listas.at(-1).sort, 'criadoem')
-  })()
-  await caso('com a lista a caminho, ou numa API que não conhece "atrasado", não nega o número do botão', largura, async (c) => {
-    const negou = () => c.page.getByText('Nenhum passou da hora marcada.', { exact: true }).count()
+  })
+  caso('com a lista a caminho, ou numa API que não conhece "atrasado", não nega o número do botão', largura, async (c) => {
     await c.escolher('Cancelado')
     await c.page.getByText('Nenhum pedido com estes filtros', { exact: true }).waitFor()
     let soltar
     c.servidor.espera = new Promise((r) => { soltar = r })
     await c.tocar(c.atalho)
     await pressionado(c.atalho, true)
-    assert.equal(await negou(), 0, 'lista a caminho')
+    assert.equal(await negou(c), 0, 'lista a caminho')
     soltar()
     await ate(async () => (await contagem(c.faixa)) === `0 de ${PEDIDOS.length} pedidos`, 'lista vazia lida')
-    assert.equal(await negou(), 0, 'API que não conhece o recorte')
-  }, { conhece: false })()
-  await caso('sem nenhum atrasado, diz "Nenhum pedido atrasado"; com outro filtro, a frase de sempre', largura, async (c) => {
+    assert.equal(await negou(c), 0, 'API que não conhece o recorte')
+  }, { conhece: false })
+  caso('o número já diz zero, mas só a lista lida autoriza a dizer que não há atrasado', largura, async (c) => {
+    await c.escolher('Cancelado')
+    await c.page.getByText('Nenhum pedido com estes filtros', { exact: true }).waitFor()
+    let soltar
+    c.servidor.espera = new Promise((r) => { soltar = r })
+    await c.escolher('Atrasados')
+    await ate(() => c.listas.at(-1).status === 'atrasado', 'lista pedida')
+    assert.equal(await negou(c), 0, 'lista a caminho')
+    soltar()
+    await ate(async () => (await negou(c)) === 1, 'lista vazia lida')
+  }, { atrasados: 0 })
+  caso('sem nenhum atrasado, diz "Nenhum pedido atrasado"; com outro filtro, a frase de sempre', largura, async (c) => {
     await c.escolher('Atrasados')
     await c.page.getByText('Nenhum pedido atrasado', { exact: true }).waitFor()
     await c.page.getByText('Nenhum passou da hora marcada.', { exact: true }).waitFor()
@@ -208,9 +235,10 @@ for (const largura of [1366, 390]) {
     await c.page.getByText('Nenhum pedido com estes filtros', { exact: true }).waitFor()
     await c.tocar(c.page.getByRole('button', { name: 'Limpar filtros' }))
     await temLinhas(c.page, PEDIDOS.length)
-  }, { atrasados: 0 })()
+  }, { atrasados: 0 })
 }
 
+await Promise.all(Array.from({ length: 3 }, async () => { for (let um = casos.shift(); um; um = casos.shift()) await um() }))
 if (erros.length) { falhas.push('pageerror'); console.log('FALHA pageerror ' + [...new Set(erros)].join(' | ').slice(0, 300)) }
 await browser.close()
 console.log(falhas.length ? `\n${falhas.length} falha(s)` : '\nok    4175 pedidos: só os atrasados')

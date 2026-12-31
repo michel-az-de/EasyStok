@@ -70,12 +70,12 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const definir = (valores) => guardar({ ...memoria, ...valores })
   const filtrar = (valores) => definir({ ...valores, pagina: 1, posicao: 0 })
   const vendoAtrasados = situacao === SITUACAO_ATRASADOS.valor
-  // #4175: a ordem de urgência só existe nos atrasados; sair deles não a deixa para trás. O pedido se atrasa sozinho,
-  // com a hora: ao entrar, o número do botão é relido junto com a lista, e os dois dizem o mesmo.
+  // #4175: o pedido se atrasa sozinho, com a hora: nos atrasados, quem relê a lista relê o número do botão, e os dois dizem o mesmo.
+  const irPara = (valores, atrasados = vendoAtrasados) => { definir({ pagina: 1, posicao: 0, ...valores }); if (atrasados) consulta.recarregar() }
+  // A ordem de urgência só existe nos atrasados; sair deles não a deixa para trás.
   const escolherSituacao = (valor, comOrdem = ordem) => {
     const atrasados = valor === SITUACAO_ATRASADOS.valor
-    filtrar({ situacao: valor, ordem: comOrdem === 'urgencia' && !atrasados ? INICIAL.ordem : comOrdem })
-    if (atrasados) consulta.recarregar()
+    irPara({ situacao: valor, ordem: comOrdem === 'urgencia' && !atrasados ? INICIAL.ordem : comOrdem }, atrasados)
   }
   const consulta = useListaPedidos({ busca, pagina, situacao, periodo, ordem, entrega }, contexto)
   // #3294: os indicadores do recorte (sem situação nem página) recarregam junto com a lista.
@@ -177,7 +177,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         <Combobox rotulo="Feito em" valor={periodo} opcoes={PERIODOS_PEDIDO} aoMudar={(valor) => filtrar({ periodo: valor })} />
         <Combobox rotulo="Entrega" valor={entrega} opcoes={ENTREGAS_PEDIDO} aoMudar={(valor) => filtrar({ entrega: valor })} />
         <Combobox rotulo="Situação" valor={situacao} opcoes={SITUACOES} aoMudar={escolherSituacao} />
-        <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO.filter((o) => o.valor !== 'urgencia' || vendoAtrasados)} aoMudar={(valor) => filtrar({ ordem: valor })} />
+        <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO.filter((o) => o.valor !== 'urgencia' || vendoAtrasados)} aoMudar={(valor) => irPara({ ordem: valor })} />
       </BarraDeFiltros>
       <FaixaDePedidos {...resumo} recorte={rotuloDoRecorte({ periodo, entrega, busca })} periodo={periodo} situacao={situacao}
         aoFiltrar={escolherSituacao} aoTentar={consulta.recarregar} listaFalhou={Boolean(consulta.erro)} naLista={naLista}
@@ -228,9 +228,9 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
       <footer className={base.rodape}>
         <span role="status">{consulta.carregando ? 'Atualizando…' : consulta.carregado && consulta.total > 0 ? `${consulta.total} ${consulta.total === 1 ? 'pedido' : 'pedidos'}` : ''}</span>
         {paginas > 1 && <div className={base.acoes}>
-          <Botao disabled={pagina <= 1 || consulta.carregando} onClick={() => definir({ pagina: pagina - 1, posicao: 0 })}>Anterior</Botao>
+          <Botao disabled={pagina <= 1 || consulta.carregando} onClick={() => irPara({ pagina: pagina - 1 })}>Anterior</Botao>
           <span>Página {pagina} de {paginas}</span>
-          <Botao disabled={pagina >= paginas || consulta.carregando} onClick={() => definir({ pagina: pagina + 1, posicao: 0 })}>Próxima</Botao>
+          <Botao disabled={pagina >= paginas || consulta.carregando} onClick={() => irPara({ pagina: pagina + 1 })}>Próxima</Botao>
         </div>}
       </footer>
     </div>
