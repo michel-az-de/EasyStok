@@ -161,13 +161,21 @@ for (const largura of [1366, 390]) {
       assert.equal(c.listas.length, antes + 1, 'a lista é lida uma vez só')
     }, { atrasados: 2 })
   }
-  for (const [oQue, trocar, pede] of [
+  const proxima = (c) => c.tocar(c.page.getByRole('button', { name: 'Próxima', exact: true }))
+  for (const [oQue, trocar, pede, chegar] of [
     ['a ordem', (c) => c.escolher('Cliente (A a Z)', 'Ordem'), { sort: 'cliente' }],
-    ['a página', (c) => c.tocar(c.page.getByRole('button', { name: 'Próxima', exact: true })), { page: '2' }],
+    ['a página', proxima, { page: '2' }],
+    ['a página de volta', (c) => c.tocar(c.page.getByRole('button', { name: 'Anterior', exact: true })), { page: '1' }, proxima],
+    ['só a página, ao confirmar a data já escolhida,', (c) => c.escolher('Qualquer data', 'Feito em'), { page: '1' }, proxima],
   ]) {
     caso(`mais um passou da hora com os atrasados na tela: trocar ${oQue} também relê o número do botão`, largura, async (c) => {
       await c.escolher('Atrasados')
       await temLinhas(c.page, ATRASADOS)
+      if (chegar) {
+        await chegar(c)
+        await c.page.getByText(/^Página 2/).waitFor()
+        await temLinhas(c.page, ATRASADOS)
+      }
       c.servidor.atrasados = ATRASADOS
       const antes = c.listas.length
       await trocar(c)
@@ -232,7 +240,9 @@ for (const largura of [1366, 390]) {
     await c.page.getByText('Nenhum pedido atrasado', { exact: true }).waitFor()
     await c.page.getByText('Nenhum passou da hora marcada.', { exact: true }).waitFor()
     await c.page.getByRole('searchbox', { name: 'Buscar pedido' }).fill('zzz')
+    await ate(async () => c.listas.at(-1).search === 'zzz' && (await contagem(c.faixa).catch(() => '')) === `0 de ${PEDIDOS.length} pedidos`, 'busca vazia lida')
     await c.page.getByText('Nenhum pedido com estes filtros', { exact: true }).waitFor()
+    assert.equal(await negou(c), 0, 'com busca, a frase não fala do prazo')
     await c.tocar(c.page.getByRole('button', { name: 'Limpar filtros' }))
     await temLinhas(c.page, PEDIDOS.length)
   }, { atrasados: 0 })
