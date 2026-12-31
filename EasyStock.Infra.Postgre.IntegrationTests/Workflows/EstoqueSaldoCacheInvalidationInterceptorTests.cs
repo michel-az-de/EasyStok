@@ -1,6 +1,10 @@
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Application.UseCases.Common;
+using EasyStock.Application.UseCases.GerenciarVariacaoProduto;
 using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
@@ -85,7 +89,7 @@ public class EstoqueSaldoCacheInvalidationInterceptorTests(PostgreSqlDatabaseFix
     [SkippableFact]
     public async Task Salvar_outra_entidade_nao_invalida_o_cache_de_saldo()
     {
-        // Negativo por tipo (com o filtro amplo): a Capture filtra Entries<ItemEstoque>(),
+        // Negativo por tipo (com o filtro amplo): a Capture so olha lote e variacao,
         // entao salvar um Produto no mesmo DbContext nao dispara invalidacao de saldo.
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         await fixture.ResetDatabaseAsync();
@@ -101,9 +105,83 @@ public class EstoqueSaldoCacheInvalidationInterceptorTests(PostgreSqlDatabaseFix
             var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
             db.SetMobileTenantContext(empresaId);
             var produto = await db.Set<Produto>().SingleAsync(p => p.Id == produtoId);
-            produto.Nome = "Nome novo"; // muta Produto, nao ItemEstoque
+            produto.Nome = "Nome novo"; // muta Produto, nao lote nem variacao
             await db.SaveChangesAsync();
         }
+
+        cache.RemovedKeys.Should().BeEmpty();
+    }
+
+    /// <summary>#4146: o detalhe lista as variações, então gravar uma também o derruba, seja quem for que grava.</summary>
+    [SkippableTheory]
+    [InlineData("porção do prato")]
+    [InlineData("criar")]
+    [InlineData("alterar")]
+    [InlineData("excluir")]
+    [InlineData("restaurar")]
+    public async Task Gravar_variacao_derruba_o_detalhe_do_produto(string operacao)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var (empresaId, produtoId, meiaId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(empresaId, produtoId, quantidade: 56);
+        await using (var semente = fixture.CreateDbContext())
+        {
+            semente.ProdutosVariacao.Add(new ProdutoVariacao
+            {
+                Id = meiaId, EmpresaId = empresaId, ProdutoId = produtoId, Nome = "Meia", Ativa = operacao != "restaurar",
+                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow,
+            });
+            await semente.SaveChangesAsync();
+        }
+        var cache = new SpyCacheService();
+        await using var provider = BuildProductionProvider(cache);
+        await using var scope = provider.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        sp.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(empresaId);
+        var avulso = ActivatorUtilities.CreateInstance<GerenciarVariacaoProdutoUseCase>(sp);
+
+        await (operacao switch
+        {
+            "criar" => avulso.CriarAsync(new(empresaId, produtoId, "Inteira", null, null, null, null, null, null, null)),
+            "alterar" => avulso.AtualizarAsync(new(empresaId, produtoId, meiaId, "Meia porção", null, null, null, null, null, null, null)),
+            "excluir" => avulso.RemoverAsync(empresaId, produtoId, meiaId),
+            "restaurar" => avulso.RestaurarVariacaoAsync(empresaId, produtoId, meiaId),
+            _ => SalvarPratoComPorcaoNovaAsync(),
+        });
+
+        cache.RemovedKeys.Should().Contain(CacheKeys.Produto(empresaId, produtoId));
+
+        async Task SalvarPratoComPorcaoNovaAsync()
+        {
+            var prato = CardapioItem.CriarAvulso(Guid.NewGuid(), "Lasanha", 30m);
+            prato.VincularProduto(produtoId);
+            prato.AdicionarVariacao(CardapioItemVariacao.Criar(prato.Id, "Inteira", 30m));
+            await ActivatorUtilities.CreateInstance<VincularPorcoesAoEstoqueUseCase>(sp).ExecuteAsync(empresaId, prato);
+            await sp.GetRequiredService<IUnitOfWork>().CommitAsync();
+        }
+    }
+
+    /// <summary>#4146: só cai depois de gravar. Caindo antes, uma leitura no meio guardaria de novo a lista velha.</summary>
+    [SkippableFact]
+    public async Task Variacao_que_o_banco_recusa_nao_derruba_o_detalhe()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var (empresaId, produtoId) = (Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(empresaId, produtoId, quantidade: 56);
+        var cache = new SpyCacheService();
+        await using var provider = BuildProductionProvider(cache);
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        db.SetMobileTenantContext(empresaId);
+        db.ProdutosVariacao.Add(new ProdutoVariacao
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produtoId, Nome = new string('x', 121),
+            CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow,
+        });
+
+        await db.Awaiting(d => d.SaveChangesAsync()).Should().ThrowAsync<DbUpdateException>();
 
         cache.RemovedKeys.Should().BeEmpty();
     }

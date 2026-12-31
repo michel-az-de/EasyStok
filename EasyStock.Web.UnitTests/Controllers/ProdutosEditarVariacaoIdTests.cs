@@ -39,7 +39,7 @@ public class ProdutosEditarVariacaoIdTests
         vm.VariacoesRich.Should().ContainSingle().Which.Id.Should().Be(_variacaoId);
     }
 
-    /// <summary>#4146: sem o Id na ida e na volta, salvar o produto apagava a variação ligada à característica.</summary>
+    /// <summary>#4146: sem o Id na ida e na volta, salvar o produto apagava o vínculo da característica com a variação.</summary>
     [Fact]
     public async Task Salvar_a_edicao_devolve_a_variacao_da_caracteristica()
     {
