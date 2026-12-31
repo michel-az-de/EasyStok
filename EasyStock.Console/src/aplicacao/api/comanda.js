@@ -13,7 +13,9 @@ import { pedeConfirmacaoDoSaldo, saldoApi, ultimoPagamentoApi } from '../../domi
 import { apresentacaoDoNome, nomeDaConversa } from '../../dominio/nomeDoContato'
 import { motivoDoPedidoNaoCriado, pedidoEncerrado } from '../../dominio/pedido'
 import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido, rotuloDoMetodo } from '../../dominio/pedidosCadastro'
+import { fraseDoSaldoQueMudou } from '../../dominio/saldoMudou'
 import { esquecerOsQueEntraram, guardarRecado, pagamentoNoAr, proximoRecado, registrarPagamentoDaConversa, segurarConversa } from '../pagamentoDaConversa'
+import { saldoMudou } from '../pagamentoDoPedido'
 import { SO_NO_EASYSTOK, textoNaoLigado } from './naoLigadas'
 import { ROTULOS } from '../../dominio/rotulos'
 
@@ -309,12 +311,30 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     return { ok: true, aviso, aoVer }
   }
 
+  // #4169: nada foi gravado, porque o que falta receber mudou desde que o formulário abriu. A tela relê e diz o que houve, e
+  // `comoEstava` volta com o pedido de agora: o próximo toque é de quem já sabe. Pedido quitado leva o formulário embora, às vezes
+  // antes desta resposta: a frase vai para a janela, e não vira recado, porque não sobra outro pagamento para esperar por ele. Sem
+  // leitura deste pedido, fica a frase da API.
+  const contarQueMudou = async ({ id, pedidoId, dequem, erro, comoEstava, formaTrocada, aReceber, visto }) => {
+    const lido = await recarregar(id).catch(() => null)
+    const atual = lido?.pedidoId === pedidoId ? lido : null
+    const dito = (atual && fraseDoSaldoQueMudou(comoEstava, atual, { linkCancelado: formaTrocada })) ?? erro
+    avisar(dequem + dito)
+    if (atual && saldoApi(atual) === 0) {
+      visto?.()
+      return { aviso: dequem + dito, falta: 0, semRecado: true }
+    }
+    const agora = atual ?? (aReceber > 0 && { ...comoEstava, aReceberApi: aReceber })
+    return { erro: dito, ...(agora && { comoEstava: agora }) }
+  }
+
   // #1474: com o link do Mercado Pago pendente o EasyStok recusa a baixa à mão (pedido ainda
   // pré-operacional). Primeiro a forma vira "na entrega" (cancela o link, o pedido entra na
   // fila), depois o recebido é registrado. A tela já avisou a dona antes de confirmar.
   // #1586: a recusa volta como `{ erro }`; o formulário só fecha no sucesso, com valor e método.
   // #4136: `naFrente` diz, quando o resultado chega, se o formulário que enviou continua na frente da pessoa.
-  const receber = (id, valor, metodo, naFrente = () => true) => {
+  // #4169: `comoEstava` é o pedido que a pessoa via quando ele abriu; se a conversa passou a outro, vale o da tela.
+  const receber = (id, valor, metodo, naFrente = () => true, comoEstava = null) => {
     const pedidoId = pedidoCriado(id)
     if (!pedidoId) return soNoEasyStok('Receber pagamento')(id)
     const recusado = recusaPorStatusDesconhecido(id)
@@ -336,9 +356,12 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     if (recado) return Promise.resolve({ erro: `Este ainda não foi registrado. ${recado}` })
     const dequem = `${nomeDe(id)}, ${moeda(valor)} (${rotuloDoMetodo(metodo)}). `
     const recusar = (erro) => { avisar(dequem + erro); return { erro } }
-    return umaPorConversa(id, 'receber', () => segurarConversa(id, registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo })
+    return umaPorConversa(id, 'receber', () => segurarConversa(id, registrarPagamentoDaConversa({
+      pedidoId, pedido, valor, metodo, comoEstava: comoEstava?.pedidoId === pedidoId ? comoEstava : pedido,
+    })
       .then((resultado) => {
         if (resultado.ok) return contarQueEntrou({ id, pedidoId, valor, metodo, naFrente, ...resultado })
+        if (saldoMudou(resultado.codigo)) return contarQueMudou({ id, pedidoId, dequem, ...resultado })
         const { erro: naoRegistrado, semConfirmacao: semRede, linkCancelado } = resultado
         if (!linkCancelado) {
           const recusa = recusar(naoRegistrado)
@@ -353,7 +376,7 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       })
       .then((resultado) => {
         const texto = resultado.erro ? dequem + resultado.erro : resultado.aviso
-        if (texto && !naFrente()) guardarRecado(id, { texto, visto: resultado.aoVer })
+        if (texto && !resultado.semRecado && !naFrente()) guardarRecado(id, { texto, visto: resultado.aoVer })
         return resultado
       })))
   }

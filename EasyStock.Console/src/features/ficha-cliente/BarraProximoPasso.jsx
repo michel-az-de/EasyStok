@@ -491,10 +491,10 @@ export function BarraProximoPasso({
 
   // "Marcar pago": o formulário (`BaixaAMao`) fica aberto até a resposta e mostra a recusa,
   // com o valor e o método que ela digitou. Ele mesmo trava o segundo toque.
-  const confirmarBaixa = async (valor, metodo, naFrente) => {
+  const confirmarBaixa = async (...pagamento) => {
     setMarcoEmVoo(marco)
     try {
-      const resultado = await aoConfirmarPagamento(valor, metodo, naFrente)
+      const resultado = await aoConfirmarPagamento(...pagamento)
       if (!resultado?.erro) setAbrindoBaixa(false)
       return resultado
     } finally { setMarcoEmVoo(null) }
