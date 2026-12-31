@@ -45,7 +45,6 @@ public sealed class GerenciarVariacaoProdutoUseCase(
     IItemEstoqueRepository itemEstoqueRepository,
     ICardapioItemRepository cardapioItemRepository,
     IUnitOfWork unitOfWork,
-    IProdutoCacheInvalidator produtoCacheInvalidator,
     ILogger<GerenciarVariacaoProdutoUseCase> logger)
 {
     public async Task<VariacaoProdutoResult> CriarAsync(CriarVariacaoProdutoCommand command)
@@ -53,7 +52,8 @@ public sealed class GerenciarVariacaoProdutoUseCase(
         logger.LogInformation("Criando variacao do produto {ProdutoId}. EmpresaId: {EmpresaId}.", command.ProdutoId, command.EmpresaId);
 
         var produto = await ValidarProdutoAtivoAsync(command.EmpresaId, command.ProdutoId);
-        await ValidarSkuAsync(command.EmpresaId, command.Sku, null);
+        if (command.Ativa) // inativa não prende o SKU (#4143); ao restaurar, ele é conferido
+            await ValidarSkuAsync(command.EmpresaId, command.Sku, null);
         ValidarCodigoBarras(command.CodigoBarras);
 
         var agora = DateTime.UtcNow;
@@ -77,7 +77,6 @@ public sealed class GerenciarVariacaoProdutoUseCase(
 
         await produtoVariacaoRepository.InsertAsync(variacao);
         await unitOfWork.CommitAsync();
-        await produtoCacheInvalidator.InvalidarSaldoAsync(command.EmpresaId, [command.ProdutoId]);
 
         logger.LogInformation("Variacao {VariacaoId} criada para produto {ProdutoId}.", variacao.Id, command.ProdutoId);
 
@@ -96,7 +95,8 @@ public sealed class GerenciarVariacaoProdutoUseCase(
         if (variacao.Ativa && !command.Ativa)
             await EnsurePodeInativarAsync(command.EmpresaId, command.ProdutoId, variacao);
 
-        await ValidarSkuAsync(command.EmpresaId, command.Sku, command.VariacaoId);
+        if (command.Ativa)
+            await ValidarSkuAsync(command.EmpresaId, command.Sku, command.VariacaoId);
         ValidarCodigoBarras(command.CodigoBarras);
 
         variacao.Nome = command.Nome.Trim();
@@ -112,7 +112,6 @@ public sealed class GerenciarVariacaoProdutoUseCase(
 
         await produtoVariacaoRepository.UpdateAsync(variacao);
         await unitOfWork.CommitAsync();
-        await produtoCacheInvalidator.InvalidarSaldoAsync(command.EmpresaId, [command.ProdutoId]);
 
         logger.LogInformation("Variacao {VariacaoId} atualizada com sucesso.", command.VariacaoId);
 
@@ -133,7 +132,6 @@ public sealed class GerenciarVariacaoProdutoUseCase(
         InativacaoDeVariacao.Inativar(variacao, DateTime.UtcNow);
         await produtoVariacaoRepository.UpdateAsync(variacao);
         await unitOfWork.CommitAsync();
-        await produtoCacheInvalidator.InvalidarSaldoAsync(empresaId, [produtoId]);
 
         logger.LogInformation("Variacao {VariacaoId} inativada com sucesso.", variacaoId);
     }
@@ -152,7 +150,6 @@ public sealed class GerenciarVariacaoProdutoUseCase(
         variacao.AlteradoEm = DateTime.UtcNow;
         await produtoVariacaoRepository.UpdateAsync(variacao);
         await unitOfWork.CommitAsync();
-        await produtoCacheInvalidator.InvalidarSaldoAsync(empresaId, [produtoId]);
 
         logger.LogInformation("Variacao {VariacaoId} restaurada com sucesso.", variacaoId);
     }

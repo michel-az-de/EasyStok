@@ -31,7 +31,8 @@ quando alguém junta os dois à mão.
 5. **Uma PR, uma funcionalidade.** A partir daqui a PR de uma funcionalidade pode levar endpoint e
    tela juntos. As specs backend já escritas continuam valendo como estão.
 6. **CI separada.** `.github/workflows/console.yml` roda `npm run qualidade` (lint, fronteira de
-   camadas e build) só quando `EasyStock.Console/**` muda. O gate .NET não muda.
+   camadas e build) só quando `EasyStock.Console/**` muda. O gate .NET não muda. Desde a #4156 as etapas rodam em jobs
+   paralelos, com as provas em partes, e o job `qualidade` é o resultado único que libera o merge.
 
 ## Alternativas descartadas
 

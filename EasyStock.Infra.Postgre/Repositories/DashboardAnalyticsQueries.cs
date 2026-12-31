@@ -13,7 +13,7 @@ using System.Text.Json.Serialization;
 namespace EasyStock.Infra.Postgre.Repositories;
 
 /// <summary>Consultas de analytics para dashboard e movimentações.</summary>
-internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, IDistributedCache? cache = null)
+internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, IDistributedCache? cache = null, TimeProvider? relogio = null)
 {
     private Expression<Func<MovimentacaoEstoque, bool>> NaoEstornadaNemDeVendaCancelada =>
         MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext);
@@ -48,13 +48,15 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
     private static readonly TimeSpan DashboardTtl = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan MovimentacaoTtl = TimeSpan.FromMinutes(5);
 
+    private DateTime Agora => (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+
     public async Task<DashboardResumo> GetDashboardResumoAsync(Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
     {
         var cacheKey = $"analytics:dashboard:v3:{empresaId}:{periodoDias}:{lojaId}";
         var cached = await GetCachedAsync<DashboardResumo>(cacheKey);
         if (cached is not null) return cached;
 
-        var ate = DateTime.UtcNow;
+        var ate = Agora;
         var de = ate.AddDays(-periodoDias);
 
         // Estoque
@@ -87,7 +89,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         // realce vermelho da coluna Validade, pra contagem do card bater com a lista.
         // BUG-010 (#459): "vencendo" nao inclui lotes JA vencidos (Status==Vencido).
         // qty>0: so lotes acionaveis (com saldo), igual ao predicado do filtro.
-        var cutoffValidade = DateTime.UtcNow.AddDays(OperacionalDefaults.DiasVencimentoProximo);
+        var cutoffValidade = ate.AddDays(OperacionalDefaults.DiasVencimentoProximo);
         var validadeQuery = dbContext.ItensEstoque.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(i => i.EmpresaId == empresaId && i.Status != StatusItemEstoque.Vencido
                 && i.ValidadeEm != null && (DateTime?)i.ValidadeEm <= cutoffValidade
@@ -95,7 +97,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var alertasValidade = await validadeQuery.CountAsync();
 
         // Alertas de itens parados (30 dias sem movimento)
-        var cutoffParado = DateTime.UtcNow.AddDays(-30);
+        var cutoffParado = ate.AddDays(-30);
         var paradosQuery = dbContext.ItensEstoque.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(i => i.EmpresaId == empresaId &&
                         (decimal)i.QuantidadeAtual > 0 &&
@@ -111,7 +113,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var alertasVencidos = await vencidosQuery.CountAsync();
 
         // #3792: dias civis de Brasilia, hoje incluido, como no resumo do dia.
-        var (faturadoDe, faturadoAte) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias);
+        var (faturadoDe, faturadoAte) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias, ate);
         var receitaEstimada = (await dbContext.FaturamentoAsync(empresaId, faturadoDe, faturadoAte, lojaId)).Total();
 
         // Unidades vendidas no período — filtra Natureza=Venda para excluir Perda,
@@ -276,7 +278,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
     public async Task<IReadOnlyList<PedidoPendenteResumo>> GetPedidosPendentesAsync(
         Guid empresaId, int periodoDias = 30, Guid? lojaId = null, int pageSize = 50)
     {
-        var de = DateTime.UtcNow.AddDays(-periodoDias);
+        var de = Agora.AddDays(-periodoDias);
         // #2813: o entregue quitado pelo histórico não deve nada (marca, sem pagamento). O filtro vai no SQL, antes do
         // Take(200): Pedido.QuitadoHistorico (calculada) não traduz e o importado não pode ocupar as vagas dos pendentes.
         var query = dbContext.Pedidos.AsNoTracking()
@@ -317,7 +319,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
     public async Task<int> GetEntreguesSemVendaCountAsync(Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
     {
-        var de = DateTime.UtcNow.AddDays(-periodoDias);
+        var de = Agora.AddDays(-periodoDias);
         // #2813: o entregue do histórico nunca tem venda, por desenho: não é um entregue sem venda.
         var query = dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId && p.Status == "entregue" && p.VendaId == null
@@ -327,7 +329,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
     public async Task<int> GetLotesFinalizadosCountAsync(Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
     {
-        var de = DateTime.UtcNow.AddDays(-periodoDias);
+        var de = Agora.AddDays(-periodoDias);
         var query = dbContext.Lotes.AsNoTracking()
             .Where(l => l.EmpresaId == empresaId && l.Status == "finalizado" && l.DataProducao >= de);
         if (lojaId.HasValue)
@@ -337,7 +339,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
     public async Task<int> GetClientesAtivosCountAsync(Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
     {
-        var de = DateTime.UtcNow.AddDays(-periodoDias);
+        var de = Agora.AddDays(-periodoDias);
         var query = dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.Status != "cancelado" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal && p.ClienteId != null);
         return await query.Select(p => p.ClienteId).Distinct().CountAsync();
@@ -506,7 +508,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var cached = await GetCachedAsync<List<ValidadeSemanaItem>>(cacheKey);
         if (cached is not null) return cached;
 
-        var now = DateTime.UtcNow;
+        var now = Agora;
+        var hoje = HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.DataOperacional(now));
         var limite = now.AddDays(28);
 
         var query = dbContext.ItensEstoque.AsNoTracking()
@@ -543,7 +546,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         foreach (var item in itens)
         {
-            var dias = (item.ValidadeEm - HorarioBrasil.HojeInstanteUtc()).TotalDays;
+            var dias = (item.ValidadeEm - hoje).TotalDays;
             var semana = Math.Min(4, Math.Max(1, (int)Math.Ceiling(dias / 7.0)));
             var b = buckets[semana];
             var nome = nomes.TryGetValue(item.ProdutoId, out var n) ? n : "Produto";
@@ -766,7 +769,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var cached = await GetCachedAsync<List<NovosClientesMes>>(cacheKey);
         if (cached is not null) return cached;
 
-        var ate = DateTime.UtcNow;
+        var ate = Agora;
         // Deriva o mes atual a partir do fuso de Brasilia. Antes usava ate.Year/Month
         // (UTC), o que jogava clientes criados em 31/mai 22h-23h59 BRT no bucket de junho.
         var ateBrt = HorarioBrasil.DataOperacional(ate);

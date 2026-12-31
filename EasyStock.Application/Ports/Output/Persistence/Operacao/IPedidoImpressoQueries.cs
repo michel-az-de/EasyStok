@@ -21,8 +21,8 @@ public interface IPedidoImpressoQueries
 /// <param name="TempoPreparoPadraoMinutos"><c>ConfiguracaoAtendimento.TempoPreparoPadraoMinutos</c> (padrão 60).</param>
 /// <param name="NumeroDoDia"><c>Pedido.NumeroDoDia</c> (S53); nulo antes de o pedido entrar na fila.</param>
 /// <param name="AReceber">
-/// Falta receber pela regra do domínio (<c>Pedido.AReceberPelosPagamentos</c>, #2813): o quitado do histórico é zero
-/// mesmo sem pagamento. Nulo: o impresso calcula pelos <c>Pagamentos</c>.
+/// Falta receber: <c>Pedido.AReceberPelosPagamentos</c> (#2813) menos a baixa da conta a receber do pedido (#3802). O
+/// quitado do histórico é zero mesmo sem pagamento. Cupom e devolução ainda não entram (#4202).
 /// </param>
 public sealed record PedidoImpressoLeitura(
     Guid Id,
@@ -39,8 +39,8 @@ public sealed record PedidoImpressoLeitura(
     PedidoImpressoEntregaLeitura? Entrega,
     int TempoPreparoPadraoMinutos,
     IReadOnlyList<PedidoImpressoItemLeitura> Itens,
+    decimal AReceber,
     int? NumeroDoDia = null,
-    decimal? AReceber = null,
     decimal Desconto = 0m);
 
 public sealed record PedidoImpressoJanelaLeitura(DateOnly Data, TimeOnly Inicio, TimeOnly Fim);

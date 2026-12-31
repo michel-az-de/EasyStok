@@ -12,7 +12,7 @@
 | CI de uma PR leva 36 min | 32 min são a etapa Test dos dois jobs. `PostgreSqlDatabaseFixture.ResetDatabaseAsync` faz `EnsureDeleted` e roda as 219 migrações; há 149 chamadas a ele em 53 arquivos. 111 classes com `IClassFixture` sobem um contêiner cada, e 88 classes da `PostgreSqlTestCollection` rodam em série (`PostgreSqlDatabaseFixture.cs:113-121`). A Api.IntegrationTests sobe mais um contêiner por classe (`ci.yml:122-127`) |
 | CodeQL de 18 min em toda PR e todo push | `codeql.yml:4-7` dispara em `pull_request` e `push` |
 | PR em rascunho e PR só de docs rodam o CI .NET inteiro | `ci.yml:3-8` sem `paths-ignore` nem filtro de rascunho; 45 execuções canceladas em 4 dias |
-| Deploy publica master sem CI verde | `vps-deploy.sh` não consulta o GitHub; compila na VPS (`vps-deploy.sh:101-106`) |
+| Deploy publica master sem CI verde | `vps-deploy.sh` não consulta o GitHub; compila na VPS (`vps-deploy.sh:101-106`). Resolvido na #4181 (S2.1) |
 | Imagens do CI não servem ao deploy | `build-images.yml` publica api, web e worker no GHCR (pacotes públicos, mesmo Dockerfile e mesmo `GIT_SHA` da VPS), mas a VPS compila de novo e o compose usa tags locais `:vps`. O `build-images` cancela o run anterior por ref (`build-images.yml:17-19`), então SHAs intermediários do master ficam sem imagem |
 | Nenhuma cópia do banco fora da VPS | O dump do deploy fica em `/home/felipe/backups`. `backup-rotulos.yml` (ADR-0012) é pulado todo dia porque `BACKUP_ENABLED` não existe (execuções de 18, 19 e 20/11 em `skipped`) |
 | Uma feature vira até 35 PRs | 497 PRs em 30 dias, 67% `fix`. Cada fatia repete issue, PR, CI, review, merge e limpeza |
@@ -54,13 +54,13 @@
 | Item | Conteúdo |
 |---|---|
 | Objetivo | O deploy só publica SHA com CI verde e troca o build na VPS por download da imagem. Meta medida do início do script ao smoke; o tempo do merge ao ar depende da E1 |
-| S2.0 Pré-requisito | Usa o job `ci-ok` da E1 (S1.6). `build-images.yml` passa a agrupar por SHA, sem cancelar runs do master |
-| S2.1 Portão de CI | Roda na máquina local, antes do ssh (`vps-deploy.sh:259-267`). Consulta `gh api repos/:owner/:repo/commits/<SHA_FULL>/check-runs` e exige `ci-ok` e os 3 `build-push (...)` com `success`. `in_progress` recusa, ou espera com `--aguardar` até um teto; `cancelled`, ausente ou `gh` sem login recusa. Nunca há fallback silencioso. Recusa sai com código 10 (o 9 já existe no `console-deploy.sh`). `--urgente --motivo "<texto>"` pula o portão e grava `modo=urgente` no histórico. Comando injetável (`GATE_CMD`) para o teste |
+| S2.0 Pré-requisito | `build-images.yml` passa a agrupar por SHA, sem cancelar runs do master. O portão lê o run inteiro do `ci.yml` e não depende do `ci-ok` (S1.6) |
+| S2.1 Portão de CI | Feito na #4181, em `scripts/deploy/portao-ci.sh`, que o `vps-deploy.sh` e o `console-deploy.sh` carregam. Roda na máquina local, antes do ssh. Lê os runs de push do master com `gh run list` e exige `ci`, `ci-docs`, `build-images`, `secret-scan` e `console` com `success`. Em andamento espera até `ESPERA_CI` (60 min; o `console` mais lento medido levou 51); vermelho, cancelado, ausente ou GitHub sem resposta recusa. Nunca há fallback silencioso. Recusa sai com código 10 (o 9 já existe no `console-deploy.sh`), ou 7 se o master andou na espera. `--urgente --motivo "<texto>"` pula o portão, pede para digitar o SHA e grava o modo `urgente` no histórico |
 | S2.2 Imagem do GHCR | `docker pull ghcr.io/michel-az-de/easystok-<svc>:<SHA_FULL>` antes do dump; confere o `GIT_SHA` da imagem; retag para `easystok-<svc>:vps-$SHA` e segue o fluxo atual (faxina e `vps-prev-<ts>` intactos). Sem imagem, recusa; build local só com `--urgente` |
 | S2.3 Smoke | Depois do healthy e do SHA conferido, uma lista fechada de rotas públicas responde 200; falha volta a imagem anterior e o smoke roda de novo na imagem anterior |
 | S2.4 Migração | A migração roda no startup da API (`RunMigrationsOnStartup`) e o rollback de imagem não a desfaz (`vps-deploy.sh:188`). O script lista as migrações novas entre o SHA no ar e o novo e grava `migracao=sim` no histórico. Migração nova precisa ser retrocompatível (expandir antes, contrair depois) |
-| S2.5 Commit só de docs | SHA sem check-run porque só mexeu em docs: o portão aceita o último ancestral com `ci-ok` verde se o diff até ele for só caminhos ignorados |
-| Fora | Deploy automático (P5). `console-deploy.sh` fica fora nesta entrega |
+| S2.5 Workflow com filtro de caminho | Feito na #4181. `ci`, `ci-docs` e `console` não rodam em todo commit: o portão aceita o run mais novo entre os commits em que o conteúdo que o workflow confere é idêntico ao do que sobe. Commit só de docs usa o `ci` do código que está embaixo, e o `console` só segura quando a pasta dele mudou |
+| Fora | Deploy automático (P5). O `console-deploy.sh` ficou fora da E2 e ganhou o mesmo portão na #4181 |
 | Aceite | 1. Teste do script com `gh` falso (verde, vermelho, pendente, ausente): vermelho sai 10 sem tocar contêiner. 2. Tempo do início ao smoke medido em 3 deploys e fixado como teto (estimativa: até 4 min, porque a API tem `start_period` de 120 s). 3. `--urgente` sem motivo sai 2. 4. Os testes atuais de `vps-deploy.test.sh` continuam passando |
 | Rollback | `vps-deploy.sh --rollback <sha> --motivo` já existe; reverter a PR volta ao build local |
 | Tier | Alto (workflows) |
