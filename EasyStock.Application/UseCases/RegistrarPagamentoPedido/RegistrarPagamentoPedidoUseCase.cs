@@ -141,8 +141,7 @@ public class RegistrarPagamentoPedidoUseCase(
             // deliberado de acidental. Overpay so passa com PermitirExcedente=true, enviado
             // SOMENTE pelo Detail.cshtml (onde o aviso de gorjeta/arredondamento ja existe).
             // C2-2: pagamento confirmado pelo provedor (iFood, Mercado Pago) ja ocorreu la; nao se descarta com 400.
-            var saldo = await saldos.ConsultarAsync(pedido, token);
-            var pendente = SaldoFinanceiroPedido.AReceber(pedido, saldo);
+            var pendente = SaldoFinanceiroPedido.AReceber(pedido, await saldos.ConsultarAsync(pedido, token));
             if (!cmd.ConfirmadoPeloProvedor) RecusarSeOSaldoMudou(cmd.AReceberVisto, pendente);
             if (cmd.Valor > pendente && !cmd.PermitirExcedente && !cmd.ConfirmadoPeloProvedor)
             {
