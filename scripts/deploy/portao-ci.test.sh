@@ -20,7 +20,8 @@ DUBLES="gh ssh scp npm curl timeout"
 dubles() {
   mkdir -p "$W/bin" "$W/casa/build"
   # gh: a consulta n de cada workflow le a mesa.n (ou a ultima que houver). FAKE_GH: fora = sem GitHub; soluco = a
-  # 1a consulta do secret-scan falha; pendurado = demora 3 s; sem-git = so o git fetch do portao falha.
+  # 1a consulta do secret-scan falha; pendurado = demora 3 s; sem-git = o 1o git fetch passa e o do portao falha;
+  # sem-git-nunca = nem o 1o; ctrl-c = Ctrl-C no git fetch: o git so recebe o sinal com --foreground.
   # FAKE_AVANCA=<sha>: o master anda na 1a consulta do CI.
   cat > "$W/bin/gh" <<'DUBLE'
 #!/usr/bin/env bash
@@ -38,7 +39,12 @@ DUBLE
   # timeout: com o gh pendurado, o prazo do portao vira 1 s.
   cat > "$W/bin/timeout" <<'DUBLE'
 #!/usr/bin/env bash
-case "${FAKE_GH:-} $2" in "pendurado gh") set -- 1 "${@:2}" ;; "sem-git git") exit 124 ;; esac
+case "${FAKE_GH:-} $*" in
+  "pendurado "*" gh "*) set -- 1 "${@:2}" ;;
+  "sem-git "*" git "*) [ ! -f "$W/n.git" ] || exit 124; touch "$W/n.git" ;;
+  "sem-git-nunca "*" git "*) exit 124 ;;
+  "ctrl-c "*" git "*) kill -INT "$PPID"; [ "$1" != --foreground ] || kill -INT $$ ;;
+esac
 exec "$TIMEOUT_REAL" "$@"
 DUBLE
   # ssh: o do console roda o comando aqui, com HOME de mentira; o do vps so guarda as variaveis, porque o script
@@ -56,6 +62,7 @@ DUBLE
 #!/usr/bin/env bash
 echo scp >> "$W/chamadas"
 [ -z "${FAKE_SCP_FALHA:-}" ] || exit 1
+[ -z "${FAKE_SCP_SINAL:-}" ] || kill -"$FAKE_SCP_SINAL" "$PPID"
 while [[ "$1" == -* ]]; do shift; done
 cp -r "${@:1:$#-1}" "${!##*:}"
 DUBLE
@@ -127,8 +134,8 @@ roda() {
   while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
   rm -rf "$W"/n.* "$W"/{chamadas,publicado,destino} "$W/casa/build/deploy-history.log"
   mkdir "$W/destino"; echo velho > "$W/destino/index.html"
-  out="$(cd "$W/c/$PASTA" && env W="$W" PATH="$W/bin:$PATH" TIMEOUT_REAL="$TIMEOUT_REAL" "${FORA[@]}" DESTINO="$W/destino" \
-    ESPERA_CI_PASSO=0 "${envs[@]}" bash "$W/c/scripts/deploy/$S-deploy.sh" "$@" </dev/null 2>&1)" && rc=0 || rc=$?
+  out="$(cd "$W/c/$PASTA" && env --default-signal=INT W="$W" PATH="$W/bin:$PATH" TIMEOUT_REAL="$TIMEOUT_REAL" "${FORA[@]}" DESTINO="$W/destino" \
+    ESPERA_CI_PASSO=0 "${envs[@]}" bash "${CAMINHO:-$W/c/scripts/deploy}/${COPIA:-$S-deploy.sh}" "$@" </dev/null 2>&1)" && rc=0 || rc=$?
   ! grep -q easystok-console-sha "$W/destino/index.html" || touch "$W/publicado"
   echo "rc=$rc"; echo "$out"
   echo "chamou=$(sort -u "$W/chamadas" 2>/dev/null | xargs)"
@@ -161,6 +168,8 @@ espera() {
   [ "$S" != vps ] || confere "vps: andamento: a espera vai para o historico" "ESPERA_S=[1-9]" "$r"
   rodadas "$(mesa ci@C=andamento)"; r="$(roda ESPERA_CI=1 --)"
   barra "andamento alem do prazo" 10; confere "$S: andamento alem do prazo: explica" "prazo de 1s esgotado" "$r"
+  rodadas "$(mesa ci@C=andamento)" "$(mesa)"; r="$(PASTA=scripts/deploy CAMINHO=. roda ESPERA_CI=1s --)"; barra "prazo que nao e numero" 2
+  confere "$S: prazo que nao e numero: mostra o uso" "^Uso:" "$r"
   rodadas "$(mesa ci@C=failure console@K=andamento)"; r="$(roda X= --)"
   barra "vermelho com outro em andamento" 10; confere_sem "$S: vermelho com outro em andamento: recusa na hora" "esperando" "$r"
   rodadas "$(mesa build-images@C=cancelled)"; r="$(roda X= --)"; barra "cancelado" 10
@@ -199,6 +208,7 @@ emergencia() {
   local motivo='login fora; "conserto" em $HOME'
   ponta K; rodadas "$(mesa ci@K=failure)"
   r="$(roda X= -- --urgente)"; barra "--urgente sem motivo" 2; confere "$S: --urgente sem motivo: explica" "exige --motivo" "$r"
+  r="$(roda X= -- --urgente --motivo ' ')"; barra "--urgente com motivo em branco" 2
   r="$(roda X= -- --motivo teste)"; barra "--motivo sozinho" 2
   r="$(roda X= -- --nao-existe)"; barra "opcao desconhecida" 2
   r="$(roda X= -- --urgente --motivo teste)"; barra "--urgente sem confirmacao" 8
@@ -206,7 +216,13 @@ emergencia() {
   r="$(roda "URGENTE_CONFIRMA=${K:0:8}" -- --urgente --motivo "$motivo")"
   publica "--urgente completo"; confere_sem "$S: --urgente completo: nao consulta o GitHub" "^chamou=.*gh" "$r"
   "emergencia_$S"
-  echo '# outra versao' >> "$W/c/scripts/deploy/portao-ci.sh"; ponta C; rodadas "$(mesa)"
+  ponta C; rodadas "$(mesa)"
+  r="$(roda FAKE_GH=sem-git-nunca --)"; barra "GitHub fora desde o comeco" 10
+  r="$(roda FAKE_GH=ctrl-c --)"; barra "Ctrl-C no git fetch" 130
+  { cat "$W/c/scripts/deploy/$S-deploy.sh"; echo '# outra versao'; } > "$W/c/scripts/deploy/outro.sh"
+  r="$(COPIA=outro.sh roda X= --)"; barra "copia alterada com outro nome" 7
+  [ "$S" != vps ] || { r="$(roda MSYS_NO_PATHCONV=1 --)"; publica "Git Bash sem conversao de caminho"; }
+  echo '# outra versao' >> "$W/c/scripts/deploy/portao-ci.sh"
   r="$(roda X= --)"; barra "portao-ci.sh diferente do master" 7
 }
 emergencia_vps() {
@@ -228,6 +244,10 @@ emergencia_console() {
   r="$(roda X= --)"; confere "console: historico do deploy comum" "Z	console	${K:0:8}	rc=0	.* em .*	$" "$r"
   r="$(roda FAKE_SCP_FALHA=1 --)"; confere "console: copia que falha: exit 1" "^rc=1$" "$r"
   confere "console: copia que falha: fica no historico" "Z	console	${K:0:8}	rc=1	" "$r"
+  for s in HUP:129 INT:130 TERM:143; do
+    r="$(roda "FAKE_SCP_SINAL=${s%:*}" --)"; confere "console: copia interrompida por ${s%:*}: exit ${s#*:}" "^rc=${s#*:}$" "$r"
+    confere "console: copia interrompida por ${s%:*}: fica no historico" "Z	console	${K:0:8}	rc=${s#*:}	" "$r"
+  done
   r="$(roda X= -- --so-montar)"; confere "console: --so-montar: exit 0" "^rc=0$" "$r"
   confere "console: --so-montar: so monta" "^chamou=curl npm$" "$r"
   echo '# outra versao' >> "$W/c/scripts/deploy/console-deploy.sh"; r="$(roda X= --)"; barra "console-deploy.sh diferente do master" 7

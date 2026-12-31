@@ -43,7 +43,8 @@
 # ausente, GitHub sem resposta ou prazo esgotado: sai 10. Emergencia: --urgente --motivo
 # pula o portao, pede confirmacao como o rollback e grava o modo "urgente" no historico;
 # serve tambem para o GitHub fora (--origem espelho) e para commit que ainda nao esta no
-# master. --rollback nao passa pelo portao, e por isso nao aceita o topo do master.
+# master. --rollback nao passa pelo portao (sobe ate commit de CI vermelho), e por isso
+# nao aceita o topo do master.
 #
 # Uso:
 #   scripts/deploy/vps-deploy.sh                 # origin/master
@@ -64,7 +65,7 @@
 # | 5 dump vazio | 6 nao ficou healthy (imagem revertida) | 7 SHA recusado pela
 # guarda | 8 rollback sem motivo, ou rollback e --urgente sem confirmacao | 9 so interno:
 # as imagens do CI nao serviram e o script refaz em build local | 10 recusado pelo portao
-# de CI.
+# de CI, ou GitHub sem resposta.
 #
 # Variaveis: VPS_HOST (hostinger), STACK_DIR (/opt/stacks/easystok),
 # BUILD_ROOT (/home/felipe/build), BACKUP_DIR (/home/felipe/backups; /opt/backups e do root), DB_CONTAINER
@@ -104,7 +105,7 @@ while [ $# -gt 0 ]; do
     --local) LOCAL=1 ;;
     --urgente) URGENTE=1 ;;
     --rollback) [ -n "${2:-}" ] || uso "--rollback exige um sha"; ROLLBACK=1; REF="$2"; shift ;;
-    --motivo) [ -n "${2:-}" ] || uso "--motivo exige um texto"; MOTIVO="$2"; shift ;;
+    --motivo) [[ "${2:-}" =~ [^[:space:]] ]] || uso "--motivo exige um texto"; MOTIVO="$2"; shift ;;
     --origem) [ "${2:-}" = espelho ] || uso "--origem so aceita 'espelho'"; ORIGEM=espelho; shift ;;
     -*) uso "opcao desconhecida: $1" ;;
     *) [ -z "$REF" ] || uso "mais de um sha informado"; REF="$1" ;;
@@ -314,7 +315,7 @@ recusa() { recusa_com 7 "$@"; }
 
 # --- guarda (#1336): o SHA tem de ser o origin/master atual ou descendente dele
 if [ "$ORIGEM" = github ]; then
-  git fetch -q origin || recusa "git fetch origin falhou; sem o origin/master atual nao da para conferir o SHA."     "Com o GitHub fora, use o espelho da VPS (#2958): --origem espelho --urgente --motivo \"<por que>\""
+  busca_master "Com o GitHub fora, use o espelho da VPS (#2958): --origem espelho e, se nao for rollback, --urgente --motivo \"<por que>\""
 else
   git fetch -q "$ESPELHO_URL" '+refs/heads/master:refs/remotes/espelho/master'     || recusa "git fetch do espelho $ESPELHO_URL falhou; sem o master do espelho nao da para conferir o SHA."
 fi
@@ -348,7 +349,7 @@ else
   guarda="ROLLBACK para $SHA, $ATRAS commit(s) atras do origin/master (${MASTER:0:8}). Motivo: $MOTIVO"
 fi
 
-copia_do_master "$MASTER_REF" "$DRY_RUN" vps-deploy.sh portao-ci.sh
+copia_do_master "$MASTER_REF" "$DRY_RUN" vps-deploy.sh
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 QUEM="$(quem_publica)"
@@ -356,7 +357,7 @@ MOTIVO="$(coluna "$MOTIVO")"
 
 echo "==> Deploy de $SHA ($(git log -1 --format=%s "$SHA_FULL" | cut -c1-70)) em $VPS_HOST"
 echo "    guarda: OK, $guarda"
-[ "$ORIGEM" = github ] || echo "    origem: ESPELHO da VPS ($ESPELHO_URL), GitHub nao consultado"
+[ "$ORIGEM" = github ] || echo "    origem: ESPELHO da VPS ($ESPELHO_URL)"
 echo "    servicos: $SERVICES | dump: $BACKUP_DIR/$DB_NAME-predeploy-$TS.dump | rollback: vps-prev-$TS"
 echo "    historico: $BUILD_ROOT/deploy-history.log ($MODO, $QUEM)"
 
@@ -412,7 +413,7 @@ ESPERA_S=$(( SECONDS - T0 ))
 # Durante a espera o master pode ter avancado (e o cancel-in-progress do build-images cancela o sha antigo):
 # a guarda roda de novo, para nao publicar um sha que ficou para tras.
 if [ "$ESPEROU" = 1 ] && [ "$ROLLBACK" = 0 ]; then
-  git fetch -q origin || recusa "git fetch origin falhou depois da espera; sem o origin/master atual nao da para conferir o SHA."
+  busca_master
   master_andou "$SHA_FULL"
 fi
 

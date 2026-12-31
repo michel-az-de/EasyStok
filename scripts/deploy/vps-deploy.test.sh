@@ -124,7 +124,7 @@ r=$(local_run X=0 -- --origem outra);    confere "origem invalida: exit 2"      
 # (caminho Windows no Git Bash: o git nativo nao entende /tmp com MSYS_NO_PATHCONV)
 W_T="$(cd "$W" && (pwd -W 2>/dev/null || pwd))"
 g remote set-url origin "$W_T/github-fora.git"
-r=$(local_run X=0 -- "$B");              confere "github fora: exit 7"                 "rc=7" "$r"
+r=$(local_run X=0 -- "$B");              confere "github fora: exit 10"                "rc=10" "$r"
                                           confere "github fora: aponta o espelho"       "--origem espelho" "$r"
                                           confere "github fora: nao chama ssh"          "ssh=nao" "$r"
 r=$(urgente "ESPELHO_URL=$W_T/origin.git" -- --origem espelho "$B")

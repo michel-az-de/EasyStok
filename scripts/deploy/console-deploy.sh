@@ -15,10 +15,11 @@
 # Portao de CI (#4181, regra em portao-ci.sh): antes de montar, o commit precisa de CI,
 # CI docs, build-images, secret-scan e console verdes no master. Em andamento: espera ate
 # ESPERA_CI. Vermelho, cancelado, ausente, GitHub sem resposta ou prazo esgotado: sai 10.
-# Emergencia: --urgente --motivo pula o portao e pede confirmacao. Tambem recusa rodar a
-# partir de uma copia diferente da do origin/master (worktree antigo). Cada publicacao,
-# certa ou falha, grava uma linha no deploy-history.log do servidor: data, modo (console
-# ou console-urgente), sha, rc, quem e motivo.
+# Emergencia: --urgente --motivo pula o portao e pede confirmacao; sem o GitHub nao ha
+# publicacao nem assim, porque o codigo sai do origin/master. Tambem recusa rodar a partir
+# de uma copia diferente da do origin/master (worktree antigo). Cada publicacao, certa,
+# falha ou interrompida, grava uma linha no deploy-history.log do servidor: data, modo
+# (console ou console-urgente), sha, rc, quem e motivo.
 #
 # Uso:
 #   scripts/deploy/console-deploy.sh              # monta e publica o origin/master
@@ -48,7 +49,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --so-montar) SO_MONTAR=1 ;;
     --urgente) URGENTE=1 ;;
-    --motivo) [ -n "${2:-}" ] || uso "--motivo exige um texto"; MOTIVO="$(coluna "$2")"; shift ;;
+    --motivo) [[ "${2:-}" =~ [^[:space:]] ]] || uso "--motivo exige um texto"; MOTIVO="$(coluna "$2")"; shift ;;
     *) uso "opcao desconhecida: $1" ;;
   esac
   shift
@@ -58,14 +59,14 @@ done
 
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 cd "$REPO"   # o gh e o portao leem o repositorio da pasta atual
-git -C "$REPO" fetch -q origin
+busca_master
 SHA="$(git -C "$REPO" rev-parse --verify 'origin/master^{commit}')"
 if [ -n "${CONSOLE_SHA_ESPERADO:-}" ]; then
   [[ "$CONSOLE_SHA_ESPERADO" =~ ^[0-9a-f]{40}$ ]] || { echo 'ERRO: CONSOLE_SHA_ESPERADO exige SHA completo.' >&2; exit 2; }
   [ "$SHA" = "$CONSOLE_SHA_ESPERADO" ] || { echo "ERRO: master divergiu do SHA revisado; nada publicado." >&2; exit 7; }
 fi
 echo "==> Console de ${SHA:0:8} ($(git -C "$REPO" log -1 --format=%s "$SHA" | cut -c1-70))"
-copia_do_master origin/master "$SO_MONTAR" console-deploy.sh portao-ci.sh
+copia_do_master origin/master "$SO_MONTAR" console-deploy.sh
 [ "$SO_MONTAR" = 1 ] || portao_ci "$SHA"
 
 API_SHA="$(curl -s -m 15 "$URL_VERSAO_API" | sed -n 's/.*"buildSha":"\([0-9a-f]*\)".*/\1/p' || true)"
@@ -109,6 +110,7 @@ registra() { # as seis colunas do vps-deploy.sh; o texto vai pelo stdin do ssh, 
     || echo "AVISO: esta publicacao (rc=$rc) nao ficou no historico de deploy." >&2
   rm -rf "$TMP"
 }
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM   # sem isto a interrupcao iria ao historico como rc=0
 trap registra EXIT
 VPS_HOST="$VPS_HOST" bash "$REPO/scripts/deploy/console-cache.sh"
 ssh -o BatchMode=yes "$VPS_HOST" "set -e; cp $DESTINO/index.html $DESTINO/index.html.antes-$TS; if [ -f $DESTINO/versao.json ]; then cp $DESTINO/versao.json $DESTINO/versao.json.antes-$TS; fi"

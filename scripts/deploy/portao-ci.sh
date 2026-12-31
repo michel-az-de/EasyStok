@@ -25,8 +25,10 @@ ESPERA_CI="${ESPERA_CI:-3600}"
 ESPERA_CI_PASSO="${ESPERA_CI_PASSO:-20}"
 PORTAO="ci.yml ci-docs.yml build-images.yml secret-scan.yml console.yml"
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Caminho completo: o console muda de pasta. basename: do PowerShell, o $0 pode vir com barra invertida.
+ESTE_SCRIPT="$AQUI/$(basename "$0")"
 
-uso() { echo "ERRO: $*" >&2; sed -n '/^# Uso:/,/^# Saidas:/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
+uso() { echo "ERRO: $*" >&2; sed -n '/^# Uso:/,/^# Saidas:/p' "$ESTE_SCRIPT" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 recusa_com() { # $1 = codigo de saida; $2... = linhas
   local rc="$1"; echo "RECUSADO: $2" >&2; shift 2
   [ $# = 0 ] || printf '%s\n' "$@" >&2
@@ -44,15 +46,23 @@ confirma() {
   [ "$resp" = "$3" ] || { echo "ERRO: $1 sem confirmacao; digite exatamente $3 (ou $2=$3)." >&2; exit 8; }
 }
 
+# Atualiza o origin/master; sem ele nao se sabe o que publicar. $@ = linhas a mais na recusa.
+# --foreground: sem ele o timeout esconde o Ctrl-C do terminal e o script seguiria para a publicacao.
+busca_master() {
+  timeout --foreground 120 git fetch -q origin || recusa_com 10 \
+    "git fetch origin falhou ou passou de 120 s; sem o origin/master atual nao da para conferir o SHA. Nada foi tocado em producao." "$@"
+}
+
 # Copia antiga (worktree parado) nao tem as guardas novas: so roda a do master.
-# $1 = ref do master; $2 = 1 so avisa; $3... = arquivos de scripts/deploy
+# $1 = ref do master; $2 = 1 so avisa; $3 = nome do publicador no master, ainda que a copia em uso tenha outro.
 copia_do_master() {
-  local ref="$1" avisa="$2" f esperado msg; shift 2
-  for f in "$@"; do
-    esperado="$(git rev-parse -q --verify "$ref:scripts/deploy/$f" || true)"
-    [ -n "$esperado" ] && [ "$(git hash-object --path="scripts/deploy/$f" "$AQUI/$f")" != "$esperado" ] || continue
-    msg="esta copia do $f ($AQUI) difere da do origin/master: script desatualizado ou alterado. Rode o do master atualizado."
-    if [ "$avisa" = 1 ]; then echo "AVISO: $msg" >&2; else recusa_com 7 "$msg"; fi
+  local f copia esperado msg
+  for f in "$3" portao-ci.sh; do
+    copia="$AQUI/$f"; [ "$f" = portao-ci.sh ] || copia="$ESTE_SCRIPT"
+    esperado="$(git rev-parse -q --verify "$1:scripts/deploy/$f" || true)"
+    [ -n "$esperado" ] && [ "$(git hash-object --stdin --path="scripts/deploy/$f" < "$copia")" != "$esperado" ] || continue
+    msg="esta copia do $f ($copia) difere da do origin/master: script desatualizado ou alterado. Rode o do master atualizado."
+    if [ "$2" = 1 ]; then echo "AVISO: $msg" >&2; else recusa_com 7 "$msg"; fi
   done
 }
 
@@ -101,7 +111,7 @@ master_andou() {
   git merge-base --is-ancestor "$novo" "$1" || recusa_com 7 \
     "durante a espera o origin/master avancou para ${novo:0:8} e ${1:0:8} ficou para tras; publicar desfaz em producao:" \
     "$(git log --format='  %h %s' -10 "$1..$novo")" \
-    "Para publicar o master atual: scripts/deploy/${0##*/}"
+    "Para publicar o master atual: scripts/deploy/${ESTE_SCRIPT##*/}"
 }
 
 # So volta com os cinco verdes ou com --urgente ($URGENTE e $MOTIVO de quem chama).
@@ -113,6 +123,7 @@ portao_ci() {
     [ "$ensaio" = 1 ] || confirma "o --urgente" URGENTE_CONFIRMA "${sha:0:8}"
     echo "    portao: PULADO (--urgente). Motivo: $MOTIVO"; return 0
   fi
+  [[ "$ESPERA_CI $ESPERA_CI_PASSO" =~ ^[0-9]+\ [0-9]+$ ]] || uso "ESPERA_CI e ESPERA_CI_PASSO sao segundos, so o numero"
   while :; do
     RUNS="$({ timeout 60 git fetch -q origin 2>/dev/null || echo 'git sem-resposta'; } & for wf in $pendentes; do runs_ci "$wf" & done; wait)"
     master_andou "$sha"
