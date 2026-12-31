@@ -60,7 +60,8 @@ public class AtualizarStatusPedidoUseCase(
 {
     /// <param name="aposCommitExterno">
     /// Dentro de uma transação maior (venda de balcão), o commit daqui não é o definitivo: o aviso às telas entra nesta
-    /// lista e quem chamou o publica depois do commit externo. Sem a lista, sai aqui.
+    /// lista e quem chamou o publica depois do commit externo. Sem a lista, sai aqui. No cancelamento a lista leva também
+    /// o link, o Pix e a corrida. A troca do link pendente para pagar na entrega não usa a lista e avisa na hora.
     /// </param>
     public async Task<PedidoResult?> ExecuteAsync(AtualizarStatusPedidoCommand cmd,
         ICollection<Func<Task>>? aposCommitExterno = null)

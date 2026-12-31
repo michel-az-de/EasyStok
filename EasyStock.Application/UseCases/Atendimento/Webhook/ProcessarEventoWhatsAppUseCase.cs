@@ -324,12 +324,11 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         var enviadaEm = msg.Timestamp.UtcDateTime;
         Conversa conversa;
         Mensagem mensagemEntidade;
-        IdentificacaoCliente? identificacao;
         bool pediuParaSair;
         try
         {
             // #1792: a conversa fica travada até o commit; outro webhook ou o marcar-lida não grava não lidas velhas por cima.
-            (conversa, mensagemEntidade, identificacao, pediuParaSair) = await unitOfWork.ExecuteInTransactionSemRetryAsync(
+            (conversa, mensagemEntidade, pediuParaSair) = await unitOfWork.ExecuteInTransactionSemRetryAsync(
                 token => GravarEntradaAsync(empresaId, entrada, msg, enviadaEm, token), ct);
             // #2280: gravada a entrada, nada mais depende da requisição. A Meta desiste em poucos segundos e a reentrega
             // acha a mensagem e não refaz os efeitos: com o token dela, o job de mídia se perdia.
@@ -402,7 +401,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         !conversa.VinculoEmRevisao && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg)
         && await optOut.RevogarAsync(empresaId, conversa, texto, relogio.GetUtcNow().UtcDateTime, ct);
 
-    private async Task<(Conversa, Mensagem, IdentificacaoCliente?, bool)> GravarEntradaAsync(
+    private async Task<(Conversa, Mensagem, bool PediuParaSair)> GravarEntradaAsync(
         Guid empresaId, EntradaWhatsApp entrada, MensagemRecebidaWhatsApp msg, DateTime enviadaEm, CancellationToken ct)
     {
         IdentificacaoCliente? identificacao = null;
@@ -502,7 +501,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
 
         var pediuParaSair = await RevogarSePediuParaSairAsync(empresaId, conversa, mensagemEntidade.Texto, msg, identificacao, ct);
         await unitOfWork.CommitAsync();
-        return (conversa, mensagemEntidade, identificacao, pediuParaSair);
+        return (conversa, mensagemEntidade, pediuParaSair);
     }
 
     /// <summary>
@@ -560,8 +559,8 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Webhook WhatsApp: mensagem {Rastro} gravada, mas falhou o que vem depois (mídia, foto, opt-out, SSE).", RastroWamid.De(msg.Wamid));
-            // #1787: o opt-out pela metade não pode entrar no commit da próxima mensagem do lote.
+            logger.LogError(ex, "Webhook WhatsApp: mensagem {Rastro} gravada, mas falhou o que vem depois (mídia, foto, confirmação do opt-out, SSE).", RastroWamid.De(msg.Wamid));
+            // #1787: a confirmação pela metade não pode entrar no commit da próxima mensagem do lote.
             unitOfWork.DescartarAlteracoesPendentes();
         }
     }

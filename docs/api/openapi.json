@@ -38958,7 +38958,7 @@
     },
     {
       "name": "MobileEstoque",
-      "description": "Busca de itens de estoque autenticada por device api key.\r\nSuporta o fluxo de PDV mobile: digitar termo, escolher item, vender."
+      "description": "Busca de itens de estoque autenticada por device api key."
     },
     {
       "name": "MobileOrders",

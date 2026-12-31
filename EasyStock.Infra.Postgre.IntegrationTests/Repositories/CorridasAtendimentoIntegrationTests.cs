@@ -241,8 +241,10 @@ public class CorridasAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixtu
         }
     }
 
-    [SkippableFact]
-    public async Task Sair_BancoCaiDepoisDaEntrada_AReentregaNaoPerdeASaidaDaLista()
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Sair_BancoCaiDepoisDaEntrada_AReentregaNaoPerdeASaidaDaLista(bool jaTinhaAceitado)
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
         var empresa = Empresa.Criar("Casa da Baba Sair", Guid.NewGuid().ToString("N")[..14]);
@@ -250,6 +252,9 @@ public class CorridasAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixtu
         await using (var seed = Contexto(empresa.Id))
         {
             seed.AddRange(empresa, cliente, Conversa.Abrir(empresa.Id, ContatoWaId, DateTime.UtcNow.AddMinutes(-10), "Maria", cliente.Id));
+            if (jaTinhaAceitado)
+                seed.Add(ConsentimentoContato.Registrar(empresa.Id, cliente.Id, CanalConversa.WhatsApp, FinalidadeContato.Marketing,
+                    SituacaoConsentimento.Concedido, "console", DateTime.UtcNow.AddDays(-1)));
             await seed.SaveChangesAsync();
         }
 
@@ -258,7 +263,7 @@ public class CorridasAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixtu
             await using var db = new EasyStockDbContext(new DbContextOptionsBuilder<EasyStockDbContext>()
                 .UseNpgsql(fixture.ConnectionString).AddInterceptors(new BancoCaiDepoisDaEntrada()).Options);
             db.SetMobileTenantContext(empresa.Id);
-            (await Webhook(db, empresa.Id, new ConsentimentoContatoRepository(db)).ExecuteAsync(PayloadTexto("wamid.corrida.sair", "Sair")))
+            (await Webhook(db, empresa.Id, new ConsentimentoContatoRepository(db)).ExecuteAsync(PayloadTexto($"wamid.corrida.sair.{jaTinhaAceitado}", "Sair")))
                 .Should().BeTrue();
         }
 

@@ -7,7 +7,7 @@ namespace EasyStock.Web.UnitTests.Views;
 public class RazorCheckboxHiddenGuardTests
 {
     private static readonly Regex Input = new("""<input\b(?:[^>"']|"[^"]*"|'[^']*')*>""");
-    private static readonly Regex Nome = new("""(?<=\s):?name="([^"]*)"|(?<=\s):?name='([^']*)'""");
+    private static readonly Regex Atributo = new("""(?<=\s)(?<nome>:?name|asp-for|type|value)\s*=\s*(?:"(?<valor>[^"]*)"|'(?<valor>[^']*)')""");
 
     [Fact]
     public void Hidden_false_vem_sempre_depois_do_checkbox_de_mesmo_nome()
@@ -26,14 +26,21 @@ public class RazorCheckboxHiddenGuardTests
         string.Join(" | ", trocados).Should().BeEmpty("o hidden value=\"false\" precisa vir depois do checkbox");
     }
 
+    /// <summary>#4146: o mesmo campo pode vir por name, :name ou asp-for, com aspas duplas ou simples.</summary>
+    [Theory]
+    [InlineData("""<input type="hidden" name="Ativo" value="false"><input asp-for="Ativo" type="checkbox">""")]
+    [InlineData("""<input type="hidden" name="Itens[@i].Ativo" value="false"><input type="checkbox" :name="'Itens[' + i + '].Ativo'">""")]
+    [InlineData("""<input type='hidden' name='Ativo' value='false'><input type='checkbox' name="Ativo">""")]
+    public void Hidden_antes_do_checkbox_e_visto_em_qualquer_escrita(string view) =>
+        HiddensAntesDoCheckbox(view).Should().ContainSingle();
+
     private static IEnumerable<string> HiddensAntesDoCheckbox(string view)
     {
         var porNome = Input.Matches(view)
-            .Select(m => (Tag: m.Value, Nome: Nome.Match(m.Value).Value))
-            .Where(i => i.Nome.Length > 0)
-            .Select(i => (i.Nome, Checkbox: i.Tag.Contains("type=\"checkbox\""),
-                Hidden: i.Tag.Contains("type=\"hidden\"") && i.Tag.Contains("value=\"false\"")))
-            .Where(i => i.Checkbox || i.Hidden)
+            .Select(m => Atributo.Matches(m.Value).ToLookup(a => a.Groups["nome"].Value, a => a.Groups["valor"].Value))
+            .Select(a => (Nome: Campo(a[":name"].Concat(a["name"]).Concat(a["asp-for"]).FirstOrDefault("")),
+                Checkbox: a["type"].Contains("checkbox"), Hidden: a["type"].Contains("hidden") && a["value"].Contains("false")))
+            .Where(i => i.Nome.Length > 0 && (i.Checkbox || i.Hidden))
             .GroupBy(i => i.Nome);
 
         foreach (var grupo in porNome)
@@ -44,4 +51,8 @@ public class RazorCheckboxHiddenGuardTests
                     yield return grupo.Key;
         }
     }
+
+    /// <summary>'Itens[' + i + '].Ativo' e Itens[@i].Ativo são o mesmo campo.</summary>
+    private static string Campo(string nome) =>
+        string.Concat(nome.Where(c => char.IsLetterOrDigit(c) || c is '.' or '[' or ']' or '_'));
 }
