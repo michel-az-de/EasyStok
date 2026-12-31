@@ -210,19 +210,30 @@ public class PedidosController(
     {
         if (!TryResolveEmpresaId(currentUser, command.EmpresaId, out var emp, out var err)) return err!;
         var entradaId = HttpContext?.Items[IdempotencyMiddleware.EntradaDaRequisicao] as Guid?;
-        var result = await addPagUseCase.ExecuteAsync(command with
+        try
         {
-            EmpresaId = emp,
-            PedidoId = id,
-            RegistradoPorUserId = currentUser.UsuarioId != Guid.Empty ? currentUser.UsuarioId : null,
-            // Autor vem da sessão: o nome do corpo falsificava a trilha e, como "Mercado Pago",
-            // criava um recebimento que nenhuma devolução aceitava.
-            RegistradoPorNome = NomeDaSessao(),
-            Origem = "web",
-            ConfirmadoPeloProvedor = false
-        }, ct, entradaId is null ? null : GuardarReciboAsync,
-            entradaId is null ? null : RecuperarReciboAsync);
-        return result == null ? DataNotFound("Pedido não encontrado.") : DataOk(result);
+            var result = await addPagUseCase.ExecuteAsync(command with
+            {
+                EmpresaId = emp,
+                PedidoId = id,
+                RegistradoPorUserId = currentUser.UsuarioId != Guid.Empty ? currentUser.UsuarioId : null,
+                // Autor vem da sessão: o nome do corpo falsificava a trilha e, como "Mercado Pago",
+                // criava um recebimento que nenhuma devolução aceitava.
+                RegistradoPorNome = NomeDaSessao(),
+                Origem = "web",
+                ConfirmadoPeloProvedor = false
+            }, ct, entradaId is null ? null : GuardarReciboAsync,
+                entradaId is null ? null : RecuperarReciboAsync);
+            return result == null ? DataNotFound("Pedido não encontrado.") : DataOk(result);
+        }
+        catch (CobrancaPedidoConflitoException ex)
+        {
+            // #4169: o que falta receber mudou enquanto a pessoa registrava; a tela decide pelo código e mostra quanto falta.
+            return Conflict(new ApiErrorResponse(new ApiError(ex.Codigo, ex.Message, null, null)
+            {
+                Details = new { aReceber = ex.AReceber },
+            }));
+        }
 
         Task GuardarReciboAsync(PedidoResult resposta, CancellationToken token)
         {

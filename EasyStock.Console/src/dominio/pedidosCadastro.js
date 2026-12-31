@@ -297,9 +297,14 @@ export function pagamentoNoDetalhe(pedido) {
   return { texto: `Falta receber ${moeda(falta)}`, falta, botao: motivo ? { ligado: false, motivo } : { ligado: true, valor: falta } }
 }
 
-// #4133: quantos lançamentos têm este valor e esta forma; um a mais na releitura é o pagamento que ficou sem resposta.
+// #4133: os lançamentos com este valor e esta forma, pelo id e em ordem fixa, porque a lista também assina a chave do envio.
 export const lancamentosIguais = (pagamentos = [], { valor, metodo }) =>
-  pagamentos.filter((p) => centavos(p.valor) === centavos(valor) && rotuloDoMetodo(p.metodo) === rotuloDoMetodo(metodo)).length
+  pagamentos.filter((p) => centavos(p.valor) === centavos(valor) && rotuloDoMetodo(p.metodo) === rotuloDoMetodo(metodo)).map((p) => p.id).sort()
+// #4170: o que ficou sem resposta entrou se a releitura traz um igual que não estava lá e que é desta pessoa: o do cliente, pelo link,
+// vem sem autor. Contar não bastava: outro igual, desfeito nesse meio tempo, deixava a conta na mesma, e o de um colega passava por este.
+export const pagamentoEntrou = (pagamentos = [], { iguaisAntes, ...lancamento }, usuarioId) =>
+  lancamentosIguais(pagamentos.filter((p) => !usuarioId || p.registradoPorUserId === usuarioId), lancamento)
+    .some((id) => !iguaisAntes.includes(id))
 
 // #3294: os indicadores da tela (`GET api/pedidos/resumo`) usam os mesmos filtros da lista, menos situação, página e
 // ordem: a faixa mede o recorte inteiro, e a situação vira filtro ao clicar no número dela.

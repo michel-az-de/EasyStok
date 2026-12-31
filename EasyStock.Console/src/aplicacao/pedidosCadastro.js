@@ -1,7 +1,9 @@
 // #2478: lista de pedidos de Cadastros. Mesmo ciclo de `useListaCadastros` (espera curta na busca, cancela a
 // consulta velha), mas a lista anterior fica na tela enquanto a nova chega: trocar de página não pisca.
 import { useEffect, useState } from 'react'
+import { pagamentoEntrou } from '../dominio/pedidosCadastro'
 import * as api from '../infra/api/pedidosCadastroApi'
+import { lerSessao } from '../infra/api/sessao'
 import { criarRegistroDePagamento } from './pagamentoDoPedido'
 import { inscreverPedidoRegistrado } from './pedidoRegistrado'
 import { colherPaginas } from './colherPaginas'
@@ -48,7 +50,10 @@ export function useResumoPedidos({ busca, periodo, entrega }, contexto, revisao)
 // para a vida da aba, para o reenvio depois de uma queda reusar a chave.
 const registrarNoDetalhe = criarRegistroDePagamento()
 export const registrarPagamentoDoDetalhe = (pedido, valor, metodo, iguaisAntes) =>
-  registrarNoDetalhe({ pedidoId: pedido.id, pedido: { pedidoId: pedido.id, statusApi: pedido.status }, valor, metodo, iguaisAntes })
+  registrarNoDetalhe({
+    pedidoId: pedido.id, pedido: { pedidoId: pedido.id, statusApi: pedido.status }, valor, metodo, iguaisAntes, aReceberVisto: pedido.aReceber,
+  })
+export const pagamentoDoDetalheEntrou = (pagamentos, envio) => pagamentoEntrou(pagamentos, envio, lerSessao()?.usuario?.id)
 
 // #3627: todos os pedidos do filtro da tela (sem a página), para a planilha do Excel.
 export const todosOsPedidos = ({ busca, situacao, periodo, ordem, entrega }, contexto) =>

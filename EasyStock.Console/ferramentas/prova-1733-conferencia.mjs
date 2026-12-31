@@ -68,7 +68,8 @@ for (const situacao of ['confirmado','ja_conferido']) {
 }
 {
   const t=montar(url=>url.endsWith('/forma')?new Response(JSON.stringify({error:{code:'pedido_ja_pago',message:'Pagamento online conferido. Atualize o pedido antes de receber outro valor.'}}),{status:409}):ok(dto))
-  assert.match((await t.api.confirmarPagamento('conversa',100,'pix')).erro,/Pagamento online conferido/)
+  // #4169: a tela relê o pedido e diz que ele já está pago, em vez de mandar a pessoa atualizar.
+  assert.match((await t.api.confirmarPagamento('conversa',100,'pix')).aviso,/O pedido já está pago\. Nada foi registrado agora\./)
   assert.equal(t.chamadas.some(x=>x.url.endsWith('/pagamentos')),false); testes++
 }
 {

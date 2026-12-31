@@ -1,5 +1,5 @@
 import { registrarPagamentoManual } from '../infra/api/comandaApi'
-import { criarRegistroDePagamento, envioSemConfirmacao } from './pagamentoDoPedido'
+import { criarRegistroDePagamento, envioSemConfirmacao, saldoMudou } from './pagamentoDoPedido'
 
 // #4136: o pagamento da conversa. A chave de cada envio fica guardada, sem prazo, até quem chama dizer que a pessoa viu
 // ou que o pedido quitou (`visto`): o formulário que ficou aberto não muda quando o pagamento entra, e repetir nele com
@@ -43,29 +43,36 @@ export function esquecerOsQueEntraram(pedidoId) {
   for (const [qual, envio] of naoVistos) if (envio.entrou && envio.pedidoId === pedidoId) naoVistos.delete(qual)
 }
 
-export async function registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo }) {
+// `comoEstava` (#4169) é o pedido que a pessoa via. Fica com a chave, porque a mesma chave leva sempre o mesmo corpo: a repetição
+// manda o que faltava receber no primeiro envio, e é com ele que se diz o que mudou.
+export async function registrarPagamentoDaConversa({ pedidoId, pedido, valor, metodo, comoEstava }) {
   const qual = qualE({ pedidoId, valor, metodo })
   const deAntes = naoVistos.get(qual)
-  const este = deAntes ?? { pedidoId, chave: crypto.randomUUID() }
+  const este = deAntes ?? { pedidoId, chave: crypto.randomUUID(), comoEstava }
   let repetido = false
   const enviar = (opcoes) => {
     naoVistos.set(qual, este)
-    return registrarPagamentoManual(pedidoId, valor, metodo, este.chave, { ...opcoes, aoRepetir: () => { repetido = true } })
+    return registrarPagamentoManual(pedidoId, valor, metodo, este.chave,
+      { ...opcoes, aReceberVisto: este.comoEstava.aReceberApi, aoRepetir: () => { repetido = true } })
+      .catch((erro) => {
+        if (saldoMudou(erro.codigo)) naoVistos.delete(qual) // com esta chave nada entrou, nem antes: o próximo toque é outro envio
+        throw erro
+      })
   }
-  // Um reenvio, com a mesma chave, tira a dúvida na hora quando só a resposta se perdeu. Se ele também falhar, por
-  // qualquer motivo, vale o primeiro erro: "não registrado" seria mentira, porque o primeiro envio pode ter entrado.
+  // Um reenvio, com a mesma chave, tira a dúvida na hora quando só a resposta se perdeu. Se ele também falhar, vale o primeiro
+  // erro: "não registrado" seria mentira, porque o primeiro envio pode ter entrado. Só a recusa pelo saldo prova que não entrou.
   const registrar = () => enviar().catch(async (erro) => {
     if (!envioSemConfirmacao(erro)) {
       if (!deAntes) naoVistos.delete(qual) // recusado de vez: não entrou, e a próxima tentativa é a primeira
       throw erro
     }
     await new Promise((seguir) => setTimeout(seguir, ESPERA_DO_REENVIO_MS))
-    return enviar({ prazoMs: PRAZO_DO_REENVIO_MS }).catch(() => { throw erro })
+    return enviar({ prazoMs: PRAZO_DO_REENVIO_MS }).catch((doReenvio) => { throw saldoMudou(doReenvio.codigo) ? doReenvio : erro })
   })
   const chaves = { para: () => este.chave, confirmar: () => {} }
   const resultado = await criarRegistroDePagamento({ registrar, chaves })({ pedidoId, pedido, valor, metodo })
   return {
-    ...resultado, jaRegistrado: Boolean(resultado.ok && deAntes && repetido),
+    ...resultado, jaRegistrado: Boolean(resultado.ok && deAntes && repetido), comoEstava: este.comoEstava,
     visto: () => naoVistos.delete(qual), lembrar: (entrou) => { este.entrou = entrou },
   }
 }
