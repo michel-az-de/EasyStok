@@ -157,6 +157,27 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         (await RodarBackfillAsync(provider, s)).Should().BeOfType<OkObjectResult>("a trava termina com a chamada");
     }
 
+    /// <summary>#4146: a ligação de pedidos (#3375) também cria a Venda. As duas usam a mesma trava, uma por empresa.</summary>
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BackfillDeVendas_ComLigacaoDePedidosEmAndamento_SoRecusaAPropriaEmpresa(bool mesmaEmpresa)
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await SemearEntregaAguardandoVinculoAsync(provider, s, PedidoNoAparelho);
+        await using var ligacao = fixture.CreateDbContext();
+        await ligacao.Database.OpenConnectionAsync();
+        var chave = SyncAutoLinker.ChaveDaTravaDePedidos(mesmaEmpresa ? s.EmpresaId : Guid.NewGuid());
+        await ligacao.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({chave}, 0))");
+
+        var resposta = await RodarBackfillAsync(provider, s);
+
+        // Solta de propósito: fechar a conexão só a devolve ao pool, e a trava de sessão seguiria com ela.
+        await ligacao.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({chave}, 0))");
+        resposta.Should().BeOfType(mesmaEmpresa ? typeof(ConflictObjectResult) : typeof(OkObjectResult));
+    }
+
     /// <summary>#4146: a trava não junta os pedidos numa transação só. O erro do banco num deles não impede a Venda do outro.</summary>
     [SkippableFact]
     public async Task BackfillDeVendas_ErroDoBancoNumPedido_CriaAVendaDoOutro()

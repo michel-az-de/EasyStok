@@ -171,7 +171,7 @@ public class MobileOrdersController(
     /// chama-se este endpoint pra criar as Vendas que ficaram pendentes.
     ///
     /// Idempotente via <c>Order.ErpVendaId</c> (gate dentro do service).
-    /// Uma chamada por empresa de cada vez: a segunda recebe 409 (#4146).
+    /// Uma por vez em cada empresa, na mesma trava da ligação de pedidos: com ela ocupada, responde 409 (#4146).
     /// Pageado: até <c>limit</c> registros por chamada (default 100, max 500).
     /// Resposta inclui <c>hasMore</c> pra cliente saber se precisa repaginar.
     /// </summary>
@@ -185,11 +185,13 @@ public class MobileOrdersController(
         if (!TryResolveEmpresaId(empresaId, out var emp, out var err)) return err!;
 
         IActionResult? resposta = null;
-        var rodou = await PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(escopos, LockKeys.BackfillVendasMobile(emp),
+        var trava = await db.Database.SqlQuery<long>(
+            $"SELECT hashtextextended({SyncAutoLinker.ChaveDaTravaDePedidos(emp)}, 0) AS \"Value\"").SingleAsync(ct);
+        var rodou = await PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(escopos, trava,
             async token => resposta = await BackfillComTravaAsync(emp, Math.Clamp(limit ?? 100, 1, 500), token), ct);
         return rodou
             ? resposta!
-            : Conflict(new { error = "Já há um preenchimento de vendas em andamento nesta empresa. Tente de novo em instantes." });
+            : Conflict(new { error = "Outra chamada está ligando os pedidos desta empresa. Tente de novo em instantes." });
     }
 
     private async Task<IActionResult> BackfillComTravaAsync(Guid emp, int take, CancellationToken ct)

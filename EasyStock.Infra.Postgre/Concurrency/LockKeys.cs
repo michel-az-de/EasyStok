@@ -122,8 +122,4 @@ public static class LockKeys
     /// pollings juntos gastariam o limite de ack e os strikes do app (#3859). "IfoodEvt" em hex ASCII.
     /// </summary>
     public const long IfoodEventos = 0x4966_6F6F_6445_7674L;
-
-    /// <summary>Backfill de vendas do app móvel (#4146): uma chamada por empresa. "BackVend" em hex ASCII, misturado ao Id.</summary>
-    public static long BackfillVendasMobile(Guid empresaId) =>
-        BitConverter.ToInt64(empresaId.ToByteArray(), 8) ^ 0x4261_636B_5665_6E64L;
 }
