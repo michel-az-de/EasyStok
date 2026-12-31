@@ -144,18 +144,18 @@ for (const largura of [1440, 390]) {
   await caso('L03 sugestões, pedidos e notas não carregaram', largura, async ({ page, mock }) => {
     Object.assign(mock.falha, { pedidos: INTERNO, dossie: INTERNO })
     const d = await ficha(page)
-    // #4133 (R12): o dossiê avisa uma vez, no cartão da ficha; as notas só dizem, sem alerta nem botão.
-    const compras = await alerta(d, 'As compras não carregaram.')
+    // #4133 (R12): o dossiê avisa uma vez; as notas só dizem, sem alerta nem botão.
+    // #4168: as três leituras avisam numa faixa só, com um botão que busca todas; cada bloco só diz o que faltou.
+    const faixa = await alerta(d, 'Parte da ficha não carregou: compras, sugestões e pedidos.')
+    assert.equal(await d.getByRole('alert').count(), 1, 'uma faixa só')
     const notas = d.getByText('As notas e as tags não carregaram.', { exact: true })
     await notas.waitFor()
-    assert.equal(await d.getByRole('alert').filter({ hasText: 'notas e as tags' }).count(), 0)
-    const pedidos = await alerta(d, 'Os pedidos não carregaram.')
-    const sugestoes = await alerta(d, 'As sugestões não carregaram.')
+    const linhas = ['As compras não carregaram.', 'As sugestões não carregaram.', 'Os pedidos não carregaram.'].map((linha) => d.getByText(linha, { exact: true }))
+    for (const linha of linhas) await linha.waitFor()
     assert.doesNotMatch(await d.innerText(), /Sem sugestão de pratos/)
-    for (const [chave, a] of [['dossie', compras], ['pedidos', pedidos]]) { delete mock.falha[chave]; await botao(a, 'Tentar de novo').click(); await a.waitFor({ state: 'detached' }) }
-    await notas.waitFor({ state: 'detached' })
-    await botao(sugestoes, 'Tentar de novo').click()
-    await sugestoes.waitFor({ state: 'detached' })
+    delete mock.falha.dossie; delete mock.falha.pedidos
+    await botao(faixa, 'Tentar de novo').click()
+    for (const some of [faixa, notas, ...linhas]) await some.waitFor({ state: 'detached' })
   })
   await caso('L09 o pedido da ficha que não abriu', largura, async ({ page, mock }) => {
     const d = await ficha(page)
@@ -390,13 +390,16 @@ await caso('L07 PDF e foto', 390, async ({ page }) => {
   const d = await ficha(page)
   await d.getByRole('button', { name: 'Baixar PDF' }).click()
   // O id fictício não é um GUID: o próprio Console recusa, e o motivo entra depois da frase.
-  await alerta(d, 'A ficha em PDF não foi baixada. Cliente inválido. Tente de novo.')
+  // #4168: quem pode repetir ganha o botão no lugar de "Tente de novo.".
+  const pdf = await alerta(d, 'A ficha em PDF não foi baixada. Cliente inválido.')
+  await botao(pdf, 'Tentar de novo').waitFor()
   await d.locator('input[type=file]').first().setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
   await alerta(d, 'A foto não foi salva. Cliente inválido.')
   // No app nenhum arquivo é salvo: repetir não adianta.
   await page.evaluate(() => { window.EasyStokSession = { postMessage() {} } })
   await d.getByRole('button', { name: 'Baixar PDF' }).click()
-  await alerta(d, 'A ficha em PDF não foi baixada. Cliente inválido.')
+  const noApp = await alerta(d, 'A ficha em PDF não foi baixada. Cliente inválido.')
+  await botao(noApp, 'Tentar de novo').waitFor({ state: 'detached' })
 })
 await caso('L08 convite não registrado: Entendi', 1440, async ({ page }) => {
   await page.getByRole('tab', { name: /Recompra/ }).or(botao(page, 'Recompra')).first().click()
@@ -447,7 +450,9 @@ await caso('L12 telefone que não abre pedido', 390, async ({ page }) => {
   await ficha(page, 'Bruno Lima').then(async (d) => {
     await d.getByText('Sem celular para pedido', { exact: true }).first().waitFor()
     await d.getByRole('tab', { name: /Telefones/ }).click()
-    await d.getByText('O pedido vai pelo WhatsApp. Para abrir um, cadastre um celular do Brasil com DDD.').first().waitFor()
+    // #4168: o rodapé diz o que falta, e a legenda do cartão sai para não repetir.
+    await d.getByText('Para abrir pedido, troque o telefone por um celular do Brasil em Editar dados.').waitFor()
+    assert.equal(await d.locator('[data-resumo-do-cliente]').getByText(/O pedido vai pelo WhatsApp/).count(), 0)
     await d.getByRole('listitem').filter({ hasText: 'Principal' }).getByText('Sem celular para pedido', { exact: true }).waitFor() // o selo da lista, além do selo do resumo
     assert.doesNotMatch(await d.innerText(), /Sem Novo pedido|não recebe Novo pedido/)
   })

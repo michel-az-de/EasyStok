@@ -1,9 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import * as api from '../infra/api/cadastrosApi'
-import { contextoVisualEsquecidoAoSair } from '../dominio/cadastros'
+import { contextoVisualEsquecidoAoSair, mesmoCadastroGravado } from '../dominio/cadastros'
 import { colherPaginas } from './colherPaginas'
 export { sugerirEnderecos } from '../infra/api/cadastrosApi'
 export { adicionarEnderecoCliente, adicionarNotaCadastro, adicionarTagCadastro, adicionarTelefoneCliente, alternarAtividadeCadastro, obterRelacionamentoCliente, removerTagCadastro, removerEnderecoCliente, removerTelefoneCliente, atualizarCategoriaCadastro, buscarClientesParecidos, contextoCadastro, criarCategoriaCadastro, excluirCategoriaCadastro, obterCadastro, listarCategoriasCadastro, salvarCadastro, ativarMetodoCadastro, previaModeloCadastro, variaveisDoModeloCadastro, aprovarModeloCadastro, definirEtiquetaPadrao, duplicarEtiquetaCadastro, editarEtiquetaCadastro } from '../infra/api/cadastrosApi'
+
+// #4168: a edição salva sem resposta volta com 409 na repetição, e a "outra edição" é a da própria pessoa. Relê: se já
+// está como na tela, é a salva; se está como no envio sem resposta, o que mudou depois vai por cima.
+// A releitura que cai leva `enviados` junto: o envio recusado agora não vira o "sem resposta" da próxima repetição.
+export async function repetirEdicaoDoCliente(dados, enviados, contexto) {
+  try {
+    return await api.salvarCadastro('clientes', dados, contexto)
+  } catch (e) {
+    // `CONCURRENCY_CONFLICT`: o primeiro envio ainda gravava quando a repetição chegou.
+    if (!['CLIENTE_ALTERADO', 'CONCURRENCY_CONFLICT'].includes(e.codigo)) throw e
+    const lido = await api.obterCadastro('clientes', dados.id, contexto).catch((falha) => { throw Object.assign(falha, { enviados }) })
+    if (mesmoCadastroGravado(dados, lido)) return lido
+    if (mesmoCadastroGravado(enviados, lido)) return api.salvarCadastro('clientes', { ...dados, revisao: lido.revisao }, contexto)
+    throw e
+  }
+}
 
 // Preferências visuais da visita, sem entidades nem dados para persistir. Não contam como formulário sujo.
 const contextosVisuais = new Map()

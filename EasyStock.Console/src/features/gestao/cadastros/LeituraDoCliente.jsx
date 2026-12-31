@@ -5,13 +5,13 @@ import { Pilula } from '../../../componentes/Pilula'
 import { ehRestricao, rotuloDaTag } from '../../../dominio/cliente'
 import { DIAS_PARADA, ESTAGIOS_DA_LEITURA, leituraDoCliente, proximoPassoDoCliente, ritmoDoCliente } from '../../../dominio/leituraDoCliente'
 import { pratosParaOferecer } from '../../../dominio/pratosParaOferecer'
-import { AvisoDeFalha } from './AvisoDeFalha'
+import { useRelatarFalha } from './useFalhasDaFicha'
 import css from './leituraDoCliente.module.css'
 
 // #3344: o painel que abre a Ficha. Leitura do cliente com as palavras da lista de Clientes (estágio, risco, última
 // compra, reclamações), o que oferecer (só de compra real) e a IA por clique, que age só quando a pessoa pede e devolve texto
 // para revisar. O editor remonta o painel por cliente (key), então o estado nasce limpo a cada ficha. `relacao` é a linha da lista; sem ela (ficha aberta fora da lista) o painel mostra só o que o dossiê sabe.
-export function LeituraDoCliente({ cliente, relacao, relacionamento, contexto, agora, restricoes = [], semDossie = false }) {
+export function LeituraDoCliente({ cliente, relacao, relacionamento, contexto, agora, restricoes = [], semDossie = false, relatar }) {
   const { acoes } = useAcessoModulos()
   const leitura = leituraDoCliente(relacao, agora)
   const { pedido: ultimoPedido, falha, recarregar } = useUltimoPedidoDoCliente(cliente.id, contexto, acoes.verPedidos === true)
@@ -22,6 +22,8 @@ export function LeituraDoCliente({ cliente, relacao, relacionamento, contexto, a
   const semCompra = Number(relacao?.compras) === 0
   // Sem o dossiê lido, o aviso das notas já conta a falha: aqui não se afirma que não há sugestão.
   const ofereceAlgo = pratos.length > 0 || semCompra || Boolean(falha) || !semDossie
+  const naoCarregou = pratos.length === 0 && !semCompra ? falha : null
+  useRelatarFalha(relatar, 'sugestoes', naoCarregou, false, recarregar, cliente.id)
   if (!leitura && pratos.length === 0 && !relacionamento) return null
 
 
@@ -58,7 +60,7 @@ export function LeituraDoCliente({ cliente, relacao, relacionamento, contexto, a
         <h3>O que oferecer</h3>
         {pratos.length > 0
           ? <ul className={css.pratos}>{pratos.map((p) => <li key={p.nome}><strong>{p.nome}</strong><small>{p.motivo}</small></li>)}</ul>
-          : falha && !semCompra ? <AvisoDeFalha oQue="As sugestões não carregaram." erro={falha} aoRepetir={recarregar} />
+          : naoCarregou ? <p className={css.vazio}>As sugestões não carregaram.</p>
           : <p className={css.vazio}>{semCompra ? 'Sem compras ainda. Registre um pedido para ver sugestões.' : 'Sem sugestão de pratos por enquanto.'}</p>}
       </div>
     </div>}

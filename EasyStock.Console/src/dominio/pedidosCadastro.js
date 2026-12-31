@@ -338,6 +338,17 @@ export function clientesQueVoltaram(resumo) {
   return { primeira, voltaram, percentual: Math.round((voltaram / comCliente) * 100) }
 }
 
+// #4168: a mesma conta dita como no balcão, a partir do que `clientesQueVoltaram` devolve. Venda de balcão não tem cliente:
+// havendo alguma entre as `vendas`, a frase diz "com cliente", para o número dela não brigar com o do "Vendido".
+export function fraseDeQuemVoltou({ primeira, voltaram }, vendas = 0) {
+  const compras = primeira + voltaram
+  const comCliente = vendas > compras ? ' com cliente' : ''
+  const todas = compras === 1 ? `A única compra${comCliente} é` : `As ${compras} compras${comCliente} são`
+  if (voltaram === 0) return `${todas} de ${compras === 1 ? 'cliente novo' : 'clientes novos'}`
+  if (primeira === 0) return `${todas} de quem já comprou antes`
+  return `${voltaram} das ${compras} compras${comCliente} ${voltaram === 1 ? 'é' : 'são'} de quem já comprou antes`
+}
+
 const QUANTIDADE = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 })
 const UNIDADES_CONTADAS = ['', 'un', 'und', 'unid', 'unidade', 'unidades']
 // "2× Bolo" ou, no que se pesa, "1,5 kg Brigadeiro".

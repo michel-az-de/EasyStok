@@ -72,6 +72,8 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const consulta = useListaPedidos({ busca, pagina, situacao, periodo, ordem, entrega }, contexto)
   // #3294: os indicadores do recorte (sem situação nem página) recarregam junto com a lista.
   const resumo = useResumoPedidos({ busca, periodo, entrega }, contexto, consulta.revisao)
+  // #4168: logo depois de trocar a situação a consulta ainda não se diz carregando e o total é o da anterior.
+  const naLista = situacao && consulta.situacaoLida === situacao && !consulta.carregando && !consulta.erro ? consulta.total : null
   const [detalhe, mostrar] = useState(null)
   const [abrindo, abrir] = useState(null)
   const [erro, falhar] = useState(null)
@@ -168,7 +170,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO.filter((o) => o.valor !== 'urgencia' || ordem === o.valor)} aoMudar={(valor) => filtrar({ ordem: valor })} />
       </BarraDeFiltros>
       <FaixaDePedidos {...resumo} recorte={rotuloDoRecorte({ periodo, entrega, busca })} periodo={periodo} situacao={situacao}
-        aoFiltrar={(valor) => filtrar({ situacao: valor })} aoTentar={consulta.recarregar} listaFalhou={Boolean(consulta.erro)}
+        aoFiltrar={(valor) => filtrar({ situacao: valor })} aoTentar={consulta.recarregar} listaFalhou={Boolean(consulta.erro)} naLista={naLista}
         atrasadosLigado={situacao === SITUACAO_EM_ABERTO.valor && ordem === 'urgencia'}
         aoVerAtrasados={(ligar) => filtrar(ligar ? { situacao: SITUACAO_EM_ABERTO.valor, ordem: 'urgencia' } : { situacao: '', ordem: INICIAL.ordem })} />
       {primeiraCarga ? <Vazio titulo="Carregando pedidos">Aguarde um instante.</Vazio>

@@ -276,7 +276,8 @@ for (const largura of [1440, 390]) caso('C5 telefone fixo: ficha desliga o pedid
   await d.getByText('Sem celular para pedido', { exact: true }).first().waitFor()
   assert.equal(await d.getByRole('button', { name: /^Novo pedido/ }).isDisabled(), true)
   await d.getByText('Para abrir pedido, troque o telefone por um celular do Brasil em Editar dados.').first().waitFor({ state: 'attached' })
-  await d.getByText('O pedido vai pelo WhatsApp. Para abrir um, cadastre um celular do Brasil com DDD.').first().waitFor()
+  // #4168: o rodapé já diz o porquê (linha acima); a legenda do cartão repetiria.
+  assert.equal(await d.locator('[data-resumo-do-cliente]').getByText(/O pedido vai pelo WhatsApp/).count(), 0)
 })
 caso('segue: C5 com celular o Novo pedido chama a API', 1440, async ({ page, mock }) => {
   mock.escrita = recusa(400)
