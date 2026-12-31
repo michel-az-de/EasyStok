@@ -54,6 +54,7 @@ const TETO_MS = 180_000
 const PRELOAD = pathToFileURL(`${pasta}ambienteDoVite.mjs`).href
 const paralelo = Number(process.env.PROVAS_PARALELO) || Math.min(4, cpus().length)
 const ROTULOS = { ok: 'ok   ', falhou: 'FALHA', tempo: 'TEMPO' }
+const LINHA_DE_FALHA = /^FALH(A|OU)/m
 const { values: opcoes, positionals: termos } = parseArgs({ allowPositionals: true, options: { parte: { type: 'string' }, resultado: { type: 'string' }, conferir: { type: 'string' } } })
 const [parte, partes] = (opcoes.parte ?? '1/1').split('/').map(Number)
 if (!(parte >= 1 && parte <= partes)) throw new Error(`--parte pede k/N, com k de 1 a N: ${opcoes.parte}`)
@@ -83,7 +84,8 @@ if (nodeEnvOriginal === undefined) delete ambiente.NODE_ENV
 else ambiente.NODE_ENV = nodeEnvOriginal
 const puladas = semNavegador ? deNavegador : []
 
-// A guarda (#4156): roda depois de todas as partes, sobre o arquivo que cada uma entregou.
+// A guarda (#4156): roda depois de todas as partes, sobre o arquivo que cada uma entregou. Prova caída também a derruba:
+// o código de saída do passo das provas não é a única trava.
 function conferir(origem) {
   const entregas = existsSync(origem) ? readdirSync(origem).map((nome) => JSON.parse(readFileSync(join(origem, nome), 'utf8'))) : []
   for (const entrega of entregas) {
@@ -93,7 +95,8 @@ function conferir(origem) {
   const problemas = conferirPartes(previstas, entregas)
   for (const problema of problemas) console.log(`GUARDA ${problema}`)
   if (problemas.length === 0) console.log(`guarda: ${descobertas.length} descobertas = ${previstas.length} rodadas em ${entregas.length} partes + ${excetuadas.length} excetuadas`)
-  process.exit(problemas.length > 0 ? 1 : 0)
+  const todasPassaram = entregas.every(({ provas }) => provas.every(({ situacao }) => situacao === 'ok'))
+  process.exit(problemas.length === 0 && todasPassaram ? 0 : 1)
 }
 
 function chromiumInstalado() {
@@ -132,7 +135,7 @@ const rodar = (nome) => new Promise((resolver) => {
   filho.stdout.on('data', (parte) => { saida += parte })
   filho.stderr.on('data', (parte) => { saida += parte })
   const relogio = setTimeout(() => {
-    corte = /^FALHA/m.test(saida) ? 'o log já tinha linha FALHA' : 'nenhuma linha FALHA no log'
+    corte = LINHA_DE_FALHA.test(saida) ? 'o log já tinha linha de falha' : 'nenhuma linha de falha no log'
     saida += `\n[estourou ${TETO_MS / 1000}s]\n`
     filho.kill()
     // A prova que segura o SIGTERM prenderia a parte inteira.
@@ -166,8 +169,8 @@ await Promise.all(Array.from({ length: paralelo }, async () => {
 if (opcoes.resultado) writeFileSync(opcoes.resultado, JSON.stringify({ parte, partes, provas: rodadas.map(({ nome, situacao, ms }) => ({ nome, situacao, ms })) }))
 
 await vite?.fechar()
-// #3456: a linha FALHA anterior às últimas 25 também sai; sem ela o log do CI não diz qual item caiu.
-const trecho = (saida) => { const linhas = saida.split('\n'); return [...linhas.slice(0, -25).filter((linha) => /^(FALHA|AVISO)/.test(linha)), ...linhas.slice(-25)].join('\n') }
+// #3456: a linha de falha anterior às últimas 25 também sai; sem ela o log do CI não diz qual item caiu.
+const trecho = (saida) => { const linhas = saida.split('\n'); return [...linhas.slice(0, -25).filter((linha) => LINHA_DE_FALHA.test(linha) || linha.startsWith('AVISO')), ...linhas.slice(-25)].join('\n') }
 const caidas = rodadas.filter(({ situacao }) => situacao !== 'ok')
 for (const { nome, saida } of caidas) console.log(`\n--- ${nome} ---\n${trecho(saida)}`)
 const emOutras = partes > 1 ? `${previstas.length - aRodar.length} em outras partes, ` : ''

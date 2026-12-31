@@ -98,7 +98,7 @@ jobs:
           pattern: provas-parte-*
           path: ${{ runner.temp }}/partes
           merge-multiple: true
-      - name: Cada prova rodou em uma parte só
+      - name: Cada prova rodou em uma parte só, e passou
         run: npm run provas -- --conferir "$RUNNER_TEMP/partes"
       - name: Todos os jobs verdes
         if: always()

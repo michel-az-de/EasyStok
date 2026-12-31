@@ -55,8 +55,9 @@ try {
   prova('a-passa', "console.log('ok    saldo confere')\nconsole.log('AVISO toque 1 sem resposta')")
   prova('b-falha', "console.log('FALHA saldo diferente')\nprocess.exit(1)")
   // Uma segura o SIGTERM, a outra sai com código 0 por causa dele: as duas passaram do tempo. (No Windows o corte é seco.)
+  // FALHOU é como as provas mais antigas escrevem.
   prova('c-trava', "process.on('SIGTERM', () => {})\nsetTimeout(() => {}, 40_000)")
-  prova('d-falha-e-trava', "console.log('FALHA total diferente')\nprocess.on('SIGTERM', () => process.exit(0))\nsetTimeout(() => {}, 40_000)")
+  prova('d-falha-e-trava', "console.log('FALHOU total diferente')\nprocess.on('SIGTERM', () => process.exit(0))\nsetTimeout(() => {}, 40_000)")
   const caminhos = [1, 2].map((parte) => join(entregas, `${parte}.json`))
 
   const local = await rodar('a-passa')
@@ -68,7 +69,7 @@ try {
 
   const [primeira, segunda] = await Promise.all(caminhos.map((caminho, indice) => rodar('--parte', `${indice + 1}/2`, '--resultado', caminho)))
   assert.equal(primeira.status, 1, primeira.log)
-  assert.match(primeira.log, /^TEMPO prova-c-trava\.mjs \(.*nenhuma linha FALHA no log\)$/m)
+  assert.match(primeira.log, /^TEMPO prova-c-trava\.mjs \(.*nenhuma linha de falha no log\)$/m)
   assert.doesNotMatch(primeira.log, /^FALHA/m, 'passar do tempo não sai como falha')
   assert.match(primeira.log, /4 descobertas, 1 ok, 0 falharam, 1 passaram do tempo, .*2 em outras partes/)
   const presa = JSON.parse(readFileSync(caminhos[0], 'utf8')).provas.find(({ situacao }) => situacao === 'tempo')
@@ -76,23 +77,32 @@ try {
 
   assert.equal(segunda.status, 1, segunda.log)
   assert.match(segunda.log, /^FALHA prova-b-falha\.mjs \(código 1\)$/m)
-  assert.match(segunda.log, /^TEMPO prova-d-falha-e-trava\.mjs \(.*o log já tinha linha FALHA\)$/m)
+  assert.match(segunda.log, /^TEMPO prova-d-falha-e-trava\.mjs \(.*o log já tinha linha de falha\)$/m)
   assert.match(segunda.log, /4 descobertas, 0 ok, 1 falharam, 1 passaram do tempo, .*2 em outras partes/)
   console.log('ok    o log separa a prova que passou do tempo da que falhou')
 
   const completa = await rodar('--conferir', entregas)
-  assert.equal(completa.status, 0, completa.log)
+  assert.equal(completa.status, 1, 'prova caída derruba o resultado único, mesmo que o passo dela saia verde')
   assert.match(completa.log, /4 descobertas = 4 rodadas em 2 partes \+ 0 excetuadas/)
   assert.match(completa.log, /^parte 2 de 2: 0 ok, 1 falharam, 1 passaram do tempo\n {2}FALHA prova-b-falha\.mjs\n {2}TEMPO prova-d-falha-e-trava\.mjs$/m, 'o resultado único diz o que caiu e em que parte')
-  prova('e-nova', '')
+  for (const [semCaidaPor, status] of [['falhou', 1], ['tempo', 0]]) {
+    for (const caminho of caminhos) writeFileSync(caminho, readFileSync(caminho, 'utf8').replaceAll(`"${semCaidaPor}"`, '"ok"'))
+    assert.equal((await rodar('--conferir', entregas)).status, status, `a que passou do tempo também derruba, e sem nenhuma caída fica verde: ${semCaidaPor}`)
+  }
+  prova('9999-nova', '')
   const comNova = await rodar('--conferir', entregas)
   assert.equal(comNova.status, 1, comNova.log)
-  assert.match(comNova.log, /prova-e-nova\.mjs ficou de fora/)
+  assert.match(comNova.log, /prova-9999-nova\.mjs ficou de fora/)
   rmSync(caminhos[1])
   assert.match((await rodar('--conferir', entregas)).log, /a parte 2 de 2 não entregou resultado/)
   assert.match((await rodar('--conferir', join(raiz, 'vazia'))).log, /nenhuma parte entregou resultado/)
   for (const parte of ['3/2', '0/2', 'x']) assert.match((await rodar('--parte', parte)).log, /--parte pede k\/N/, `--parte ${parte} é recusada`)
   console.log('ok    a guarda roda sobre os arquivos que as partes entregam')
+
+  for (const nome of ['sozinha-1', 'sozinha-2']) prova(nome, "import { mkdirSync, rmdirSync } from 'node:fs'\nmkdirSync('ocupado')\nsetTimeout(() => rmdirSync('ocupado'), 1_000)")
+  const sozinhas = await rodar('sozinha')
+  assert.equal(sozinhas.status, 0, `com PROVAS_PARALELO=1, uma por vez: ${sozinhas.log}`)
+  console.log('ok    PROVAS_PARALELO diz quantas provas rodam por vez')
 } finally { rmSync(raiz, { recursive: true, force: true }) }
 
 // 4. O workflow: quem libera o merge espera todos os jobs, e nenhuma prova volta a ser cadastrada à mão.
@@ -107,6 +117,10 @@ assert.deepEqual(final.match(/(?<= )if: .+/g), ['if: always()', 'if: always()'],
 assert.deepEqual(final.match(/^ {4}needs: \[(.+)\]$/m)[1].split(', ').sort(), [...porNome.keys()].filter((nome) => nome !== 'qualidade').sort(), 'espera todos os outros jobs')
 assert.doesNotMatch(jobs, /continue-on-error/, 'o que falha não passa por verde')
 for (const [job, linha, porque] of [
+  ['verificar', '- run: bash ../scripts/deploy/console-deploy.test.sh', 'o teste do script de deploy barra o merge'],
+  ['verificar', '- run: npm run verificacoes', 'lint e verificações barram o merge'],
+  ['verificar', '- run: npm run build', 'pacote que não compila barra o merge'],
+  ['provas', 'PROVAS_PARALELO: 2', 'com quatro por vez, a prova longa passa dos 180 s na máquina lenta'],
   ['qualidade', 'run: npm run provas -- --conferir "$RUNNER_TEMP/partes"', 'a guarda confere todas as provas'],
   ['qualidade', 'RESULTADOS: ${{ toJSON(needs.*.result) }}', 'o resultado único lê o de cada job'],
   ['qualidade', `jq -e 'all(. == "success")' <<< "$RESULTADOS"`, 'parte vermelha, cancelada ou pulada derruba o resultado único'],
