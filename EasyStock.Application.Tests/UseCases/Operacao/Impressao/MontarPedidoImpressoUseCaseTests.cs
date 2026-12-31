@@ -140,7 +140,10 @@ public class MontarPedidoImpressoUseCaseTests
         pago.Cobranca.Forma.Should().Be("cartao", "sem cobrança, vale o último pagamento");
     }
 
-    /// <summary>#4146: o quitado do histórico não tem pagamento, e o que foi devolvido volta a faltar.</summary>
+    /// <summary>
+    /// #4146: vale o a receber que a consulta mandou, e não a soma dos pagamentos. O quitado do histórico não tem
+    /// pagamento; o segundo caso é inventado, para separar as duas contas.
+    /// </summary>
     [Theory]
     [InlineData(0, 0, true)]
     [InlineData(173.30, 50, false)]
