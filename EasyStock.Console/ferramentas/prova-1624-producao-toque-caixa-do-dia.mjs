@@ -362,24 +362,37 @@ await confere('Produção do dia: a grade põe no topo o que pede produção, co
   assert.equal(avisos().length, 0, 'os tamanhos já estão escolhidos')
 })
 
-await confere('Produção do dia: a ficha põe no lote o que ela diz que falta, mesmo com linha do Planejamento ainda sem o tamanho (#3316)', async () => {
+// #4176: a Lasanha com um tamanho só não tem o que escolher. Planejada, ela entra no lote já com ele.
+const LASANHA_DE_UM_TAMANHO = CARDAPIO.map((p) => (p.sku === 'i-2' ? { ...p, porcoes: p.porcoes.slice(0, 1) } : p))
+const enviaTresLasanhas = async (planejadas, antes) => {
   zerarProducao()
   const { levarParaProducao } = await import('../src/aplicacao/planejamento.js')
-  levarParaProducao([{ sku: 'i-2', porcoes: '1' }])
-  montarFetch(rotasDaProducao())
+  levarParaProducao([{ sku: 'i-2', porcoes: planejadas }])
+  const chamadas = montarFetch(rotasDaProducao())
   const { catalogo } = g
-  g.catalogo = { cardapio: CARDAPIO.map((p) => (p.sku === 'i-2' ? { ...p, porcoes: p.porcoes.slice(0, 1) } : p)) }
+  g.catalogo = { cardapio: LASANHA_DE_UM_TAMANHO }
   try {
     const t = montar(AbaProducaoDoDiaApi)
     await t.assentar()
+    antes(t)
+    revisar(t)
+    assert.deepEqual(campos(t.renderizar(), 'Porções').map((c) => c.props.value), ['3'], 'uma linha com as 3')
+    await doTipo(t.arvore, 'form')[0].props.onSubmit(evento)
+    assert.deepEqual(chamadas.filter((c) => c.metodo === 'POST').map((c) => c.corpo),
+      [{ pratos: [{ cardapioItemId: 'i-2', variacaoId: 'v-6', porcoes: 3, pesoPorPorcaoG: 600, pesoRealG: null, validadeDias: 5 }] }])
+  } finally { g.catalogo = catalogo }
+}
+
+await confere('Produção do dia: a ficha põe o que falta na linha que veio do Planejamento, sem criar outra (#3316, #4176)', () =>
+  enviaTresLasanhas('1', (t) => {
     const ficha = () => doTipo(t.renderizar(), 'Chip').find((c) => /× Lasanha/.test(limpo(c)))
     assert.equal(limpo(ficha()), '2× Lasanha (faltam 2 de 3)')
     ficha().props.onClick()
-    revisar(t)
-    assert.deepEqual(campos(t.renderizar(), 'Porções').map((c) => c.props.value), ['1', '2'], '3 no lote, não 4')
     assert.equal(limpo(ficha()), '3× Lasanha (já no lote)')
-  } finally { g.catalogo = catalogo }
-})
+  }))
+
+await confere('Produção do dia: prato de um tamanho só vindo do Planejamento é confirmado sem escolher a porção (#4176)', () =>
+  enviaTresLasanhas('3', () => {}))
 
 await confere('Produção do dia: validade em um toque; confirmar manda o corpo de sempre, mostra o lote e relê o saldo', async () => {
   zerarProducao()
@@ -500,6 +513,14 @@ await confere('lote: a linha do Planejamento ganha o peso do prato e, sem porç�
   assert.deepEqual(linhas.map((l) => [l.variacaoId, l.porcoes]), [['', '4'], ['v-6', '7'], ['v-8', '1']])
   // Rascunho que ela já digitou não é mexido: peso vazio digitado fica vazio.
   assert.equal(linhasIniciais([{ id: 'a', sku: 'i-1', variacaoId: '', porcoes: '2', pesoPorPorcaoG: '', pesoRealG: '', validadeDias: '7' }], apoio)[0].pesoPorPorcaoG, '')
+})
+
+await confere('lote: a linha do Planejamento de prato de um tamanho só nasce com ele e com o peso dele; a já digitada não muda (#4176)', async () => {
+  const { linhasIniciais } = await import('../src/dominio/gradeDeProducao.js')
+  const apoio = { pratos: LASANHA_DE_UM_TAMANHO, novaLinha: novaLinhaDeProva() }
+  assert.deepEqual(linhasIniciais([{ sku: 'i-2', porcoes: '6' }], apoio).map((l) => [l.variacaoId, l.porcoes, l.pesoPorPorcaoG, l.validadeDias]), [['v-6', '6', '600', '5']])
+  const digitada = { id: 'a', sku: 'i-2', variacaoId: '', porcoes: '2', pesoPorPorcaoG: '', pesoRealG: '', validadeDias: '7' }
+  assert.deepEqual(linhasIniciais([digitada], apoio), [digitada])
 })
 
 for (const [rotulo, valor, erro] of [

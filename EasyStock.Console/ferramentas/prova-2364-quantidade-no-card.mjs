@@ -399,6 +399,40 @@ await confere('cartão que já tem as dele: digitar troca só essas, e a linha s
   assert.match(texto(t.arvore), /No lote: 6 porções · 2 pratos/)
 })
 
+await confere('Planejamento com as porções apagadas: o primeiro toque dá o tamanho e soma 1 (#4176)', async () => {
+  const t = await abrirTela(PLANEJADAS)
+  revisar(t)
+  campos(itensDoLote(t.arvore)[0], 'Porções')[0].props.onChange(digitar(''))
+  modal(t).props.aoFechar()
+  const contagens = ['Lasanha 600 g', 'Lasanha 600 g'].map((nome) => { tocar(t, nome); return noLote(t, nome) })
+  assert.deepEqual(contagens, [1, 2])
+})
+
+await confere('Planejamento de prato de um tamanho só: depois da ficha, o número e o toque valem para a mesma linha (#4176)', async () => {
+  const { catalogo } = g
+  g.catalogo = { cardapio: CARDAPIO.map((p) => (p.sku === 'i-2' ? { ...p, porcoes: p.porcoes.slice(0, 1) } : p)) }
+  const noPe = (t) => /No lote: \d+ porç\S+ · \d+ pratos?|Lote vazio/.exec(texto(t.renderizar()))[0]
+  try {
+    const passos = []
+    for (const passo of [(t) => digitarNoCartao(t, 'Lasanha 600 g', '3'), (t) => tocar(t, 'Lasanha 600 g'), (t) => digitarNoCartao(t, 'Lasanha 600 g', '0')]) {
+      const t = await abrirTela([{ sku: 'i-2', porcoes: '1' }])
+      doTipo(t.renderizar(), 'Chip').find((c) => /× Lasanha/.test(texto(c))).props.onClick()
+      await passo(t)
+      passos.push(noPe(t))
+    }
+    assert.deepEqual(passos, ['No lote: 3 porções · 1 prato', 'No lote: 4 porções · 1 prato', 'Lote vazio'])
+  } finally { g.catalogo = catalogo }
+})
+
+await confere('lote acima do teto: 0 tira o prato, e a mensagem não mostra número negativo (#4176)', async () => {
+  const t = await abrirTela([{ sku: 'i-1', porcoes: '9000' }, { sku: 'i-3', porcoes: '9000' }, ...PLANEJADAS])
+  await digitarNoCartao(t, 'Lasanha 600 g', '5')
+  assert.match(String(campo(t).props.erro), /cabem 0\./)
+  digitarNoModal(t, '0')
+  usar(t)
+  assert.match(texto(t.arvore), /No lote: 18000 porções · 2 pratos/)
+})
+
 // Revisão do polimento: com "Ver o prato" (só o que vence) ligado, a busca e a categoria só procuravam
 // entre esses, e "Ver todos os pratos" no vazio não desligava o filtro.
 await confere('vencimento: buscar, escolher categoria e "Ver todos os pratos" desligam o "só a vencer"', async () => {

@@ -62,15 +62,18 @@ export function ordenarPeloCardapio(linhas, pratos) {
 }
 
 // As linhas com que a tela abre: o rascunho como ela deixou e, vindo do Planejamento, a linha só
-// com prato e porções. Essa ganha o resto da linha nova e o peso que o cardápio diz, igual à linha
-// criada pelo toque. `pesoPorPorcaoG` presente é sinal de linha já digitada: não se mexe.
+// com prato e porções. Essa ganha o resto da linha nova, o tamanho quando o prato só tem um (#4176)
+// e o peso que o cardápio diz, igual à linha criada pelo toque. `pesoPorPorcaoG` presente é sinal de
+// linha já digitada: não se mexe.
 export function linhasIniciais(guardadas, { pratos, novaLinha }) {
   const linhas = (guardadas ?? []).map((guardada) => {
-    if (guardada.pesoPorPorcaoG !== undefined) return { ...novaLinha(), ...guardada }
-    const peso = (pratos.find((p) => p.sku === guardada.sku)?.porcoes ?? []).length === 0
-      ? pesoDeReferenciaDoPrato(pratos.find((p) => p.sku === guardada.sku))
-      : null
-    return { ...novaLinha(), ...guardada, pesoPorPorcaoG: peso == null ? '' : String(peso) }
+    const linha = { ...novaLinha(), ...guardada }
+    if (guardada.pesoPorPorcaoG !== undefined) return linha
+    const prato = pratos.find((p) => p.sku === guardada.sku)
+    const tamanhos = prato?.porcoes ?? []
+    if (tamanhos.length > 0) return tamanhos.length === 1 ? linhaComPorcao(linha, pratos, tamanhos[0].id) : linha
+    const peso = pesoDeReferenciaDoPrato(prato)
+    return { ...linha, pesoPorPorcaoG: peso == null ? '' : String(peso) }
   })
   return ordenarPeloCardapio(linhas, pratos)
 }
@@ -98,17 +101,22 @@ export function definirNoLote(linhas, cartao, quantidade, { pratos, novaLinha })
   return ordenarPeloCardapio([...linhas, { ...linha, porcoes: String(alvo) }], pratos)
 }
 
-// Linha do Planejamento de prato com porções chega sem a porção (o plano é por prato). O primeiro
-// toque num tamanho diz de qual porção são as planejadas: a linha vira daquela porção, com as
-// porções que já tinha, em vez de nascer outra ao lado.
-export function somarNoLote(linhas, cartao, delta, apoio) {
-  const semPorcao = delta > 0 && cartao.variacaoId && !linhas.some((l) => ehDoCartao(l, cartao))
+// Linha do Planejamento de prato com porções chega sem a porção (o plano é por prato); a de um tamanho
+// só, quando o cardápio carrega depois dela. O primeiro toque num tamanho, ou a ficha, diz de qual
+// porção são as planejadas: a linha vira daquela porção, com as porções que já tinha, em vez de nascer
+// outra ao lado.
+function comOTamanhoDoCartao(linhas, cartao, { pratos }) {
+  const semPorcao = cartao.variacaoId && !linhas.some((l) => ehDoCartao(l, cartao))
     ? linhas.find((l) => l.sku === cartao.sku && !l.variacaoId)
     : null
-  if (semPorcao) {
-    return ordenarPeloCardapio(linhas.map((l) => (l === semPorcao ? linhaComPorcao(l, apoio.pratos, cartao.variacaoId) : l)), apoio.pratos)
-  }
-  return definirNoLote(linhas, cartao, porcoesNoLote(linhas, cartao) + delta, apoio)
+  return semPorcao ? ordenarPeloCardapio(linhas.map((l) => (l === semPorcao ? linhaComPorcao(l, pratos, cartao.variacaoId) : l)), pratos) : linhas
+}
+
+// O toque que diz o tamanho só soma se a linha estava sem porções (#4176).
+export function somarNoLote(linhas, cartao, delta, apoio) {
+  const lote = delta > 0 ? comOTamanhoDoCartao(linhas, cartao, apoio) : linhas
+  const jaNoLote = porcoesNoLote(lote, cartao)
+  return lote !== linhas && jaNoLote > 0 ? lote : definirNoLote(lote, cartao, jaNoLote + delta, apoio)
 }
 
 export function resumoDoLote(linhas) {
@@ -121,13 +129,13 @@ export function resumoDoLote(linhas) {
 export const TETO_PORCOES_POR_LOTE = 9999
 
 // #2364: a quantidade digitada no cartão. Só porção inteira (#1776 item 5); o que cabe é o teto
-// menos as porções dos outros pratos do lote. 0 é válido e tira o prato.
+// menos as porções dos outros pratos do lote, nunca abaixo de 0 (#4176). 0 é válido e tira o prato.
 export function quantidadeDigitada(texto, linhas, cartao) {
   const limpo = String(texto ?? '').trim()
   if (limpo === '') return { erro: 'Digite quantas porções ficaram prontas.' }
   if (!/^\d+$/.test(limpo)) return { erro: 'Use um número inteiro de porções, sem vírgula.' }
   const valor = Number(limpo)
-  const cabe = TETO_PORCOES_POR_LOTE - (resumoDoLote(linhas).porcoes - porcoesNoLote(linhas, cartao))
+  const cabe = Math.max(0, TETO_PORCOES_POR_LOTE - (resumoDoLote(linhas).porcoes - porcoesNoLote(linhas, cartao)))
   if (valor > cabe) return { erro: `O lote vai até ${TETO_PORCOES_POR_LOTE} porções. Para este prato cabem ${cabe}.` }
   return { valor }
 }
@@ -169,6 +177,7 @@ export function porTudoNoLote(linhas, falta, apoio) {
   const cortados = []
   for (const item of falta) {
     if (!item.cartao) { semTamanho.push(item); continue }
+    atual = comOTamanhoDoCartao(atual, item.cartao, apoio)
     const jaNoLote = porcoesNoLote(atual, item.cartao)
     const alvo = jaNoLote + descontarDoLote([item], atual)[0].restante
     if (alvo === jaNoLote) continue
