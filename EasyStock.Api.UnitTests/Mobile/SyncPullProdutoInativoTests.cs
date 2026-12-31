@@ -54,7 +54,7 @@ public sealed class SyncPullProdutoInativoTests : IDisposable
             new ConfigurationBuilder().Build(),
             TimeProvider.System,
             new EasyStock.Api.Mobile.Services.NumeroCurtoDosLotesMobile(_db, Substitute.For<ILoteNumeroCurtoRepository>(), NullLogger<EasyStock.Api.Mobile.Services.NumeroCurtoDosLotesMobile>.Instance),
-            NullLogger<SyncController>.Instance)
+            NullLogger<SyncController>.Instance, null!)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };

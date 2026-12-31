@@ -20,7 +20,7 @@ public class RegistrarPagamentoIfoodTests
 
     private RegistrarPagamentoPedidoUseCase Caso() =>
         new(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
-            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo));
+            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_repo), SaldoComBaixaDaConta.SemEstorno(_repo), Substitute.For<ICaixaRepository>());
 
     private Pedido NovoPedido(Guid empresaId)
     {

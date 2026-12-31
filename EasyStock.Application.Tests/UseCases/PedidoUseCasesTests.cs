@@ -65,7 +65,8 @@ public class PedidoUseCasesTests
             Substitute.For<ILogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>>(), SaldoComBaixaDaConta.SemEstorno(contas: _contaReceberRepo)),
         _uow, Substitute.For<ILogger<CancelarPedidoUseCase>>(), _cobrancaRepo, _publicador, _operacaoEventos, SaldoComBaixaDaConta.SemEstorno(_pedidoRepo));
     private RegistrarPagamentoPedidoUseCase PagamentoUC() => new(_pedidoRepo, _uow,
-        Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(), new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_pedidoRepo), SaldoComBaixaDaConta.SemEstorno(_pedidoRepo));
+        Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(), new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), QuitacaoPedidoTeste.Criar(_pedidoRepo), SaldoComBaixaDaConta.SemEstorno(_pedidoRepo),
+        Substitute.For<ICaixaRepository>());
     private AdicionarItemPedidoUseCase AdicionarItemUC() => new(_pedidoRepo, _produtoRepo, EstoqueSvc(), _uow,
         Substitute.For<ILogger<AdicionarItemPedidoUseCase>>());
     private RemoverItemPedidoUseCase RemoverItemUC() => new(_pedidoRepo, EstoqueSvc(), _uow,

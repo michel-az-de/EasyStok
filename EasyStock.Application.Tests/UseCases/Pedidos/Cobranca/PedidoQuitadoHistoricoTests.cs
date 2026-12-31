@@ -47,7 +47,7 @@ public class PedidoQuitadoHistoricoTests
         var f = EntregueQuitadoNoHistorico();
         var quitacao = QuitacaoPedidoTeste.Criar(f.PedidoRepo, f.CobrancaRepo, f.ConversaRepo, f.ImpressaoRepo, f.Publicador, f.OperacaoEventos);
         var registrar = new RegistrarPagamentoPedidoUseCase(f.PedidoRepo, f.Uow,
-            NullLogger<RegistrarPagamentoPedidoUseCase>.Instance, new CalculadoraInicioPrevistoPedido(f.PrazoQueries), quitacao, SaldoComBaixaDaConta.SemEstorno());
+            NullLogger<RegistrarPagamentoPedidoUseCase>.Instance, new CalculadoraInicioPrevistoPedido(f.PrazoQueries), quitacao, SaldoComBaixaDaConta.SemEstorno(), f.CaixaRepo);
 
         var pagar = () => registrar.ExecuteAsync(new RegistrarPagamentoPedidoCommand(f.EmpresaId, f.Pedido.Id, "dinheiro", 10m));
 

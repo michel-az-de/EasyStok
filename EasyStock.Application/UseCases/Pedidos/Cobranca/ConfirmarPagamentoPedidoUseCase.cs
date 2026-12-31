@@ -75,7 +75,8 @@ public sealed record ConfirmarPagamentoPedidoResult(
 /// <para>Fluxo, numa transação só:</para>
 /// <list type="number">
 ///   <item>Descobre o tenant pelas cobranças do pedido (o webhook chega sem JWT) e liga o contexto.</item>
-///   <item><c>SELECT FOR UPDATE</c> no pedido (padrão de <c>AprovarPedidoStorefrontUseCase</c>).</item>
+///   <item>Trava do dia do Caixa, a do fechamento (#4149), e depois <c>SELECT FOR UPDATE</c> no pedido (padrão de
+///     <c>AprovarPedidoStorefrontUseCase</c>). Nesta ordem, senão é deadlock (#4032).</item>
 ///   <item>Mesmo <see cref="ConfirmarPagamentoPedidoInput.PagamentoExternoId"/> já pago → no-op.</item>
 ///   <item>Valor menor que o da cobrança → não confirma, grava o motivo na cobrança e na trilha e registra o valor
 ///     como recebimento devolvível pelo estorno online (#1724-7).</item>
@@ -131,6 +132,7 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
     AvisoCobrancaConversa aviso,
     IPedidoRepository pedidos,
     SaldoFinanceiroPedido saldoFinanceiro,
+    ICaixaRepository caixa,
     INotificadorService? notificador = null)
 {
     public const string StatusAprovado = "approved";
@@ -174,8 +176,11 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         // Nenhum chamador chega aqui com alteração pendente (webhook, job, conferência e troca só leram).
         unitOfWork.DescartarAlteracoesPendentes();
 
-        var (resultado, pago, impressao, conversaEstorno) = await unitOfWork.ExecuteInTransactionSemRetryAsync(
-            token => ConfirmarNoLockAsync(input, empresaId.Value, token), ct);
+        var (resultado, pago, impressao, conversaEstorno) = await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            await caixa.TravarSaidasAsync(empresaId.Value, null, token);
+            return await ConfirmarNoLockAsync(input, empresaId.Value, token);
+        }, ct);
 
         // A trilha da falha já foi gravada; a exceção sai depois do commit para o provedor reenviar (#1724).
         if (resultado.EstornoFalhou is { } erroEstorno)

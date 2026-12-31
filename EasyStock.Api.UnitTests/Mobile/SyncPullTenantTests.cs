@@ -51,7 +51,7 @@ public sealed class SyncPullTenantTests : IDisposable
                 .Build(),
             TimeProvider.System,
             new EasyStock.Api.Mobile.Services.NumeroCurtoDosLotesMobile(_db, NSubstitute.Substitute.For<EasyStock.Application.Ports.Output.Persistence.ILoteNumeroCurtoRepository>(), NullLogger<EasyStock.Api.Mobile.Services.NumeroCurtoDosLotesMobile>.Instance),
-            NullLogger<SyncController>.Instance)
+            NullLogger<SyncController>.Instance, null!)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
