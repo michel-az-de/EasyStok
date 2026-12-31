@@ -224,19 +224,19 @@ try {
       await cena.tocar(botao(janela, 'Imprimir'))
       await cena.page.getByRole('dialog', { name: 'Imprimir Pedido Nº 008 de 27/12', exact: true }).waitFor()
     })
-    await caso('P13 o número de atrasados filtra em aberto por urgência', largura, async (cena) => {
+    await caso('P13 o número de atrasados filtra só os atrasados, por urgência', largura, async (cena) => {
       if (largura < 700) {
         await cena.tocar(cena.page.getByText('Ver tudo'))
         // Enquanto o quadro abre, o atalho da linha recolhida (#4133) ainda está na tela com o mesmo nome.
         await cena.page.locator('summary').getByText('Fechar').waitFor()
       }
       const atrasados = cena.page.getByRole('button', { name: '2 atrasados' })
-      assert.equal(await atrasados.getAttribute('title'), 'Mostrar os mais atrasados primeiro')
+      assert.equal(await atrasados.getAttribute('title'), 'Mostrar só os atrasados')
       await cena.tocar(atrasados)
       await cena.page.waitForTimeout(600)
       const ultima = cena.mock.listas.at(-1)
       assert.equal(ultima.sort, 'urgencia')
-      assert.match(ultima.status ?? '', /aguardando/)
+      assert.equal(ultima.status, 'atrasado')
       assert.equal(await atrasados.getAttribute('aria-pressed'), 'true')
       await cena.tocar(atrasados)
       await cena.page.waitForTimeout(600)
@@ -265,6 +265,7 @@ try {
     }, (mock) => { mock.falha.lista = INTERNO; mock.falha.resumo = INTERNO })
     await caso('F17 a faixa diz valor médio, nunca ticket', largura, async ({ page }) => {
       const faixa = page.getByRole('region', { name: 'Indicadores dos pedidos' })
+      await faixa.getByText('valor médio R$').first().waitFor({ state: 'attached' })
       const texto = await faixa.textContent()
       assert.match(texto, /valor médio R\$/)
       assert.doesNotMatch(texto, /ticket/i)
