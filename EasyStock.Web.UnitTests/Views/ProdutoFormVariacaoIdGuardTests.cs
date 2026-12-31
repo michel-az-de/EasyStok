@@ -15,5 +15,8 @@ public class ProdutoFormVariacaoIdGuardTests
 
         form.Should().Contain(""":name="'VariacoesRich[' + i + '].Id'" :value="v.id || ''" """.Trim());
         form.Should().Contain("id = v.Id,", "o JS inicial precisa receber o Id gravado");
+        // #4146: o mesmo vale para a variação ligada a cada característica.
+        form.Should().Contain(""":name="'Caracteristicas[' + i + '].VariacaoId'" :value="c.variacaoId || ''" """.Trim());
+        form.Should().Contain("variacaoId = c.VariacaoId", "o JS inicial precisa receber a variação ligada");
     }
 }

@@ -773,6 +773,7 @@
                                 </div>
                             </div>
                             <input type="hidden" :name="'Caracteristicas[' + i + '].OrdemExibicao'" :value="i" />
+                            <input type="hidden" :name="'Caracteristicas[' + i + '].VariacaoId'" :value="c.variacaoId || ''" />
                         </div>
                     </template>
                 </div>
@@ -1864,7 +1865,7 @@
                     _id = Guid.NewGuid().ToString("N"),
                     nome = c.Nome ?? "", descricao = c.Descricao ?? "",
                     quantidadeReferencia = c.QuantidadeReferencia,
-                    variacaoPadrao = c.VariacaoPadrao ?? "", ordemExibicao = c.OrdemExibicao
+                    variacaoPadrao = c.VariacaoPadrao ?? "", variacaoId = c.VariacaoId, ordemExibicao = c.OrdemExibicao
                 }))),
                 embalagens: @Html.Raw(JsonSerializer.Serialize((Model.Embalagens ?? []).Select(e => new {
                     _id = Guid.NewGuid().ToString("N"),
