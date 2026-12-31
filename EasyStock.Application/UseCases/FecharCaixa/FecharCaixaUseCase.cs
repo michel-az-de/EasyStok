@@ -64,12 +64,13 @@ public class FecharCaixaUseCase(
             // Race: 2 fechamentos concorrentes do mesmo dia/loja. O índice único coalescido
             // (migration AddUniqueFechamentoCaixaPorDia) rejeita o perdedor; re-query confirma o
             // vencedor. Se não houver vencedor, é erro real -> propaga. (Espelha EmitirNfceUseCase.)
+            // Também cai aqui a conexão perdida na confirmação: aí o relido é o deste pedido (#4146).
             var vencedor = await repo.GetFechamentoDoDiaAsync(cmd.EmpresaId, dia, cmd.LojaId);
             if (vencedor == null) throw;
             logger.LogInformation(ex,
-                "Fechamento {Dia} race-resolved: outra TX venceu o indice unico (empresa {Empresa}).",
+                "Fechamento {Dia} relido depois de falha na gravação (empresa {Empresa}).",
                 dia, cmd.EmpresaId);
-            return Map(vencedor);
+            return Map(vencedor) with { JaEstavaFechado = vencedor.Id != gravacao.Novo?.Id };
         }
 
         if (gravacao.Novo is { } novo)
@@ -78,7 +79,7 @@ public class FecharCaixaUseCase(
                 novo.Data, novo.SaldoFinal, novo.TotalVendas);
             await ResolverAvisosDoSinoAsync(cmd.EmpresaId);
         }
-        return resultado;
+        return resultado with { JaEstavaFechado = gravacao.Novo is null };
     }
 
     /// <summary>Dia do retrato em gravação e o fechamento gravado; o tratamento da corrida e os avisos pós-commit

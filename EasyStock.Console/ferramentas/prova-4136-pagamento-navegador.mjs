@@ -156,7 +156,7 @@ async function tocarAte(alvo, resposta) {
   for (let vez = 1; vez <= 3; vez += 1) {
     await alvo.click()
     if (await resposta.waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false)) return
-    console.log(`toque ${vez} sem resposta em 5 s: ${alvo}`)
+    console.log(`AVISO toque ${vez} sem resposta em 5 s: ${alvo}`)
   }
   assert.fail(`a tela não respondeu a três toques: ${alvo}`)
 }

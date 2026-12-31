@@ -71,6 +71,7 @@ public sealed class CaixaFechamentoTravaIntegrationTests(PostgreSqlDatabaseFixtu
         conferir.SetMobileTenantContext(empresaId);
         (await conferir.FechamentosCaixa.CountAsync(f => f.EmpresaId == empresaId)).Should().Be(1);
         retratos[1].Id.Should().Be(retratos[0].Id);
+        retratos.Should().ContainSingle(r => r.JaEstavaFechado, "só o segundo pedido encontra o caixa fechado");
     }
 
     [SkippableTheory]

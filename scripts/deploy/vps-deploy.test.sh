@@ -51,22 +51,23 @@ case "\$*" in
 esac
 exit 22
 EOF
-# gh falso: FAKE_GH_SEQ = estados "<status> <conclusion>" do run do build-images, um por chamada, separados por |
-# (vazio = sem run). FAKE_GH_AVANCA=1 avanca o master do origin quando o estado e "completed cancelled".
+# gh falso, no formato do portao-ci.sh ("<workflow> <sha> <estado> <url>"): os cinco workflows verdes em B (#4181; os
+# estados ruins tem prova no portao-ci.test.sh). FAKE_GH_SEQ = estados do run do build-images, um por chamada, separados
+# por | (ausente = sem run). FAKE_GH_AVANCA=1 avanca o master do origin quando o estado e "cancelled".
 cat > "$W/bin/gh" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >> "$W/gh-calls"
-[ -n "\${FAKE_GH_SEQ:-}" ] || exit 0
+if [ "\$4" != build-images.yml ] || [ -z "\${FAKE_GH_SEQ:-}" ]; then echo "\$4 $B success https://gh.teste"; exit 0; fi
 n=\$(( \$(cat "$W/gh-n" 2>/dev/null || echo 0) + 1 )); echo \$n > "$W/gh-n"
 IFS='|' read -ra seq <<<"\$FAKE_GH_SEQ"
 i=\$(( n - 1 )); [ \$i -lt \${#seq[@]} ] || i=\$(( \${#seq[@]} - 1 ))
 estado="\${seq[\$i]}"
-if [ "\${FAKE_GH_AVANCA:-0}" = 1 ] && [ "\${estado%% *}" = completed ] && [ "\${estado#* }" = cancelled ]; then
+if [ "\${FAKE_GH_AVANCA:-0}" = 1 ] && [ "\$estado" = cancelled ]; then
   o="git --git-dir=$W_T/origin.git"
   novo=\$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \$o commit-tree "\$(\$o rev-parse 'master^{tree}')" -p "\$(\$o rev-parse master)" -m avanca)
   \$o update-ref refs/heads/master "\$novo"
 fi
-echo "\$estado"
+[ "\$estado" = ausente ] || echo "\$4 $B \$estado https://gh.teste"
 EOF
 chmod +x "$W/bin/curl" "$W/bin/gh"
 
@@ -77,11 +78,17 @@ local_run() {
   local envs=() rc
   while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
   rm -f "$W/ssh-args" "$W/curl-calls" "$W/curl-n" "$W/gh-calls" "$W/gh-n"
-  out=$(cd "$W/c" && env PATH="$W/bin:$PATH" ESPERA_PASSO=0 "${envs[@]}" bash "$SCRIPT" "$@" </dev/null 2>&1) && rc=0 || rc=$?
+  out=$(cd "$W/c" && env PATH="$W/bin:$PATH" VPS_HOST=servidor.invalid ESPERA_PASSO=0 "${envs[@]}" bash "$SCRIPT" "$@" </dev/null 2>&1) && rc=0 || rc=$?
   echo "rc=$rc"; echo "$out"
   if [ -f "$W/curl-calls" ]; then echo "curl=sim"; else echo "curl=nao"; fi
   if [ -f "$W/gh-calls" ]; then echo "gh=sim"; else echo "gh=nao"; fi
   if [ -f "$W/ssh-args" ]; then echo "ssh=sim"; cat "$W/ssh-args"; else echo "ssh=nao"; fi
+}
+# urgente <env...> -- <args..., com o sha no fim>: local_run sem o portao de CI (#4181), para o que so se alcanca sem ele
+urgente() {
+  local envs=()
+  while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
+  local_run "${envs[@]}" "URGENTE_CONFIRMA=$(cut -c1-8 <<<"${!#}")" -- --urgente --motivo teste "$@"
 }
 
 r=$(local_run X=0 -- --dry-run);         confere "dry-run origin/master: exit 0"       "rc=0" "$r"
@@ -95,7 +102,7 @@ r=$(local_run X=0 -- "$B");              confere "origin/master: exit 0"        
                                           confere "origin/master: chama ssh"            "ssh=sim" "$r"
                                           confere "origin/master: modo deploy"          "MODO=deploy" "$r"
                                           confere "origin/master: registra quem"        "QUEM=" "$r"
-r=$(local_run X=0 -- "$C");              confere "descendente: exit 0"                 "rc=0" "$r"
+r=$(urgente X=0 -- "$C");                confere "descendente: exit 0"                 "rc=0" "$r"
 r=$(local_run X=0 -- --rollback "$A");   confere "rollback sem motivo: exit 8"         "rc=8" "$r"
                                           confere "rollback sem motivo: nao chama ssh"  "ssh=nao" "$r"
 r=$(local_run X=0 -- --rollback "$A" --motivo "API quebrou no boot")
@@ -117,10 +124,10 @@ r=$(local_run X=0 -- --origem outra);    confere "origem invalida: exit 2"      
 # (caminho Windows no Git Bash: o git nativo nao entende /tmp com MSYS_NO_PATHCONV)
 W_T="$(cd "$W" && (pwd -W 2>/dev/null || pwd))"
 g remote set-url origin "$W_T/github-fora.git"
-r=$(local_run X=0 -- "$B");              confere "github fora: exit 7"                 "rc=7" "$r"
+r=$(local_run X=0 -- "$B");              confere "github fora: exit 10"                "rc=10" "$r"
                                           confere "github fora: aponta o espelho"       "--origem espelho" "$r"
                                           confere "github fora: nao chama ssh"          "ssh=nao" "$r"
-r=$(local_run "ESPELHO_URL=$W_T/origin.git" -- --origem espelho "$B")
+r=$(urgente "ESPELHO_URL=$W_T/origin.git" -- --origem espelho "$B")
                                           confere "espelho: exit 0"                     "rc=0" "$r"
                                           confere "espelho: avisa a origem"             "origem: ESPELHO" "$r"
                                           confere "espelho: chama ssh"                  "ssh=sim" "$r"
@@ -133,17 +140,17 @@ g remote set-url origin "$W_T/origin.git"
 r=$(local_run FAKE_GHCR=1 -- "$B");      confere "imagens prontas: exit 0"             "rc=0" "$r"
                                           confere "imagens prontas: avisa o GHCR"       "imagens: GHCR, prontas" "$r"
                                           confere "imagens prontas: remoto em pull"     "IMAGENS=pull" "$r"
-                                          confere "imagens prontas: nao consulta o gh"  "gh=nao" "$r"
+                                          confere "imagens prontas: passa pelo portao" "portao: CI verde" "$r"
                                           confere "imagens prontas: mostra o relogio"   "em [0-9]*s (imagens: pull)" "$r"
 r=$(local_run FAKE_GHCR=1 -- --local "$B"); confere "--local: build na VPS"            "build na VPS (--local)" "$r"
                                           confere "--local: remoto em build"            "IMAGENS=build" "$r"
-                                          confere "--local: nao consulta GHCR nem gh"   "curl=nao" "$r"
-                                          confere "--local: nao consulta o gh"          "gh=nao" "$r"
-r=$(local_run FAKE_GHCR=1 "ESPELHO_URL=$W_T/origin.git" -- --origem espelho "$B")
+                                          confere "--local: nao consulta o GHCR"        "curl=nao" "$r"
+                                          confere "--local: passa pelo portao"          "portao: CI verde" "$r"
+r=$(urgente FAKE_GHCR=1 "ESPELHO_URL=$W_T/origin.git" -- --origem espelho "$B")
                                           confere "espelho: nunca usa GHCR"             "curl=nao" "$r"
                                           confere "espelho: nunca usa gh"               "gh=nao" "$r"
                                           confere "espelho: remoto em build"            "IMAGENS=build" "$r"
-r=$(local_run X=0 -- "$C");              confere "sha a frente do master: build"       "nao ha build do master para esperar" "$r"
+r=$(urgente X=0 -- "$C");                confere "sha a frente do master: build"       "nao ha build do master para esperar" "$r"
                                           confere "sha a frente do master: sem gh"      "gh=nao" "$r"
 r=$(local_run "ROLLBACK_CONFIRMA=${A:0:8}" -- --rollback "$A" --motivo "teste")
                                           confere "rollback sem imagem no GHCR: consulta o registro" "curl=sim" "$r"
@@ -155,33 +162,33 @@ r=$(local_run FAKE_GHCR=1 "ROLLBACK_CONFIRMA=${A:0:8}" -- --rollback "$A" --moti
 r=$(local_run FAKE_GHCR=1 FAKE_SSH_RC=6 -- "$B")
                                           confere "pull com rc 6 na VPS: devolve 6"     "rc=6" "$r"
                                           confere_sem "pull com rc 6 na VPS: nao refaz em build" "refazendo em build" "$r"
-r=$(local_run "FAKE_GH_SEQ=in_progress null|in_progress null|in_progress null" FAKE_GHCR_APOS=3 -- "$B")
+r=$(urgente "FAKE_GH_SEQ=andamento|andamento|andamento" FAKE_GHCR_APOS=3 -- "$B")
                                           confere "espera o build do CI: exit 0"        "rc=0" "$r"
                                           confere "espera o build do CI: esperou"       "esperando o build-images" "$r"
                                           confere "espera o build do CI: depois puxa"   "GHCR pronto para" "$r"
                                           confere "espera o build do CI: remoto em pull" "IMAGENS=pull" "$r"
                                           confere "espera o build do CI: manda a espera ao historico" "ESPERA_S=[0-9]" "$r"
-r=$(local_run "FAKE_GH_SEQ=completed failure" -- "$B")
-                                          confere "build do CI falhou: build na VPS"    "terminou 'failure'; build na VPS" "$r"
+r=$(urgente FAKE_GH_SEQ=failure -- "$B")
+                                          confere "build do CI falhou: build na VPS"    "build-images vermelho failure .*; build na VPS" "$r"
                                           confere "build do CI falhou: remoto em build" "IMAGENS=build" "$r"
-r=$(local_run X=0 -- "$B");              confere "sem run do build-images: build"       "sem run do build-images" "$r"
-r=$(local_run "FAKE_GH_SEQ=in_progress null" ESPERA_IMAGENS=2 -- "$B")
+r=$(urgente FAKE_GH_SEQ=ausente -- "$B"); confere "sem run do build-images: build"      "build-images ausente; build na VPS" "$r"
+r=$(urgente FAKE_GH_SEQ=andamento ESPERA_IMAGENS=2 -- "$B")
                                           confere "teto da espera: build na VPS"        "teto de 2s; build na VPS" "$r"
-r=$(local_run "FAKE_GH_SEQ=in_progress null" ESPERA_IMAGENS=0 -- "$B")
+r=$(urgente FAKE_GH_SEQ=andamento ESPERA_IMAGENS=0 -- "$B")
                                           confere "ESPERA_IMAGENS=0: nao espera"        "nao ha build do master para esperar" "$r"
-r=$(local_run "FAKE_GH_SEQ=completed success" -- "$B")
+r=$(local_run FAKE_GH_SEQ=success -- "$B")
                                           confere "CI ok sem imagem no GHCR: build"     "nao mostra o sha; build na VPS" "$r"
 r=$(local_run FAKE_GHCR=1 FAKE_SSH_9=1 -- "$B")
                                           confere "pull falhou na VPS: refaz, exit 0"   "rc=0" "$r"
                                           confere "pull falhou na VPS: avisa o fallback" "refazendo em build na VPS" "$r"
                                           confere "pull falhou na VPS: 2a chamada em build" "IMAGENS=build" "$r"
-r=$(local_run "FAKE_GH_SEQ=completed cancelled" FAKE_GH_AVANCA=1 -- "$B")
+r=$(urgente FAKE_GH_SEQ=cancelled FAKE_GH_AVANCA=1 -- "$B")
                                           confere "master avancou na espera: exit 7"    "rc=7" "$r"
                                           confere "master avancou na espera: explica"   "avancou para" "$r"
                                           confere "master avancou na espera: sem ssh"   "ssh=nao" "$r"
 git --git-dir="$W_T/origin.git" update-ref refs/heads/master "$B"
-r=$(local_run "FAKE_GH_SEQ=completed cancelled" -- "$B")
-                                          confere "cancelado sem avanco: build na VPS"  "build-images cancelado" "$r"
+r=$(urgente FAKE_GH_SEQ=cancelled -- "$B")
+                                          confere "cancelado sem avanco: build na VPS"  "build-images vermelho cancelled .*; build na VPS" "$r"
                                           confere "cancelado sem avanco: exit 0"        "rc=0" "$r"
 # copia do script diferente da do origin/master: recusa o deploy de verdade
 mkdir -p "$W/c/scripts/deploy"; echo "# outra versao" > "$W/c/scripts/deploy/vps-deploy.sh"

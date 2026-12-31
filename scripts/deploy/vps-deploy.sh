@@ -34,7 +34,17 @@
 # confirmacao. Tambem recusa rodar a partir de uma copia deste script diferente
 # da do origin/master (worktree antigo). Cada execucao grava uma linha em
 # $BUILD_ROOT/deploy-history.log na VPS: data, modo, sha, rc, quem, motivo, imagens (pull ou build), dur (s na VPS), digests (16 hex por imagem puxada) e
-# espera (s que o script esperou o build-images antes de ir a VPS; dur + espera e o relogio do deploy).
+# espera (s que o script esperou o GitHub, no portao e nas imagens, antes de ir a VPS; dur + espera e o relogio do deploy).
+#
+# Portao de CI (#4181, regra em portao-ci.sh): depois da guarda e antes de tocar na VPS,
+# o commit precisa de CI, CI docs, build-images, secret-scan e console verdes no master.
+# Commit so de documento usa o CI do codigo que esta embaixo, e o console so e esperado
+# quando a pasta dele mudou. Em andamento: espera ate ESPERA_CI. Vermelho, cancelado,
+# ausente, GitHub sem resposta ou prazo esgotado: sai 10. Emergencia: --urgente --motivo
+# pula o portao, pede confirmacao como o rollback e grava o modo "urgente" no historico;
+# serve tambem para o GitHub fora (--origem espelho) e para commit que ainda nao esta no
+# master. --rollback nao passa pelo portao (sobe ate commit de CI vermelho), e por isso
+# nao aceita o topo do master.
 #
 # Uso:
 #   scripts/deploy/vps-deploy.sh                 # origin/master
@@ -42,15 +52,20 @@
 #   scripts/deploy/vps-deploy.sh --rollback <sha> --motivo "<por que>"
 #                                                # commit anterior do master; pede
 #                                                # para digitar o sha (ou ROLLBACK_CONFIRMA=<sha8>)
-#   scripts/deploy/vps-deploy.sh --dry-run [...] # guarda + plano + sintaxe, sem SSH
-#   scripts/deploy/vps-deploy.sh --origem espelho [...] # GitHub fora (#2958): a guarda
-#                                                # usa o master do espelho da VPS
+#   scripts/deploy/vps-deploy.sh --urgente --motivo "<por que>" [...]
+#                                                # emergencia: pula o portao de CI; pede
+#                                                # para digitar o sha (ou URGENTE_CONFIRMA=<sha8>)
+#   scripts/deploy/vps-deploy.sh --dry-run [...] # guarda + portao sem esperar + plano + sintaxe, sem SSH
+#   scripts/deploy/vps-deploy.sh --origem espelho --urgente --motivo "<por que>" [...]
+#                                                # GitHub fora (#2958): a guarda usa o
+#                                                # master do espelho da VPS
 #   scripts/deploy/vps-deploy.sh --local [...]   # builda na VPS, sem usar as imagens do CI
 #
 # Saidas: 0 ok | 2 uso invalido | 3 outro deploy em andamento | 4 build falhou
 # | 5 dump vazio | 6 nao ficou healthy (imagem revertida) | 7 SHA recusado pela
-# guarda | 8 rollback sem motivo ou sem confirmacao | 9 so interno: as imagens do CI
-# nao serviram e o script refaz em build local.
+# guarda | 8 rollback sem motivo, ou rollback e --urgente sem confirmacao | 9 so interno:
+# as imagens do CI nao serviram e o script refaz em build local | 10 recusado pelo portao
+# de CI, ou GitHub sem resposta.
 #
 # Variaveis: VPS_HOST (hostinger), STACK_DIR (/opt/stacks/easystok),
 # BUILD_ROOT (/home/felipe/build), BACKUP_DIR (/home/felipe/backups; /opt/backups e do root), DB_CONTAINER
@@ -59,9 +74,11 @@
 # WPP_CONTAINER (easystok-wppconnect-1, a ponte que o deploy so verifica, #3117),
 # ESPELHO_URL ($VPS_HOST:git/EasyStok.git, espelho bare da #2958),
 # REGISTRO (ghcr.io/michel-az-de, dono das imagens easystok-<svc>), ESPERA_IMAGENS
-# (600 s de teto para esperar o build-images; 0 nao espera) e ESPERA_PASSO (4 s).
+# (600 s de teto para esperar o build-images; 0 nao espera), ESPERA_PASSO (4 s) e as do
+# portao: ESPERA_CI (3600 s; 0 nao espera) e ESPERA_CI_PASSO (20 s).
 # =============================================================================
 set -euo pipefail
+. "$(dirname "$0")/portao-ci.sh"
 
 VPS_HOST="${VPS_HOST:-hostinger}"
 STACK_DIR="${STACK_DIR:-/opt/stacks/easystok}"
@@ -80,16 +97,15 @@ ESPERA_IMAGENS="${ESPERA_IMAGENS:-600}"
 ESPERA_PASSO="${ESPERA_PASSO:-4}"
 SERVICES="api worker web"
 
-uso() { echo "ERRO: $*" >&2; sed -n '/^# Uso:/,/^# Saidas:/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
-
 ESPELHO_URL="${ESPELHO_URL:-$VPS_HOST:git/EasyStok.git}"
-DRY_RUN=0 ROLLBACK=0 MOTIVO="" REF="" ORIGEM=github LOCAL=0
+DRY_RUN=0 ROLLBACK=0 URGENTE=0 MOTIVO="" REF="" ORIGEM=github LOCAL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --local) LOCAL=1 ;;
+    --urgente) URGENTE=1 ;;
     --rollback) [ -n "${2:-}" ] || uso "--rollback exige um sha"; ROLLBACK=1; REF="$2"; shift ;;
-    --motivo) [ -n "${2:-}" ] || uso "--motivo exige um texto"; MOTIVO="$2"; shift ;;
+    --motivo) [[ "${2:-}" =~ [^[:space:]] ]] || uso "--motivo exige um texto"; MOTIVO="$2"; shift ;;
     --origem) [ "${2:-}" = espelho ] || uso "--origem so aceita 'espelho'"; ORIGEM=espelho; shift ;;
     -*) uso "opcao desconhecida: $1" ;;
     *) [ -z "$REF" ] || uso "mais de um sha informado"; REF="$1" ;;
@@ -100,7 +116,9 @@ done
 MASTER_REF=origin/master
 [ "$ORIGEM" = github ] || MASTER_REF=espelho/master
 REF="${REF:-$MASTER_REF}"
-[ "$ROLLBACK" = 1 ] || [ -z "$MOTIVO" ] || uso "--motivo so vale com --rollback"
+[ "$ROLLBACK$URGENTE" != 11 ] || uso "--urgente nao se usa com --rollback, que ja nao passa pelo portao"
+[ "$URGENTE" = 0 ] || [ -n "$MOTIVO" ] || uso "--urgente exige --motivo \"<por que>\""
+[ "$ROLLBACK$URGENTE" != 00 ] || [ -z "$MOTIVO" ] || uso "--motivo so vale com --rollback ou --urgente"
 
 # Script executado na VPS. Heredoc literal: nada aqui e expandido localmente.
 read -r -d '' REMOTE <<'REMOTE_EOF' || true
@@ -293,11 +311,11 @@ verifica_ponte || true
 exit 6
 REMOTE_EOF
 
-recusa() { echo "RECUSADO: $1" >&2; shift; [ $# = 0 ] || printf '%s\n' "$@" >&2; exit 7; }
+recusa() { recusa_com 7 "$@"; }
 
 # --- guarda (#1336): o SHA tem de ser o origin/master atual ou descendente dele
 if [ "$ORIGEM" = github ]; then
-  git fetch -q origin || recusa "git fetch origin falhou; sem o origin/master atual nao da para conferir o SHA."     "Com o GitHub fora, use o espelho da VPS (#2958): --origem espelho"
+  busca_master "Com o GitHub fora, use o espelho da VPS (#2958): --origem espelho e, se nao for rollback, --urgente --motivo \"<por que>\""
 else
   git fetch -q "$ESPELHO_URL" '+refs/heads/master:refs/remotes/espelho/master'     || recusa "git fetch do espelho $ESPELHO_URL falhou; sem o master do espelho nao da para conferir o SHA."
 fi
@@ -318,7 +336,7 @@ if [ "$ROLLBACK" = 0 ]; then
       "Para publicar o master atual: scripts/deploy/vps-deploy.sh" \
       "Para voltar de proposito a uma versao anterior: --rollback <sha> --motivo \"<por que>\""
   fi
-  MODO=deploy
+  MODO=deploy; [ "$URGENTE" = 0 ] || MODO=urgente
   FRENTE="$(git rev-list --count "$MASTER..$SHA_FULL")"
   guarda="$SHA e o origin/master atual"
   [ "$FRENTE" = 0 ] || guarda="$SHA descende do origin/master (${MASTER:0:8}), $FRENTE commit(s) a frente"
@@ -326,38 +344,33 @@ else
   [ -n "$MOTIVO" ] || { echo "ERRO: --rollback exige --motivo \"<por que>\"" >&2; exit 8; }
   git merge-base --is-ancestor "$SHA_FULL" "$MASTER" \
     || recusa "rollback so para commit que ja esteve no origin/master; $SHA nao esta na historia dele."
+  [ "$ATRAS" != 0 ] || recusa "$SHA e o topo do master, e rollback e volta: publique sem --rollback, pelo portao de CI."
   MODO=rollback
   guarda="ROLLBACK para $SHA, $ATRAS commit(s) atras do origin/master (${MASTER:0:8}). Motivo: $MOTIVO"
 fi
 
-# Copia antiga deste script (worktree parado) nao tem as guardas novas: so roda a do master.
-ESPERADO="$(git rev-parse -q --verify "$MASTER_REF:scripts/deploy/vps-deploy.sh" || true)"
-if [ -n "$ESPERADO" ] && [ "$(git hash-object --path=scripts/deploy/vps-deploy.sh "$0")" != "$ESPERADO" ]; then
-  msg="esta copia do vps-deploy.sh ($0) difere da do origin/master: script desatualizado ou alterado. Rode o do master atualizado."
-  if [ "$DRY_RUN" = 1 ]; then echo "AVISO: $msg" >&2; else recusa "$msg"; fi
-fi
+copia_do_master "$MASTER_REF" "$DRY_RUN" vps-deploy.sh
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
-QUEM="$(git config user.name || true) <$(git config user.email || true)> em ${USER:-${USERNAME:-?}}@$(hostname 2>/dev/null || echo '?')"
-QUEM="${QUEM//[$'\t\n\r']/ }"
-MOTIVO="${MOTIVO//[$'\t\n\r']/ }"
+QUEM="$(quem_publica)"
+MOTIVO="$(coluna "$MOTIVO")"
 
 echo "==> Deploy de $SHA ($(git log -1 --format=%s "$SHA_FULL" | cut -c1-70)) em $VPS_HOST"
 echo "    guarda: OK, $guarda"
-[ "$ORIGEM" = github ] || echo "    origem: ESPELHO da VPS ($ESPELHO_URL), GitHub nao consultado"
+[ "$ORIGEM" = github ] || echo "    origem: ESPELHO da VPS ($ESPELHO_URL)"
 echo "    servicos: $SERVICES | dump: $BACKUP_DIR/$DB_NAME-predeploy-$TS.dump | rollback: vps-prev-$TS"
 echo "    historico: $BUILD_ROOT/deploy-history.log ($MODO, $QUEM)"
 
 if [ "$ROLLBACK" = 1 ] && [ "$DRY_RUN" = 0 ]; then
   git log --format='    desfaz %h %s' -10 "$SHA_FULL..$MASTER"
-  if [ -n "${ROLLBACK_CONFIRMA:-}" ]; then resp="$ROLLBACK_CONFIRMA"
-  elif [ -t 0 ]; then read -r -p "Digite $SHA para confirmar o rollback: " resp
-  else resp=""; fi
-  [ "$resp" = "$SHA" ] || { echo "ERRO: rollback nao confirmado; digite exatamente $SHA (ou ROLLBACK_CONFIRMA=$SHA)." >&2; exit 8; }
+  confirma "o rollback" ROLLBACK_CONFIRMA "$SHA"
 fi
 
+T0=$SECONDS
+[ "$ROLLBACK" = 1 ] || portao_ci "$SHA_FULL" "$DRY_RUN"
+
 # --- imagens (#3323): puxa do GHCR o que o build-images publicou para o sha; build na VPS e o fallback.
-IMAGENS=build ESPEROU=0 ESPERA_S=0
+IMAGENS=build ESPEROU=0
 registro_tem() { # $1 = servico; 0 se o GHCR tem a imagem do sha (repo publico: pull anonimo)
   local repo="${REGISTRO#ghcr.io/}/easystok-$1" tok
   tok="$(curl -fsS --max-time 8 "https://ghcr.io/token?scope=repository:$repo:pull" 2>/dev/null | sed -n 's/.*"token" *: *"\([^"]*\)".*/\1/p')" || return 1
@@ -367,28 +380,21 @@ registro_tem() { # $1 = servico; 0 se o GHCR tem a imagem do sha (repo publico: 
     "https://ghcr.io/v2/$repo/manifests/$SHA_FULL" 2>/dev/null
 }
 registro_tem_todas() { local s; for s in $SERVICES; do registro_tem "$s" || return 1; done; }
-# "<status> <conclusion>" do run do build-images para o sha; vazio se nao ha run ou se o gh nao existe.
-estado_build_ci() {
-  command -v gh >/dev/null 2>&1 || return 0
-  gh run list --workflow build-images.yml --commit "$SHA_FULL" --limit 1 --json status,conclusion \
-    -q 'if length == 0 then empty else .[0] | "\(.status) \(.conclusion)" end' 2>/dev/null || true
-}
 espera_build_ci() {
   local fim=$(( SECONDS + ESPERA_IMAGENS )) st sem_imagem=0 ultimo=$SECONDS
   ESPEROU=1
   echo "    imagens: o GHCR ainda nao tem $SHA; esperando o build-images (teto ${ESPERA_IMAGENS}s)"
   while :; do
     if registro_tem_todas; then IMAGENS=pull; echo "    imagens: GHCR pronto para $SHA"; return 0; fi
-    st="$(estado_build_ci)"
+    RUNS="$(runs_ci build-images.yml)"; st="$(estado_ci build-images.yml "$SHA_FULL")"
     case "$st" in
-      "") echo "    imagens: sem run do build-images para $SHA; build na VPS"; return 0 ;;
-      "completed cancelled") echo "    imagens: build-images cancelado (push mais novo no master?); build na VPS"; return 0 ;;
-      "completed success") sem_imagem=$(( sem_imagem + 1 ))
+      andamento*) ;;
+      verde*) sem_imagem=$(( sem_imagem + 1 ))
         [ "$sem_imagem" -le 15 ] || { echo "    imagens: build-images ok, mas o GHCR nao mostra o sha; build na VPS"; return 0; } ;;
-      completed*) echo "    imagens: build-images terminou '${st#completed }'; build na VPS"; return 0 ;;
+      *) echo "    imagens: build-images $st; build na VPS"; return 0 ;;
     esac
     [ "$SECONDS" -lt "$fim" ] || { echo "    imagens: teto de ${ESPERA_IMAGENS}s; build na VPS"; return 0; }
-    if [ $(( SECONDS - ultimo )) -ge 30 ]; then ultimo=$SECONDS; echo "    imagens: build-images ${st:-sem estado}; ${SECONDS}s"; fi
+    if [ $(( SECONDS - ultimo )) -ge 30 ]; then ultimo=$SECONDS; echo "    imagens: build-images $st; ${SECONDS}s"; fi
     sleep "$ESPERA_PASSO"
   done
 }
@@ -400,21 +406,15 @@ escolhe_imagens() {
     echo "    imagens: build na VPS (o GHCR nao tem $SHA e nao ha build do master para esperar)"; return 0
   fi
   if [ "$DRY_RUN" = 1 ]; then echo "    imagens: o GHCR ainda nao tem $SHA; o deploy esperaria o build-images (teto ${ESPERA_IMAGENS}s)"; return 0; fi
-  local t0=$SECONDS
   espera_build_ci
-  ESPERA_S=$(( SECONDS - t0 ))
 }
 escolhe_imagens
+ESPERA_S=$(( SECONDS - T0 ))
 # Durante a espera o master pode ter avancado (e o cancel-in-progress do build-images cancela o sha antigo):
 # a guarda roda de novo, para nao publicar um sha que ficou para tras.
 if [ "$ESPEROU" = 1 ] && [ "$ROLLBACK" = 0 ]; then
-  git fetch -q origin || recusa "git fetch origin falhou depois da espera; sem o origin/master atual nao da para conferir o SHA."
-  NOVO="$(git rev-parse --verify "$MASTER_REF^{commit}")"
-  if [ "$NOVO" != "$MASTER" ] && ! git merge-base --is-ancestor "$NOVO" "$SHA_FULL"; then
-    recusa "durante a espera o origin/master avancou para ${NOVO:0:8} e $SHA ficou para tras; publicar desfaz em producao:" \
-      "$(git log --format='  %h %s' -10 "$SHA_FULL..$NOVO")" \
-      "Para publicar o master atual: scripts/deploy/vps-deploy.sh"
-  fi
+  busca_master
+  master_andou "$SHA_FULL"
 fi
 
 if [ "$DRY_RUN" = 1 ]; then
