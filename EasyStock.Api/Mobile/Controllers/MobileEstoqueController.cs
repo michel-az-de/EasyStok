@@ -4,7 +4,6 @@ namespace EasyStock.Api.Mobile.Controllers;
 
 /// <summary>
 /// Busca de itens de estoque autenticada por device api key.
-/// Suporta o fluxo de PDV mobile: digitar termo, escolher item, vender.
 /// </summary>
 [ApiController]
 [Route("api/mobile/estoque")]

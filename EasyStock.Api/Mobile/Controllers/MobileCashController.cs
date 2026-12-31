@@ -17,6 +17,7 @@ namespace EasyStock.Api.Mobile.Controllers;
 public class MobileCashController(
     EasyStockDbContext db,
     RegistrarMovimentoCaixaUseCase registrarMovUseCase,
+    ICaixaRepository caixa,
     ICurrentUserAccessor currentUser,
     ILogger<MobileCashController> log) : MobileManagementControllerBase(currentUser)
 {
@@ -56,10 +57,25 @@ public class MobileCashController(
         if (!TryResolveEmpresaId(empresaId, out var emp, out var err)) return err!;
         var entry = await db.Set<CashEntry>().FirstOrDefaultAsync(c => c.Id == id && c.EmpresaId == emp, ct);
         if (entry == null) return NotFound();
-        if (entry.EmpresaId == null || entry.EmpresaId == Guid.Empty)
-            return BadRequest(new { error = "mobile_cash_entry sem empresa associada" });
         if (entry.ErpMovimentoCaixaId.HasValue)
             return BadRequest(new { error = "Já está linkado a um movimento ERP." });
+
+        // #4149: enquanto espera a trava do dia, o aparelho pode editar ou excluir o lançamento; relê antes de conferir.
+        return await db.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            await caixa.TravarSaidasAsync(emp, entry.LojaId, token);
+            await db.Entry(entry).ReloadAsync(token);
+            return db.Entry(entry).State == EntityState.Detached ? NotFound() : await PromoverNaTravaAsync(entry, emp, token);
+        }, ct);
+    }
+
+    private async Task<IActionResult> PromoverNaTravaAsync(CashEntry entry, Guid emp, CancellationToken ct)
+    {
+        if (entry.EmpresaId == null || entry.EmpresaId == Guid.Empty)
+            return BadRequest(new { error = "mobile_cash_entry sem empresa associada" });
+        // Duplo clique: a outra requisição promoveu durante a espera, e a resposta é a mesma dela.
+        if (entry.ErpMovimentoCaixaId is { } promovidoNaEspera)
+            return Ok(new { erpMovimentoCaixaId = promovidoNaEspera });
         if (entry.DeletedAt != null)
             return BadRequest(new { error = "Lançamento excluído no aparelho não entra no caixa." });
         if (entry.NaoPromoverEm != null)
@@ -102,7 +118,7 @@ public class MobileCashController(
         entry.ErpMovimentoCaixaId = result.Id;
         await db.SaveChangesAsync(ct);
 
-        log.LogInformation("Mobile cash {MobileId} promovido a Movimento {ErpId} ({Tipo}).", id, result.Id, tipo);
+        log.LogInformation("Mobile cash {MobileId} promovido a Movimento {ErpId} ({Tipo}).", entry.Id, result.Id, tipo);
         return Ok(new { erpMovimentoCaixaId = result.Id });
     }
 

@@ -64,6 +64,9 @@
 .listaFormularios { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-3); }
 .listaFormularios > .formulario { margin: 0; }
 .linhaReceita { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
+/* #4129: a frase embaixo da quantidade não levanta o campo acima dos vizinhos. Sem ela segue `end`: o nome longo que vem
+   da IA quebra o rótulo do insumo em duas linhas, e o alinhamento por cima baixaria a lista. */
+.linhaReceita:has([aria-invalid='true']) { align-items: start; }
 .cadastroCurto { grid-template-columns: minmax(0, 1fr) auto; }
 .cadastroInsumo { grid-template-columns: minmax(0, 2fr) minmax(0, .7fr) minmax(0, 1fr) minmax(0, 1.3fr); align-items: start; }
 /* #2258 (auditoria P5): dentro do modal o formulário não repete o recuo do corpo; o conteúdo alinha com o título. */

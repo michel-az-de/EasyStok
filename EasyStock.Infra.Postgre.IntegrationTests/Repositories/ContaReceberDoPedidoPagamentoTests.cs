@@ -36,9 +36,13 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         public bool EhConflitoDeConcorrencia(Exception ex) => false;
         public Task<T> ExecutarComPontoDeSalvamentoAsync<T>(string nome, Func<Task<T>> acao, CancellationToken ct = default) => acao();
         public Task<IDbTransactionScope> BeginTransactionAsync(CancellationToken ct = default) => throw new NotSupportedException();
-        public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken ct = default) => action(ct);
-        public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct = default) => action(ct);
-        public Task<T> ExecuteInTransactionSemRetryAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct = default) => action(ct);
+        // A trava do Caixa exige transação aberta no banco (#4149).
+        public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken ct = default) =>
+            db.ExecuteInTransactionSemRetryAsync(async c => { await action(c); return true; }, ct);
+        public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct = default) =>
+            db.ExecuteInTransactionSemRetryAsync(action, ct);
+        public Task<T> ExecuteInTransactionSemRetryAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct = default) =>
+            db.ExecuteInTransactionSemRetryAsync(action, ct);
     }
 
     private async Task<(Guid EmpresaId, Pedido Pedido, Guid ContaId)> SemearAsync(decimal valorConta)
@@ -79,7 +83,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
             Substitute.For<IOperacaoEventPublisher>(), new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), SaldoDeTeste.Real(db));
         var uc = new RegistrarPagamentoPedidoUseCase(repo, new UowDoBanco(db), NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
             new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()), quitacao,
-            SaldoDeTeste.Real(db), contaReceberRepo: new ContaReceberRepository(db));
+            SaldoDeTeste.Real(db), new CaixaRepository(db), contaReceberRepo: new ContaReceberRepository(db));
         await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", valor, PermitirExcedente: permitirExcedente));
     }
 

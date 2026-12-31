@@ -55,7 +55,7 @@ public class PostDeDinheiroDeclaraProtecaoTests
         ["Mobile.MobileBatches.Unlink"] = GravaOEstadoPedido,
         ["Mobile.MobileCash.Promover"] = "o movimento com a mesma referência é reaproveitado",
         ["Mobile.MobileCash.Unlink"] = GravaOEstadoPedido,
-        ["Mobile.MobileOrders.BackfillVendas"] = "só pega pedido entregue ainda sem venda",
+        ["Mobile.MobileOrders.BackfillVendas"] = "uma chamada por empresa (trava), e só pega pedido entregue ainda sem venda",
         ["Mobile.MobileProducts.ReconcileStock"] = "copia o saldo do ERP: repetir grava o mesmo número",
     };
 

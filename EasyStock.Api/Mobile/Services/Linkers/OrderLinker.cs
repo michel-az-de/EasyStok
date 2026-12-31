@@ -38,6 +38,7 @@ public sealed partial class OrderLinker(
     MobileSaleSyncService saleSync,
     CriarPedidoUseCase criarPedidoUseCase,
     ILogger<OrderLinker> log,
+    ICaixaRepository caixa,
     AtualizarStatusPedidoUseCase? atualizarStatus = null,
     IPublicadorEventoIntegracao? publicadorEventos = null,
     IVagaOcupadaRepository? vagas = null)
@@ -81,6 +82,8 @@ public sealed partial class OrderLinker(
                     .Include(o => o.Items)
                     .FirstOrDefaultAsync(o => o.Id == oid && o.EmpresaId == empresaId);
                 if (mobileO == null) continue;
+                // #4149: o EF devolve a cópia que o envio deixou, e outro envio pode ter mudado o pedido na espera da trava.
+                await RelerDoAparelhoAsync(mobileO);
                 // O vínculo regrava UpdatedAt ao criar o pedido; a hora que o aparelho mandou é esta.
                 var carimboDoAparelho = mobileO.UpdatedAt;
                 processed++;
@@ -246,8 +249,7 @@ public sealed partial class OrderLinker(
                         && await db.Set<PedidoEvento>().AnyAsync(e => e.PedidoId == pedidoIdResolvido.Value && e.Tipo == "importado" && e.StatusNovo == "pronto"))
                     {
                         if (!await LevarStatusAEsteiraAsync(pedidoIdResolvido.Value, mobileO)) continue;
-                        await EnsurePagamentoEntregueAsync(pedidoIdResolvido.Value, mobileO, carimboDoAparelho);
-                        await EnsureVendaAsync(mobileO);
+                        await RegistrarEntregaNoCaixaAsync(pedidoIdResolvido.Value, mobileO, empresaId.Value, carimboDoAparelho);
                     }
                     continue;
                 }
@@ -278,11 +280,8 @@ public sealed partial class OrderLinker(
 
                 // F7-A — Pagamento auto quando mobileO.Status == "entregue" (entregar no aparelho e receber).
                 // Se a esteira recusou a entrega do pedido do ERP, ele não está entregue: não recebe.
-                if (erpAcompanhou && string.Equals(mobileO.Status, "entregue", StringComparison.OrdinalIgnoreCase))
-                {
-                    await EnsurePagamentoEntregueAsync(pedidoIdResolvido.Value, mobileO, carimboDoAparelho);
-                    await EnsureVendaAsync(mobileO);
-                }
+                if (erpAcompanhou && EhEntregue(mobileO.Status))
+                    erpAcompanhou = await RegistrarEntregaNoCaixaAsync(pedidoIdResolvido.Value, mobileO, empresaId.Value, carimboDoAparelho);
                 // A Venda do pedido do ERP é deste vínculo (o envio não mexe nela): só é marcada como
                 // cancelada quando a esteira aceitou o cancelamento.
                 else if (nasceuNoErp && erpAcompanhou && string.Equals(mobileO.Status, "cancelado", StringComparison.OrdinalIgnoreCase))
@@ -670,31 +669,100 @@ public sealed partial class OrderLinker(
         }
     }
 
-    /// <summary>F8-G — cria Venda quando pedido entregue. Idempotente via mobileO.ErpVendaId.</summary>
+    internal static bool EhEntregue(string? status) =>
+        string.Equals(status, StatusPedidoMapper.Entregue, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// #4149: o recebimento, a ligação e a Venda que o envio ainda não criou gravam na mesma transação, atrás da trava do
+    /// dia do Caixa que o fechamento toma. A trava vem antes da do pedido (#4032). A espera pode ser longa, então o que
+    /// decide a gravação é relido depois dela.
+    /// </summary>
+    /// <returns>
+    /// false se o pedido deixou de estar entregue na espera: o cancelamento do console já devolveu o estoque. A gravação que
+    /// falha não impede a baixa de quem segue entregue.
+    /// </returns>
+    private async Task<bool> RegistrarEntregaNoCaixaAsync(Guid pedidoId, Order mobileO, Guid empresaId, DateTime carimboDoAparelho)
+    {
+        try
+        {
+            // Reler o pedido do aparelho desfaz o que ainda não foi gravado nele (o vínculo do histórico importado).
+            if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
+            // Reenvio e backfill de entrega já registrada não esperam o Caixa à toa.
+            var pedido = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking().FirstAsync(p => p.Id == pedidoId && p.EmpresaId == empresaId);
+            if (mobileO.ErpVendaId.HasValue && pedido.VendaId.HasValue && await FaltaReceberAsync(pedido) <= 0) return true;
+
+            return await db.ExecuteInTransactionSemRetryAsync(async ct =>
+            {
+                await caixa.TravarSaidasAsync(empresaId, null, ct);
+                await pedidoRepo.TravarAsync(empresaId, pedidoId, ct);
+                if (!await SegueEntregueAsync(pedidoId, mobileO, empresaId, ct)) return false;
+
+                await EnsurePagamentoEntregueAsync(pedidoId, mobileO, carimboDoAparelho);
+                await EnsureVendaAsync(mobileO);
+                return true;
+            });
+        }
+        catch (Exception ex)
+        {
+            db.DescartarMudancasPendentes();
+            log.LogError(ex, "Pedido do ERP {ErpId}: o recebimento e a Venda da entrega feita no aparelho não entraram no Caixa; "
+                + "só o próximo envio do pedido ou o backfill refaz: {Msg}", pedidoId, ex.Message);
+            return await SegueEntregueAsync(pedidoId, mobileO, empresaId);
+        }
+    }
+
+    private async Task RelerDoAparelhoAsync(Order mobileO, CancellationToken ct = default)
+    {
+        await db.Entry(mobileO).ReloadAsync(ct);
+        // Sem soltar os itens antigos e tirá-los da lista, os novos se somariam a eles.
+        foreach (var item in mobileO.Items.ToList()) db.Entry(item).State = EntityState.Detached;
+        mobileO.Items.Clear();
+        await db.Entry(mobileO).Collection(o => o.Items).Query().LoadAsync(ct);
+    }
+
+    /// <summary>Relê o pedido do aparelho e o do ERP: outro envio ou o cancelamento do console pode ter chegado na espera.</summary>
+    private async Task<bool> SegueEntregueAsync(Guid pedidoId, Order mobileO, Guid empresaId, CancellationToken ct = default)
+    {
+        await RelerDoAparelhoAsync(mobileO, ct);
+        var status = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.Id == pedidoId && p.EmpresaId == empresaId).Select(p => p.Status).FirstOrDefaultAsync(ct);
+        return EhEntregue(status) && EhEntregue(mobileO.Status);
+    }
+
+    /// <summary>
+    /// F8-G — cria Venda quando pedido entregue. Idempotente via mobileO.ErpVendaId. A falha volta ao ponto de salvamento e
+    /// deixa de pé o recebimento gravado antes, na mesma transação (#4149).
+    /// </summary>
     private async Task EnsureVendaAsync(Order mobileO)
     {
         try
         {
-            var trackedOrder = await db.Set<Order>().IgnoreQueryFilters()
-                .Include(o => o.Items)
-                .FirstOrDefaultAsync(o => o.Id == mobileO.Id);
-            if (trackedOrder == null) return;
-
-            if (!trackedOrder.ErpVendaId.HasValue)
+            await db.ExecutarComPontoDeSalvamentoAsync("venda_da_entrega", async () =>
             {
-                var created = await saleSync.CreateVendaForDeliveredOrderAsync(trackedOrder,
-                    await saleSync.ItensDaVendaAsync(trackedOrder));
-                if (created && db.ChangeTracker.HasChanges())
-                    await db.SaveChangesAsync();
-            }
+                var trackedOrder = await db.Set<Order>().IgnoreQueryFilters()
+                    .Include(o => o.Items)
+                    .FirstOrDefaultAsync(o => o.Id == mobileO.Id);
+                if (trackedOrder == null) return false;
 
-            // F9-A: popula Pedido.VendaId retroativamente.
-            await LigarPedidoDoErpAVendaAsync(db, trackedOrder);
+                if (!trackedOrder.ErpVendaId.HasValue)
+                {
+                    var created = await saleSync.CreateVendaForDeliveredOrderAsync(trackedOrder,
+                        await saleSync.ItensDaVendaAsync(trackedOrder));
+                    if (created && db.ChangeTracker.HasChanges())
+                        await db.SaveChangesAsync();
+                }
+
+                // F9-A: popula Pedido.VendaId retroativamente.
+                await LigarPedidoDoErpAVendaAsync(db, trackedOrder);
+                return true;
+            });
         }
         catch (Exception ex)
         {
             db.DescartarMudancasPendentes();
             log.LogWarning(ex, "F8-G Venda falhou pedido_mobile={MobileId}: {Msg}", mobileO.Id, ex.Message);
+            // A Venda desfeita no banco continua anotada no pedido do aparelho em memória.
+            await db.Entry(mobileO).ReloadAsync();
         }
     }
 
@@ -787,7 +855,8 @@ public sealed partial class OrderLinker(
     /// fica no dia em que entrou e a entrega grava só o restante (total menos o já recebido), com a
     /// forma da entrega; se o recebido já cobre o total, nada. Idempotente: no reenvio o restante é zero. NAO cria MovimentoCaixa "entrada" espelho: ele duplicava o pagamento no
     /// resumo do caixa e no dashboard (double-count #564 / QA BUG-004). O fluxo web/balcao nunca
-    /// criou esse espelho — o mobile agora fica consistente.</summary>
+    /// criou esse espelho — o mobile agora fica consistente. #4149: com a Venda já criada no envio, o recebimento leva a
+    /// data dela, senão o caixa conta os dois, cada um no seu dia.</summary>
     private async Task EnsurePagamentoEntregueAsync(Guid pedidoId, Order mobileO, DateTime carimboDoAparelho)
     {
         var pedido = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
@@ -795,11 +864,12 @@ public sealed partial class OrderLinker(
         if (pedido == null) return;
         if (pedido.Total.Valor <= 0) return;
 
-        var jaRecebido = await db.Set<PedidoPagamento>().IgnoreQueryFilters().AsNoTracking()
-            .Where(pp => pp.PedidoId == pedidoId)
-            .SumAsync(pp => (decimal?)pp.Valor) ?? 0m;
-        var restante = pedido.Total.Valor - jaRecebido;
+        var restante = await FaltaReceberAsync(pedido);
         if (restante <= 0) return;
+
+        var dataDaVenda = await db.Set<Venda>().IgnoreQueryFilters().AsNoTracking()
+            .Where(v => v.Id == mobileO.ErpVendaId && v.EmpresaId == pedido.EmpresaId && v.CanceladaEm == null)
+            .Select(v => (DateTime?)v.DataVenda).FirstOrDefaultAsync();
 
         var pagamentoId = Guid.NewGuid();
         var metodo = FormaPagamentoMobile.ParaErp(mobileO.Metodo);
@@ -810,7 +880,7 @@ public sealed partial class OrderLinker(
             Metodo = metodo,
             Valor = restante,
             // #3375: o vínculo regrava UpdatedAt ao criar o pedido; o recebimento é da hora em que o aparelho entregou.
-            PagoEm = await InstanteNoCaixa.DoRegistroAsync(db, pedido.EmpresaId, carimboDoAparelho, pedido.LojaId),
+            PagoEm = dataDaVenda ?? await InstanteNoCaixa.DoRegistroAsync(db, pedido.EmpresaId, carimboDoAparelho, pedido.LojaId),
             RegistradoPorNome = mobileO.LastOperatorName,
             Observacao = mobileO.Metodo is null
                 ? $"{MarcaDoRecebimentoAutomatico} (mobile→ERP). Aparelho sem forma de pagamento: assumido dinheiro."
@@ -829,4 +899,9 @@ public sealed partial class OrderLinker(
             "F7-A Pagamento CRIADO: pedido={ErpId} valor={Valor} de {Total} metodo={Metodo}",
             pedido.Id, restante, pedido.Total.Valor, metodo);
     }
+
+    private async Task<decimal> FaltaReceberAsync(Pedido pedido) =>
+        pedido.Total.Valor - (await db.Set<PedidoPagamento>().IgnoreQueryFilters().AsNoTracking()
+            .Where(pp => pp.PedidoId == pedido.Id)
+            .SumAsync(pp => (decimal?)pp.Valor) ?? 0m);
 }

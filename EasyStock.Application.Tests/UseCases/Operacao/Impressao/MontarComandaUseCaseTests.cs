@@ -40,6 +40,7 @@ public class MontarComandaUseCaseTests
             Entrega: new PedidoImpressoEntregaLeitura(TipoEntregador.Motoboy, "João"),
             TempoPreparoPadraoMinutos: 60,
             Itens: itens,
+            AReceber: 100m,
             NumeroDoDia: numeroDoDia);
 
     private static async Task<ComandaDto?> Montar(PedidoImpressoLeitura? leitura)

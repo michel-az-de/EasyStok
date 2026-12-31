@@ -65,6 +65,8 @@ public sealed class DesfazerPagamentoManualUseCase(
     private async Task<(DesfazerPagamentoManualResult, PedidoMudouStatusOperacao?)> DesfazerNoLockAsync(
         DesfazerPagamentoManualInput input, CancellationToken ct)
     {
+        // #4149: espera o fechamento; a guarda do dia fechado só vale lida atrás da trava, que vem antes da do pedido (#4032).
+        await caixa.TravarSaidasAsync(input.EmpresaId, null, ct);
         var agora = relogio.GetUtcNow().UtcDateTime;
         var travado = await pedidoStorefrontRepository.GetForUpdateAsync(input.EmpresaId, input.PedidoId, ct);
         if (travado is null || travado.EmpresaId != input.EmpresaId)

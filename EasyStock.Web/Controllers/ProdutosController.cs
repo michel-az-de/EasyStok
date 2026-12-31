@@ -263,6 +263,7 @@ public class ProdutosController(ProdutosService svc, EntradasService entradasSvc
                 Descricao = c.Descricao,
                 QuantidadeReferencia = c.QuantidadeReferencia,
                 VariacaoPadrao = c.VariacaoPadrao,
+                VariacaoId = c.VariacaoId,
                 OrdemExibicao = c.OrdemExibicao
             }).ToList(),
             Embalagens = p.Embalagens.Select(e => new EmbalagemFormItem

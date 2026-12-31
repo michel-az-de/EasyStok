@@ -103,6 +103,7 @@ public class CaracteristicaFormItem
     public string? Descricao { get; set; }
     public int? QuantidadeReferencia { get; set; }
     public string? VariacaoPadrao { get; set; }
+    public Guid? VariacaoId { get; set; }
     public int OrdemExibicao { get; set; }
 }
 

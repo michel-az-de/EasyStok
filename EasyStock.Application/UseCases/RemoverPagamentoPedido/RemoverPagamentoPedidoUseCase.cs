@@ -36,6 +36,8 @@ public class RemoverPagamentoPedidoUseCase(
         PedidoMudouStatusOperacao? mudanca = null;
         var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
+            // #4149: espera o fechamento; a guarda do dia fechado só vale lida atrás da trava, que vem antes da do pedido (#4032).
+            await caixa.TravarSaidasAsync(cmd.EmpresaId, null, token);
             await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, token);
             var pedido = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
             if (pedido == null || pedido.EmpresaId != cmd.EmpresaId) return null;

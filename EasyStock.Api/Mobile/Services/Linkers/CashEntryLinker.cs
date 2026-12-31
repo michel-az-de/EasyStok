@@ -33,6 +33,14 @@ public sealed class CashEntryLinker(
         movimento.Metodo = FormaPagamentoMobile.ParaErp(lancamento.Metodo);
     }
 
+    /// <summary>
+    /// Não vira movimento do ERP: excluído no PWA antes de ser promovido (#1520), arquivo do histórico importado (marca
+    /// NaoPromoverEm, #2813) ou já ligado a um movimento.
+    /// </summary>
+    private static bool ForaDoVinculo(CashEntry lancamento) =>
+        lancamento.DeletedAt != null || lancamento.NaoPromoverEm != null
+        || (lancamento.ErpMovimentoCaixaId is { } id && id != Guid.Empty);
+
     public async Task ExecuteAsync(IEnumerable<string> mobileCashIds, Guid? empresaId)
     {
         var idsList = mobileCashIds as ICollection<string> ?? mobileCashIds.ToList();
@@ -52,12 +60,7 @@ public sealed class CashEntryLinker(
             {
                 var mobileCE = await db.Set<CashEntry>().IgnoreQueryFilters()
                     .FirstOrDefaultAsync(c => c.Id == ceid && c.EmpresaId == empresaId);
-                if (mobileCE == null) { idempotentSkip++; continue; }
-                // #1520: lancamento excluido no PWA antes de ser promovido nao entra no caixa do ERP.
-                if (mobileCE.DeletedAt != null) { idempotentSkip++; continue; }
-                // #2813: o arquivo do histórico importado (marca NaoPromoverEm) nunca vira movimento do caixa do ERP.
-                if (mobileCE.NaoPromoverEm != null) { idempotentSkip++; continue; }
-                if (mobileCE.ErpMovimentoCaixaId.HasValue && mobileCE.ErpMovimentoCaixaId.Value != Guid.Empty) { idempotentSkip++; continue; }
+                if (mobileCE == null || ForaDoVinculo(mobileCE)) { idempotentSkip++; continue; }
 
                 // #3592: com o repositório do caixa, a conferência e a gravação ficam atrás da trava que o Promover e o
                 // fechamento tomam; sem ela, o duplo vínculo e o lançamento depois do retrato do dia voltavam.
@@ -66,6 +69,9 @@ public sealed class CashEntryLinker(
                     : await db.ExecuteInTransactionSemRetryAsync(async ct =>
                     {
                         await caixa.TravarSaidasAsync(empresaId.Value, mobileCE.LojaId, ct);
+                        // #4149: enquanto esperava, o aparelho pode ter editado ou excluído o lançamento.
+                        await db.Entry(mobileCE).ReloadAsync(ct);
+                        if (db.Entry(mobileCE).State == EntityState.Detached || ForaDoVinculo(mobileCE)) return false;
                         return await VincularAsync(mobileCE, empresaId.Value);
                     });
                 if (vinculado) created++; else idempotentSkip++;

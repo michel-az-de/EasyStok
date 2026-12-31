@@ -8,7 +8,8 @@ namespace EasyStock.ArchitectureTests;
 /// #378: quem grava no Caixa toma a trava do dia (<see cref="ICaixaRepository.TravarSaidasAsync"/>), a mesma do
 /// fechamento. Sem ela, um lançamento entra ou sai enquanto o dia fecha e o retrato do fechamento diverge do extrato.
 /// Lê o IL e sobe de lambda e máquina async até o tipo escrito. O EasyStock.Worker não está na saída deste projeto.
-/// Não enxerga movimento mudado direto no DbContext, como a edição pelo aparelho no sync (#4149).
+/// Não enxerga gravação direta no DbContext, como a edição e a entrega pelo aparelho no sync: quem prova são os testes no
+/// Postgres da #4149.
 /// </summary>
 [Trait("Category", "Architecture")]
 public class GravacaoNoCaixaTomaATravaIlTests
@@ -26,9 +27,6 @@ public class GravacaoNoCaixaTomaATravaIlTests
     {
         // Só roda dentro da transação do estorno de parcela, que já tomou a trava.
         "EasyStock.Application.UseCases.Financeiro.Pagamentos.EstornoDoMovimentoDaParcela",
-        // Abertura automática, única por índice (ix_movimentos_caixa_abertura_unica). Roda com o pedido travado, e a trava
-        // do Caixa vem sempre antes da do pedido (#4032): entra junto com o pagamento na #4149.
-        "EasyStock.Application.UseCases.RegistrarPagamentoPedido.RegistrarPagamentoPedidoUseCase",
     };
 
     [Fact]

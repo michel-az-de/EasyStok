@@ -42,7 +42,7 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddSingleton<SetTenantOnConnectionInterceptor>();
             services.AddScoped<EntityChangeInterceptor>();
             // BUG-009 (#517): invalida o cache de saldo (produto-detalhe) em QUALQUER
-            // mutacao de ItemEstoque via SaveChanges. Chokepoint — pega os 8 mutadores
+            // mutacao de ItemEstoque ou ProdutoVariacao via SaveChanges. Chokepoint: pega os 8 mutadores
             // de saldo e futuros, sem cada call site lembrar de invalidar.
             services.AddSingleton<IProdutoCacheInvalidator, ProdutoCacheInvalidator>();
             services.AddSingleton<EstoqueSaldoCacheInvalidationInterceptor>();

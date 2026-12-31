@@ -41,7 +41,7 @@ public sealed class ListaCaixaAppLancamentoExcluidoTests : IDisposable
     private async Task<MobileCashSummary[]> Listar(bool? pendingOnly)
     {
         // List não usa o caso de uso de registrar movimento.
-        var controller = new MobileCashController(_db, null!, _currentUser, NullLogger<MobileCashController>.Instance);
+        var controller = new MobileCashController(_db, null!, null!, _currentUser, NullLogger<MobileCashController>.Instance);
         return (MobileCashSummary[])((OkObjectResult)await controller.List(_empresaId, pendingOnly, default)).Value!;
     }
 

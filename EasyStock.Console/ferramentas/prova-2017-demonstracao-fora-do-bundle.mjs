@@ -9,8 +9,6 @@
 //   5. ações: com e sem a demonstração, o modo API tem as mesmas ações, e cada ação só da demonstração é trocada;
 //   6. demonstração ligada (processo à parte, fora do modo API): reducer, ações e conversas completos.
 //
-// No `console.yml`, entra depois de `prova-f06-honestidade.mjs`:   - run: node ferramentas/prova-2017-demonstracao-fora-do-bundle.mjs
-//
 //   node ferramentas/prova-2017-demonstracao-fora-do-bundle.mjs
 
 import assert from 'node:assert/strict'

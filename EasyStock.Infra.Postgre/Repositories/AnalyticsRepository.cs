@@ -21,8 +21,8 @@ namespace EasyStock.Infra.Postgre.Repositories
     {
         // â”€â”€ Specialised query objects â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-        private readonly DashboardAnalyticsQueries _dashboard = new(dbContext, cache);
-        private readonly ReceitaAnalyticsQueries   _receita   = new(dbContext, cache);
+        private readonly DashboardAnalyticsQueries _dashboard = new(dbContext, cache, relogio);
+        private readonly ReceitaAnalyticsQueries   _receita   = new(dbContext, cache, relogio);
         private readonly EstoqueAnalyticsQueries   _estoque   = new(dbContext, cache, relogio);
 
         private DateTime Agora => (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;

@@ -9,7 +9,7 @@ import { icon } from './icons.js';
 import { buildUrl, generateCurl, generateFetch, copyToClipboard, highlightJson } from './code.js';
 
 // Paths cobertos pelo IdempotencyMiddleware do EasyStock.Api/Program.cs.
-const IDEM_PATHS = ['/api/itensestoque', '/api/vendas', '/api/movimentacoes', '/api/mobile/vendas'];
+const IDEM_PATHS = ['/api/itensestoque', '/api/vendas', '/api/movimentacoes'];
 
 export function requiresIdempotency(ep) {
     if (ep.method !== 'POST') return false;
