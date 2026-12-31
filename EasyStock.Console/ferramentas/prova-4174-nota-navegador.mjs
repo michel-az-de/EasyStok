@@ -595,14 +595,16 @@ for (const [quando, aCaminho, deixarAConta] of [
 ]) {
   casos.push([`flutuante: quem ${quando} não deixa o nome do cliente para trás`, async (cena) => {
     const soltar = segurar(cena.mock)
-    const respondida = cena.page.waitForResponse((r) => r.url().endsWith('/notas'))
     const tela = await escrever(cena, flutuante, 400)
     await saiu(cena)
     await SAIDAS.fechada(cena, tela)
     if (!aCaminho) { soltar(); await avisoDaNota(cena, RECUSA_FORA).waitFor() }
     await deixarAConta(cena)
-    soltar()
-    await respondida
+    if (aCaminho) {
+      const respondida = cena.page.waitForResponse((r) => r.url().endsWith('/notas'))
+      soltar()
+      await respondida
+    }
     await cena.page.waitForTimeout(400)
     assert.equal(await cena.page.getByText(/^Nota de /).count(), 0, 'o nome do cliente ficou na tela')
   }])
