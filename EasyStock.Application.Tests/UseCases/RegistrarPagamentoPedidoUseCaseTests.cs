@@ -491,7 +491,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = PedidoDe100Com(empresaId, jaPago);
 
-        var act = () => UC(comCaixa: false).ExecuteAsync(
+        var act = () => UC().ExecuteAsync(
             new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m, AReceberVisto: 100m));
 
         var recusa = (await act.Should().ThrowAsync<CobrancaPedidoConflitoException>()).Which;
@@ -509,7 +509,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = PedidoDe100Com(empresaId, 40m);
 
-        await UC(comCaixa: false).ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m,
+        await UC().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m,
             AReceberVisto: visto is null ? null : decimal.Parse(visto, System.Globalization.CultureInfo.InvariantCulture)));
 
         pedido.TotalPago.Should().Be(80m);
@@ -521,7 +521,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = PedidoDe100Com(empresaId, 40m);
 
-        await UC(comCaixa: false).ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 60m,
+        await UC().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 60m,
             Referencia: "mp:1", ConfirmadoPeloProvedor: true, AReceberVisto: 100m));
 
         pedido.TotalPago.Should().Be(100m);
@@ -534,9 +534,9 @@ public class RegistrarPagamentoPedidoUseCaseTests
         var empresaId = Guid.NewGuid();
         var pedido = NovoPedidoOperacional(empresaId); // Total = 100m
         var envio = new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "pix", 40m, AReceberVisto: 100m);
-        var entrou = await UC(comCaixa: false).ExecuteAsync(envio);
+        var entrou = await UC().ExecuteAsync(envio);
 
-        var repetido = await UC(comCaixa: false).ExecuteAsync(envio, recuperarRecibo: _ => Task.FromResult(entrou));
+        var repetido = await UC().ExecuteAsync(envio, recuperarRecibo: _ => Task.FromResult(entrou));
 
         repetido.Should().BeSameAs(entrou);
         pedido.Pagamentos.Should().ContainSingle();
