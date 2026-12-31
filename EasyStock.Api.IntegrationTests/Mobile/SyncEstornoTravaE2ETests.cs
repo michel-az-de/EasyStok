@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Application.Common;
+using EasyStock.Application.UseCases.Caixa;
+using EasyStock.Application.UseCases.FecharCaixa;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
@@ -105,6 +107,51 @@ public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
         esperouATrava.Should().BeTrue("a entrega no aparelho espera quem segura o caixa");
     }
 
+    /// <summary>
+    /// O fechamento que entra na fila atrás do envio passa na frente do vínculo. Com a Venda ainda solta do pedido, ele
+    /// somava de novo o que o pedido já tinha recebido, e o retrato ficava errado para sempre.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(30, 0, 30)]  // quitado hoje: a Venda entra no lugar do recebimento
+    [InlineData(10, 1, 20)] // sinal de ontem: hoje entra só o restante
+    public async Task FechamentoNaFilaAtrasDaEntrega_SomaOPedidoUmaVezSo(int recebido, int diasAtras, int retratado)
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var credencial = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        using var aparelho = fixture.CreateMobileClient(credencial.ApiKey);
+        var (produto, pedido) = (NovoId("p"), NovoId("o"));
+        await EnviarAsync(aparelho, Produto(credencial.DeviceId, produto), Pedido(credencial.DeviceId, pedido, produto, "aguardando"));
+        await using (var db = NovoContexto())
+        {
+            var agora = DateTime.UtcNow;
+            var pedidoId = await db.Set<Pedido>().IgnoreQueryFilters().Where(p => p.MobileOrderId == pedido).Select(p => p.Id).SingleAsync();
+            db.Add(new PedidoPagamento
+            {
+                Id = Guid.NewGuid(), PedidoId = pedidoId, Metodo = "dinheiro", Valor = recebido, PagoEm = agora.AddDays(-diasAtras),
+            });
+            db.Add(MovimentoCaixa.Criar(empresaId, "abertura", 0m, agora));
+            await db.SaveChangesAsync();
+        }
+
+        Task<SyncPushResponse> envio;
+        Task<FechamentoCaixaResult> fechamento;
+        await using (var segura = NovoContexto())
+        await using (var tx = await segura.Database.BeginTransactionAsync())
+        {
+            await TravarAsync(segura, empresaId, null);
+            envio = Task.Run(() => EnviarAsync(aparelho, Pedido(credencial.DeviceId, pedido, produto, "entregue")));
+            (await AlguemEsperaATravaAsync(envio, empresaId)).Should().BeTrue();
+            fechamento = Task.Run(() => FecharAsync(empresaId));
+            (await AlguemEsperaATravaAsync(fechamento, empresaId, quantos: 2)).Should().BeTrue();
+            await tx.CommitAsync();
+        }
+
+        var retrato = await fechamento;
+        (await envio).Rejected.Should().BeNullOrEmpty();
+        (retrato.TotalVendas + retrato.TotalPagamentosPedidos).Should().Be(retratado);
+    }
+
     [SkippableFact]
     public async Task ExclusaoNoAparelho_ComOCaixaAberto_EstornaComATravaNoPostgres()
     {
@@ -146,6 +193,13 @@ public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
         await fechamento.SaveChangesAsync();
         await tx.CommitAsync();
         return (await envio, retrato.FechadoEm, esperouATrava);
+    }
+
+    private async Task<FechamentoCaixaResult> FecharAsync(Guid empresaId)
+    {
+        await using var escopo = fixture.Factory!.Services.CreateAsyncScope();
+        escopo.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(empresaId);
+        return await escopo.ServiceProvider.GetRequiredService<FecharCaixaUseCase>().ExecuteAsync(new FecharCaixaCommand(empresaId));
     }
 
     private static async Task<SyncPushResponse> EnviarAsync(HttpClient aparelho, params MutationDto[] mutacoes)
@@ -203,9 +257,9 @@ public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
         return db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({chave}))");
     }
 
-    // Determinístico, sem cronômetro: o envio terminou sem esperar (sem trava) ou outra conexão ficou na fila da
+    // Determinístico, sem cronômetro: o envio terminou sem esperar (sem trava) ou outras conexões ficaram na fila da
     // trava deste caixa. pg_locks guarda a chave de 64 bits partida em classid (alta) e objid (baixa).
-    private async Task<bool> AlguemEsperaATravaAsync(Task envio, Guid empresaId)
+    private async Task<bool> AlguemEsperaATravaAsync(Task envio, Guid empresaId, int quantos = 1)
     {
         var chave = $"caixa-saida:{empresaId:N}:";
         await using var db = NovoContexto();
@@ -215,7 +269,7 @@ public sealed class SyncEstornoTravaE2ETests(MobileE2EFixture fixture)
             var esperando = await db.Database.SqlQuery<int>($@"SELECT count(*)::int AS ""Value"" FROM pg_locks
                 WHERE locktype = 'advisory' AND NOT granted
                   AND objid::bigint = (hashtext({chave})::bigint & 4294967295)").SingleAsync();
-            if (esperando > 0) return true;
+            if (esperando >= quantos) return true;
             await Task.Delay(50);
         }
         return false;

@@ -82,6 +82,8 @@ public sealed partial class OrderLinker(
                     .Include(o => o.Items)
                     .FirstOrDefaultAsync(o => o.Id == oid && o.EmpresaId == empresaId);
                 if (mobileO == null) continue;
+                // #4149: o EF devolve a cópia que o envio deixou, e outro envio pode ter mudado o pedido na espera da trava.
+                await RelerDoAparelhoAsync(mobileO);
                 // O vínculo regrava UpdatedAt ao criar o pedido; a hora que o aparelho mandou é esta.
                 var carimboDoAparelho = mobileO.UpdatedAt;
                 processed++;
@@ -667,15 +669,18 @@ public sealed partial class OrderLinker(
         }
     }
 
-    private static bool EhEntregue(string? status) =>
+    internal static bool EhEntregue(string? status) =>
         string.Equals(status, StatusPedidoMapper.Entregue, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// #4149: o recebimento, a Venda e a ligação dos dois entram juntos, atrás da trava do dia do Caixa que o fechamento
-    /// toma: o retrato soma tudo ou nada. A trava vem antes da do pedido (#4032). A espera pode ser longa, então o que
+    /// #4149: o recebimento, a ligação e a Venda que o envio ainda não criou gravam na mesma transação, atrás da trava do
+    /// dia do Caixa que o fechamento toma. A trava vem antes da do pedido (#4032). A espera pode ser longa, então o que
     /// decide a gravação é relido depois dela.
     /// </summary>
-    /// <returns>false se o pedido deixou de estar entregue na espera: o cancelamento do console já devolveu o estoque.</returns>
+    /// <returns>
+    /// false se o pedido deixou de estar entregue na espera: o cancelamento do console já devolveu o estoque. A gravação que
+    /// falha não impede a baixa de quem segue entregue.
+    /// </returns>
     private async Task<bool> RegistrarEntregaNoCaixaAsync(Guid pedidoId, Order mobileO, Guid empresaId, DateTime carimboDoAparelho)
     {
         try
@@ -690,10 +695,7 @@ public sealed partial class OrderLinker(
             {
                 await caixa.TravarSaidasAsync(empresaId, null, ct);
                 await pedidoRepo.TravarAsync(empresaId, pedidoId, ct);
-                await db.Entry(mobileO).ReloadAsync(ct);
-                var status = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
-                    .Where(p => p.Id == pedidoId && p.EmpresaId == empresaId).Select(p => p.Status).FirstOrDefaultAsync(ct);
-                if (!EhEntregue(status) || !EhEntregue(mobileO.Status)) return false;
+                if (!await SegueEntregueAsync(pedidoId, mobileO, empresaId, ct)) return false;
 
                 await EnsurePagamentoEntregueAsync(pedidoId, mobileO, carimboDoAparelho);
                 await EnsureVendaAsync(mobileO);
@@ -705,8 +707,26 @@ public sealed partial class OrderLinker(
             db.DescartarMudancasPendentes();
             log.LogError(ex, "Pedido do ERP {ErpId}: o recebimento e a Venda da entrega feita no aparelho não entraram no Caixa; "
                 + "só o próximo envio do pedido ou o backfill refaz: {Msg}", pedidoId, ex.Message);
-            return true;
+            return await SegueEntregueAsync(pedidoId, mobileO, empresaId);
         }
+    }
+
+    private async Task RelerDoAparelhoAsync(Order mobileO, CancellationToken ct = default)
+    {
+        await db.Entry(mobileO).ReloadAsync(ct);
+        // Sem soltar os itens antigos e tirá-los da lista, os novos se somariam a eles.
+        foreach (var item in mobileO.Items.ToList()) db.Entry(item).State = EntityState.Detached;
+        mobileO.Items.Clear();
+        await db.Entry(mobileO).Collection(o => o.Items).Query().LoadAsync(ct);
+    }
+
+    /// <summary>Relê o pedido do aparelho e o do ERP: outro envio ou o cancelamento do console pode ter chegado na espera.</summary>
+    private async Task<bool> SegueEntregueAsync(Guid pedidoId, Order mobileO, Guid empresaId, CancellationToken ct = default)
+    {
+        await RelerDoAparelhoAsync(mobileO, ct);
+        var status = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.Id == pedidoId && p.EmpresaId == empresaId).Select(p => p.Status).FirstOrDefaultAsync(ct);
+        return EhEntregue(status) && EhEntregue(mobileO.Status);
     }
 
     /// <summary>

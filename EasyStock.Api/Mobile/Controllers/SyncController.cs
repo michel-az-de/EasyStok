@@ -3,6 +3,7 @@ using System.Text.Json;
 using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Api.Mobile.Security;
 using EasyStock.Api.Mobile.Services;
+using EasyStock.Api.Mobile.Services.Linkers;
 using EasyStock.Api.Services.Operacao;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Mobile;
@@ -95,8 +96,7 @@ public class SyncController(
         mutation.Type?.StartsWith("cashEntry.", StringComparison.Ordinal) == true
         || (mutation.Type == "order.upsert" && mutation.Payload.ValueKind == JsonValueKind.Object
             && mutation.Payload.EnumerateObject().Any(p => p.Name.Equals("status", StringComparison.OrdinalIgnoreCase)
-                && p.Value.ValueKind == JsonValueKind.String
-                && string.Equals(p.Value.GetString(), StatusPedidoMapper.Entregue, StringComparison.OrdinalIgnoreCase)));
+                && p.Value.ValueKind == JsonValueKind.String && OrderLinker.EhEntregue(p.Value.GetString())));
 
     [HttpPost]
     public async Task<ActionResult<SyncPushResponse>> Push([FromBody] SyncPushRequest req)
@@ -313,6 +313,10 @@ public class SyncController(
                             $"SELECT pg_advisory_xact_lock(hashtextextended({chave}, 0))", ct);
                     if (empresaDoCaixa is { } comCaixa) await _caixa.TravarSaidasAsync(comCaixa, null, ct);
                     await AplicarLoteAsync(ct);
+                    // A Venda do lote já sai ligada ao pedido: o fechamento que está na fila passa na frente do vínculo e
+                    // somaria a Venda e os recebimentos do mesmo pedido.
+                    foreach (var entregue in _db.Set<Order>().Local.Where(o => OrderLinker.EhEntregue(o.Status)).ToList())
+                        await OrderLinker.LigarPedidoDoErpAVendaAsync(_db, entregue, ct);
                     return true;
                 }, HttpContext.RequestAborted);
             else

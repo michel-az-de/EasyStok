@@ -100,6 +100,7 @@ public sealed class MobileCashPromoverIntegrationTests(PostgreSqlDatabaseFixture
         var empresaId = await SemearAsync();
         await using var db = Contexto(empresaId);
         IActionResult? resposta = null;
+        var promovido = Guid.NewGuid();
 
         var espera = await TravaDoCaixaTeste.SegurarDuranteAsync(fixture, empresaId,
             async () =>
@@ -111,7 +112,7 @@ public sealed class MobileCashPromoverIntegrationTests(PostgreSqlDatabaseFixture
             {
                 var lancamento = aparelho.Set<CashEntry>().Single(c => c.Id == Lancamento);
                 if (mudanca == "excluido") lancamento.DeletedAt = DateTime.UtcNow;
-                else if (mudanca == "promovido") lancamento.ErpMovimentoCaixaId = Guid.NewGuid();
+                else if (mudanca == "promovido") lancamento.ErpMovimentoCaixaId = promovido;
                 else lancamento.Amount = 45m;
             });
         await espera.Operacao;
@@ -120,6 +121,8 @@ public sealed class MobileCashPromoverIntegrationTests(PostgreSqlDatabaseFixture
         if (mudanca == "corrigido") movimentos.Should().ContainSingle().Which.Valor.Should().Be(45m, "vale o valor corrigido no aparelho");
         else movimentos.Should().BeEmpty("lançamento {0} durante a espera não entra no caixa por aqui", mudanca);
         if (peloPromover && mudanca == "excluido") resposta.Should().BeOfType<BadRequestObjectResult>();
+        else if (peloPromover && mudanca == "promovido") resposta.Should().BeOfType<OkObjectResult>()
+            .Which.Value.Should().BeEquivalentTo(new { erpMovimentoCaixaId = promovido }, "o segundo clique recebe a resposta do primeiro");
         else if (peloPromover) resposta.Should().BeOfType<OkObjectResult>();
         espera.Esperou.Should().BeTrue();
         espera.SeguravaLinha.Should().BeFalse();
