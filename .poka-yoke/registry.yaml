@@ -111,6 +111,12 @@ traps:
     detector: "vps-deploy.sh espera healthy e confere GIT_SHA; /health/version e versao.json conferidos pelo console-deploy.sh (#1890)"
     status: active
     evidence: "#494"
+  - id: deploy-antes-do-ci-verde
+    class: F
+    desc: "deploy publica commit do master com workflow em andamento, vermelho ou ausente; a regra so existia em nota de memoria"
+    detector: "portao-ci.sh, carregado pelo vps-deploy.sh e pelo console-deploy.sh: espera ou sai 10 antes de tocar em producao; --urgente exige motivo, confirmacao e fica no historico"
+    status: active
+    evidence: "#4181"
   - id: worktree-vs-mainrepo
     class: C
     desc: "confusao worktree vs repo principal (tools defaultam p/ worktree stale); harness cria worktree por sessao -> o passo 0 disparava PARAR falso; risco de apagar worktree de sessao ativa"
