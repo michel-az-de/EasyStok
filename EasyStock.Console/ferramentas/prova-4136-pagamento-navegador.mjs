@@ -23,7 +23,7 @@ async function abrir(largura, altura, preparar) {
   await contexto.clock.setFixedTime(DUAS_DA_TARDE)
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 36000000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
-  const loja = { semRede: false, semLeitura: false, semLista: false, segurar: false, statusNaLista: 'entregue', pagamentos: [], chaves: [],
+  const loja = { semRede: false, semLeitura: false, semLista: false, segurar: false, statusNaLista: 'entregue', total: 100, pagamentos: [], chaves: [],
     status: 'entregue', sinal: false, cobranca: { cobrancaId: 'cob', provedor: 'na_entrega', status: 'Pendente', valor: 100, valorPago: 0, linkPagamento: null } }
   const guardadas = new Set(), emProcesso = new Set()
   const pago = () => loja.pagamentos.reduce((soma, p) => soma + p.valor, 0)
@@ -52,7 +52,7 @@ async function abrir(largura, altura, preparar) {
       if (emProcesso.has(chave)) return route.fulfill({ status: 409, json: { error: { code: 'IDEMPOTENCY_IN_FLIGHT', message: 'Em andamento.' } } })
       if (loja.segurar) { emProcesso.add(chave); await new Promise((soltar) => { loja.soltar = soltar }); emProcesso.delete(chave) }
       if (!repetida) {
-        const { valor, metodo, aReceberVisto } = pedido.postDataJSON(), aReceber = 100 - pago()
+        const { valor, metodo, aReceberVisto } = pedido.postDataJSON(), aReceber = loja.total - pago()
         if (aReceberVisto !== undefined && aReceberVisto !== aReceber) {
           const error = { code: aReceber ? 'pendente_mudou' : 'pedido_ja_pago', message: 'Nada foi registrado agora.', details: { aReceber } }
           return loja.semRede ? route.abort() : route.fulfill({ status: 409, json: { error } })
@@ -70,7 +70,7 @@ async function abrir(largura, altura, preparar) {
         loja.pagarPeloLink()
         return route.fulfill({ status: 409, json: { error: { code: 'pedido_ja_pago', message: 'Pagamento online conferido. Atualize o pedido antes de receber outro valor.' } } })
       }
-      Object.assign(loja, { status: 'aguardando', cobranca: { cobrancaId: 'mao', provedor: 'na_entrega', status: 'Pendente', valor: 100 - pago(), valorPago: null, linkPagamento: null } })
+      Object.assign(loja, { status: 'aguardando', cobranca: { cobrancaId: 'mao', provedor: 'na_entrega', status: 'Pendente', valor: loja.total - pago(), valorPago: null, linkPagamento: null } })
       return ok({ cobrancaId: 'mao' })
     }
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
@@ -84,7 +84,7 @@ async function abrir(largura, altura, preparar) {
     }
     if (path.endsWith('/pedido')) {
       if (loja.semRede || loja.semLeitura) return route.abort()
-      return ok({ pedidoId: 'p1', numeroComanda: 72, status: loja.status, sinalNaReserva: loja.sinal, total: 100, totalPago: pago(), aReceber: 100 - pago(), frete: 0, requerAprovacao: false,
+      return ok({ pedidoId: 'p1', numeroComanda: 72, status: loja.status, sinalNaReserva: loja.sinal, total: loja.total, totalPago: pago(), aReceber: loja.total - pago(), frete: 0, requerAprovacao: false,
         itens: [{ cardapioItemId: 'i1', quantidade: 1, nome: 'Prato 1', precoUnitario: 100 }], pagamentos: loja.pagamentos,
         cobranca: loja.cobranca })
     }
@@ -407,6 +407,16 @@ for (const [onde, largura, altura] of [['janela', 1280, 800], ['janela', 390, 84
     await fechou(await registrar(lugar), 'O cliente acabou de pagar R$ 100,00 pelo link. Nada foi registrado agora. O pedido está pago.', 1)
   })
 }
+
+// Ninguém pagou: entrou um item em outro aparelho. O botão não promete registrar "mais".
+cena('janela a 1280 px, o total do pedido mudou: a tela diz quanto falta agora, e o botão segue "Marcar pago"', 'janela', 1280, 800, async ({ loja, lugar, fechou }) => {
+  loja.total = 120
+  const formulario = await registrar(lugar)
+  await disse(formulario, 'O que falta receber mudou de R$ 100,00 para R$ 120,00. Nada foi registrado agora.')
+  assert.equal(loja.pagamentos.length, 0, 'nada foi registrado')
+  await marcarPago(formulario)
+  await fechou(formulario, null, 1)
+})
 
 // A tela se atualiza com o formulário aberto: quem o abriu leu o saldo de antes, e o primeiro toque ainda só diz.
 for (const onde of ['janela', 'barra']) {

@@ -22,6 +22,7 @@ import {
   horaCurta, lerMoeda, moeda, moedaAltaDemais,
 } from '../../dominio/formato'
 import { diferencaAposPagamento, extratoDoPedido, restanteDoSinal, saldoApi } from '../../dominio/pagamento'
+import { pagamentosNovos } from '../../dominio/saldoMudou'
 import { totalExibido } from '../../dominio/pedido'
 import { encontrarCupom, validarCupom } from '../../dominio/fidelidade'
 import { EscolhaDeMeio } from './EscolhaDeMeio'
@@ -159,7 +160,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
   const [enviando, setEnviando] = useState(false)
   const [recusa, setRecusa] = useState(null)
   const [comoEstava, setComoEstava] = useState(pedido)
-  const [mudou, setMudou] = useState(false)
+  const [jaPagaram, setJaPagaram] = useState(false)
   const formulario = useRef(null)
   const formas = useMetodosPagamento()
   const valido = centavos > 0 && !excedeu && metodoDaBaixaValido(formas, metodo)
@@ -189,7 +190,10 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
     try {
       const resultado = await aoConfirmar(centavos / 100, metodo, () => estaNaFrente(formulario.current), comoEstava)
       if (resultado?.erro) setRecusa(resultado.erro)
-      if (resultado?.comoEstava) { setComoEstava(resultado.comoEstava); setMudou(true) }
+      if (resultado?.comoEstava) {
+        if (pagamentosNovos(comoEstava, resultado.comoEstava).length) setJaPagaram(true)
+        setComoEstava(resultado.comoEstava)
+      }
     } catch (erro) {
       setRecusa(erro.message || 'Não foi possível registrar o pagamento. Tente de novo.')
     } finally { setEnviando(false) }
@@ -199,7 +203,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
     if (evento.key === 'Escape' && !enviando) { evento.preventDefault(); evento.stopPropagation(); aoCancelar() }
   }
 
-  const rotulo = mudou && centavos <= Math.round(saldoApi(comoEstava) * 100) ? `Registrar mais ${moeda(centavos / 100)}`
+  const rotulo = jaPagaram && centavos <= Math.round(saldoApi(comoEstava) * 100) ? `Registrar mais ${moeda(centavos / 100)}`
     : aguardaSinalManual(pedido) ? 'Registrar sinal' : 'Marcar pago'
 
   return (

@@ -514,7 +514,7 @@ public class RegistrarPagamentoPedidoUseCaseTests
     }
 
     [Theory]
-    [InlineData(null)] // Pedidos, Entregas e o app nao mandam: o parcial segue entrando como antes.
+    [InlineData(null)] // Entregas e o app nao mandam: o parcial segue entrando como antes.
     [InlineData("60")]
     [InlineData("60.000000000000007")] // numero do navegador: a comparacao e em centavos.
     public async Task Saldo_visto_ausente_ou_igual_ao_atual_grava(string? visto)

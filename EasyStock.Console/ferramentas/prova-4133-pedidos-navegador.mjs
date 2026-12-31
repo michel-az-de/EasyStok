@@ -118,6 +118,10 @@ async function receber(cena) {
   await janela.getByLabel('Como recebeu').selectOption('pix')
   return janela
 }
+const lancar = async ({ tocar }, janela) => {
+  await janela.getByLabel('Valor recebido').fill('30,00')
+  await tocar(botao(janela, 'Confirmar pagamento'))
+}
 const DUVIDA_CANCELAR = 'Não deu para saber se o pedido foi cancelado. Veja a situação dele antes de tentar de novo.'
 
 const semRespostaAoCancelar = (nome, falha) => caso(nome, 1440, async (cena) => {
@@ -395,23 +399,39 @@ const A = [
   () => caso('P2e outro igual desfeito nesse meio tempo não esconde o que entrou, e o próximo sai com chave nova', 1440, async (cena) => {
     cena.mock.lido = { total: 90, totalPago: 30, aReceber: 60 }
     const janela = await receber(cena)
-    const lancar = async () => {
-      await janela.getByLabel('Valor recebido').fill('30,00')
-      await cena.tocar(botao(janela, 'Confirmar pagamento'))
-    }
     cena.mock.falha.receber = 'rede'
     cena.mock.aoPagar = (m) => { m.pago = [{ ...PIX, id: 'pg-2', registradoPorUserId: 'dona' }] }
-    await lancar()
+    await lancar(cena, janela)
     await cena.page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).waitFor()
     cena.mock.aoPagar = null
     cena.mock.falha.receber = null
     await cena.tocar(botao(janela, 'Registrar pagamento'))
     await janela.getByLabel('Como recebeu').selectOption('pix')
-    await lancar()
+    await lancar(cena, janela)
     await ate(() => cena.mock.pagamentos === 2, 'o segundo recebimento saiu')
     const [um, dois] = cena.mock.envios
     assert.deepEqual(dois.corpo, um.corpo, 'mesmo valor e mesma forma')
     assert.ok(um.chave && dois.chave, 'os dois levam chave')
+    assert.notEqual(dois.chave, um.chave, 'chave nova')
+  }),
+  () => caso('P2h o que entrou foi desfeito em outro aparelho: lançar o mesmo de novo sai com chave nova', 1440, async (cena) => {
+    const SEM_ELE = { pago: [PIX], lido: { total: 90, totalPago: 30, aReceber: 60 } }
+    Object.assign(cena.mock, SEM_ELE)
+    const janela = await receber(cena)
+    cena.mock.falha.receber = 'rede'
+    cena.mock.aoPagar = (m) => { Object.assign(m, { pago: [PIX, { ...PIX, id: 'pg-2', registradoPorUserId: 'dona' }], lido: { total: 90, totalPago: 60, aReceber: 30 } }) }
+    await lancar(cena, janela)
+    await cena.page.locator('[data-aviso="sucesso"]').filter({ hasText: 'Pagamento registrado.' }).waitFor()
+    Object.assign(cena.mock, SEM_ELE, { aoPagar: null })
+    cena.mock.falha.receber = null
+    await cena.tocar(botao(janela, 'Registrar pagamento'))
+    await janela.getByLabel('Como recebeu').selectOption('pix')
+    await lancar(cena, janela)
+    await avisoDaFicha(janela, 'Ainda falta R$ 60,00 neste pedido. Confira o valor antes de tentar de novo.')
+    await lancar(cena, janela)
+    await ate(() => cena.mock.pagamentos === 2, 'o segundo recebimento saiu')
+    const [um, dois] = cena.mock.envios
+    assert.deepEqual(dois.corpo, um.corpo, 'o pedido voltou a ser o do primeiro envio')
     assert.notEqual(dois.chave, um.chave, 'chave nova')
   }),
   () => conferencia('P2f igual lançado por um colega nesse meio tempo não passa por este', (m) => { m.pago = [PIX, { ...PIX, id: 'pg-2', registradoPorUserId: 'colega' }]; m.lido = { total: 90, totalPago: 60, aReceber: 30 } }, async (cena, janela) => {

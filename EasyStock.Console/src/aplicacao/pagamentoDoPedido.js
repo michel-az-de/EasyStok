@@ -11,6 +11,8 @@ import { criarChaveDeEnvio } from './chaveDeEnvio'
 // baixa passou pela troca da forma, que pode ter falhado; `formaTrocada`, que ela deu certo.
 // #4133: `iguaisAntes` são os ids dos pagamentos iguais que o pedido já tinha. Repetir o que não entrou reusa a chave; outro
 // recebimento igual, depois de um que entrou, leva chave nova, senão voltaria a resposta guardada do primeiro.
+// #4170: quem confere o pedido e vê que o envio sem resposta entrou chama `darPorRegistrado`. Sem isso, desfeito esse pagamento, lançar o
+// mesmo de novo em até 2 minutos levaria a mesma chave, e a API devolveria a resposta guardada sem gravar.
 // #4169: `aReceberVisto` é o que faltava receber na tela. Se mudou, o EasyStok não grava.
 export const SEM_CONFIRMACAO_DO_PAGAMENTO = 'Não foi possível confirmar o registro do pagamento. Conferindo o pedido; veja o saldo antes de tentar de novo.'
 // #4169: o que falta receber não é mais o que a pessoa via, e nada foi gravado. A frase da API já diz isso.
@@ -32,7 +34,8 @@ export function criarRegistroDePagamento({ registrar = registrarPagamentoManual,
           const mensagem = saldoMudou(erro?.codigo) ? erro.message
             : semConfirmacao ? SEM_CONFIRMACAO_DO_PAGAMENTO
               : `Pagamento não registrado: ${erro?.message ?? 'tente de novo.'}`
-          return { erro: mensagem, semConfirmacao, linkCancelado, formaTrocada, codigo: erro?.codigo, aReceber: erro?.dados?.aReceber }
+          return { erro: mensagem, semConfirmacao, linkCancelado, formaTrocada, codigo: erro?.codigo, aReceber: erro?.dados?.aReceber,
+            darPorRegistrado: () => chaves.confirmar(chave) }
         },
       )
   }

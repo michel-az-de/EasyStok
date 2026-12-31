@@ -11,9 +11,13 @@ const quemPagou = ({ valor, meio, autorNome }) => (autorNome === AUTOR_DO_LINK
   ? `O cliente acabou de pagar ${moeda(valor)} pelo link.`
   : `${autorNome ?? 'Alguém da equipe'} acabou de registrar ${moeda(valor)} (${rotuloDoMetodo(meio)}).`)
 
-export function fraseDoSaldoQueMudou(antes, agora, { linkCancelado = false } = {}) {
+export function pagamentosNovos(antes, agora) {
   const jaVistos = new Set(antes.pagamentosApi?.map((p) => p.pagamentoId))
-  const novos = (agora.pagamentosApi ?? []).filter((p) => !jaVistos.has(p.pagamentoId))
+  return (agora.pagamentosApi ?? []).filter((p) => !jaVistos.has(p.pagamentoId))
+}
+
+export function fraseDoSaldoQueMudou(antes, agora, { linkCancelado = false } = {}) {
+  const novos = pagamentosNovos(antes, agora)
   const faltava = saldoApi(antes), falta = saldoApi(agora)
   if (!novos.length && falta === faltava) return null
   return [

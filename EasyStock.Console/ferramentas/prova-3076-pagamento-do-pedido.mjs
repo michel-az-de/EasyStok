@@ -100,6 +100,15 @@ let testes = 0
   await t.registrar(envio)
   assert.equal(t.chamadas[0].chave, t.chamadas[1].chave, 'R5 a chave continua aberta'); testes++
 }
+// #4170. Conferido que o sem resposta entrou, a chave está usada: desfeito o pagamento, lançar o mesmo de novo é outro envio.
+{
+  const t = montar([erro('Failed to fetch'), {}])
+  const envio = { pedidoId, pedido: operacional, valor: 30, metodo: 'pix' }
+  const semResposta = await t.registrar(envio)
+  semResposta.darPorRegistrado()
+  await t.registrar(envio)
+  assert.notEqual(t.chamadas[0].chave, t.chamadas[1].chave, 'chave nova'); testes++
+}
 // 6. Um caminho só: a conversa e o detalhe usam a função; nenhum dos dois chama o POST de pagamento direto.
 {
   const raiz = new URL('../src/', import.meta.url)

@@ -93,6 +93,7 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
     atualizar(lido)
     aoMudar?.()
     if (entrou(lido)) {
+      tentativa.darPorRegistrado()
       anotar(null); receber(false); confirmarNaTela({ texto: 'Pagamento registrado.', tom: 'sucesso' })
       return
     }
@@ -207,7 +208,7 @@ function ReceberNoDetalhe({ pedido, enviando, enviar, sugerido, temConversa, aoV
     enviar(false)
     if (mudou) return
     if (r.ok) return aoRegistrar()
-    if (r.semConfirmacao) return aoConferir({ ...lancamento, aviso: r.erro, iguaisAntes, emAndamento: r.codigo === 'IDEMPOTENCY_IN_FLIGHT' })
+    if (r.semConfirmacao) return aoConferir({ ...lancamento, aviso: r.erro, iguaisAntes, emAndamento: r.codigo === 'IDEMPOTENCY_IN_FLIGHT', darPorRegistrado: r.darPorRegistrado })
     recusar(temConversa ? `${r.erro} Se precisar, abra a conversa do pedido.` : r.erro)
   }
   return <form className={css.formReceber} onSubmit={confirmar} noValidate aria-label="Registrar pagamento">
