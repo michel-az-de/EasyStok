@@ -89,6 +89,10 @@ export const diasDeCalendarioEntre = (de, ate) => Math.round((inicioDoDiaNoFuso(
 // Só os dígitos de um texto (telefone, CEP, CPF); nulo vira ''. Uma cópia só (#3767).
 export const soDigitos = (valor) => String(valor ?? '').replace(/\D/g, '')
 
+// O número como o campo o recebe: vírgula no decimal e sem ponto de milhar ("1500", "1,125"). `String(1.125)` escreveria
+// "1.125", que também se lê como mil cento e vinte e cinco (#4129).
+export const decimalBr = (n) => String(n).replace('.', ',')
+
 export const dataIsoNoFuso = (ms) => {
   const { ano, mes, dia } = partesNoFuso(ms)
   return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`

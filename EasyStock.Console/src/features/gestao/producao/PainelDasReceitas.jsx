@@ -3,7 +3,7 @@ import { BarraDeFiltros } from '../../../componentes/BarraDeFiltros'
 import { Chip } from '../../../componentes/Chip'
 import { Icone } from '../../../componentes/Icone'
 import { rotuloDoRendimento } from '../../../aplicacao/receitas'
-import { moeda } from '../../../dominio/formato'
+import { decimalBr, moeda } from '../../../dominio/formato'
 import tabela from './tabelaProducao.module.css'
 
 // #3555: o resumo, os filtros e as células de decisão da lista de Receitas. As contas são do domínio.
@@ -61,7 +61,7 @@ export function FiltrosDasReceitas({ analises, vista, aoMudar, semContagem = fal
   )
 }
 
-const rende = (r) => `${r.rendimento} ${r.unidadeRendimento === 'Un' && Number(r.rendimento) === 1 ? 'porção' : rotuloDoRendimento(r.unidadeRendimento)}`
+const rende = (r) => `${decimalBr(r.rendimento)} ${r.unidadeRendimento === 'Un' && Number(r.rendimento) === 1 ? 'porção' : rotuloDoRendimento(r.unidadeRendimento)}`
 
 function Custo({ analise, motivo }) {
   if (!analise.temReceita) return <span className={`${tabela.situacao} ${tabela.tomNeutro}`}><Icone nome="nota" />Sem receita</span>

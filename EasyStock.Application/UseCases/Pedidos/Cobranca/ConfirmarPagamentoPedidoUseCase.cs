@@ -176,8 +176,11 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         // Nenhum chamador chega aqui com alteração pendente (webhook, job, conferência e troca só leram).
         unitOfWork.DescartarAlteracoesPendentes();
 
-        var (resultado, pago, impressao, conversaEstorno) = await unitOfWork.ExecuteInTransactionSemRetryAsync(
-            token => ConfirmarNoLockAsync(input, empresaId.Value, token), ct);
+        var (resultado, pago, impressao, conversaEstorno) = await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            await caixa.TravarSaidasAsync(empresaId.Value, null, token);
+            return await ConfirmarNoLockAsync(input, empresaId.Value, token);
+        }, ct);
 
         // A trilha da falha já foi gravada; a exceção sai depois do commit para o provedor reenviar (#1724).
         if (resultado.EstornoFalhou is { } erroEstorno)
@@ -210,7 +213,6 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
     private async Task<(ConfirmarPagamentoPedidoResult, PedidoPagoOperacao?, ImpressaoPendenteOperacao?, (Guid Conversa, string? Cliente)?)> ConfirmarNoLockAsync(
         ConfirmarPagamentoPedidoInput input, Guid empresaId, CancellationToken ct)
     {
-        await caixa.TravarSaidasAsync(empresaId, null, ct);
         var agora = relogio.GetUtcNow().UtcDateTime;
         var pedido = await pedidoRepository.GetForUpdateAsync(empresaId, input.PedidoId, ct);
         if (pedido is null || pedido.EmpresaId != empresaId)

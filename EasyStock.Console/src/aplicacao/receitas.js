@@ -1,5 +1,5 @@
 import { detalheDaReceitaDaApi, ligarPratoAoEstoque, marcarBaixaAutomatica, obterReceita, receitaDaApi, listarReceitas, salvarReceita } from '../infra/api/producaoApi'
-import { numeroDaReceita } from './calculosReceita'
+import { avisoDoNumero, numeroDaReceita } from './calculosReceita'
 import { rotuloDaUnidade } from './insumos'
 import { avisarMudancaNaProducao } from './mudancasDaProducao'
 import { itemGestaoDaApi, listarGestao } from '../infra/api/cardapioApi'
@@ -74,14 +74,13 @@ export function textoDoProgresso({ comReceita, total }) {
 const numero = numeroDaReceita
 
 export function erroDaReceita({ rendimento, unidadeRendimento, linhas }) {
-  const lido = numero(rendimento)
-  // #3637: acima de 1.000.000, ou com ponto de milhar, o número não é lido; "maior que zero" mandava conferir a coisa errada.
-  if (Number.isNaN(lido)) {
-    const semPontos = String(rendimento ?? '').replace(/\./g, '')
-    if (numero(semPontos) > 0) return 'Escreva o rendimento sem ponto de milhar.'
-    if (parseInt(semPontos, 10) >= 1000000) return 'O rendimento passa de 1.000.000. Confira o número.'
-  }
-  if (!(lido > 0)) return 'Diga quanto a receita rende (maior que zero).'
+  // #3637 e #4129: com ponto de milhar, ou acima de 1.000.000, "maior que zero" mandava conferir a coisa errada.
+  // As dúvidas saem antes do que falta: é ao campo delas que o foco vai.
+  const avisoDoRendimento = avisoDoNumero(rendimento)
+  if (avisoDoRendimento) return `Confira o rendimento. ${avisoDoRendimento}`
+  const avisoDaQuantidade = linhas.map((l) => avisoDoNumero(l.quantidade)).find(Boolean)
+  if (avisoDaQuantidade) return `Confira a quantidade do insumo. ${avisoDaQuantidade}`
+  if (!(numero(rendimento) > 0)) return 'Diga quanto a receita rende (maior que zero).'
   if (unidadeRendimento != null && !UNIDADES_RECEITA.includes(unidadeRendimento)) return 'Confira a unidade do rendimento da receita.'
   if (linhas.some((l) => !l.insumoId)) return 'Escolha o insumo de cada linha.'
   if (linhas.some((l) => !(numero(l.quantidade) > 0))) return 'Quantidade de cada insumo maior que zero.'

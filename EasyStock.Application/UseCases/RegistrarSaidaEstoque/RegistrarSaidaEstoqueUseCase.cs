@@ -73,8 +73,8 @@ namespace EasyStock.Application.UseCases.RegistrarSaidaEstoque
         string? FormaPagamentoPrincipal = null,
         // #540: quando true, a saida nao trava por estoque insuficiente — a falta vira
         // descoberto auditavel no lote (sem entrada-fantasma). Usado pelo QuickSaida do
-        // Estoque (operacao nao trava). Fluxos de venda cliente (mobile/storefront) deixam
-        // false e seguem bloqueando oversell.
+        // Estoque (operacao nao trava). A venda (POST /api/vendas) deixa false e segue
+        // bloqueando oversell.
         bool PermitirDescoberto = false,
         // #2003 (estoque-07): a loja do movimento, que decide FEFO ou FIFO puro (ConfiguracaoLoja.FifoAtivo).
         // Sem ela vale a loja única da empresa.

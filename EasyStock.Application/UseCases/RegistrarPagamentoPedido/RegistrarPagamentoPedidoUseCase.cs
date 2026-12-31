@@ -83,9 +83,7 @@ public class RegistrarPagamentoPedidoUseCase(
         {
         resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
-            // #4149: espera o fechamento, que soma os recebimentos do dia. A trava do Caixa vem antes da do pedido (#4032).
-            await caixaRepo.TravarSaidasAsync(cmd.EmpresaId, null, token);
-            await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, token);
+            await TravarAsync(cmd, token);
             var pedido = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
             if (pedido == null || pedido.EmpresaId != cmd.EmpresaId) return null;
 
@@ -223,6 +221,13 @@ public class RegistrarPagamentoPedidoUseCase(
         }
         await quitacao.PublicarAsync(cmd.EmpresaId, efeito, ct, mudanca);
         return resultado;
+    }
+
+    /// <summary>#4149: espera o fechamento, que soma os recebimentos do dia. A trava do Caixa vem antes da do pedido (#4032).</summary>
+    private async Task TravarAsync(RegistrarPagamentoPedidoCommand cmd, CancellationToken ct)
+    {
+        await caixaRepo.TravarSaidasAsync(cmd.EmpresaId, null, ct);
+        await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, ct);
     }
 
     /// <summary>

@@ -5,6 +5,7 @@ import { Modal } from '../../../componentes/Modal'
 import { pesquisarReceitaIa } from '../../../aplicacao/calculosReceita'
 import { combinarSinais } from '../../../aplicacao/sinais'
 import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
+import { decimalBr } from '../../../dominio/formato'
 import css from './pesquisaProducao.module.css'
 // #2792: o limite de 100 (espelha o servidor) vira aviso no campo e trava o Buscar, em vez de cortar o texto colado.
 
@@ -49,8 +50,8 @@ function ModalPesquisaReceita({ nome, aoAplicar, aoFechar }) {
     <p>A IA busca no Livro de receitas do Wikilivros. Aplicar substitui os insumos do rascunho; a receita só é gravada em Salvar receita.</p>
     {erro && <p role="alert">{erro}</p>}
     {resultado && <section aria-label="Receita sugerida">
-      <p>Rendimento: {resultado.rendimento == null ? 'não informado pela fonte' : `${resultado.rendimento} ${resultado.unidadeRendimento ?? '(unidade a conferir)'}`}</p>
-      <ul className={css.ingredientes}>{resultado.linhas.map((linha, indice) => <li key={indice}><strong>{linha.nome}</strong> · {linha.quantidade == null ? 'quantidade a conferir' : linha.quantidade} {linha.unidade ?? 'unidade a conferir'}</li>)}</ul>
+      <p>Rendimento: {resultado.rendimento == null ? 'não informado pela fonte' : `${decimalBr(resultado.rendimento)} ${resultado.unidadeRendimento ?? '(unidade a conferir)'}`}</p>
+      <ul className={css.ingredientes}>{resultado.linhas.map((linha, indice) => <li key={indice}><strong>{linha.nome}</strong> · {linha.quantidade == null ? 'quantidade a conferir' : decimalBr(linha.quantidade)} {linha.unidade ?? 'unidade a conferir'}</li>)}</ul>
       <p>{resultado.observacoes}</p>
       <p>Vincule cada ingrediente ao seu insumo e confira as medidas. Custo, estoque e validade usam os seus cadastros.</p>
       <Fontes fontes={resultado.fontes} />
