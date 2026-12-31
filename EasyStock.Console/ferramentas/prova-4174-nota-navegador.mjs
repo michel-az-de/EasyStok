@@ -387,6 +387,7 @@ casos.push(['historico: a releitura que chega depois de repetir não tira a nota
 // Sem resposta e sem a ficha reler, a nota é descartada: a lista não diz se ela entrou.
 async function descartarSemReler(cena) {
   const tela = await historico.abrir(cena)
+  await ate(cena.page, async () => (await naLista(tela.onde)) === cena.mock.notas.length, 'a lista não carregou')
   cena.mock.semDossie = true
   await escreverDeNovo(tela, cena, 'perdida-depois')
   await alerta(tela.onde, SEM_RESPOSTA)
@@ -418,9 +419,8 @@ casos.push(['historico: descartada com a conexão fora e escrita de novo igual, 
   await historico.salvou(cena, volta)
   umaNotaComAMesmaChave(cena.mock)
 }])
-casos.push(['historico: descartada com uma igual de antes na lista, a nota escrita de novo não duplica', async (cena) => {
-  cena.mock.notas.push({ id: 'n0', texto: 'Prefere massa al dente.', autor: 'Pessoa de teste', criadoEm: antes(900) })
-  const tela = await descartarSemReler(cena)
+const IGUAL_DE_ANTES = { id: 'n0', texto: 'Prefere massa al dente.', autor: 'Pessoa de teste', criadoEm: antes(900) }
+async function reescreverSemDuplicar(cena, tela) {
   const volta = await voltarAsNotas(cena, tela)
   assert.equal(await naLista(volta.onde), 1, 'a lista devia mostrar só a de antes')
   cena.mock.semDossie = false
@@ -428,8 +428,28 @@ casos.push(['historico: descartada com uma igual de antes na lista, a nota escri
   await ate(cena.page, () => cena.mock.envios.length === 2, 'a nota não saiu de novo')
   await historico.salvou(cena, volta)
   assert.equal(cena.mock.notas.length, 2, 'a nota duplicou')
+}
+casos.push(['historico: descartada com uma igual de antes na lista, a nota escrita de novo não duplica', async (cena) => {
+  cena.mock.notas.push(IGUAL_DE_ANTES)
+  await reescreverSemDuplicar(cena, await descartarSemReler(cena))
 }])
-casos.push(['historico: descartada já à vista na lista, a mesma frase escrita depois é outra nota', async (cena) => {
+casos.push(['historico: enviada antes de a ficha carregar, com uma igual de antes, a nota escrita de novo não duplica', async (cena) => {
+  cena.mock.notas.push(IGUAL_DE_ANTES)
+  const soltar = segurar(cena.mock, 'esperaDoDossie')
+  const tela = await historico.abrir(cena)
+  await ate(cena.page, () => cena.mock.leituras > 0, 'a ficha não foi pedida')
+  cena.mock.semDossie = true
+  await escreverDeNovo(tela, cena, 'perdida-depois')
+  await alerta(tela.onde, SEM_RESPOSTA)
+  soltar()
+  await ate(cena.page, async () => (await naLista(tela.onde)) === 1, 'a leitura de antes não chegou')
+  await descartar(tela)
+  await reescreverSemDuplicar(cena, tela)
+}])
+for (const [como, largar] of [
+  ['descartada', async (cena, tela) => { await descartar(tela); return voltarAsNotas(cena, tela) }],
+  ['apagada com um espaço', async (_, tela) => { await tela.campo.fill(' '); return tela }],
+]) casos.push([`historico: ${como} já à vista na lista, a mesma frase escrita depois é outra nota`, async (cena) => {
   const tela = await escrever(cena, historico, 'perdida-depois')
   await alerta(tela.onde, SEM_RESPOSTA)
   await ate(cena.page, async () => (await naLista(tela.onde)) === 1, 'a lista não mostra a nota que entrou')
@@ -438,8 +458,7 @@ casos.push(['historico: descartada já à vista na lista, a mesma frase escrita 
   await botao(tela.onde, 'Tentar de novo').click()
   await ate(cena.page, () => cena.mock.envios.length === 2, '"Tentar de novo" não enviou')
   await botao(tela.onde, 'Tentar de novo').waitFor()
-  await descartar(tela)
-  const volta = await voltarAsNotas(cena, tela)
+  const volta = await largar(cena, tela)
   await escreverDeNovo(volta, cena)
   await ficouCom(cena, 2, 'a segunda nota não foi gravada')
   await ate(cena.page, async () => (await naLista(volta.onde)) === 2, 'a lista não mostra as duas')

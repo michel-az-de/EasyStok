@@ -10,6 +10,7 @@ import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
 import { useChaveDaNota, useEnviosSemResposta, useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
 import { envioDaNota, envioQueSobra, falhaDaNota } from '../../aplicacao/envioDaNota'
+import { deveCarregarDossie } from '../../aplicacao/planoDeSincronizacao'
 import { useAvisoDaNota } from '../../componentes/avisoDaNota'
 import { FalhaDoEnvio } from '../../componentes/FalhaDoEnvio'
 import { ehLead } from '../../dominio/conversa'
@@ -168,7 +169,7 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, rascunho, aoMudarRascunh
   const quantasComo = (frase) => notas.filter((n) => n.texto === frase).length
   const guardar = (proximo) => {
     const anterior = ultimoEnvio.current
-    if (proximo && !texto && anterior && quantasComo(anterior.texto) > anterior.jaNaLista) lembrar(null)
+    if (proximo && !texto.trim() && anterior && quantasComo(anterior.texto) > anterior.jaNaLista) lembrar(null)
     aoMudarRascunho(proximo ? { texto: proximo, envio: ultimoEnvio.current } : null)
   }
 
@@ -177,7 +178,9 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, rascunho, aoMudarRascunh
     const concluirGravacao = iniciarGravacao()
     if (!concluirGravacao) return
     if (!repetindo) { campo.current?.focus(); setAviso(null) }
-    const envio = { jaNaLista: quantasComo(texto.trim()), ...envioDaNota(ultimoEnvio.current, texto.trim(), conversa.clienteId) }
+    // Antes de a ficha carregar, a lista não diz quantas havia: a chave fica até a nota ser salva.
+    const jaNaLista = deveCarregarDossie(conversa) ? Infinity : quantasComo(texto.trim())
+    const envio = { jaNaLista, ...envioDaNota(ultimoEnvio.current, texto.trim(), conversa.clienteId) }
     lembrar(envio)
     guardar(texto)
     try {
