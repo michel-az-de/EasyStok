@@ -77,6 +77,8 @@ export function mensagemDaApi(m, conversaId = null) {
     dir: saida ? 'out' : 'in',
     texto: m.texto?.trim() ? m.texto : avaliacao ? `Avaliação ${avaliacao}` : ROTULO_DO_CONTEUDO[m.tipoConteudo] || 'Conteúdo não disponível nesta mensagem.',
     ...(avaliacao ? { formato: 'avaliacaoResposta', valor: avaliacao } : {}),
+    // #4161: foto com legenda chega com o texto dela e sem o arquivo, até ele baixar; o tipo diz que há o que o texto não conta.
+    ...(m.tipoConteudo && m.tipoConteudo !== 'Texto' ? { tipoConteudo: m.tipoConteudo } : {}),
     em: instante(m.enviadaEm),
     ...(saida ? { status: STATUS_DA_MENSAGEM[m.status] ?? 'enviada' } : {}),
     ...(saida && (m.autor === 'Sistema' || m.autor === 'Agente') ? { automatica: true } : {}),

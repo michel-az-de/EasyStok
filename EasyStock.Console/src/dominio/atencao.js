@@ -347,19 +347,19 @@ const falasDesdeReabertura = (conversa) => {
 }
 export function restricaoSemResposta(conversa) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'restricao'
+  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }, conversa.mensagens).paraDona === 'restricao'
     && restricaoForte({ mensagens: falasDesdeReabertura(conversa) })
 }
 
 export function sinalUrgente(conversa, agora) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
   const comTexto = falasDesdeReabertura(conversa)
-  const restricaoDita = comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }).paraDona === 'restricao'
+  const restricaoDita = comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }, conversa.mensagens).paraDona === 'restricao'
   const restricao = avisoDeRestricao(restricaoDita ? itemDaRestricao({ mensagens: comTexto }) : null,
     restricaoForte({ mensagens: comTexto }))
   if (pendentes.length === 0) return restricaoDita ? restricao : null
   const pedido = conversa.pedido
-  const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes })
+  const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes }, conversa.mensagens)
   const semPagamento = Boolean(pedido?.cobranca)
     && COBRANCA_SEM_PAGAMENTO.includes(situacaoDaCobranca(pedido.cobranca, agora).chave)
   if (paraDona === 'devolucao') {

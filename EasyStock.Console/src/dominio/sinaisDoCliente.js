@@ -1,6 +1,7 @@
 // Leitura das falas do cliente para a triagem humana: intenção, restrição alimentar e o que só a equipe resolve.
 // Puro, sem rede.
 
+import { soFalaDoDiaADia } from './falaDoDiaADia.js'
 import { pedidoEncerrado } from './pedido.js'
 
 export const INTENCOES = {
@@ -390,7 +391,13 @@ export function pedidoParaDona(conversa) {
 // por ter passado do corte: o seletor de janela precisa dar a mesma
 // resposta. Sem medida nenhuma a casa não promete vaga.
 
-export function classificarIntencao(conversa) {
+// #4161: a conversa inteira, da cliente, da loja e dos avisos do sistema, é só cumprimento e cobrança ("Ainda sem resposta?"). Foto, áudio, botão
+// e assunto de e-mail ninguém leu aqui, e mensagem antiga que a tela não carregou também não: com eles, ou com a conversa comprida, o aviso fica.
+const soFalasDoDiaADia = (conversa, todas) => todas.length <= 20 && !(conversa.temAnteriores && !conversa.anterioresEsgotadas)
+  && todas.every((m) => !m.tipoConteudo && !m.midia && !m.assunto && soFalaDoDiaADia(normalizar(m.texto ?? '')))
+
+// `todas` são as mensagens da conversa, quando `conversa` traz só um pedaço delas (as ainda sem resposta).
+export function classificarIntencao(conversa, todas = conversa.mensagens) {
   const ultima = ultimaDoCliente(conversa)
   if (!ultima) return { intencao: INTENCOES.OUTRO, trecho: null, reclamacaoDeProduto: false }
   const texto = falaRecenteDoCliente(conversa)
@@ -407,7 +414,9 @@ export function classificarIntencao(conversa) {
   // furam esta checagem primeiro.
   // #3436 (revisões 5 a 8 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
   // também é restrição; verbo nenhum decide sozinho.
-  if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
+  if ((pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) && !soFalasDoDiaADia(conversa, todas)) {
+    return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
+  }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
   // #1613: restrição (por pista) antes do pedido especial: "sou celíaca, posso
   // retirar aí?" tem dois assuntos, e o que fere a cliente é o alimento.
@@ -430,8 +439,8 @@ export function classificarIntencao(conversa) {
 const PISTAS_DE_PAGAMENTO_FEITO = ['paguei', 'comprovante', 'mandei o pix', 'fiz o pix', 'transferi']
 const INTENCOES_SOBRE_O_PEDIDO = [INTENCOES.ACOMPANHAR.chave, INTENCOES.PERGUNTA_ENTREGA.chave]
 
-export function sinalDoCliente(conversa) {
-  const leitura = classificarIntencao(conversa)
+export function sinalDoCliente(conversa, todas = conversa.mensagens) {
+  const leitura = classificarIntencao(conversa, todas)
   const { intencao, reclamacaoDeProduto } = leitura
   const texto = falaRecenteDoCliente(conversa)
   // `classificarIntencao` já olhou: só vem preenchido quando nem reclamação
