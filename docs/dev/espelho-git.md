@@ -40,7 +40,8 @@ bash scripts/deploy/vps-deploy.sh --origem espelho --urgente --motivo "GitHub fo
 ```
 
 O `--urgente` é necessário porque o portão de CI (#4181) consulta o GitHub. Ele pede para digitar o
-SHA e grava o modo `urgente` e o motivo no histórico de deploy.
+SHA e grava o modo `urgente` e o motivo no histórico de deploy. Agente só roda esse comando com GO do
+Felipe na sessão.
 
 A guarda da #1336 continua valendo, agora contra o master do espelho. O log mostra
 `origem: ESPELHO da VPS`. Se o espelho estiver atrasado, o master dele é o último que chegou antes
