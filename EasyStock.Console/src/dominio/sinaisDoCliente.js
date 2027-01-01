@@ -263,15 +263,8 @@ function oracaoDeclara({ parte, pergunta, frasePergunta, sujeitoNaFrase, desfeit
 const falasDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto ?? ''))
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => falasDoCliente(conversa).join(' . ')
-// #4161: na dúvida, pode: a cliente disse uma palavra que não é do dia a dia, ou alguém da conversa falou de restrição ou do que vai no prato
-// ("Tem alguma restrição alimentar?", e ela só respondeu "Tenho sim").
-const PISTAS_DE_RESTRICAO = PISTAS.find(([intencao]) => intencao === INTENCOES.RESTRICAO)[1].map(normalizar)
-const FALA_DO_PRATO = /\b(?:restri|com(?:e|em|er)\b|lev[ae]m?\b|conte[mn]\b|possui|(?:feit[oa]s?|vai|vao|vem)\s+com\b)/
-function podeSerRestricao(abertas) {
-  const deTodos = normalizar(abertas.map((m) => m.texto ?? '').join(' . '))
-  return !soFalaDoDiaADia(textoDoCliente({ mensagens: abertas })) || FALA_DO_PRATO.test(deTodos)
-    || PISTAS_DE_RESTRICAO.some((pista) => deTodos.includes(pista))
-}
+// #4161: na dúvida, pode: basta uma fala que não seja só do dia a dia, da cliente ou da loja ("Tem alguma restrição alimentar?" e "Tenho sim").
+const podeSerRestricao = (abertas) => abertas.some((m) => m.dir !== 'sistema' && !soFalaDoDiaADia(normalizar(m.texto ?? '')))
 // Cada nome achado, na ordem em que foi dito.
 const nomesDitos = (texto, padrao) => [...texto.matchAll(padrao)].flatMap((m) => {
   const lista = m.slice(1).find(Boolean)

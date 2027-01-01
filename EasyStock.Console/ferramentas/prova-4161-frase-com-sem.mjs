@@ -1,7 +1,7 @@
 // #4161: na dúvida, "sem X" acende a restrição alimentar, porque ingrediente não fecha em lista. Estas frases do dia a dia usam "sem" e não
-// falam de comida: acesas, pediam para conferir os ingredientes de quem só queria uma resposta. Só deixam de acender quando tudo o que a cliente
-// escreveu na conversa aberta é do dia a dia: palavra que o Console não conhece é dúvida, e para quem disse "não posso com camarão" o "Ainda sem
-// resposta?" é a cobrança disso.
+// falam de comida: acesas, pediam para conferir os ingredientes de quem só queria uma resposta. Só deixam de acender quando tudo o que se disse na
+// conversa aberta, pela cliente e pela loja, é do dia a dia: palavra que o Console não conhece é dúvida, e para quem disse "não posso com camarão"
+// o "Ainda sem resposta?" é a cobrança disso.
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 registerHooks({
@@ -17,11 +17,11 @@ const { restricaoSemResposta, sinalUrgente } = await import('../src/dominio/aten
 const { soFalaDoDiaADia } = await import('../src/dominio/falaDoDiaADia.js')
 
 const agora = Date.parse('2026-12-30T12:00:00-03:00')
-// "> texto" é resposta da casa; "---" é a conversa reaberta.
+// "> texto" é resposta da casa; "# texto" é aviso do sistema; "---" é a conversa reaberta.
 const conversa = (falas) => ({
   id: 'c1', estado: 'Aberto', cliente: { tags: [] },
   mensagens: falas.map((fala, i) => ({
-    id: `m${i}`, dir: fala.startsWith('> ') || fala === '---' ? 'out' : 'in', texto: fala === '---' ? null : fala.replace(/^> /, ''),
+    id: `m${i}`, dir: fala.startsWith('> ') ? 'out' : /^(?:# |---$)/.test(fala) ? 'sistema' : 'in', texto: fala === '---' ? null : fala.replace(/^[>#] /, ''),
     reabertura: fala === '---', em: agora - (falas.length - i) * 60_000,
   })),
 })
@@ -100,10 +100,20 @@ const COM_QUALQUER_COMIDA = [
   'Não pode conter amêndoa', 'Não  posso  com  queijo', 'Com queijo ela para no hospital', 'Queijo, Deus me livre', 'Queijo é problema aqui', 'Queijo? Nem pensar',
   // Com uma ressalva, o nome do prato também é dúvida.
   'Não quero lasanha de camarão', 'Nhoque de queijo me dá problema', 'Lasanha de camarão é um problema', 'Lasanha de queijo não é pra mim', 'Nem nhoque', 'Nem lasanha', 'Não posso com nhoque',
-  ...['Não', 'N', 'Naum', 'Num', 'Nem', 'Nunca', 'Nada de', 'Nenhum', 'Nenhuma', 'Jamais', 'Ninguém pede', 'Ngm pede', 'Zero', 'Menos'].map((r) => `${r} lasanha de camarão`),
+  ...['Não', 'N', 'Naum', 'Num', 'Nem', 'Nunca', 'Nada de', 'Nenhum', 'Nenhuma', 'Jamais', 'Ninguém pede', 'Ngm pede', 'Zero', 'Menos'].map((r) => `${r} lasanha`), 'Nem marmita', 'Nem kit', 'Nem porção', 'Nem pote',
   'Lasanha de camarão é difícil pra mim', 'Lasanha de camarão me dá trabalho', 'Lasanha de camarão me deu trabalho', 'Nhoque de queijo sempre me faz voltar', 'Nhoque de queijo me fez voltar', 'Moro na rua das Flores e camarão me dá problema', 'Queria tirar uma dúvida, não posso com queijo',
   // O que ninguém leu, ou o Console não entende.
-  'Áudio', 'Arquivo', 'xpto', '🦐🚫', 'креветки',
+  'Áudio', 'Foto', 'Arquivo', 'xpto', '🦐🚫', 'креветки', 'Essa aí 👎', 'Essa aí 🙅',
+  // Os da quarta revisão: o nome do prato, o da rua e o da pessoa escondiam a comida que vinha junto.
+  'Quero o nhoque com bacon. Dá pra fazer sem?', 'Entrega na Vila Mariana tira o queijo por favor', 'Moro na rua das Flores sem queijo por favor', 'Meu nome é Ana e queijo não',
+  'A última lasanha de camarão acabou comigo', 'Minha filha só pode lasanha de legumes', 'Tem cará?',
+  // Sem dizer o quê, com palavras que o Console conhece.
+  'Dá pra fazer sem?', 'Pode ser sem', 'Quero sem, por favor', 'Minha filha não pode algumas coisas', 'Minha filha não pode', 'Tem uma que eu não posso', 'Não me dou bem com essa',
+  'Minha filha não se dá bem com essa', 'Essa eu não posso', 'Nunca pude com essa', 'Não tem nenhuma que ela possa', 'Não consigo com essa', 'Minha filha não consegue com essa', 'Essa eu não quero',
+  'Não queremos essa', 'Não dá pra mim', 'Não vai dar pra mim', 'Essa não rola pra mim', 'Essa eu não como', 'Não como dessa', 'Ela não usa', 'Ele não aceita', 'Tem uma que ela não',
+  'Com isso não', 'Vem com isso?', 'Pode retirar isso?', 'Ela tem umas coisas', 'Só posso nhoque', 'Sou chata com comida', 'Tenho problema com isso',
+  'Não pode mandar com essa', 'Não pode fazer com essa', 'Não pode trazer nenhuma dessas', 'Não pode usar essa', 'Não pode passar nessa', 'Não posso receber com essa',
+  'Não posso chegar perto dessa', 'Minha filha não pode pedir tudo', 'Só posso pedir esse',
 ]
 const MEIOS = [[], ['Queria uma lasanha', 'É pra hoje'], ['Pedi na semana passada e adorei', '> Que bom!'], ['> Anotado', 'Chegou fria ontem', '> Desculpe']]
 const cobrancas = (falas, meios = MEIOS) => falas.flatMap((fala) => meios.flatMap((meio) => DA_ISSUE.map((cobranca) => [fala, ...meio, cobranca])))
@@ -116,16 +126,18 @@ assert.deepEqual([
   ['> A lasanha é de camarão', 'Isso eu não posso'], ['> A lasanha é de camarão', 'Isso me dá problema'], ['> A lasanha é de camarão', 'Tenho problema com isso'], ['> A lasanha é de camarão', 'Não me dou com isso'],
   ['> A lasanha é de camarão', 'Não quero nada disso'], ['> A lasanha é de camarão', 'Não como'], ['> A lasanha é de camarão', 'Ela não pode com essa'], ['> O molho leva queijo', 'Certo'],
   ['> A massa contém ovo', 'Ok'], ['> Ela possui ovo', 'Ok'], ['> É feita com ovo', 'Ok'], ['> Vem com queijo', 'Ok'],
+  // A loja também fala de qualquer jeito.
+  ['> Quer sem cebola?', 'Sim'], ['> Tem camarão, pode ser?', 'Não'], ['> Pode ser com camarão?', '👎'], ['> A lasanha é de camarão', 'Não me dou bem com isso'], ['> Hoje só de camarão', 'Essa não'],
   ...['Não posso', 'Essa não é pra mim', 'Não quero essa', 'Não quero este', 'Não posso de jeito nenhum', 'Não posso nem ver', 'Não posso mesmo', 'Isso é um problema', 'Isso me dá uma coisa']
     .map((recusa) => ['> A lasanha é de camarão', recusa]),
 ].flatMap((antes) => DA_ISSUE.map((cobranca) => [...antes, cobranca])).filter((c) => !aviso(c)).map((c) => c.join(' / ')), [], 'a cobrança calou a resposta a uma pergunta da loja')
 
 assert.ok(aviso(['> A lasanha é de camarão', 'Ainda sem resposta?', 'Não posso']), 'a recusa no fim da conversa calou')
 
-// Nenhuma comida nem mal-estar entra no vocabulário do dia a dia: cada um, sozinho na conversa, segura o aviso.
+// Comida e mal-estar ficam fora do vocabulário do dia a dia: cada um, sozinho na conversa, segura o aviso.
 const COMIDAS = `abacate abacaxi abóbora abobrinha acarajé acelga açafrão açaí açúcar adoçante agrião aipim aipo alcachofra alcaparra alecrim alface alga alho ameixa
 amêndoa amêndoas amendoim amora anchova anis arroz aspargo atum aveia avelã azeite azeitona bacalhau bacon banana batata baunilha berinjela beterraba bicarbonato bife
-biscoito bolacha bolo brócolis búfala cacau cachaça café caju caldo camarão cana canela canjica capim caqui caranguejo cardamomo carne carneiro caseína castanha caviar
+biscoito bolacha bolo brócolis búfala cacau cachaça café caju caldo camarão cana canela canjica capim caqui cará caranguejo cardamomo carne carneiro caseína castanha caviar
 cebola cebolinha cenoura centeio cereja cerveja cevada chá champignon charque chester chicória chocolate chouriço chuchu clara coalhada coco coentro cogumelo cogumelos
 colorau cominho condimento conservante corante cordeiro costela couve cravo creme croissant curry cúrcuma damasco dendê embutido ervas ervilha escarola espinafre farinha
 farofa fava feijão fermento fígado figo frango frios fritura fubá gelatina gema gengibre gergelim ghee girassol glutamato glúten goiaba gorgonzola gordura granola grão
@@ -135,29 +147,40 @@ morango mortadela mostarda muçarela nata noz nozes nutella óleo orégano ostra
 picanha picles pimenta pimentão pinhão pistache polenta polvilho polvo porco presunto proteína provolone queijo quiabo quinoa rabanete recheio requeijão ricota romã rúcula sal
 salame salmão salsa salsão salsicha salsinha sardinha semolina semente shimeji shitake shoyu siri soja soro sorvete sulfito tahine tapioca temperos tilápia tofu tomate
 tomilho toucinho trigo truta tucupi uva vatapá vinagre vinho vitela whey wasabi xarope xilitol`.split(/\s+/)
-const MAL_ESTAR = `mal ruim doente alérgica alergia intolerância enjoo vômito vomitei diarreia coceira empolada inchada garganta dor barriga estômago azia refluxo gastrite
+const MAL_ESTAR = `isso isto aquilo disso nisso coisa coisas mal ruim doente alérgica alergia intolerância enjoo vômito vomitei diarreia coceira empolada inchada garganta dor barriga estômago azia refluxo gastrite
 enxaqueca intestino médico médica nutricionista hospital remédio dieta jejum promessa quaresma vegana vegetariano kosher halal diabética hipertensa pressão grávida amamentando
 cirurgia exame proibido proibida evito evitar cortei parei detesto odeio nojo pavor ar sangue pele crise perigo risco medo cuidado morro mata fora livre exceto tira tirar
-coloca põe leva contém possui comer come beber toma gosto restrição sensível reação anafilático choque`.split(/\s+/)
+coloca põe leva levar levou contém possui comer come comida beber toma gosto restrição sensível reação anafilático choque problema áudio foto`.split(/\s+/)
 const semAcento = (texto) => texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 assert.deepEqual([...COMIDAS, ...MAL_ESTAR].filter((palavra) => soFalaDoDiaADia(semAcento(palavra))), [], 'comida ou mal-estar no vocabulário do dia a dia')
 assert.deepEqual(COMIDAS.flatMap((comida) => [[`Tem ${comida}?`, 'Ainda sem resposta?'], [`${comida} eu não posso`, 'Queria uma lasanha', 'É pra hoje', 'Sem previsão?']])
   .filter((c) => !aviso(c)).map((c) => c.join(' / ')), [], 'a cobrança calou uma comida')
 
-const inicio = performance.now()
-assert.equal(soFalaDoDiaADia(`${'a'.repeat(40_000)}b`), false)
-assert.ok(performance.now() - inicio < 1000, 'palavra enorme trava a lista de conversas')
+for (const trecho of ['a', 'ha', 'isso ', 'nao ', 'sem ', 'sem. ', 'posso ', 'nao posso   ', 'so como ']) {
+  const inicio = performance.now()
+  soFalaDoDiaADia(`${trecho.repeat(Math.ceil(40_000 / trecho.length))}b`)
+  assert.ok(performance.now() - inicio < 500, `"${trecho}" repetido trava a lista de conversas`)
+}
 
 // A conversa comum de pedido, que é onde o aviso sobrava.
-assert.deepEqual(cobrancas([
-  'Quero duas lasanhas de queijo', 'Quero 2 lasanhas de frango e 1 de berinjela', 'Quero uma de frango com requeijão', 'Manda dois de queijo', 'Quero duas de frango', 'Quero outra de frango',
-  'Vocês abrem que horas?', 'Um nhoque ao sugo, por favor', 'Tem nhoque?', 'Tem entrega no Centro?',
-  'Tem desconto na primeira compra?', 'Tem vaga na entrega das 12h?', 'Posso retirar na loja?', 'Vou retirar a lasanha às 18h', 'Queria tirar uma dúvida', 'Não consigo pagar',
-  'Não posso esperar muito', 'Não posso agora', 'Não quero mais', 'Vai demorar?', 'Vai hoje?', 'A entrega vai até que horas?', 'Nada de resposta', 'Nada de retorno',
-  'Queria trocar a forma de pagamento', 'Meu pedido ainda não veio', 'Tem como entregar na segunda?', 'Oiii, boa noiteee', 'kkkkk obrigada 🙏🏽', 'Moro na rua das Acácias, 120, apto 31',
-  'Meu nome é Ana Lima', 'Me chamo João', 'Paguei no Pix, segue o comprovante', 'Foto', 'O motoboy não achou o prédio', 'Cadê minha lasanha?', 'Já faz uma hora que pedi',
+const acesas = (falas) => cobrancas(falas, [[], ['É pra hoje', '> Certo']]).filter((c) => aviso(c)).map((c) => c.join(' / '))
+assert.deepEqual(acesas([
+  'Quero duas lasanhas', 'Vocês abrem que horas?', 'Um nhoque, por favor', 'Tem nhoque?', 'Tem entrega no Centro?', 'Cadê minha lasanha?', 'Ainda não chegou. Cadê minha lasanha?', 'Vou retirar a lasanha às 18h',
+  'Tem desconto na primeira compra?', 'Tem vaga na entrega das 12h?', 'Posso retirar na loja?', 'Não consigo pagar', 'Não posso esperar muito', 'Não dá pra esperar', 'Não consigo abrir o link',
+  'Não dá pra aguardar mais', 'Não consigo acessar o site', 'Não quero cancelar', 'Não pode atrasar', 'Não quero falar com ninguém', 'Não posso atender agora', 'Não posso sair agora', 'Não consigo buscar hoje',
+  'Era só isso, obrigada', 'Isso mesmo', 'É isso aí',
+  'Vai demorar?', 'Vai hoje?', 'A entrega vai até que horas?', 'Nada de resposta', 'Nada de retorno', 'Nada da entrega ainda', 'Queria trocar a forma de pagamento', 'Meu pedido ainda não veio',
+  'Tem como entregar na segunda?', 'Oiii, boa noiteee', 'kkkkk obrigada 🙏🏽', 'Paguei no Pix, segue o comprovante', 'O motoboy não achou o prédio', 'Já faz uma hora que pedi',
   'Não entendi essa taxa', 'O site não carrega: https://casadababa.com.br/pedido', 'Mandei mensagem ontem e ninguém respondeu',
-], [[], ['É pra hoje', 'Meu nome é Ana']]).filter((c) => aviso(c)).map((c) => c.join(' / ')), [], 'a conversa comum acendeu')
+  // O que a loja manda sozinha vem em quase toda conversa, e o aviso do sistema não é fala de ninguém.
+  '> Oi! Seja bem-vindo(a) à Casa da Baba 🍝 Dá uma olhada no nosso cardápio: https://casadababa.com.br/cardapio\n\nSó um instante que já te ajudo!',
+  '> Recebemos sua mensagem. A equipe da loja responde por aqui.', '> Vou encaminhar sua mensagem para a equipe conferir e responder por aqui.',
+  '> Só um instante, já te confirmo isso por aqui.', '> O link de pagamento venceu de novo, mas seu pedido continua guardado. Em instantes alguém da equipe te manda um novo link ou combina o pagamento por aqui.',
+  '# Encerrada à noite: sem mensagem há mais de 24 h. Uma nova mensagem do cliente abre outra conversa.',
+]), [], 'a conversa comum acendeu')
+// O recheio, a rua, o nome e a recusa sem dizer o quê seguem como sempre foram: acendem.
+const COMO_ANTES = ['Quero duas lasanhas de queijo', 'Moro na rua das Acácias, 120', 'Meu nome é Ana Lima', 'Não quero mais', 'Não posso agora']
+assert.equal(acesas(COMO_ANTES).length, COMO_ANTES.length * 2 * DA_ISSUE.length, 'uma palavra que o Console não conhece deixou de ser dúvida')
 
 // O pedido passado não conta: a conversa foi reaberta depois dele (#1600).
 assert.deepEqual(DA_ISSUE.filter((cobranca) => aviso(['Sou alérgica a camarão', '> Anotado', '---', cobranca])), [], 'a conversa anterior acendeu')
