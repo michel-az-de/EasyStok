@@ -3,12 +3,18 @@ import { createPortal } from 'react-dom'
 import { useEscape } from '../hooks/useEscape'
 import { proximaFrentePainel } from '../hooks/estadoPainelMovel'
 import { Icone } from './Icone'
+import { janelaPorCima } from './Modal'
 import css from './Popover.module.css'
 
 const SELETOR_ITENS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
 const SELETOR_FOCAVEIS = ['button:not(:disabled)', 'a[href]', 'input:not(:disabled)', 'select:not(:disabled)', 'textarea:not(:disabled)', '[tabindex]']
   .map((no) => `${no}:not([tabindex="-1"])`).join(', ')
 const DISPOSICAO = { linha: css.linha, faixa: css.faixa }
+const janelaDe = (no) => no?.closest('dialog[open]') ?? null
+const noGatilho = (origemRef, alvo) => Boolean(origemRef.current?.matches('button') && origemRef.current.contains(alvo))
+// #4166: as camadas abertas, na ordem em que abriram. Com duas na tela (a lista de mensagens e o emoji), o Esc é da última, e o toque
+// nela ou no botão que a abriu não é "fora" da que está por baixo.
+const camadas = []
 const itensHabilitados = (caixa) => [...(caixa?.querySelectorAll(SELETOR_ITENS) ?? [])]
   .filter((item) => !item.disabled && item.getAttribute('aria-disabled') !== 'true')
 
@@ -56,12 +62,19 @@ export function Popover({
   const [retangulo, setRetangulo] = useState(null)
   const [frente, setFrente] = useState(proximaFrentePainel)
   // #4003: `saindo` é a cópia que o dono mantém por 150 ms para rodar `sumir` (useSaida): inerte, sem Esc nem clique fora.
+  useEffect(() => {
+    if (saindo) return undefined
+    const camada = { caixaRef, origemRef }
+    camadas.push(camada)
+    return () => { camadas.splice(camadas.indexOf(camada), 1) }
+  }, [saindo])
   useEscape(true, (evento) => {
     if (saindo || evento.isComposing || evento.keyCode === 229) return
     // Uma janela aberta sobre este menu recebe seu próprio Escape nativo.
-    const janelaDoMenu = caixaRef.current?.closest('dialog[open]') ?? null
-    const janelaDoFoco = document.activeElement?.closest('dialog[open]') ?? null
+    const janelaDoMenu = janelaDe(caixaRef.current)
+    const janelaDoFoco = janelaDe(document.activeElement)
     if (janelaDoMenu !== janelaDoFoco) return
+    if (camadas.findLast((camada) => janelaDe(camada.caixaRef.current) === janelaDoFoco)?.caixaRef !== caixaRef) return
     evento.preventDefault()
     evento.stopImmediatePropagation()
     // `aoFechar` devolver false = o painel recusou fechar (formulário com algo digitado): o foco fica onde está.
@@ -159,7 +172,10 @@ export function Popover({
     if (saindo) return undefined
     const aoClicarFora = (evento) => {
       // O próprio gatilho alterna aberto/fechado no click, depois deste pointerdown.
-      if (origemRef.current?.matches('button') && origemRef.current.contains(evento.target)) return
+      if (noGatilho(origemRef, evento.target)) return
+      if (janelaPorCima(caixaRef.current)) return
+      const porCima = camadas.slice(camadas.findIndex((camada) => camada.caixaRef === caixaRef) + 1)
+      if (porCima.some((camada) => camada.caixaRef.current?.contains(evento.target) || noGatilho(camada.origemRef, evento.target))) return
       if (!caixaRef.current?.contains(evento.target)) aoFechar()
     }
     document.addEventListener('pointerdown', aoClicarFora)

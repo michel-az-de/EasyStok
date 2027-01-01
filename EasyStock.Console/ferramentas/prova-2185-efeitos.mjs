@@ -126,7 +126,7 @@ await confere('F13. juntarAoRascunho anexa depois do que já estava escrito, com
 await confere('F13. a "/" sozinha é busca, não texto: quem soma ou copia parte do vazio (#4163)', () => {
   assert.equal(juntarAoRascunho('/cardapio', 'Qual é o endereço?'), 'Qual é o endereço?')
   assert.equal(juntarAoRascunho('/cardapio de sábado', 'chega hoje?'), '/cardapio de sábado chega hoje?')
-  assert.deepEqual(['/cardapio', '/', undefined].map((r) => textoDoRascunho(r)), ['', '', ''])
+  assert.deepEqual(['/cardapio', '/cardapio ', '/', undefined].map((r) => textoDoRascunho(r)), ['', '', '', ''])
   assert.deepEqual(['/cardapio de sábado', 'Oi  '].map((r) => textoDoRascunho(r)), ['/cardapio de sábado', 'Oi  '])
 })
 

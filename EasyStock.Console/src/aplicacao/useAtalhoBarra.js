@@ -60,6 +60,7 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
 
   function recolher() {
     if (!pelaBarra || travada.current) return fechar()
+    setBusca(null) // aberta por "Mensagens" com a "/" no campo, a lista também sai (#4166)
     setRecolhida(true)
     return true
   }
@@ -113,6 +114,7 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
     recolher,
     mostrar,
     travar,
+    porSalvar: () => travada.current,
     pedidoDescarte,
     inserir,
     aoTeclar,

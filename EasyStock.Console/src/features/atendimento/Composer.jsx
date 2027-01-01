@@ -106,15 +106,16 @@ export function Composer({
   }
   function inserirEmoji(emoji) {
     const campo = textareaDoCampo()
-    // Com a lista da "/" aberta o emoji segue a busca: trocar o campo fecharia o painel com um formulário por salvar.
-    const atual = barra.aberto ? lerTexto() : textoDoRascunho(lerTexto())
+    // Com a lista da "/" aberta o emoji segue a busca, sem o espaço do fim: trocar o campo fecharia o painel com um formulário por salvar.
+    const atual = !barra.aberto ? textoDoRascunho(lerTexto()) : barra.pelaBarra ? lerTexto().trimEnd() : lerTexto()
     const { texto, cursor } = inserirNoCursor(atual, campo?.selectionStart, campo?.selectionEnd, emoji)
     aoMudarRascunho(texto)
     requestAnimationFrame(() => textareaDoCampo()?.setSelectionRange(cursor, cursor))
   }
+  // #4166: com uma resposta por salvar o foco não vai ao campo, onde o Enter a trocaria pela primeira mensagem da lista.
   function fecharEmoji() {
     setEmojiAberto(false)
-    requestAnimationFrame(() => textareaDoCampo()?.focus())
+    if (!barra.porSalvar()) requestAnimationFrame(() => textareaDoCampo()?.focus())
   }
   // #4070: escreve no campo com o cursor no fim; nunca envia. Com texto já escrito, entra depois dele.
   function escreverNoCampo(novo) {
