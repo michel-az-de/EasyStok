@@ -170,17 +170,19 @@ for (const largura of (process.env.LARGURAS ?? '1366').split(',').map(Number)) {
     ['só a página, ao confirmar a data já escolhida,', (c) => c.escolher('Qualquer data', 'Feito em'), { page: '1' }, proxima],
   ]) {
     caso(`mais um passou da hora com os atrasados na tela: trocar ${oQue} também relê o número do botão`, largura, async (c) => {
+      // O número e a lista saem juntos, em dois pedidos, e chegam em qualquer ordem; "40 de 7 pedidos" só aparece com os dois lidos.
+      const lida = (pagina) => ate(async () => c.listas.at(-1).page === pagina && (await contagem(c.faixa).catch(() => '')) === `40 de ${PEDIDOS.length} pedidos`, `página ${pagina} lida`)
       await c.escolher('Atrasados')
       await temLinhas(c.page, ATRASADOS)
+      await lida('1')
       if (chegar) {
         await chegar(c)
-        await ate(async () => c.listas.at(-1).page === '2' && (await contagem(c.faixa).catch(() => '')) === `40 de ${PEDIDOS.length} pedidos`, 'página 2 lida')
+        await lida('2')
       }
       c.servidor.atrasados = ATRASADOS
       const antes = c.listas.length
       await trocar(c)
       await c.atalho.waitFor()
-      // O número e a lista saem juntos, em dois pedidos: o número pode voltar antes de o da lista chegar.
       await ate(() => c.listas.length > antes, 'a lista relida')
       assert.equal(c.listas.length, antes + 1, 'a lista é lida uma vez só')
       for (const [campo, valor] of Object.entries(pede)) assert.equal(c.listas.at(-1)[campo], valor, `a lista pede ${campo}`)
