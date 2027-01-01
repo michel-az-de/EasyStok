@@ -51,7 +51,7 @@ const fronteiras = new Map([
 ])
 registerHooks({
   resolve(spec, contexto, proximo) {
-    if (spec === 'react') return { url: codigo('const h=globalThis.__premiumComanda.hooks; export const useState=h.useState,useRef=h.useRef,useId=h.useId,useEffect=h.useEffect'), shortCircuit: true }
+    if (spec === 'react') return { url: codigo('const h=globalThis.__premiumComanda.hooks; export const useState=h.useState,useRef=h.useRef,useId=h.useId,useEffect=h.useEffect,useSyncExternalStore=(_assinar,ler)=>ler()'), shortCircuit: true }
     if (spec === 'react/jsx-runtime') return { url: codigo('export const Fragment="fragment"; export const jsx=(type,props,key)=>({type,props,key}); export const jsxs=jsx'), shortCircuit: true }
     if (spec.endsWith('.css')) return { url: codigo('export default new Proxy({},{get:(_,key)=>String(key)})'), shortCircuit: true }
     if (spec.startsWith('.')) {

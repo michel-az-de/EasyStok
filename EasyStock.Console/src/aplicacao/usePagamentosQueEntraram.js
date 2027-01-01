@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-// #4173: quantos pagamentos entraram em cada pedido por esta tela, pela janela Pagamento ou pela barra. Fica no módulo porque sair da
+// #4173: quantos pagamentos entraram em cada pedido por esta tela: janela Pagamento, barra ou detalhe do pedido. Fica no módulo porque sair da
 // conversa e voltar, ou fechar e abrir a gaveta da Ficha, refaz as duas com o envio ainda no ar.
 const porPedido = new Map()
 const ouvintes = new Set()
