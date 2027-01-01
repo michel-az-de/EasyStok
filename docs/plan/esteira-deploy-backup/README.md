@@ -60,7 +60,7 @@
 | S2.3 Smoke | Depois do healthy e do SHA conferido, uma lista fechada de rotas públicas responde 200; falha volta a imagem anterior e o smoke roda de novo na imagem anterior |
 | S2.4 Migração | A migração roda no startup da API (`RunMigrationsOnStartup`) e o rollback de imagem não a desfaz (`vps-deploy.sh:188`). O script lista as migrações novas entre o SHA no ar e o novo e grava `migracao=sim` no histórico. Migração nova precisa ser retrocompatível (expandir antes, contrair depois) |
 | S2.5 Workflow com filtro de caminho | Feito na #4181. `ci`, `ci-docs` e `console` não rodam em todo commit: o portão aceita o run mais novo entre os commits em que o conteúdo que o workflow confere é idêntico ao do que sobe. Commit só de docs usa o `ci` do código que está embaixo, e o `console` só segura quando a pasta dele mudou |
-| Fora | Deploy automático (P5). O `console-deploy.sh` ficou fora da E2 e ganhou o mesmo portão na #4181 |
+| Fora | Deploy automático (P5). O `console-deploy.sh` ficou fora da E2 e ganhou o mesmo portão na #4181 e a mesma trava na #4208 |
 | Aceite | 1. Teste do script com `gh` falso (verde, vermelho, pendente, ausente): vermelho sai 10 sem tocar contêiner. 2. Tempo do início ao smoke medido em 3 deploys e fixado como teto (estimativa: até 4 min, porque a API tem `start_period` de 120 s). 3. `--urgente` sem motivo sai 2. 4. Os testes atuais de `vps-deploy.test.sh` continuam passando |
 | Rollback | `vps-deploy.sh --rollback <sha> --motivo` já existe; reverter a PR volta ao build local |
 | Tier | Alto (workflows) |

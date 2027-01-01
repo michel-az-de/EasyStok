@@ -16,7 +16,7 @@ confere_sem() { if grep -q -- "$2" <<<"$3"; then echo "FAIL $1: nao esperava '$2
 # Os publicadores rodam de verdade aqui. Duas travas contra producao: servidor e enderecos .invalid, e nada roda se
 # algum duble nao for o primeiro do PATH.
 FORA=(VPS_HOST=servidor.invalid URL_CONSOLE=https://console.invalid URL_VERSAO_API=https://api.invalid/health/version)
-DUBLES="gh ssh scp npm curl timeout"
+DUBLES="gh ssh scp npm curl timeout mv"
 dubles() {
   mkdir -p "$W/bin" "$W/casa/build"
   # gh: a consulta n de cada workflow le a mesa.n (ou a ultima que houver). FAKE_GH: fora = sem GitHub; soluco = a
@@ -47,15 +47,15 @@ case "${FAKE_GH:-} $*" in
 esac
 exec "$TIMEOUT_REAL" "$@"
 DUBLE
-  # ssh: o do console roda o comando aqui, com HOME de mentira; o do vps so guarda as variaveis, porque o script
-  # remoto tem prova propria no vps-deploy.test.sh.
+  # ssh: o do console roda o comando aqui, com HOME de mentira e a trava do deploy em $W/trava; o do vps so guarda as
+  # variaveis, porque o script remoto tem prova propria no vps-deploy.test.sh.
   cat > "$W/bin/ssh" <<'DUBLE'
 #!/usr/bin/env bash
 echo ssh >> "$W/chamadas"
 shift 3
 case "$*" in
   *SHA_FULL=*) cat >/dev/null; sed 's/ bash -c .*//' <<<"$*" | head -1 > "$W/publicado" ;;
-  *) HOME="$W/casa" sh -c "$*" ;;
+  *) sed "s#/tmp/easystok-deploy.lock#$W/trava#" | HOME="$W/casa" sh -c "$*" ;;
 esac
 DUBLE
   cat > "$W/bin/scp" <<'DUBLE'
@@ -66,10 +66,29 @@ echo scp >> "$W/chamadas"
 while [[ "$1" == -* ]]; do shift; done
 cp -r "${@:1:$#-1}" "${!##*:}"
 DUBLE
+  # mv: a troca da pagina. FAKE_MV: falha = a do versao.json da erro; outra = antes da primeira, outra publicacao
+  # comeca e termina.
+  cat > "$W/bin/mv" <<'DUBLE'
+#!/usr/bin/env bash
+case "${FAKE_MV:-} $*" in
+  "falha "*/versao.json) exit 1 ;;
+  "outra "*/index.html) { FAKE_MV= bash "$W/c/scripts/deploy/console-deploy.sh" </dev/null 2>&1 && echo "rc=0" || echo "rc=$?"; } > "$W/outra" ;;
+esac
+exec "$MV_REAL" "$@"
+DUBLE
+  # O Git Bash nao tem flock: a mesma trava do sistema, pelo perl que vem com ele.
+  command -v flock >/dev/null || cat > "$W/bin/flock" <<'DUBLE'
+#!/usr/bin/env perl
+use Fcntl ':flock';
+open(my $trava, '>&=', $ARGV[-1]) or die "flock: $!";
+exit(flock($trava, LOCK_EX | ($ARGV[0] eq '-n' ? LOCK_NB : 0)) ? 0 : 1);
+DUBLE
+  # npm: FAKE_MONTAGEM=<sha>: o master anda durante a montagem do console.
   cat > "$W/bin/npm" <<'DUBLE'
 #!/usr/bin/env bash
 echo npm >> "$W/chamadas"
 [ "$1" = run ] || exit 0
+[ -z "${FAKE_MONTAGEM:-}" ] || git --git-dir="$W/origin.git" update-ref refs/heads/master "$FAKE_MONTAGEM"
 mkdir -p dist/assets
 echo "<meta name=\"easystok-console-sha\" content=\"$CONSOLE_SHA\">" > dist/index.html
 echo 'google/config api/atendimento/conversas' > dist/assets/index-x.js
@@ -132,9 +151,9 @@ PASTA=scripts/deploy
 roda() {
   local envs=() rc out
   while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
-  rm -rf "$W"/n.* "$W"/{chamadas,publicado,destino} "$W/casa/build/deploy-history.log"
-  mkdir "$W/destino"; echo velho > "$W/destino/index.html"
-  out="$(cd "$W/c/$PASTA" && env --default-signal=INT W="$W" PATH="$W/bin:$PATH" TIMEOUT_REAL="$TIMEOUT_REAL" "${FORA[@]}" DESTINO="$W/destino" \
+  rm -rf "$W"/n.* "$W"/{chamadas,publicado,outra,destino} "$W/casa/build/deploy-history.log"
+  mkdir -p "$W/destino/assets"; echo velho | tee "$W"/destino/{index.html,versao.json} > "$W/destino/assets/antigo.js"
+  out="$(cd "$W/c/$PASTA" && env --default-signal=INT W="$W" PATH="$W/bin:$PATH" TIMEOUT_REAL="$TIMEOUT_REAL" MV_REAL="$MV_REAL" "${FORA[@]}" DESTINO="$W/destino" \
     ESPERA_CI_PASSO=0 "${envs[@]}" bash "${CAMINHO:-$W/c/scripts/deploy}/${COPIA:-$S-deploy.sh}" "$@" </dev/null 2>&1)" && rc=0 || rc=$?
   ! grep -q easystok-console-sha "$W/destino/index.html" || touch "$W/publicado"
   echo "rc=$rc"; echo "$out"
@@ -142,6 +161,8 @@ roda() {
   echo "consultas=$(cat "$W/n.secret-scan.yml" 2>/dev/null || echo 0)"
   if [ -f "$W/publicado" ]; then echo "publicou=sim"; cat "$W/publicado"; else echo "publicou=nao"; fi
   cat "$W/casa/build/deploy-history.log" 2>/dev/null || true
+  echo "no ar=$(cat "$W"/destino/{index.html,versao.json} | xargs)"
+  echo "pasta=$(cd "$W/destino" && find . -type f | sed 's#^\./##; s#antes-[0-9TZ]*$#antes#' | sort | xargs)"
 }
 publica() { confere "$S: $1: exit 0" "^rc=0$" "$r"; confere "$S: $1: publica" "^publicou=sim$" "$r"; }
 # recusa sem tocar em nada: nem servidor, nem npm, nem registro de imagens
@@ -238,15 +259,30 @@ emergencia_vps() {
   confere "vps: dry-run em andamento: exit 0" "^rc=0$" "$r"
   confere "vps: dry-run em andamento: avisa sem esperar" "o deploy esperaria: ci (" "$r"
 }
+velho() { confere "console: $1: a versao anterior segue no ar" "^no ar=velho velho$" "$r"; }
+intacta() { velho "$1"; confere "console: $1: nada sobra na pasta" "^pasta=assets/antigo.js index.html versao.json$" "$r"; }
 emergencia_console() {
+  local trocada="^pasta=assets/antigo.js assets/index-x.js index.html index.html.antes versao.json versao.json.antes$"
   confere "console: --urgente: historico com modo, autor e motivo" "Z	console-urgente	${K:0:8}	rc=0	.* em .*	login fora; \"conserto\" em \$HOME$" "$r"
   rodadas "$(mesa)"
   r="$(roda X= --)"; confere "console: historico do deploy comum" "Z	console	${K:0:8}	rc=0	.* em .*	$" "$r"
+  confere "console: deploy comum: assets antigos e a copia da versao anterior ficam" "$trocada" "$r"
+  r="$(roda FAKE_MV=falha --)"; confere "console: troca que falha: exit 1" "^rc=1$" "$r"; velho "troca que falha"
+  r="$(roda FAKE_MV=outra --)"; publica "duas publicacoes juntas: a primeira"
+  confere "console: duas publicacoes juntas: so a primeira mexe na pasta" "$trocada" "$r"
+  confere "console: duas publicacoes juntas: a segunda fica no historico" "Z	console	${K:0:8}	rc=3	" "$r"
+  confere "console: duas publicacoes juntas: a segunda sai com 3" "^rc=3$" "$(cat "$W/outra")"
+  confere "console: duas publicacoes juntas: a segunda diz por que" "outro deploy em andamento" "$(cat "$W/outra")"
+  exec 8> "$W/trava"; PATH="$W/bin:$PATH" flock 8; r="$(roda X= --)"; exec 8>&-
+  confere "console: durante um deploy da API: exit 3" "^rc=3$" "$r"; intacta "durante um deploy da API"
+  r="$(roda "FAKE_MONTAGEM=$C" --)"; confere "console: master andou na montagem: exit 7" "^rc=7$" "$r"; intacta "master andou na montagem"
+  ponta K
   r="$(roda FAKE_SCP_FALHA=1 --)"; confere "console: copia que falha: exit 1" "^rc=1$" "$r"
   confere "console: copia que falha: fica no historico" "Z	console	${K:0:8}	rc=1	" "$r"
   for s in HUP:129 INT:130 TERM:143; do
     r="$(roda "FAKE_SCP_SINAL=${s%:*}" --)"; confere "console: copia interrompida por ${s%:*}: exit ${s#*:}" "^rc=${s#*:}$" "$r"
     confere "console: copia interrompida por ${s%:*}: fica no historico" "Z	console	${K:0:8}	rc=${s#*:}	" "$r"
+    intacta "copia interrompida por ${s%:*}"
   done
   r="$(roda X= -- --so-montar)"; confere "console: --so-montar: exit 0" "^rc=0$" "$r"
   confere "console: --so-montar: so monta" "^chamou=curl npm$" "$r"
@@ -269,7 +305,7 @@ tabela() {
   for w in build-images.yml secret-scan.yml; do igual "$w roda em todo push" "$(portao "$w")" "$(filtro "$w" paths)$(filtro "$w" paths-ignore)"; done
 }
 
-TIMEOUT_REAL="$(command -v timeout)"
+TIMEOUT_REAL="$(command -v timeout)" MV_REAL="$(command -v mv)"
 for S in vps console; do
   for grupo in cada_um espera conteudo emergencia; do
     ( W="$BASE/$S-$grupo"; mkdir "$W"; dubles; repositorio; "$grupo" ) > "$BASE/$S-$grupo.txt" 2>&1 || echo "FAIL $S: $grupo parou no meio" >> "$BASE/$S-$grupo.txt" &
