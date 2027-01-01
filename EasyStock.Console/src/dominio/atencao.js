@@ -360,7 +360,7 @@ export function sinalUrgente(conversa, agora) {
     restricaoForte({ mensagens: comTexto }))
   if (pendentes.length === 0) return restricaoDita ? restricao : null
   const pedido = conversa.pedido
-  const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes })
+  const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes }, comTexto)
   const semPagamento = Boolean(pedido?.cobranca)
     && COBRANCA_SEM_PAGAMENTO.includes(situacaoDaCobranca(pedido.cobranca, agora).chave)
   if (paraDona === 'devolucao') {

@@ -147,7 +147,23 @@ const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 // #4161: o que a cliente cita quando fala de ingrediente. Alho, bacon, queijo e tomate ficam fora: são nome de prato da casa.
 const INGREDIENTE_CITADO = new RegExp(`\\b(?:${ITENS}|cebolas?|pimentas?|pimentao|coentro|azeitonas?|salsinha|cheiro\\s+verde)\\b`)
-const falouDeIngrediente = (texto) => pareceComposicao(texto) || INGREDIENTE_CITADO.test(texto)
+// Com qualquer outra comida, o jeito de falar: a lista acima não fecha. Só mantém o aviso de quem cobra; sozinhas, estas falas não acendem.
+// Na dúvida fica o aviso: um jeito a mais aqui deixa a frase do dia a dia como sempre foi; um a menos cala a cobrança de quem não pode comer.
+const NAO_VERBO = '(?!mais\\b|hoje\\b|ate\\b|(?!acucar\\b)\\w+[aei]r\\b)' // "não posso queijo", e não "não posso esperar"
+const FALA_DE_INGREDIENTE = new RegExp([
+  '\\b(?:restri|reacao|anafila|contamina|dieta)',
+  '\\bnao\\s+(?:posso|podemos|pode|podem|consigo|consegue|quero)\\s+(?:ter\\b|' + NAO_VERBO + ')',
+  '\\bnao\\s+(?:coloc|coloq|ponh|poe\\b|bot[ae]\\b|gost)|\\bnada\\s+de\\s+(?!resp|retorn|nov|notic)',
+  '\\b(?:pass|fa[cz]|fez\\b|cai)\\w*\\s+(?:muito\\s+)?mal\\b',
+  '\\btir(?:a|ar|e|em|ando)\\b(?!\\s+(?:\\w+\\s+)?duvida)|\\bretir\\w+\\s+[oa]s?\\s+(?!pedido|compra|encomenda|comida|entrega)',
+  '\\btroc\\w+\\s+[oa]s?\\s+(?:\\w+\\s+){1,3}p(?:or|el[oa])\\b', // "troca o queijo por molho"
+  '\\b(?:evit|cortei\\b|odeio\\b|detesto\\b|parei\\s+(?:com|de)\\b)',
+  '\\b(?:levam?|contem|possui|veio|(?:vai|vao|vem|feit[oa])\\s+com)\\b',
+  '\\btem\\s+(?!entrega|frete|taxa|vaga|desconto)(?:\\w+\\s+){1,3}(?:na|no|nas|nos|dentro|junto)\\b', // "tem salmão na lasanha?"
+  '\\bvai\\s+' + NAO_VERBO + '(?:\\w+\\s+){0,2}\\w+\\s*\\?', // "vai queijo?"
+  '\\bsem\\s+entender\\s+(?:se|por|porque|pq|qual)\\b',
+].join('|'))
+const falouDeIngrediente = (texto) => pareceComposicao(texto) || INGREDIENTE_CITADO.test(texto) || FALA_DE_INGREDIENTE.test(texto)
   || PISTAS.some(([intencao, pistas]) => intencao === INTENCOES.RESTRICAO && pistas.some((p) => texto.includes(normalizar(p))))
 const NOME_SOLTO = new RegExp(NOME, 'g')
 // Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem

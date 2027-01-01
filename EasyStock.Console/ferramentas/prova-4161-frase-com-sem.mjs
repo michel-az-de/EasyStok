@@ -57,7 +57,7 @@ assert.deepEqual(erradas([
   // Nem o que foi dito na mesma frase, sem "sem".
   'Fiquei sem entender se a massa leva ovo', 'Perguntei se vai pimenta e fiquei sem resposta', 'Fiquei sem entender por que veio camarão, pedi pra tirar',
   'Sem considerar que não posso com camarão',
-  ...['cebola', 'pimentão', 'coentro', 'azeitona', 'salsinha', 'cheiro verde'].map((item) => [`Tem ${item} na lasanha?`, 'Ainda sem resposta?']),
+  ...['cebola', 'pimentão', 'coentro', 'azeitona', 'salsinha', 'cheiro verde'].map((item) => [`Tem ${item}?`, 'Ainda sem resposta?']),
   // Palavras que ficam fora da lista de propósito: numa frase de verdade, a comida vem junto.
   'Pode ser sem grana padano?', 'Ela fica sem conseguir comer bolo', 'Sem contar que passo mal com queijo', 'Veio queijo sem avisar',
   'Dá pra tirar o queijo sem custo?', 'Tirar o queijo fica sem taxa?', 'Quero sem sinal de queijo, por favor', 'Ainda sem confirmação se vai queijo',
@@ -84,6 +84,28 @@ for (const [fala, esperado] of ANTES) {
     }
   }
 }
+// Comida fora de qualquer lista: vale o jeito de falar. Uma fala por jeito, ou a cobrança cala quem não pode comer.
+const COM_QUALQUER_COMIDA = [
+  'Tenho restrição a queijo', 'Tenho reação com queijo', 'Cuidado com a contaminação por queijo', 'Estou de dieta, queijo nem pensar',
+  'Não posso com queijo', 'Não posso açúcar', 'Ela não pode ter queijo', 'Não quero queijo', 'Não coloca queijo', 'Não coloque queijo', 'Não ponha queijo',
+  'Não põe queijo', 'Não bota queijo', 'Não gosto de queijo', 'Nada de queijo', 'Passo mal com queijo', 'Queijo me faz muito mal', 'Queijo já me fez mal',
+  'Queijo me cai mal', 'Tira o queijo por favor', 'Retira o queijo por favor', 'Troca o queijo por molho', 'Evito queijo', 'Cortei queijo', 'Odeio queijo',
+  'Detesto queijo', 'Parei com queijo', 'Queria saber se a massa leva queijo', 'Queria saber se as massas levam queijo', 'Queria saber o que contém', 'A massa possui queijo', 'Veio queijo',
+  'O molho vem com queijo', 'A massa é feita com queijo', 'Tem queijo na lasanha?', 'Tem queijo dentro?', 'Tem queijo junto?', 'Vai queijo?',
+  'Vai grão de bico?', 'Fiquei sem entender se é de queijo',
+]
+const MEIOS = [[], ['Queria uma lasanha', 'É pra hoje'], ['Pedi na semana passada e adorei', '> Que bom!'], ['> Anotado', 'Chegou fria ontem', '> Desculpe']]
+const cobrancas = (falas, meios = MEIOS) => falas.flatMap((fala) => meios.flatMap((meio) => DA_ISSUE.map((cobranca) => [fala, ...meio, cobranca])))
+const caladas = (falas, tom, sobe) => cobrancas(falas).filter((c) => { const visto = aviso(c); return visto?.tom !== tom || visto.sobe !== sobe }).map((c) => c.join(' / '))
+assert.deepEqual(caladas(COM_QUALQUER_COMIDA, 'aviso', false), [], 'a cobrança calou a restrição a uma comida de fora da lista')
+assert.deepEqual(caladas(['Mostarda me dá choque anafilático', 'Sou alérgica a camarão'], 'perigo', true), [], 'a cobrança tirou a alergia do topo da fila')
+// E o jeito de falar não pega a conversa comum de pedido, que é onde o aviso sobrava.
+assert.deepEqual(cobrancas([
+  'Quero duas lasanhas de queijo', 'Um frango com bacon', 'Tem nhoque?', 'Tem entrega no Centro?', 'Tem desconto na primeira compra?', 'Tem vaga na entrega das 12h?',
+  'Posso retirar na loja?', 'Vou retirar o pedido às 18h', 'Queria tirar uma dúvida', 'Não consigo pagar', 'Não posso esperar muito', 'Não quero mais', 'Vai demorar?',
+  'Vai hoje?', 'A entrega vai até que horas?', 'Nada de resposta', 'Nada de retorno', 'Queria trocar a forma de pagamento',
+], [[], ['É pra hoje', 'Meu nome é Ana']]).filter((c) => aviso(c)).map((c) => c.join(' / ')), [], 'a conversa comum acendeu')
+
 // O pedido passado não conta: a conversa foi reaberta depois dele (#1600).
 assert.deepEqual(DA_ISSUE.filter((cobranca) => aviso(['Sou alérgica a camarão', '> Anotado', '---', cobranca])), [], 'a conversa anterior acendeu')
 
