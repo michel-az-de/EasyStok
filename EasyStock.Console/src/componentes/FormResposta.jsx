@@ -50,7 +50,8 @@ export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias
   }
   useEffect(() => { if (sair) aoCancelar() }, [sair, aoCancelar])
   const campoEmEdicao = useRef(null)
-  const continuar = useCallback(() => { setDescartando(false); campoEmEdicao.current?.focus() }, [])
+  const voltarAoCampo = useCallback(() => campoEmEdicao.current?.focus(), [])
+  const continuar = () => { setDescartando(false); voltarAoCampo() }
   // Sem painel que ouça o Esc (aba de respostas), o formulário ouve.
   const aoTeclar = (evento) => {
     if (evento.key !== 'Escape' || salvando) return
@@ -59,11 +60,12 @@ export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias
     else aoCancelar()
   }
 
-  // O painel do chat precisa saber se há algo digitado para não fechar por Esc ou clique fora (#3208), e como voltar a ele (#4166).
+  // O painel do chat precisa saber se há algo digitado, para não fechar por Esc ou clique fora (#3208), e como voltar ao formulário
+  // (#4166). Sem `voltarAoCampo`, o formulário saiu da tela.
   useEffect(() => {
-    aoMudarAlterado?.(alterado && continuar)
+    aoMudarAlterado?.(alterado, voltarAoCampo)
     return () => aoMudarAlterado?.(false)
-  }, [alterado, aoMudarAlterado, continuar])
+  }, [alterado, aoMudarAlterado, voltarAoCampo])
 
   function salvar(evento) {
     evento.preventDefault()

@@ -5,7 +5,8 @@
 // for escrito no campo da mensagem não mexe nele.
 //
 // PLAYWRIGHT_MODULE e CONSOLE_URL vêm do runner (rodar-provas.mjs). FOTOS=<pasta> guarda as telas; CASO=<texto> filtra as cenas.
-// Aqui vão as cenas a 1440 px; as de 390 px são a prova-4166-emoji-celular-navegador.mjs, num processo próprio para cada arquivo caber no teto do CI.
+// Aqui vão as cenas a 1440 px com a lista aberta pela "/". As que abrem por "Mensagens" e as de 390 px ficam nas outras
+// prova-4166-emoji-*-navegador.mjs, cada uma num processo, para caberem no teto do CI.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -17,7 +18,7 @@ const prontas = [pronta('r1', 'Pix', 'pix', PIX), pronta('r2', 'Horário de entr
 const erros = [], falhas = []
 const browser = await chromium.launch({ headless: true })
 
-async function abrir(largura, { movimento = false, semFocoNoToque = false, comPedido = false, dentroDaJanela = true } = {}) {
+async function abrir(largura, { movimento = false, semFocoNoToque = false, comPedido = false, dentroDaJanela = true, canal = 'WhatsApp' } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: largura < 700 ? 844 : 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: movimento ? 'no-preference' : 'reduce' })
   // O Safari do iPhone não dá foco ao botão tocado: o foco que havia se perde, e o clique vale.
   if (semFocoNoToque) await contexto.addInitScript(() => document.addEventListener('mousedown', (evento) => {
@@ -33,7 +34,7 @@ async function abrir(largura, { movimento = false, semFocoNoToque = false, comPe
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true, editarRespostas: true, reabrirConversa: !dentroDaJanela } })
     // Duas conversas: o J e o K têm para onde ir.
     if (path === '/api/atendimento/conversas') return ok([['c1', 'Cliente Um'], ['c2', 'Cliente Dois']].map(([id, contatoNome], i) => ({ id, contatoNome, contatoIdExterno: `551199000000${i + 1}`, clienteId: i ? null : cliente,
-      canal: 'WhatsApp', situacao: 'Assumida', assumidaPorUsuarioId: usuario, assumidaPorNome: 'Dona de teste', iniciadaEm: ha(calada + 30 + i), ultimaMensagemEm: ha(calada + i), naoLidas: 0, dentroDaJanela, ...(comPedido && !i ? { temPedido: true, pedidoEmAndamentoId: 'p1', pedidoStatus: 'aguardando' } : { temPedido: false }),
+      canal, situacao: 'Assumida', assumidaPorUsuarioId: usuario, assumidaPorNome: 'Dona de teste', iniciadaEm: ha(calada + 30 + i), ultimaMensagemEm: ha(calada + i), naoLidas: 0, dentroDaJanela, ...(comPedido && !i ? { temPedido: true, pedidoEmAndamentoId: 'p1', pedidoStatus: 'aguardando' } : { temPedido: false }),
       ultimaMensagemTexto: 'Oi, tudo bem?' })))
     if (path.endsWith('/mensagens')) {
       if (pedido.method() !== 'POST') return ok([{ id: 'm1', direcao: 'Entrada', texto: 'Oi, tudo bem?', enviadaEm: ha(calada), tipoConteudo: 'Texto', autor: 'Cliente', status: 'Entregue' }])
@@ -96,7 +97,8 @@ async function formularioInteiro(t, texto = 'Texto que levou tempo') {
 }
 
 const cenas = []
-const LARGURA = process.env.PARTE_4166 === 'celular' ? 390 : 1440
+const [APARELHO, ABERTURA] = (process.env.PARTE_4166 ?? 'computador-barra').split('-')
+const LARGURA = APARELHO === 'celular' ? 390 : 1440, PELA_BARRA = ABERTURA === 'barra'
 const cena = (nome, fn, aparelho) => { cenas.push([`${LARGURA} px, ${nome}`, fn, aparelho]) }
 
 for (const [rotulo, texto] of [['"/pix" e um espaço', '/pix '], ['"/pix" e dois espaços', '/pix  ']]) {
@@ -272,8 +274,24 @@ for (const por of ['pela "/"', 'por "Mensagens"']) {
       await tocarFora(t)
       await sumiu(camada(t))
       await formularioInteiro(t)
+      assert.equal(await t.pergunta.count(), 1, 'a pergunta saiu sem ninguém responder')
     })
-    // No celular o menu do "+" cobre a fileira.
+    // No celular as duas camadas cobrem a pergunta.
+    if (LARGURA > 700) cena(`resposta por salvar ${por}, com a pergunta na tela e ${quem} aberto: um toque só em "Continuar" continua, e em "Sair" sai`, async (t) => {
+      await porSalvar(t, por)
+      for (const escolha of ['Continuar', 'Sair']) {
+        await tocarFora(t)
+        await t.pergunta.waitFor()
+        await t.botao(rotulo).click()
+        await camada(t).waitFor()
+        await t.botao(escolha).click()
+        await sumiu(camada(t))
+        await sumiu(t.pergunta)
+        if (escolha === 'Continuar') await formularioInteiro(t)
+      }
+      await sumiu(t.titulo)
+    })
+    // O menu do "+" cobre também a fileira.
     if (LARGURA > 700 || rotulo === 'Emoji') cena(`resposta por salvar ${por}, com ${quem} aberto: um toque em cada botão da fileira fecha ele e pergunta`, async (t) => {
       await porSalvar(t, por)
       for (const nome of ['Mensagens', 'Gravar áudio', 'Nota interna']) {
@@ -353,6 +371,43 @@ cena('texto corrido no campo, com a resposta por salvar: o formulário fica, e o
   await sumiu(t.titulo)
   assert.equal(await t.campo.inputValue(), '/pix de hoje')
 })
+cena('resposta aberta pela "/", texto corrido no campo e nada mais digitado nela: ela fica, a tecla é dela, e um Esc a fecha', async (t) => {
+  await porSalvar(t, 'pela "/"')
+  await t.campo.click() // o primeiro toque fora pergunta
+  await t.campo.pressSequentially('cardapio de hoje')
+  await t.texto.fill('')
+  await t.titulo.fill('')
+  await t.page.waitForTimeout(300)
+  await t.page.keyboard.type('jantar') // solto na página, o J troca de conversa
+  assert.equal(await t.titulo.count(), 1, 'o formulário saiu da tela')
+  assert.equal(await t.titulo.inputValue(), 'jantar')
+  await t.titulo.fill('')
+  await t.page.keyboard.press('Escape')
+  await sumiu(t.titulo)
+  assert.equal(await t.campo.inputValue(), '/cardapio de hoje')
+  await nadaFoi(t)
+})
+cena('resposta aberta pela "/" e ainda em branco: o Enter no campo não o troca pela primeira da lista, e a nota recolhe tudo', async (t) => {
+  await t.campo.pressSequentially('/')
+  await t.lista.getByRole('button', { name: 'Nova resposta' }).click()
+  await t.titulo.waitFor()
+  await t.campo.focus()
+  await t.page.keyboard.press('Enter')
+  await nadaFoi(t)
+  assert.equal(await t.campo.inputValue(), '/')
+  assert.equal(await t.titulo.count(), 1, 'o formulário saiu da tela')
+  await t.botao('Nota interna').click()
+  await t.page.getByRole('dialog', { name: /Nota interna de/ }).waitFor()
+  await sumiu(t.titulo)
+})
+cena('no Instagram, com o microfone desligado: o toque nele fecha a lista, como sempre', async (t) => {
+  await t.campo.pressSequentially('/')
+  await t.lista.waitFor()
+  assert.equal(await t.botao('Gravar áudio').isDisabled(), true)
+  const { x, y, width, height } = await t.botao('Gravar áudio').boundingBox()
+  await t.page.mouse.click(x + width / 2, y + height / 2)
+  await sumiu(t.lista)
+}, { canal: 'Instagram' })
 cena('aberta por "Mensagens" e com "/" no campo: depois do Sair, a nota fecha a lista', async (t) => {
   await t.botao('Mensagens').click()
   await t.lista.getByRole('button', { name: 'Nova resposta' }).click()
@@ -367,7 +422,8 @@ cena('aberta por "Mensagens" e com "/" no campo: depois do Sair, a nota fecha a 
   await sumiu(t.page.locator('[role="group"][aria-label="Mensagens"]'))
 })
 
-const fila = cenas.filter(([nome]) => nome.includes(process.env.CASO ?? '')), total = fila.length
+const daParte = (nome) => nome.includes('resposta por salvar por "Mensagens"') !== PELA_BARRA
+const fila = cenas.filter(([nome]) => daParte(nome) && nome.includes(process.env.CASO ?? '')), total = fila.length
 assert.ok(total, 'sem cenas')
 async function rodar([nome, fn, aparelho]) {
   let t
@@ -383,5 +439,5 @@ try {
   await Promise.all(Array.from({ length: 4 }, async () => { for (let proxima = fila.shift(); proxima; proxima = fila.shift()) await rodar(proxima) }))
 } finally { await browser.close() }
 if (erros.length) console.log(`FALHA erro na página: ${[...new Set(erros)].join(' | ')}`)
-console.log(`\nprova-4166-emoji-navegador (${LARGURA} px): ${total - falhas.length} ok, ${falhas.length + (erros.length ? 1 : 0)} falha(s)`)
+console.log(`\nprova-4166-emoji-navegador (${LARGURA} px, ${ABERTURA}): ${total - falhas.length} ok, ${falhas.length + (erros.length ? 1 : 0)} falha(s)`)
 process.exit(falhas.length || erros.length ? 1 : 0)

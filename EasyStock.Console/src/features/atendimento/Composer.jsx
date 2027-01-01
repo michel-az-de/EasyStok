@@ -116,8 +116,8 @@ export function Composer({
     aoMudarRascunho(texto)
     requestAnimationFrame(() => textareaDoCampo()?.setSelectionRange(cursor, cursor))
   }
-  // #4166: com uma resposta por salvar, o foco volta a ela já (`false`: o Popover deixa o foco onde está). Um quadro depois, fecharia a
-  // pergunta aberta pelo clique que também fechou o emoji.
+  // #4166: com uma resposta por salvar, o foco volta a ela já (`false`: o Popover deixa o foco onde está). Um quadro depois, tiraria o
+  // foco da pergunta aberta pelo clique que também fechou o emoji.
   function fecharEmoji() {
     setEmojiAberto(false)
     if (barra.voltarAoFormulario()) return false
@@ -499,7 +499,7 @@ export function Composer({
               <BotaoIcone
                 rotulo="Gravar áudio" dica={semAudio ?? 'Gravar áudio'} icone="mic" className={css.gravar}
                 disabled={!podeEscrever || Boolean(semAudio)}
-                data-cuida-da-lista onClick={() => { if (barra.fechar()) gravador.iniciar() }}
+                data-cuida-da-lista={(podeEscrever && !semAudio) || undefined} onClick={() => { if (barra.fechar()) gravador.iniciar() }}
               />
               <Tooltip texto={variavelSobrando ?? (excedeLimite ? limite.texto : temTexto || anexo ? (enviaAssumindo ? 'Enviar e assumir a conversa' : 'Enviar mensagem') : 'Escreva a mensagem para enviar')}
                 atalho={temTexto || anexo ? 'Enter' : undefined}>
