@@ -289,6 +289,7 @@ const NOVAMENTE_OU_MANDAR = /(?<![\p{L}\d_])(tent(?:ar|e)\s+novamente|mand(?:ar|
 // que o cliente le (README do balcao-ux, 3.5), nao texto do operador.
 const NOVAMENTE_OU_MANDAR_ISENTOS = {
   'dominio/sinaisDoCliente.js': 'lista que reconhece a fala do cliente',
+  'dominio/falaDoDiaADia.js': 'lista que reconhece a fala do cliente',
   'infra/conversasSemente.js': 'conversa de exemplo com a fala do cliente',
   'infra/atendimentosAntigos.js': 'conversa de exemplo com a fala do cliente',
 }

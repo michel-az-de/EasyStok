@@ -39,24 +39,15 @@ const PALAVRAS_SEM_SEM_RESTRICAO = new Set([
   'pressa', 'problema', 'problemas', 'duvida', 'falta', 'crise', 'chance',
   'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer',
 ])
-// #4161: "Ainda sem resposta?" não fala de comida, e acendia o aviso. Estas só deixam de acender quando nada na conversa aberta pode ser
-// ingrediente nem restrição (ver podeSerRestricao): a cobrança de quem disse "não posso com camarão" quatro falas antes segue com o aviso.
-// Não entram as que costumam vir com a comida: grana ("sem grana padano"), conseguir ("sem conseguir comer camarão"), contar, avisar ("veio camarão
-// sem avisar"), custo e taxa ("tirar a cebola sem custo?"), sinal ("sem sinal de camarão"), confirmação, nem sal, água e álcool.
-const PALAVRAS_DO_DIA_A_DIA = new Set([
-  'resposta', 'respostas', 'retorno', 'novidade', 'novidades', 'noticia', 'noticias', 'previsao', 'registro', 'registros', 'duvidas',
-  'entender', 'considerar', 'dinheiro', 'tempo', 'carro', 'celular', 'bateria', 'internet', 'wifi', 'wi', // "wi" é o que sobra de "wi-fi"
-  'frete', 'desconto', 'prejuizo', 'prejuizos', 'atraso', 'demora', 'stress', 'estresse', 'talher', 'talheres', 'sacola', 'sacolas',
-])
-// Todos os "sem X" da fala: ela junta as últimas mensagens, e "Ainda sem resposta?" não pode esconder o "Pode ser sem cebola?" que veio depois.
-const palavrasDoSem = (texto) => [...texto.matchAll(/\bsem\s+(\w+)/g)].map(([, palavra]) => palavra)
+const PADRAO_SEM_ALGO = /\bsem\s+(\w+)/
 // #1613: "meu neto não pode comer ovo", "ela não come carne": restrição dita
 // pelo verbo, sem alergia nem "sem X". Texto já vem normalizado (sem acento).
 const PADRAO_NAO_PODE_COMER = /\bnao\s+(pode|posso|podem|podemos|consigo|consegue)\s+(comer|beber|tomar|ingerir|consumir)\b|\bnao\s+(come|como|comem|consome|consumo|tolera|tolero)\b/
 const pareceComposicao = (texto) => {
   if (PADRAO_COMPOSICAO.test(texto)) return true
   if (PADRAO_NAO_PODE_COMER.test(texto)) return true
-  return palavrasDoSem(texto).some((palavra) => !PALAVRAS_SEM_SEM_RESTRICAO.has(palavra) && !PALAVRAS_DO_DIA_A_DIA.has(palavra))
+  const semAlgo = texto.match(PADRAO_SEM_ALGO)
+  return Boolean(semAlgo) && !PALAVRAS_SEM_SEM_RESTRICAO.has(semAlgo[1])
 }
 
 // RN-38: reclamação de pedido entregue nunca é restrição alimentar, mesmo
@@ -260,11 +251,9 @@ function oracaoDeclara({ parte, pergunta, frasePergunta, sujeitoNaFrase, desfeit
   if (achado[3] && !(ABERTURA.test(antes) && (achado[3].includes(':') || POSSE.test(antes)))) return false
   return !(achado[3] && frasePergunta)
 }
-const falasDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto ?? ''))
+const falasDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto))
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => falasDoCliente(conversa).join(' . ')
-// #4161: na dúvida, pode: basta uma fala que não seja só do dia a dia, da cliente ou da loja ("Tem alguma restrição alimentar?" e "Tenho sim").
-const podeSerRestricao = (abertas) => abertas.some((m) => m.dir !== 'sistema' && !soFalaDoDiaADia(normalizar(m.texto ?? '')))
 // Cada nome achado, na ordem em que foi dito.
 const nomesDitos = (texto, padrao) => [...texto.matchAll(padrao)].flatMap((m) => {
   const lista = m.slice(1).find(Boolean)
@@ -402,6 +391,11 @@ export function pedidoParaDona(conversa) {
 // por ter passado do corte: o seletor de janela precisa dar a mesma
 // resposta. Sem medida nenhuma a casa não promete vaga.
 
+// #4161: a conversa aberta inteira, da cliente e da loja, é só cobrança e pedido ("Ainda sem resposta?"). Foto, áudio e assunto de e-mail ninguém
+// leu aqui, e mensagem antiga que a tela não carregou também não: com eles o aviso fica.
+const soConversaDePedido = (conversa, abertas) => !(conversa.temAnteriores && !conversa.anterioresEsgotadas)
+  && abertas.every((m) => m.dir === 'sistema' || (!m.midia && !m.assunto && soFalaDoDiaADia(normalizar(m.texto ?? ''))))
+
 // `abertas` são as falas da conversa aberta, quando `conversa` traz só um pedaço dela (as ainda sem resposta).
 export function classificarIntencao(conversa, abertas = conversa.mensagens) {
   const ultima = ultimaDoCliente(conversa)
@@ -420,9 +414,7 @@ export function classificarIntencao(conversa, abertas = conversa.mensagens) {
   // furam esta checagem primeiro.
   // #3436 (revisões 5 a 8 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
   // também é restrição; verbo nenhum decide sozinho.
-  // #4161: a frase do dia a dia ("ainda sem resposta?") só acende em conversa que pode ter restrição.
-  const cobraComRestricao = () => palavrasDoSem(texto).some((palavra) => PALAVRAS_DO_DIA_A_DIA.has(palavra)) && podeSerRestricao(abertas)
-  if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto) || cobraComRestricao()) {
+  if ((pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) && !soConversaDePedido(conversa, abertas)) {
     return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
