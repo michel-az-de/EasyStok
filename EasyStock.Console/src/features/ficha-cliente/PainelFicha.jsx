@@ -169,9 +169,6 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   }
   // #1686 (item 4): "Cancelar e refazer" na Seleção abre a confirmação de cancelar da barra.
   const [pedidoDeCancelar, setPedidoDeCancelar] = useState(0)
-  // #4173: quantas vezes a janela Pagamento terminou com dinheiro no pedido. A barra segue montada atrás dela, com o formulário que já
-  // estava aberto.
-  const [pagosPelaJanela, setPagosPelaJanela] = useState(0)
   // #1683: conversa em que o cliente está escolhendo pelo link (quem sabe é a ComandaDoCliente).
   const [conversaEscolhendo, setConversaEscolhendo] = useState(null)
   const { setNodeRef: receberPrato, isOver: recebendoPrato } = useDroppable({
@@ -422,7 +419,6 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
           aoCancelarPedido={aoCancelarPedido}
           aoEncerrarAtendimento={aoEncerrarAtendimento}
           aoAlterarMeio={(meio) => alterarMeioPagamento(selecionada.id, meio)}
-          aoRegistrar={() => setPagosPelaJanela((n) => n + 1)}
         />
       </Modal>}
 
@@ -462,7 +458,6 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
           aoIrParaMotivo={irParaMotivo}
           pedidoDeCancelar={pedidoDeCancelar}
           pedidoDeAcao={pedidoDeAcao.chave ? pedidoDeAcao : null}
-          pagosPelaJanela={pagosPelaJanela}
           aoAvancar={(passo, entregador, opcoes) => avancarEsteira(selecionada.id, passo, entregador, opcoes)}
           aoDesfazer={() => desfazerEsteira(selecionada.id, ultimoAvanco.mensagemId, ultimoAvanco.posEntregaId)}
           foraDaJanela={foraDaJanela}

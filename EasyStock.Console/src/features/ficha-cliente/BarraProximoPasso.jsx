@@ -22,6 +22,7 @@ import { entregadorResolvido } from '../../dominio/viagem'
 import { numeroParaEntregador, opcoesDoDespacho } from '../../dominio/despacho'
 import { useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcaoDisponivel } from '../../aplicacao/useAcaoDisponivel'
+import { contarPagamento, usePagamentosQueEntraram } from '../../aplicacao/usePagamentosQueEntraram'
 import { BaixaAMao } from './BlocoCobranca'
 import { EscolhaDeMeio } from './EscolhaDeMeio'
 import { acaoDoPix } from './acaoDoPix'
@@ -65,7 +66,7 @@ const LIMITE_MOTIVO_CANCELAR = 500
 // listava os seis passos soltos) e da barra antiga somados.
 export function BarraProximoPasso({
   pedido, conversaId, nomeCliente, agora, emDesfazer, simulacao = null, bloqueado = false, prerequisito = null, foraDaJanela = false, aoAvancar, aoDesfazer,
-  alvoDoPrerequisito = null, aoIrParaMotivo = null, pedidoDeCancelar = 0, pedidoDeAcao = null, pagosPelaJanela = 0,
+  alvoDoPrerequisito = null, aoIrParaMotivo = null, pedidoDeCancelar = 0, pedidoDeAcao = null,
   aoGerarPix, aoPedirMeio, aoReenviarPix, aoConfirmarPagamento, aoAceitarDivergencia, aoCobrarDiferenca,
   aoVoltarEtapa, aoCancelarPedido, aoMarcarEstorno, aoEncerrarAtendimento, aoDesfazerPagamento, aoAprovarPedido,
 }) {
@@ -80,11 +81,12 @@ export function BarraProximoPasso({
     setCancelarVisto(pedidoDeCancelar)
     if (pedidoDeCancelar) { setMotivoCancelar(''); setErroCancelar(null); setConfirmando('cancelar') }
   }
-  // #4173: o formulário vale enquanto nenhum pagamento entra pela janela. Entrou um, ele sai: confirmado, registraria o mesmo dinheiro de novo.
-  const [baixa, setBaixa] = useState(null)
-  const abrindoBaixa = baixa !== null && baixa.pagos === pagosPelaJanela
-  const fechadaPelaJanela = baixa !== null && !abrindoBaixa && baixa.pedidoId === pedido.pedidoId
-  const setAbrindoBaixa = (abrir) => setBaixa(abrir ? { pagos: pagosPelaJanela, pedidoId: pedido.pedidoId } : null)
+  // #4173: o formulário vale enquanto nenhum outro pagamento entra no pedido. Entrou um, ele sai: confirmado, registraria o mesmo dinheiro de novo.
+  const entraram = usePagamentosQueEntraram(pedido.pedidoId)
+  const [aberturaDaBaixa, setAberturaDaBaixa] = useState(null) // quantos já tinham entrado quando o formulário abriu
+  const abrindoBaixa = aberturaDaBaixa === entraram
+  const fechadaPorOutro = aberturaDaBaixa !== null && !abrindoBaixa
+  const setAbrindoBaixa = (abrir) => setAberturaDaBaixa(abrir ? entraram : null)
   const [pedindoMeio, setPedindoMeio] = useState(false)
   // #1875: o meio tocado na pergunta só fica marcado; criar o pedido e cobrar é o botão de confirmação.
   const [meioNaBarra, setMeioNaBarra] = useState(null)
@@ -165,6 +167,7 @@ export function BarraProximoPasso({
   const executar = (fazer, espera = null) => {
     if (emVoo) return
     setErroAcao(null)
+    if (fechadaPorOutro) setAberturaDaBaixa(null)
     const marcoNaHora = marco
     return executarUmaVez(fazer, {
       aoOcupar: () => { setMarcoEmVoo(marcoNaHora); setEsperaEmVoo(espera) },
@@ -499,7 +502,7 @@ export function BarraProximoPasso({
     setMarcoEmVoo(marco)
     try {
       const resultado = await aoConfirmarPagamento(...pagamento)
-      if (!resultado?.erro) setAbrindoBaixa(false)
+      if (!resultado?.erro) { setAbrindoBaixa(false); contarPagamento(pedido.pedidoId) }
       return resultado
     } finally { setMarcoEmVoo(null) }
   }
@@ -554,10 +557,10 @@ export function BarraProximoPasso({
         {emVoo ? textoDaEspera : 'Etapa atualizada.'}
       </output>}
 
-      {fechadaPelaJanela && confirmando === null && saldoApi(pedido) > 0 && (
+      {fechadaPorOutro && saldoApi(pedido) > 0 && (
         <output className={css.retornoEtapa}>
           <Icone nome="alerta" tamanho={16} />
-          Entrou um pagamento neste pedido. Confira o saldo antes de registrar outro.
+          O formulário fechou porque entrou um pagamento neste pedido. Confira o saldo antes de registrar outro.
         </output>
       )}
 

@@ -76,14 +76,17 @@ async function abrir(largura, altura, preparar) {
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { editarAtendimento: true } })
     if (path === '/api/atendimento/conversas') {
       if (loja.semLista) return route.fulfill({ status: 503, json: { error: { message: 'Serviço indisponível.' } } })
-      return ok([{ id: 'c1', contatoNome: 'Cliente Um', contatoIdExterno: '5511990000001', clienteId: cliente, canal: 'WhatsApp', situacao: 'Assumida', assumidaPorUsuarioId: usuario,
-        assumidaPorNome: 'Dona de teste', iniciadaEm: '2026-12-30T16:00:00Z', ultimaMensagemEm: '2026-12-30T16:50:00Z', naoLidas: 0, dentroDaJanela: true, temPedido: true, pedidoEmAndamentoId: loja.pedido, pedidoStatus: loja.statusNaLista }])
+      const um = { id: 'c1', contatoNome: 'Cliente Um', contatoIdExterno: '5511990000001', clienteId: cliente, canal: 'WhatsApp', situacao: 'Assumida', assumidaPorUsuarioId: usuario,
+        assumidaPorNome: 'Dona de teste', iniciadaEm: '2026-12-30T16:00:00Z', ultimaMensagemEm: '2026-12-30T16:50:00Z', naoLidas: 0, dentroDaJanela: true, temPedido: true, pedidoEmAndamentoId: loja.pedido, pedidoStatus: loja.statusNaLista }
+      const dois = { ...um, id: 'c2', contatoNome: 'Cliente Dois', contatoIdExterno: '5511990000002', clienteId: null, temPedido: false, pedidoEmAndamentoId: null, pedidoStatus: null }
+      return ok(loja.duasConversas ? [um, dois] : [um])
     }
     if (path.endsWith('/mensagens')) {
       return ok([{ id: 'm1', direcao: 'Saida', texto: 'Pedido entregue.', enviadaEm: '2026-12-30T16:50:00Z', tipoConteudo: 'Texto', autor: 'Humano', status: 'Entregue', enviadaPorUsuarioId: usuario }])
     }
     if (path.endsWith('/pedido')) {
       if (loja.semRede || loja.semLeitura) return route.abort()
+      if (path.includes('/c2/')) return ok(null)
       return ok({ pedidoId: loja.pedido, numeroComanda: 72, status: loja.status, sinalNaReserva: loja.sinal, total: loja.total, totalPago: pago(), aReceber: loja.total - pago(), frete: 0, requerAprovacao: false,
         itens: [{ cardapioItemId: 'i1', quantidade: 1, nome: 'Prato 1', precoUnitario: 100 }], pagamentos: loja.pagamentos,
         cobranca: loja.cobranca })
@@ -110,6 +113,14 @@ async function abrir(largura, altura, preparar) {
 const abrirFicha = async (page, largura) => {
   if (largura < 760) await tocarAte(page.getByRole('tab', { name: 'Cliente', exact: true }), page.getByRole('button', { name: /^Pagamento\b/ }))
   else if (largura < 1180) await page.getByRole('button', { name: 'Ficha de Cliente Um', exact: true }).click()
+}
+// Sair da conversa desmonta a barra e a janela dela; o que elas guardavam se perde, e o envio que estava no ar continua.
+const sairEVoltar = async (page, largura) => {
+  for (const id of ['c2', 'c1']) {
+    if (largura < 760) await page.getByRole('tab', { name: 'Conversas', exact: true }).click()
+    await tocarAte(page.locator(`button[data-conversa-id="${id}"]`), page.locator(`button[data-conversa-id="${id}"][aria-current="true"]`))
+  }
+  await abrirFicha(page, largura)
 }
 const abrirLugar = {
   janela: async (page) => {
@@ -152,14 +163,14 @@ async function entrar(onde, loja) {
   await metade.first().waitFor()
 }
 const fecharJanela = (lugar) => lugar.getByRole('button', { name: 'Fechar janela', exact: true }).click()
-// Com a máquina cheia, um toque ao abrir a tela às vezes se perde (1 em 250): toca de novo se nada respondeu, e diz que tocou.
+// Com a máquina cheia, um toque ao abrir a tela às vezes se perde (1 em 250): toca mais uma vez se nada respondeu, e diz que tocou.
 async function tocarAte(alvo, resposta) {
-  for (let vez = 1; vez <= 3; vez += 1) {
+  for (let vez = 1; vez <= 2; vez += 1) {
     await alvo.click()
     if (await resposta.waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false)) return
     console.log(`AVISO toque ${vez} sem resposta em 5 s: ${alvo}`)
   }
-  assert.fail(`a tela não respondeu a três toques: ${alvo}`)
+  assert.fail(`a tela não respondeu a dois toques: ${alvo}`)
 }
 // À vista: dentro da tela e por cima. O que está atrás da janela modal devolve a janela, e não o aviso.
 const aVista = (alvo) => alvo.evaluateAll((els) => els.some((el) => {
@@ -535,14 +546,16 @@ for (const [oQue, mudar] of [
 }
 
 // #4173: a barra fica montada atrás da janela Pagamento. O que entrou pela janela já conta com o que estava digitado na barra, e o
-// formulário dela sai: aberto, ele registraria o mesmo dinheiro de novo assim que o pedido voltasse a ter saldo.
+// formulário dela sai: aberto, ele registraria o mesmo dinheiro de novo assim que o pedido voltasse a ter saldo. Vale também para o
+// formulário aberto depois de sair da conversa e voltar, com o envio ainda no ar.
 assunto = 'duas-'
-const CONFIRA = 'Entrou um pagamento neste pedido. Confira o saldo antes de registrar outro.'
+const CONFIRA = 'O formulário fechou porque entrou um pagamento neste pedido. Confira o saldo antes de registrar outro.'
 for (const [largura, altura] of [[1280, 800], [390, 844]]) {
   const daBarra = (page) => page.locator('form', { has: page.getByLabel('Como recebeu', { exact: true }) })
   const pelaJanela = async (page, loja, valor, metodo) => {
     const janela = await abrirLugar.janela(page), antes = loja.pagamentos.length
     await (await registrar(janela, valor, metodo)).waitFor({ state: 'detached' })
+    assert.equal(await daBarra(page).count(), 0, 'o da barra sai junto com o da janela, sem esperar a próxima leitura')
     await fecharJanela(janela)
     assert.ok(loja.pagamentos.length <= antes + 1, 'um pagamento por toque')
   }
@@ -576,6 +589,9 @@ for (const [largura, altura] of [[1280, 800], [390, 844]]) {
     await itemNovo(page, loja, 150)
     await daBarra(page).waitFor({ state: 'detached' })
     assert.equal(loja.pagamentos.length, 1, 'um pagamento só')
+    await abrirFormulario(lugar) // aberto de novo, vale até entrar mais um
+    await pelaJanela(page, loja)
+    assert.equal(loja.pagamentos.length, 2)
   })
 
   cena(`barra a ${largura} px, a janela quita e é fechada antes da resposta: o formulário dela sai antes do item novo`, 'barra', largura, altura, async ({ page, loja, lugar, foto }) => {
@@ -590,12 +606,32 @@ for (const [largura, altura] of [[1280, 800], [390, 844]]) {
     assert.equal(await daBarra(page).count(), 1, 'sem resposta, o formulário da barra fica')
     loja.segurar = false; loja.soltar()
     await daBarra(page).waitFor({ state: 'detached' })
+    assert.equal(await lugar.getByText(CONFIRA).count(), 0, 'pago: não há outro para registrar')
     await itemNovo(page, loja, 200)
     await disse(lugar, CONFIRA)
     await foto('item-novo')
     assert.equal(await daBarra(page).count(), 0, 'o formulário voltou com o item novo')
     assert.equal(loja.pagamentos.length, 1, 'um pagamento só')
   })
+
+  cena(`barra a ${largura} px, sai da conversa e volta com o envio da janela no ar: o formulário aberto na volta sai quando ele entra`, 'barra', largura, altura, async ({ page, loja, lugar, foto }) => {
+    const janela = await abrirLugar.janela(page)
+    loja.segurar = true
+    await registrar(janela, '100')
+    await ate(() => loja.soltar, 'o envio saiu')
+    await fecharJanela(janela)
+    await sairEVoltar(page, largura)
+    await (await abrirFormulario(lugar)).getByRole('textbox').first().fill('100')
+    loja.segurar = false; loja.soltar()
+    await daBarra(page).waitFor({ state: 'detached' })
+    await itemNovo(page, loja, 200)
+    await disse(lugar, CONFIRA)
+    await foto('na-volta')
+    assert.equal(await daBarra(page).count(), 0, 'o formulário voltou com o item novo')
+    assert.equal(loja.pagamentos.length, 1, 'um pagamento só')
+    await marcarPagoAteSair(await registrar(lugar, '100'))
+    assert.equal(loja.pagamentos.length, 2, 'o outro, de propósito, entra')
+  }, (loja) => { loja.duasConversas = true })
 
   // A janela não registra nada, porque o pedido já estava pago: o que está escrito na barra também já entrou.
   cena(`barra a ${largura} px, o cliente pagou tudo pelo link e é a janela que descobre: o formulário dela sai antes do item novo`, 'barra', largura, altura, async ({ page, loja, lugar }) => {
@@ -621,20 +657,13 @@ for (const [largura, altura] of [[1280, 800], [390, 844]]) {
     await disse(lugar, CONFIRA)
     await foto('diz-por-que')
     assert.equal(loja.pagamentos.length, 1, 'um pagamento só')
-    const formulario = await abrirFormulario(lugar)
+    await lugar.getByRole('button', { name: /^Marcar pago/ }).first().click() // um toque só: o formulário que saiu não pode pedir dois
+    const formulario = daBarra(page)
+    await formulario.waitFor()
     assert.equal(await lugar.getByText(CONFIRA).count(), 0, 'com o formulário aberto de novo a frase já cumpriu o papel')
     await formulario.getByRole('button', { name: 'Cancelar', exact: true }).click()
     await formulario.waitFor({ state: 'detached' })
     assert.equal(await lugar.getByText(CONFIRA).count(), 0, 'a frase voltou')
-  })
-
-  cena(`barra a ${largura} px, a conversa passa a outro pedido: a frase era do anterior`, 'barra', largura, altura, async ({ page, loja, lugar }) => {
-    await abrirFormulario(lugar)
-    await pelaJanela(page, loja)
-    await disse(lugar, CONFIRA)
-    Object.assign(loja, { pedido: 'p2', pagamentos: [] })
-    await itemNovo(page, loja, 80)
-    assert.equal(await lugar.getByText(CONFIRA).count(), 0, 'nada entrou no pedido novo')
   })
 
   // Duas metades de verdade, uma por lugar, nas duas ordens: entram as duas, sem aviso nem toque a mais.
@@ -645,8 +674,77 @@ for (const [largura, altura] of [[1280, 800], [390, 844]]) {
   })
   cena(`barra a ${largura} px, dois iguais de propósito, pela barra e pela janela: entram os dois`, 'barra', largura, altura, async ({ page, loja, lugar, fechou }) => {
     await fechou(await registrar(lugar), null, 1)
+    assert.equal(await lugar.getByText(CONFIRA).count(), 0, 'o pagamento foi dela mesma: não há o que avisar')
     await pelaJanela(page, loja)
     assert.equal(loja.pagamentos.length, 2)
+  })
+
+  if (largura < 1000) continue // daqui para baixo a largura não muda a regra, e a prova cabe no tempo do CI
+  cena('barra a 1024 px, fecha a gaveta da Ficha e abre de novo com o envio da janela no ar: o formulário aberto na volta sai quando ele entra', 'barra', 1024, altura, async ({ page, loja, lugar }) => {
+    const janela = await abrirLugar.janela(page)
+    loja.segurar = true
+    await registrar(janela)
+    await ate(() => loja.soltar, 'o envio saiu')
+    await fecharJanela(janela)
+    await page.getByRole('button', { name: 'Fechar Ficha', exact: true }).click()
+    await abrirFicha(page, 1024)
+    await abrirFormulario(lugar)
+    loja.segurar = false; loja.soltar()
+    await daBarra(page).waitFor({ state: 'detached' })
+    await disse(lugar, CONFIRA)
+    assert.equal(loja.pagamentos.length, 1, 'um pagamento só')
+  })
+  cena(`barra a ${largura} px, sai da conversa e volta com o envio dela mesma no ar: o formulário aberto na volta sai quando ele entra`, 'barra', largura, altura, async ({ page, loja, lugar }) => {
+    loja.segurar = true
+    await registrar(lugar, '100')
+    await ate(() => loja.soltar, 'o envio saiu')
+    await sairEVoltar(page, largura)
+    await abrirFormulario(lugar)
+    loja.segurar = false; loja.soltar()
+    await daBarra(page).waitFor({ state: 'detached' })
+    await itemNovo(page, loja, 200)
+    await disse(lugar, CONFIRA)
+    assert.equal(loja.pagamentos.length, 1, 'um pagamento só')
+  }, (loja) => { loja.duasConversas = true })
+  cena(`barra a ${largura} px, a conversa passa a outro pedido: a frase era do anterior`, 'barra', largura, altura, async ({ page, loja, lugar }) => {
+    await abrirFormulario(lugar)
+    await pelaJanela(page, loja)
+    await disse(lugar, CONFIRA)
+    Object.assign(loja, { pedido: 'p2', pagamentos: [] })
+    await itemNovo(page, loja, 80)
+    assert.equal(await lugar.getByText(CONFIRA).count(), 0, 'nada entrou no pedido novo')
+  })
+  cena(`barra a ${largura} px, a conversa passa a outro pedido com o formulário aberto: nenhum pagamento entrou no novo`, 'barra', largura, altura, async ({ page, loja, lugar }) => {
+    await pelaJanela(page, loja)
+    await abrirFormulario(lugar)
+    Object.assign(loja, { pedido: 'p2', pagamentos: [] })
+    await itemNovo(page, loja, 80)
+    assert.equal(await lugar.getByText(CONFIRA).count(), 0, 'nada entrou no pedido novo')
+  })
+  cena(`barra a ${largura} px, a conversa passa a outro pedido com o envio da janela no ar: o formulário do novo fica`, 'barra', largura, altura, async ({ page, loja, lugar }) => {
+    const janela = await abrirLugar.janela(page)
+    loja.segurar = true
+    await registrar(janela, '100')
+    await ate(() => loja.soltar, 'o envio saiu')
+    await fecharJanela(janela)
+    loja.pedido = 'p2'
+    await itemNovo(page, loja, 80)
+    await abrirFormulario(lugar)
+    Object.assign(loja, { segurar: false, total: 100, aoGravar: () => Object.assign(loja, { total: 80, pagamentos: [] }) }) // o que entra é do anterior
+    loja.soltar()
+    await page.getByText(/foi registrado no pedido anterior/).first().waitFor()
+    assert.equal(await daBarra(page).count(), 1, 'o pagamento era do pedido anterior')
+    assert.equal(await lugar.getByText(CONFIRA).count(), 0, 'nada entrou no pedido novo')
+  })
+  cena(`barra a ${largura} px, a etapa avança depois do aviso: a frase sai`, 'barra', largura, altura, async ({ page, loja, lugar }) => {
+    await abrirFormulario(lugar)
+    await pelaJanela(page, loja, '20')
+    await disse(lugar, CONFIRA)
+    await lugar.getByRole('button', { name: 'Saiu para entrega', exact: true }).click()
+    await lugar.getByText(CONFIRA).waitFor({ state: 'detached' })
+  }, (loja) => {
+    loja.receber('Dona de teste', 50, 'pix')
+    Object.assign(loja, { status: 'pronto', statusNaLista: 'pronto', cobranca: { ...loja.cobranca, valor: 50 } })
   })
 }
 
