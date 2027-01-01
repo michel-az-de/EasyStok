@@ -118,7 +118,7 @@ public sealed class PedidoImpressoHtml(IRendererTemplate renderer, IConfiguratio
                 : "Pague com o Pix abaixo.";
         return p.Cobranca.Pago
             ? "Tudo pago" + (forma is null ? string.Empty : " no " + forma) + ". Obrigada!"
-            : (p.Cobranca.Recebido > 0 ? "Falta " + Moeda(p.Cobranca.Saldo) + ", a acertar na entrega" : "A acertar na entrega")
+            : (p.Cobranca.Saldo < p.Cobranca.Total ? "Falta " + Moeda(p.Cobranca.Saldo) + ", a acertar na entrega" : "A acertar na entrega")
               + (forma is null ? string.Empty : " · " + forma) + ".";
     }
 

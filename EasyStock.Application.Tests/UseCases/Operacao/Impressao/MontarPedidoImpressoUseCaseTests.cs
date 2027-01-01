@@ -153,6 +153,7 @@ public class MontarPedidoImpressoUseCaseTests
             pagamentos: recebido > 0 ? [new PedidoImpressoPagamentoLeitura((decimal)recebido, Agora, "pix")] : []));
 
         dto!.Cobranca.Pago.Should().Be(pago);
+        dto.Cobranca.Saldo.Should().Be((decimal)aReceber);
     }
 
     [Fact]

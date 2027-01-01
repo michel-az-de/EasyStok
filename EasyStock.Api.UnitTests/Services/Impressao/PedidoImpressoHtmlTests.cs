@@ -78,7 +78,7 @@ public class PedidoImpressoHtmlTests
         ],
         "Deixar na portaria, bloco B",
         "Embalar os pães separados",
-        new PedidoImpressoCobrancaDto(173.30m, pago, "pix", recebido),
+        new PedidoImpressoCobrancaDto(173.30m, pago ? 0m : 173.30m - recebido, "pix"),
         7,
         agendado ? new DateTime(2026, 9, 30, 14, 32, 0) : new DateTime(2026, 10, 2, 14, 32, 0),
         new DateTime(2026, 10, 1, 9, 12, 0),

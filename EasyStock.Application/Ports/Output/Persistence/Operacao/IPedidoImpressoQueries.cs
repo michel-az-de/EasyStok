@@ -21,8 +21,9 @@ public interface IPedidoImpressoQueries
 /// <param name="TempoPreparoPadraoMinutos"><c>ConfiguracaoAtendimento.TempoPreparoPadraoMinutos</c> (padrão 60).</param>
 /// <param name="NumeroDoDia"><c>Pedido.NumeroDoDia</c> (S53); nulo antes de o pedido entrar na fila.</param>
 /// <param name="AReceber">
-/// Falta receber: <c>Pedido.AReceberPelosPagamentos</c> (#2813) menos a baixa da conta a receber do pedido (#3802). O
-/// quitado do histórico é zero mesmo sem pagamento. Cupom e devolução ainda não entram (#4202).
+/// Falta receber pelo saldo financeiro do pedido, a mesma conta do KDS (#4202): cupom, baixa da conta a receber e
+/// devolução entram. O quitado do histórico é zero mesmo sem pagamento (#2813), e o cancelado não volta a dever pelo
+/// dinheiro devolvido.
 /// </param>
 public sealed record PedidoImpressoLeitura(
     Guid Id,
