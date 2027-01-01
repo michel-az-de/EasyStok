@@ -391,13 +391,13 @@ export function pedidoParaDona(conversa) {
 // por ter passado do corte: o seletor de janela precisa dar a mesma
 // resposta. Sem medida nenhuma a casa não promete vaga.
 
-// #4161: a conversa aberta inteira, da cliente e da loja, é só cobrança e pedido ("Ainda sem resposta?"). Foto, áudio e assunto de e-mail ninguém
-// leu aqui, e mensagem antiga que a tela não carregou também não: com eles o aviso fica.
-const soConversaDePedido = (conversa, abertas) => !(conversa.temAnteriores && !conversa.anterioresEsgotadas)
-  && abertas.every((m) => m.dir === 'sistema' || (!m.midia && !m.assunto && soFalaDoDiaADia(normalizar(m.texto ?? ''))))
+// #4161: a conversa inteira, da cliente, da loja e dos avisos do sistema, é só cumprimento e cobrança ("Ainda sem resposta?"). Foto, áudio, botão
+// e assunto de e-mail ninguém leu aqui, e mensagem antiga que a tela não carregou também não: com eles, ou com a conversa comprida, o aviso fica.
+const soFalasDoDiaADia = (conversa, todas) => todas.length <= 20 && !(conversa.temAnteriores && !conversa.anterioresEsgotadas)
+  && todas.every((m) => !m.tipoConteudo && !m.midia && !m.assunto && soFalaDoDiaADia(normalizar(m.texto ?? '')))
 
-// `abertas` são as falas da conversa aberta, quando `conversa` traz só um pedaço dela (as ainda sem resposta).
-export function classificarIntencao(conversa, abertas = conversa.mensagens) {
+// `todas` são as mensagens da conversa, quando `conversa` traz só um pedaço delas (as ainda sem resposta).
+export function classificarIntencao(conversa, todas = conversa.mensagens) {
   const ultima = ultimaDoCliente(conversa)
   if (!ultima) return { intencao: INTENCOES.OUTRO, trecho: null, reclamacaoDeProduto: false }
   const texto = falaRecenteDoCliente(conversa)
@@ -414,7 +414,7 @@ export function classificarIntencao(conversa, abertas = conversa.mensagens) {
   // furam esta checagem primeiro.
   // #3436 (revisões 5 a 8 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
   // também é restrição; verbo nenhum decide sozinho.
-  if ((pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) && !soConversaDePedido(conversa, abertas)) {
+  if ((pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) && !soFalasDoDiaADia(conversa, todas)) {
     return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
@@ -439,8 +439,8 @@ export function classificarIntencao(conversa, abertas = conversa.mensagens) {
 const PISTAS_DE_PAGAMENTO_FEITO = ['paguei', 'comprovante', 'mandei o pix', 'fiz o pix', 'transferi']
 const INTENCOES_SOBRE_O_PEDIDO = [INTENCOES.ACOMPANHAR.chave, INTENCOES.PERGUNTA_ENTREGA.chave]
 
-export function sinalDoCliente(conversa, abertas = conversa.mensagens) {
-  const leitura = classificarIntencao(conversa, abertas)
+export function sinalDoCliente(conversa, todas = conversa.mensagens) {
+  const leitura = classificarIntencao(conversa, todas)
   const { intencao, reclamacaoDeProduto } = leitura
   const texto = falaRecenteDoCliente(conversa)
   // `classificarIntencao` já olhou: só vem preenchido quando nem reclamação

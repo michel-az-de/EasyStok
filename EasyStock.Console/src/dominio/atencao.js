@@ -341,27 +341,25 @@ export function avisoDeRestricao(item, forte = true) {
 // sem palavra de saúde (revisão da PR #3448). O risco se lê desde a reabertura, como o tom: a alérgica já
 // respondida que pergunta "o risoto leva?" sobe de novo.
 // #3374 (r2): a restrição vale para o pedido depois da resposta; fica com a conversa aberta, lida desde a última reabertura (#1600).
-const mensagensDesdeReabertura = (conversa) => {
+const falasDesdeReabertura = (conversa) => {
   const todas = conversa.mensagens ?? []
-  return todas.slice(todas.findLastIndex((m) => m.reabertura) + 1)
+  return todas.slice(todas.findLastIndex((m) => m.reabertura) + 1).filter((m) => m.texto)
 }
 export function restricaoSemResposta(conversa) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-  const abertas = mensagensDesdeReabertura(conversa)
-  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }, abertas).paraDona === 'restricao'
-    && restricaoForte({ mensagens: abertas.filter((m) => m.texto) })
+  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }, conversa.mensagens).paraDona === 'restricao'
+    && restricaoForte({ mensagens: falasDesdeReabertura(conversa) })
 }
 
 export function sinalUrgente(conversa, agora) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-  const abertas = mensagensDesdeReabertura(conversa)
-  const comTexto = abertas.filter((m) => m.texto)
-  const restricaoDita = comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }, abertas).paraDona === 'restricao'
+  const comTexto = falasDesdeReabertura(conversa)
+  const restricaoDita = comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }, conversa.mensagens).paraDona === 'restricao'
   const restricao = avisoDeRestricao(restricaoDita ? itemDaRestricao({ mensagens: comTexto }) : null,
     restricaoForte({ mensagens: comTexto }))
   if (pendentes.length === 0) return restricaoDita ? restricao : null
   const pedido = conversa.pedido
-  const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes }, abertas)
+  const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes }, conversa.mensagens)
   const semPagamento = Boolean(pedido?.cobranca)
     && COBRANCA_SEM_PAGAMENTO.includes(situacaoDaCobranca(pedido.cobranca, agora).chave)
   if (paraDona === 'devolucao') {
