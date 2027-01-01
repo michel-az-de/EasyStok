@@ -178,16 +178,7 @@ public sealed class KdsSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture)
 
     // #4202: o papel que vai com o entregador cobra o valor que o KDS mostra, lidos do mesmo pedido de R$ 100,00.
     [SkippableFact]
-    public Task Papel_desconta_o_cupom_igual_ao_KDS() => PapelCobraAsync(0m, (db, empresa, pedido) =>
-    {
-        var cliente = Cliente.Criar(empresa, "Cliente do cupom");
-        var origem = NovoPedido(empresa);
-        origem.Status = StatusPedidoMapper.Cancelado;
-        Pagar(pedido, 25m);
-        var credito = CreditoClienteComanda.Criar(empresa, cliente.Id, origem.Id, Guid.NewGuid(), 75m, DateTime.UtcNow);
-        credito.Usar(pedido.Id, 75m, DateTime.UtcNow);
-        db.AddRange(cliente, origem, credito);
-    });
+    public Task Papel_desconta_o_cupom_igual_ao_KDS() => PapelCobraAsync(0m, (db, empresa, pedido) => PagarComCupom(db, empresa, pedido));
 
     [SkippableFact]
     public Task Papel_desconta_a_baixa_parcial_da_conta_igual_ao_KDS() => PapelCobraAsync(75m, (db, empresa, pedido) =>
@@ -214,6 +205,27 @@ public sealed class KdsSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture)
         pedido.Status = StatusPedidoMapper.Cancelado;
         Manual(db, empresa, pedido, Pagar(pedido, 100m), 100m);
     }, apareceNoKds: false);
+
+    // Cancelar põe o cupom usado de volta na carteira, com origem no próprio pedido (EfeitosCancelamentoPedido).
+    [SkippableFact]
+    public Task Papel_do_cancelado_com_o_cupom_de_volta_na_carteira_nao_volta_a_cobrar() => PapelCobraAsync(0m, (db, empresa, pedido) =>
+    {
+        pedido.Status = StatusPedidoMapper.Cancelado;
+        db.Add(CreditoClienteComanda.Criar(empresa, PagarComCupom(db, empresa, pedido), pedido.Id, pedido.Id, 75m, DateTime.UtcNow));
+    }, apareceNoKds: false);
+
+    /// <summary>R$ 25,00 pagos e R$ 75,00 no cupom de outro pedido. Devolve o cliente, dono do cupom.</summary>
+    private static Guid PagarComCupom(EasyStockDbContext db, Guid empresa, Pedido pedido)
+    {
+        var cliente = Cliente.Criar(empresa, "Cliente do cupom");
+        var origem = NovoPedido(empresa);
+        origem.Status = StatusPedidoMapper.Cancelado;
+        Pagar(pedido, 25m);
+        var credito = CreditoClienteComanda.Criar(empresa, cliente.Id, origem.Id, Guid.NewGuid(), 75m, DateTime.UtcNow);
+        credito.Usar(pedido.Id, 75m, DateTime.UtcNow);
+        db.AddRange(cliente, origem, credito);
+        return cliente.Id;
+    }
 
     private async Task PapelCobraAsync(decimal esperado, Action<EasyStockDbContext, Guid, Pedido> preparar, bool apareceNoKds = true)
     {

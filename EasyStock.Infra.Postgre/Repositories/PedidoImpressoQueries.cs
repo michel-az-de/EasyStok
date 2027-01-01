@@ -86,7 +86,7 @@ public sealed class PedidoImpressoQueries(EasyStockDbContext db) : IPedidoImpres
         }
 
         var saldo = (await SaldosFinanceirosEmLote.ConsultarAsync(db, empresaId, [(p.Id, p.TotalPago)], ct))[p.Id];
-        // Devolver o dinheiro do pedido cancelado não reabre a cobrança.
+        // Devolver o dinheiro ou o cupom do pedido cancelado não reabre a cobrança.
         if (p.Status == StatusPedidoMapper.Cancelado) saldo = saldo with { Devolvido = 0m, ConvertidoEmCupom = 0m };
         var tempoPreparo = await db.ConfiguracoesAtendimento
             .AsNoTracking()
@@ -115,7 +115,7 @@ public sealed class PedidoImpressoQueries(EasyStockDbContext db) : IPedidoImpres
             Observacoes: p.Observacoes,
             Total: p.Total.Valor,
             Desconto: p.Desconto,
-            Pagamentos: p.Pagamentos.Select(g => new PedidoImpressoPagamentoLeitura(g.Valor, g.PagoEm, g.Metodo)).ToList(),
+            Pagamentos: p.Pagamentos.Select(g => new PedidoImpressoPagamentoLeitura(g.PagoEm, g.Metodo)).ToList(),
             FormaCobranca: formaCobranca,
             Entrega: entrega,
             TempoPreparoPadraoMinutos: tempoPreparo,

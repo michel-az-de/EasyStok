@@ -108,7 +108,7 @@ public class MontarPedidoImpressoUseCaseTests
     public async Task ImediatoPreveProntoESaida()
     {
         var pagoEm = new DateTime(2026, 10, 2, 17, 25, 0, DateTimeKind.Utc);
-        var dto = await Montar(Leitura(pagamentos: [new PedidoImpressoPagamentoLeitura(173.30m, pagoEm, "pix")]));
+        var dto = await Montar(Leitura(pagamentos: [new PedidoImpressoPagamentoLeitura(pagoEm, "pix")]));
 
         dto!.Prazo.Agendado.Should().BeFalse();
         dto.Prazo.ProntoAte.Should().Be(new DateTime(2026, 10, 2, 15, 10, 0), "pago 14:25 + 45 min de preparo");
@@ -126,31 +126,30 @@ public class MontarPedidoImpressoUseCaseTests
     [Fact]
     public async Task PagoVersusCobrarNaEntrega()
     {
-        var pendente = await Montar(Leitura(aReceber: 123.30m, pagamentos: [new PedidoImpressoPagamentoLeitura(50m, Agora, "dinheiro")]));
+        var pendente = await Montar(Leitura(aReceber: 123.30m, pagamentos: [new PedidoImpressoPagamentoLeitura(Agora, "dinheiro")]));
         pendente!.Cobranca.Pago.Should().BeFalse();
         pendente.Cobranca.Forma.Should().Be("pix", "a forma da cobrança vence o método do pagamento parcial");
         pendente.Cobranca.Total.Should().Be(173.30m);
 
         var pago = await Montar(Leitura(aReceber: 0m, formaCobranca: null, pagamentos:
         [
-            new PedidoImpressoPagamentoLeitura(100m, Agora.AddMinutes(-5), "pix"),
-            new PedidoImpressoPagamentoLeitura(73.30m, Agora, "cartao"),
+            new PedidoImpressoPagamentoLeitura(Agora.AddMinutes(-5), "pix"),
+            new PedidoImpressoPagamentoLeitura(Agora, "cartao"),
         ]));
         pago!.Cobranca.Pago.Should().BeTrue();
         pago.Cobranca.Forma.Should().Be("cartao", "sem cobrança, vale o último pagamento");
     }
 
     /// <summary>
-    /// #4146: vale o a receber que a consulta mandou, e não a soma dos pagamentos. O quitado do histórico não tem
-    /// pagamento; o segundo caso é inventado, para separar as duas contas.
+    /// #4146, #4202: vale o a receber que a consulta mandou, com ou sem pagamento. O quitado do histórico não tem pagamento.
     /// </summary>
     [Theory]
-    [InlineData(0, 0, true)]
-    [InlineData(173.30, 50, false)]
-    public async Task PagoSaiDoQueFaltaReceberENaoDaSomaDosPagamentos(double recebido, double aReceber, bool pago)
+    [InlineData(false, 0, true)]
+    [InlineData(true, 50, false)]
+    public async Task PagoSaiDoQueFaltaReceber(bool comPagamento, double aReceber, bool pago)
     {
         var dto = await Montar(Leitura(aReceber: (decimal)aReceber,
-            pagamentos: recebido > 0 ? [new PedidoImpressoPagamentoLeitura((decimal)recebido, Agora, "pix")] : []));
+            pagamentos: comPagamento ? [new PedidoImpressoPagamentoLeitura(Agora, "pix")] : []));
 
         dto!.Cobranca.Pago.Should().Be(pago);
         dto.Cobranca.Saldo.Should().Be((decimal)aReceber);

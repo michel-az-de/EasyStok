@@ -23,7 +23,7 @@ public interface IPedidoImpressoQueries
 /// <param name="AReceber">
 /// Falta receber pelo saldo financeiro do pedido, a mesma conta do KDS (#4202): cupom, baixa da conta a receber e
 /// devolução entram. O quitado do histórico é zero mesmo sem pagamento (#2813), e o cancelado não volta a dever pelo
-/// dinheiro devolvido.
+/// dinheiro ou cupom devolvido.
 /// </param>
 public sealed record PedidoImpressoLeitura(
     Guid Id,
@@ -74,7 +74,7 @@ public sealed record PedidoImpressoClienteLeitura(
     IReadOnlyList<string>? Alergias = null,
     string? EnderecoEntrega = null);
 
-public sealed record PedidoImpressoPagamentoLeitura(decimal Valor, DateTime PagoEm, string Metodo);
+public sealed record PedidoImpressoPagamentoLeitura(DateTime PagoEm, string Metodo);
 
 /// <param name="Tipo">Tipo do entregador cadastrado; nulo quando a parada não tem entregador.</param>
 /// <param name="Nome">Nome do entregador (cadastro ou o digitado na parada).</param>
