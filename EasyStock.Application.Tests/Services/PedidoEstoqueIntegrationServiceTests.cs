@@ -376,7 +376,7 @@ public class PedidoEstoqueIntegrationServiceTests
     }
 
     [Fact]
-    public async Task DescontarAsync_match_exato_por_loja()
+    public async Task DescontarAsync_nao_baixa_item_de_outra_loja()
     {
         var (svc, itemRepo, movRepo) = Build();
         var empresaId = Guid.NewGuid();
@@ -400,6 +400,49 @@ public class PedidoEstoqueIntegrationServiceTests
         // ItemB não pertence à loja do pedido — não deve ser descontado.
         itemB.QuantidadeAtual!.Value.Should().Be(100);
         await movRepo.DidNotReceive().InsertAsync(Arg.Any<MovimentacaoEstoque>());
+    }
+
+    [Fact] // #4053: item sem loja pertence a qualquer loja da empresa (mesma regra de EstoqueDaLoja).
+    public async Task DescontarAsync_pedido_com_loja_baixa_item_sem_loja()
+    {
+        var (svc, itemRepo, movRepo) = Build();
+        var empresaId = Guid.NewGuid();
+        var produtoId = Guid.NewGuid();
+        var pedido = PedidoComItem(empresaId, Guid.NewGuid(), produtoId, qty: 2);
+        var semLoja = new ItemEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, LojaId = null, ProdutoId = produtoId,
+            QuantidadeAtual = Quantidade.From(5)
+        };
+        itemRepo.GetByProdutoAsync(empresaId, produtoId).Returns(new[] { semLoja });
+        itemRepo.GetByIdComLockAsync(empresaId, semLoja.Id).Returns(semLoja);
+
+        await svc.DescontarAsync(pedido);
+
+        semLoja.QuantidadeAtual!.Value.Should().Be(3);
+        await movRepo.Received(1).InsertAsync(Arg.Is<MovimentacaoEstoque>(m => m.ItemEstoqueId == semLoja.Id));
+    }
+
+    [Fact] // #4053: sem o movimento de saida localizavel, a devolucao tambem enxerga o item sem loja.
+    public async Task DevolverAsync_pedido_com_loja_devolve_ao_item_sem_loja()
+    {
+        var (svc, itemRepo, movRepo) = Build();
+        var empresaId = Guid.NewGuid();
+        var produtoId = Guid.NewGuid();
+        var pedido = PedidoComItem(empresaId, Guid.NewGuid(), produtoId, qty: 2);
+        var refDoc = $"{pedido.Id}:{pedido.Itens.Single().Id}";
+        var semLoja = new ItemEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, LojaId = null, ProdutoId = produtoId,
+            QuantidadeAtual = Quantidade.From(3)
+        };
+        movRepo.ExisteReferenciaAsync(empresaId, produtoId, refDoc, NaturezaMovimentacaoEstoque.Venda, Arg.Any<CancellationToken>()).Returns(true);
+        itemRepo.GetByProdutoAsync(empresaId, produtoId).Returns(new[] { semLoja });
+        itemRepo.GetByIdComLockAsync(empresaId, semLoja.Id).Returns(semLoja);
+
+        await svc.DevolverAsync(pedido);
+
+        semLoja.QuantidadeAtual!.Value.Should().Be(5);
     }
 
     private static Pedido PedidoSemLoja(Guid empresaId, Guid produtoId, decimal qty)

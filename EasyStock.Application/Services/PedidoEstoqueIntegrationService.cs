@@ -1,6 +1,7 @@
 using EasyStock.Application.Events.Estoque;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Domain.Specifications;
 using EasyStock.Domain.Services;
 using PedidoEntity = EasyStock.Domain.Entities.Pedido;
 
@@ -113,8 +114,9 @@ public sealed class PedidoEstoqueIntegrationService(
     public async Task DescontarAsync(PedidoEntity pedido, PedidoItem? itemNovo, CancellationToken ct = default)
     {
         // #1534: o pedido do site e da comanda nasce sem loja (tenant único, uma cozinha) e baixa do
-        // estoque da empresa; antes saía daqui sem descontar nada. Pedido com loja segue na loja dele.
+        // estoque da empresa; antes saía daqui sem descontar nada. #4053: com loja, baixa dos lotes dela e dos sem loja.
         var lojaId = pedido.LojaId;
+        var daLojaDoPedido = EstoqueDaLoja.Pertence(lojaId).Compile(); // #4053: item sem loja serve a qualquer loja.
         await ReligarAoEstoqueAsync(pedido, ct);
         var baixadoPeloAparelho = await BaixadoPeloAparelhoAsync(pedido, ct);
         var regra = await RegraDeConsumoAsync(pedido, ct);
@@ -151,7 +153,7 @@ public sealed class PedidoEstoqueIntegrationService(
             // e do PWA (#2003): lote zerado nao baixa, FEFO, empate pelo que entrou antes.
             var itens = await itemEstoqueRepo.GetByProdutoAsync(pedido.EmpresaId, item.ProdutoId.Value);
             var candidatos = (itens ?? [])
-                .Where(i => DaLojaDoPedido(i, lojaId)
+                .Where(i => daLojaDoPedido(i)
                             && i.Status != StatusItemEstoque.Bloqueado
                             && i.Status != StatusItemEstoque.Descartado)
                 .ToList();
@@ -272,10 +274,6 @@ public sealed class PedidoEstoqueIntegrationService(
             : await configuracaoLoja.GetDaLojaAsync(pedido.EmpresaId, pedido.LojaId, ct);
         return new RegraDeConsumo(Fefo: configuracao?.FifoAtivo ?? true);
     }
-
-    // Pedido sem loja enxerga todos os lotes da empresa; com loja, só os dela.
-    private static bool DaLojaDoPedido(ItemEstoque lote, Guid? lojaDoPedido) =>
-        lojaDoPedido is null || lote.LojaId == lojaDoPedido;
 
     public async Task DevolverAsync(PedidoEntity pedido, CancellationToken ct = default)
     {
@@ -427,7 +425,7 @@ public sealed class PedidoEstoqueIntegrationService(
         {
             // Saida registrada mas movimento nao localizavel (dado legado): devolve ao primeiro lote da loja.
             var daLoja = (await itemEstoqueRepo.GetByProdutoAsync(pedido.EmpresaId, item.ProdutoId.Value))
-                ?.Where(i => DaLojaDoPedido(i, lojaId));
+                ?.Where(EstoqueDaLoja.Pertence(lojaId).Compile());
             var legado = daLoja is null ? null : ConsumoDeLotes.Ordenar(daLoja, agora, new RegraDeConsumo()).FirstOrDefault();
             if (legado is null) return;
             saidas.Add(new MovimentacaoEstoque

@@ -33,6 +33,11 @@ namespace EasyStock.Application.UseCases.ReporEstoque
         public async Task<ReporEstoqueResult> ExecuteAsync(ReporEstoqueCommand command)
         {
             UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
+            command = command with
+            {
+                DataReposicao = DataUtc.ParaUtc(command.DataReposicao),
+                NovaValidade = command.NovaValidade is { } validade ? DataUtc.ParaDataCivilUtc(validade) : null
+            };
             // A coluna e numeric(18,3): normaliza antes de usar, para saldo e movimentacao gravarem o mesmo valor.
             var quantidade = Math.Round(command.QuantidadeAdicional, 3, MidpointRounding.AwayFromZero);
             if (quantidade <= 0) throw new QuantidadeInvalidaException(command.QuantidadeAdicional);
