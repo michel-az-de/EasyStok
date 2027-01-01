@@ -1,6 +1,7 @@
 // Leitura das falas do cliente para a triagem humana: intenção, restrição alimentar e o que só a equipe resolve.
 // Puro, sem rede.
 
+import { soFalaDoDiaADia } from './falaDoDiaADia.js'
 import { pedidoEncerrado } from './pedido.js'
 
 export const INTENCOES = {
@@ -38,8 +39,8 @@ const PALAVRAS_SEM_SEM_RESTRICAO = new Set([
   'pressa', 'problema', 'problemas', 'duvida', 'falta', 'crise', 'chance',
   'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer',
 ])
-// #4161: "Ainda sem resposta?" não fala de comida, e acendia o aviso. Estas só deixam de acender em quem ainda não citou ingrediente nem restrição
-// na conversa aberta (ver falouDeIngrediente): a cobrança de quem disse "não posso com camarão" quatro falas antes segue com o aviso.
+// #4161: "Ainda sem resposta?" não fala de comida, e acendia o aviso. Estas só deixam de acender quando nada na conversa aberta pode ser
+// ingrediente nem restrição (ver podeSerRestricao): a cobrança de quem disse "não posso com camarão" quatro falas antes segue com o aviso.
 // Não entram as que costumam vir com a comida: grana ("sem grana padano"), conseguir ("sem conseguir comer camarão"), contar, avisar ("veio camarão
 // sem avisar"), custo e taxa ("tirar a cebola sem custo?"), sinal ("sem sinal de camarão"), confirmação, nem sal, água e álcool.
 const PALAVRAS_DO_DIA_A_DIA = new Set([
@@ -145,26 +146,6 @@ const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+
   + '|' + PODE + VERBO + LISTA_DEPOIS + '|' + PODE + LISTA + '|' + COME + LISTA + '|' + PAREI + LISTA
   + '|\\b(celiac)\\w*', 'g')
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
-// #4161: o que a cliente cita quando fala de ingrediente. Alho, bacon, queijo e tomate ficam fora: são nome de prato da casa.
-const INGREDIENTE_CITADO = new RegExp(`\\b(?:${ITENS}|cebolas?|pimentas?|pimentao|coentro|azeitonas?|salsinha|cheiro\\s+verde)\\b`)
-// Com qualquer outra comida, o jeito de falar: a lista acima não fecha. Só mantém o aviso de quem cobra; sozinhas, estas falas não acendem.
-// Na dúvida fica o aviso: um jeito a mais aqui deixa a frase do dia a dia como sempre foi; um a menos cala a cobrança de quem não pode comer.
-const NAO_VERBO = '(?!mais\\b|hoje\\b|ate\\b|(?!acucar\\b)\\w+[aei]r\\b)' // "não posso queijo", e não "não posso esperar"
-const FALA_DE_INGREDIENTE = new RegExp([
-  '\\b(?:restri|reacao|anafila|contamina|dieta)',
-  '\\bnao\\s+(?:posso|podemos|pode|podem|consigo|consegue|quero)\\s+(?:ter\\b|' + NAO_VERBO + ')',
-  '\\bnao\\s+(?:coloc|coloq|ponh|poe\\b|bot[ae]\\b|gost)|\\bnada\\s+de\\s+(?!resp|retorn|nov|notic)',
-  '\\b(?:pass|fa[cz]|fez\\b|cai)\\w*\\s+(?:muito\\s+)?mal\\b',
-  '\\btir(?:a|ar|e|em|ando)\\b(?!\\s+(?:\\w+\\s+)?duvida)|\\bretir\\w+\\s+[oa]s?\\s+(?!pedido|compra|encomenda|comida|entrega)',
-  '\\btroc\\w+\\s+[oa]s?\\s+(?:\\w+\\s+){1,3}p(?:or|el[oa])\\b', // "troca o queijo por molho"
-  '\\b(?:evit|cortei\\b|odeio\\b|detesto\\b|parei\\s+(?:com|de)\\b)',
-  '\\b(?:levam?|contem|possui|veio|(?:vai|vao|vem|feit[oa])\\s+com)\\b',
-  '\\btem\\s+(?!entrega|frete|taxa|vaga|desconto)(?:\\w+\\s+){1,3}(?:na|no|nas|nos|dentro|junto)\\b', // "tem salmão na lasanha?"
-  '\\bvai\\s+' + NAO_VERBO + '(?:\\w+\\s+){0,2}\\w+\\s*\\?', // "vai queijo?"
-  '\\bsem\\s+entender\\s+(?:se|por|porque|pq|qual)\\b',
-].join('|'))
-const falouDeIngrediente = (texto) => pareceComposicao(texto) || INGREDIENTE_CITADO.test(texto) || FALA_DE_INGREDIENTE.test(texto)
-  || PISTAS.some(([intencao, pistas]) => intencao === INTENCOES.RESTRICAO && pistas.some((p) => texto.includes(normalizar(p))))
 const NOME_SOLTO = new RegExp(NOME, 'g')
 // Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem
 // subir); falso positivo seria regressão. Por isso o vermelho exige a declaração de alergia da cliente (alergia,
@@ -279,9 +260,18 @@ function oracaoDeclara({ parte, pergunta, frasePergunta, sujeitoNaFrase, desfeit
   if (achado[3] && !(ABERTURA.test(antes) && (achado[3].includes(':') || POSSE.test(antes)))) return false
   return !(achado[3] && frasePergunta)
 }
-const falasDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto))
+const falasDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto ?? ''))
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => falasDoCliente(conversa).join(' . ')
+// #4161: na dúvida, pode: a cliente disse uma palavra que não é do dia a dia, ou alguém da conversa falou de restrição ou do que vai no prato
+// ("Tem alguma restrição alimentar?", e ela só respondeu "Tenho sim").
+const PISTAS_DE_RESTRICAO = PISTAS.find(([intencao]) => intencao === INTENCOES.RESTRICAO)[1].map(normalizar)
+const FALA_DO_PRATO = /\b(?:restri|com(?:e|em|er)\b|lev[ae]m?\b|conte[mn]\b|possui|(?:feit[oa]s?|vai|vao|vem)\s+com\b)/
+function podeSerRestricao(abertas) {
+  const deTodos = normalizar(abertas.map((m) => m.texto ?? '').join(' . '))
+  return !soFalaDoDiaADia(textoDoCliente({ mensagens: abertas })) || FALA_DO_PRATO.test(deTodos)
+    || PISTAS_DE_RESTRICAO.some((pista) => deTodos.includes(pista))
+}
 // Cada nome achado, na ordem em que foi dito.
 const nomesDitos = (texto, padrao) => [...texto.matchAll(padrao)].flatMap((m) => {
   const lista = m.slice(1).find(Boolean)
@@ -437,10 +427,9 @@ export function classificarIntencao(conversa, abertas = conversa.mensagens) {
   // furam esta checagem primeiro.
   // #3436 (revisões 5 a 8 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
   // também é restrição; verbo nenhum decide sozinho.
-  // #4161: a frase do dia a dia ("ainda sem resposta?") só conta em quem já falou de ingrediente.
-  const cobraPorIngrediente = () => palavrasDoSem(texto).some((palavra) => PALAVRAS_DO_DIA_A_DIA.has(palavra))
-    && falouDeIngrediente(textoDoCliente({ mensagens: abertas }))
-  if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto) || cobraPorIngrediente()) {
+  // #4161: a frase do dia a dia ("ainda sem resposta?") só acende em conversa que pode ter restrição.
+  const cobraComRestricao = () => palavrasDoSem(texto).some((palavra) => PALAVRAS_DO_DIA_A_DIA.has(palavra)) && podeSerRestricao(abertas)
+  if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto) || cobraComRestricao()) {
     return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
