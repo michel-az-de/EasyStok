@@ -46,7 +46,6 @@ public sealed class QuitadoDoHistoricoNosLeitoresTests(PostgreSqlDatabaseFixture
         var comum = await montar.ExecuteAsync(new MontarPedidoImpressoInput(empresa, semMarca));
 
         doHistorico!.Cobranca.Pago.Should().BeTrue("a reimpressão do histórico não pode sair cobrando de novo");
-        doHistorico.Cobranca.Recebido.Should().Be(0m, "a marca quita o pedido, mas não inventa pagamento");
         comum!.Cobranca.Pago.Should().BeFalse("sem a marca o entregue sem pagamento segue a receber");
     }
 
@@ -114,8 +113,7 @@ public sealed class QuitadoDoHistoricoNosLeitoresTests(PostgreSqlDatabaseFixture
         var aberto = await montar.ExecuteAsync(new MontarPedidoImpressoInput(empresa, devendo));
 
         pago!.Cobranca.Pago.Should().BeTrue("60 do pedido e 40 da baixa da conta quitam os 100");
-        pago.Cobranca.Recebido.Should().Be(60m, "o recebido do pedido segue só com os pagamentos dele");
-        aberto!.Cobranca.Pago.Should().BeFalse("só os 25 da conta do próprio pedido contam; os 30 da conta alheia não");
+        aberto!.Cobranca.Saldo.Should().Be(75m, "só os 25 da conta do próprio pedido contam; os 30 da conta alheia não");
     }
 
     private static Empresa NovaEmpresa(Guid id) => new()

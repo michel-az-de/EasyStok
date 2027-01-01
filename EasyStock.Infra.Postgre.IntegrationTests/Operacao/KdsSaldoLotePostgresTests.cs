@@ -1,20 +1,25 @@
 using System.Data.Common;
+using EasyStock.Api.Services.Impressao;
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.UseCases.Operacao.Impressao;
 using EasyStock.Application.UseCases.Operacao.Kds;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.Sales;
+using EasyStock.Infra.Notifications.Templating;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
 using EasyStock.Infra.Postgre.Repositories.Pagamentos;
 using FluentAssertions;
+using FluentAssertions.Execution;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Operacao;
@@ -169,6 +174,85 @@ public sealed class KdsSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture)
         var hoje = HorarioBrasil.Hoje();
         var lote = await new KdsPedidoQueries(db).ListarAsync(empresa, [StatusPedidoMapper.Aguardando], hoje, hoje);
         lote.Should().ContainSingle().Which.AReceber.Should().Be(15m).And.Be(await saldos.AReceberAsync(empresa, pedido.Id, 100m, 60m, CancellationToken.None));
+    }
+
+    // #4202: o papel que vai com o entregador cobra o valor que o KDS mostra, lidos do mesmo pedido de R$ 100,00.
+    [SkippableFact]
+    public Task Papel_desconta_o_cupom_igual_ao_KDS() => PapelCobraAsync(0m, (db, empresa, pedido) => PagarComCupom(db, empresa, pedido));
+
+    [SkippableFact]
+    public Task Papel_desconta_a_baixa_parcial_da_conta_igual_ao_KDS() => PapelCobraAsync(75m, (db, empresa, pedido) =>
+        ContaDoPedidoComBaixa.Semear(db, empresa, pedido.Id, 25m));
+
+    [SkippableFact]
+    public Task Papel_volta_a_cobrar_o_que_foi_devolvido_igual_ao_KDS() => PapelCobraAsync(50m, (db, empresa, pedido) =>
+        Manual(db, empresa, pedido, Pagar(pedido, 100m), 50m));
+
+    [SkippableFact]
+    public Task Papel_e_KDS_nao_cobram_o_quitado_do_historico() => PapelCobraAsync(0m, (_, _, pedido) =>
+    {
+        pedido.Status = StatusPedidoMapper.Entregue;
+        pedido.MarcarQuitadoHistorico(DateTime.UtcNow);
+    });
+
+    [SkippableFact]
+    public Task Papel_e_KDS_nao_cobram_o_pedido_pago_por_inteiro() => PapelCobraAsync(0m, (_, _, pedido) => Pagar(pedido, 100m));
+
+    // O cancelado não aparece no KDS: devolver o dinheiro dele não reabre a cobrança no papel.
+    [SkippableFact]
+    public Task Papel_do_cancelado_com_o_dinheiro_devolvido_nao_volta_a_cobrar() => PapelCobraAsync(0m, (db, empresa, pedido) =>
+    {
+        pedido.Status = StatusPedidoMapper.Cancelado;
+        Manual(db, empresa, pedido, Pagar(pedido, 100m), 100m);
+    }, apareceNoKds: false);
+
+    // Cancelar põe o cupom usado de volta na carteira, com origem no próprio pedido (EfeitosCancelamentoPedido).
+    [SkippableFact]
+    public Task Papel_do_cancelado_com_o_cupom_de_volta_na_carteira_nao_volta_a_cobrar() => PapelCobraAsync(0m, (db, empresa, pedido) =>
+    {
+        pedido.Status = StatusPedidoMapper.Cancelado;
+        db.Add(CreditoClienteComanda.Criar(empresa, PagarComCupom(db, empresa, pedido), pedido.Id, pedido.Id, 75m, DateTime.UtcNow));
+    }, apareceNoKds: false);
+
+    /// <summary>R$ 25,00 pagos e R$ 75,00 no cupom de outro pedido. Devolve o cliente, dono do cupom.</summary>
+    private static Guid PagarComCupom(EasyStockDbContext db, Guid empresa, Pedido pedido)
+    {
+        var cliente = Cliente.Criar(empresa, "Cliente do cupom");
+        var origem = NovoPedido(empresa);
+        origem.Status = StatusPedidoMapper.Cancelado;
+        Pagar(pedido, 25m);
+        var credito = CreditoClienteComanda.Criar(empresa, cliente.Id, origem.Id, Guid.NewGuid(), 75m, DateTime.UtcNow);
+        credito.Usar(pedido.Id, 75m, DateTime.UtcNow);
+        db.AddRange(cliente, origem, credito);
+        return cliente.Id;
+    }
+
+    private async Task PapelCobraAsync(decimal esperado, Action<EasyStockDbContext, Guid, Pedido> preparar, bool apareceNoKds = true)
+    {
+        Disponivel();
+        var empresa = Guid.NewGuid();
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa);
+        db.Empresas.Add(NovaEmpresa(empresa));
+        var pedido = NovoPedido(empresa);
+        db.Pedidos.Add(pedido);
+        preparar(db, empresa, pedido);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var papel = (await new MontarPedidoImpressoUseCase(new PedidoImpressoQueries(db), TimeProvider.System).ExecuteAsync(new(empresa, pedido.Id)))!;
+        var html = new PedidoImpressoHtml(new ScribanRenderer(NullLogger<ScribanRenderer>.Instance));
+        var viaDoEntregador = await html.RenderizarAsync(papel, PedidoImpressoHtml.Entrega, ImpressoHtml.A4, "https://api.test");
+        var viaDaCliente = await html.RenderizarAsync(papel, PedidoImpressoHtml.Pedido, ImpressoHtml.A4, "https://api.test");
+
+        using var _ = new AssertionScope();
+        papel.Cobranca.Saldo.Should().Be(esperado);
+        viaDoEntregador.Should().Contain(esperado == 0m ? "Nada. Já está pago." : $"RECEBER R$ {esperado},00");
+        viaDaCliente.Should().Contain(esperado == 0m ? "Tudo pago" : $"Falta R$ {esperado},00, a acertar na entrega");
+        if (!apareceNoKds) return;
+        var hoje = HorarioBrasil.Hoje();
+        (await new KdsPedidoQueries(db).ListarAsync(empresa, [pedido.Status], hoje, hoje))
+            .Should().ContainSingle(p => p.Id == pedido.Id).Which.AReceber.Should().Be(esperado, "o papel e o KDS cobram o mesmo valor");
     }
 
     private void Disponivel() => Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");

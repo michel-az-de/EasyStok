@@ -1,4 +1,6 @@
 using EasyStock.Application.Ports.Output.Persistence.Operacao;
+using EasyStock.Application.Services.Pedidos;
+using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Infra.Postgre.Repositories;
@@ -83,7 +85,9 @@ public sealed class PedidoImpressoQueries(EasyStockDbContext db) : IPedidoImpres
             entrega = new PedidoImpressoEntregaLeitura(entregador?.Tipo, entregador?.Nome ?? parada.EntregadorNome);
         }
 
-        var daConta = await new ContaReceberRepository(db).RecebidoDaContaDoPedidoAsync(empresaId, pedidoId, ct);
+        var saldo = (await SaldosFinanceirosEmLote.ConsultarAsync(db, empresaId, [(p.Id, p.TotalPago)], ct))[p.Id];
+        // Devolver o dinheiro ou o cupom do pedido cancelado não reabre a cobrança.
+        if (p.Status == StatusPedidoMapper.Cancelado) saldo = saldo with { Devolvido = 0m, ConvertidoEmCupom = 0m };
         var tempoPreparo = await db.ConfiguracoesAtendimento
             .AsNoTracking()
             .Where(c => c.EmpresaId == empresaId)
@@ -111,7 +115,7 @@ public sealed class PedidoImpressoQueries(EasyStockDbContext db) : IPedidoImpres
             Observacoes: p.Observacoes,
             Total: p.Total.Valor,
             Desconto: p.Desconto,
-            Pagamentos: p.Pagamentos.Select(g => new PedidoImpressoPagamentoLeitura(g.Valor, g.PagoEm, g.Metodo)).ToList(),
+            Pagamentos: p.Pagamentos.Select(g => new PedidoImpressoPagamentoLeitura(g.PagoEm, g.Metodo)).ToList(),
             FormaCobranca: formaCobranca,
             Entrega: entrega,
             TempoPreparoPadraoMinutos: tempoPreparo,
@@ -125,7 +129,7 @@ public sealed class PedidoImpressoQueries(EasyStockDbContext db) : IPedidoImpres
                     Conservacao: i.ConservacaoSnapshot))
                 .ToList(),
             NumeroDoDia: p.NumeroDoDia,
-            AReceber: Math.Max(0m, p.AReceberPelosPagamentos - daConta)); // #3802: a baixa da conta a receber do pedido também quita
+            AReceber: SaldoFinanceiroPedido.AReceber(p, saldo));
     }
 
     public async Task<PedidoImpressoCasaLeitura> ObterCasaAsync(Guid empresaId, Guid? lojaId = null, CancellationToken ct = default)

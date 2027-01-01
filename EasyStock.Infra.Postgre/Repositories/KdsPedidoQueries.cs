@@ -1,6 +1,7 @@
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
@@ -115,7 +116,7 @@ public sealed class KdsPedidoQueries(EasyStockDbContext db) : IKdsPedidoQueries
                 Endereco: p.EnderecoEntrega ?? cliente?.Endereco,
                 RequerAprovacao: p.RequerAprovacao,
                 MotivoRequerAprovacao: p.MotivoRequerAprovacao,
-                AReceber: saldos[p.Id].AReceber(p.Total.Valor),
+                AReceber: SaldoFinanceiroPedido.AReceber(p, saldos[p.Id]),
                 NumeroComanda: comandas.TryGetValue(p.Id, out var comanda) ? comanda : null,
                 NumeroDoDia: p.NumeroDoDia,
                 ConfirmadoPeloClienteEm: p.ConfirmadoPeloClienteEm);

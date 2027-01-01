@@ -31,9 +31,6 @@ public sealed class MontarPedidoImpressoUseCase(IPedidoImpressoQueries queries, 
         if (p is null) return null;
 
         var c = p.Cliente;
-        var recebido = p.Pagamentos.Sum(g => g.Valor);
-        // #2813: o quitado do histórico não tem pagamento; a leitura traz o que falta receber, pela regra do domínio.
-        var pago = p.AReceber <= 0m;
         var ultimoPagamento = p.Pagamentos.OrderBy(g => g.PagoEm).LastOrDefault();
 
         return new PedidoImpressoDto(
@@ -56,7 +53,7 @@ public sealed class MontarPedidoImpressoUseCase(IPedidoImpressoQueries queries, 
                 .ToList(),
             Limpo(p.Observacoes),
             Nota(input.Nota),
-            new PedidoImpressoCobrancaDto(p.Total, pago, Limpo(p.FormaCobranca) ?? Limpo(ultimoPagamento?.Metodo), recebido, p.Desconto),
+            new PedidoImpressoCobrancaDto(p.Total, p.AReceber, Limpo(p.FormaCobranca) ?? Limpo(ultimoPagamento?.Metodo), Desconto: p.Desconto),
             p.Itens.Where(i => i.EhProduto).Sum(Volumes),
             HorarioBrasil.ConverterParaBrasilia(p.CriadoEm),
             HorarioBrasil.ConverterParaBrasilia(p.AlteradoEm),
