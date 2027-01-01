@@ -347,8 +347,9 @@ const falasDesdeReabertura = (conversa) => {
 }
 export function restricaoSemResposta(conversa) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'restricao'
-    && restricaoForte({ mensagens: falasDesdeReabertura(conversa) })
+  const abertas = falasDesdeReabertura(conversa)
+  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }, abertas).paraDona === 'restricao'
+    && restricaoForte({ mensagens: abertas })
 }
 
 export function sinalUrgente(conversa, agora) {

@@ -1,5 +1,6 @@
 // #4161: na dúvida, "sem X" acende a restrição alimentar, porque ingrediente não fecha em lista. Estas frases do dia a dia usam "sem" e não
-// falam de comida: acesas, pediam para conferir os ingredientes de quem só queria uma resposta.
+// falam de comida: acesas, pediam para conferir os ingredientes de quem só queria uma resposta. Quem já citou ingrediente ou restrição na
+// conversa aberta segue com o aviso: para ela, "Ainda sem resposta?" pode ser a cobrança do "não posso com camarão".
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 registerHooks({
@@ -10,34 +11,80 @@ registerHooks({
     return proximo(spec, contexto)
   },
 })
-const { INTENCOES, classificarIntencao, sinalDoCliente } = await import('../src/dominio/sinaisDoCliente.js')
-const conversa = (falas) => ({ id: 'c1', estado: 'Aberto', cliente: { tags: [] }, mensagens: falas.map((texto) => ({ dir: 'in', texto })) })
-const acende = (falas) => {
-  const c = conversa(falas)
-  const aviso = sinalDoCliente(c).paraDona === 'restricao'
-  assert.equal(classificarIntencao(c).intencao === INTENCOES.RESTRICAO, aviso, `a triagem e o aviso discordam em ${falas.join(' / ')}`)
-  return aviso
-}
-const erradas = (grupos, esperado) => grupos.map((g) => [g].flat()).filter((falas) => acende(falas) !== esperado).map((falas) => falas.join(' / '))
+const { INTENCOES, classificarIntencao } = await import('../src/dominio/sinaisDoCliente.js')
+const { restricaoSemResposta, sinalUrgente } = await import('../src/dominio/atencao.js')
 
-assert.deepEqual(erradas([
+const agora = Date.parse('2026-12-30T12:00:00-03:00')
+// "> texto" é resposta da casa; "---" é a conversa reaberta.
+const conversa = (falas) => ({
+  id: 'c1', estado: 'Aberto', cliente: { tags: [] },
+  mensagens: falas.map((fala, i) => ({
+    id: `m${i}`, dir: fala.startsWith('> ') || fala === '---' ? 'out' : 'in', texto: fala === '---' ? null : fala.replace(/^> /, ''),
+    reabertura: fala === '---', em: agora - (falas.length - i) * 60_000,
+  })),
+})
+const aviso = (falas) => {
+  const c = conversa(falas)
+  const sinal = sinalUrgente(c, agora)
+  return sinal?.chave === 'restricao' ? { texto: sinal.texto, tom: sinal.tom, sobe: restricaoSemResposta(c) } : null
+}
+const juntas = (grupos) => grupos.map((g) => [g].flat())
+const erradas = (grupos, esperado) => juntas(grupos).filter((falas) => {
+  const naTriagem = classificarIntencao(conversa(falas)).intencao === INTENCOES.RESTRICAO
+  return naTriagem !== esperado || (aviso(falas) !== null) !== esperado
+}).map((falas) => falas.join(' / '))
+
+const DA_ISSUE = [
   'Ainda sem resposta?', 'Estou sem retorno', 'Sem novidade do meu pedido?', 'Fiquei sem entender', 'Estou sem dinheiro agora', 'Tô sem internet',
   'Estou sem carro, vocês entregam?', 'Sem previsão?', 'Estou sem tempo',
+]
+assert.deepEqual(erradas([
+  ...DA_ISSUE,
   // As parecidas, uma frase por palavra da lista.
-  'Estou sem notícias', 'Sem notícia ainda', 'Sem novidades?', 'Sem respostas até agora', 'Sem confirmação ainda', 'Ficou sem registro',
-  'Não achei, sem registros', 'Sem considerar o frete, quanto fica?', 'Sem prejuízo', 'Sem prejuízos', 'Sem dúvidas', 'Fiquei sem sinal',
-  'Estava sem wi-fi', 'Estou sem wifi', 'Fiquei sem bateria', 'Estava sem celular', 'Entrega sem taxa?', 'Entrega sem frete?', 'Entrega sem custo?',
-  'Sem desconto?', 'Chega sem atraso?', 'Chega sem demora?', 'Sem estresse',
+  'Estou sem notícias', 'Sem notícia ainda', 'Sem novidades?', 'Sem respostas até agora', 'Ficou sem registro', 'Não achei, sem registros',
+  'Sem considerar o frete, quanto fica?', 'Sem prejuízo', 'Sem prejuízos', 'Sem dúvidas', 'Estava sem wi-fi', 'Estou sem wifi', 'Fiquei sem bateria',
+  'Estava sem celular', 'Entrega sem frete?', 'Sem desconto?', 'Chega sem atraso?', 'Chega sem demora?', 'Sem estresse', 'Sem stress',
+  'Pode mandar sem talher', 'Sem talheres, por favor', 'Não precisa, sem sacola', 'Sem sacolas',
   // Duas na mesma fala: todas precisam ser do dia a dia.
-  'Sem pressa, sem drama', 'Sem problema, sem stress', ['Ainda sem resposta?', 'Estou sem tempo'],
+  'Sem pressa, sem estresse', 'Deixa sem troco, sem talher', 'Sem problema, pode vir sem sacola', ['Ainda sem resposta?', 'Estou sem tempo'],
+  ['Quero duas lasanhas', '> Anotado', 'É pra hoje', 'Ainda sem resposta?'],
 ], false), [], 'acenderam sem falar de comida')
 
 assert.deepEqual(erradas([
   'Pode ser sem cebola?', 'Sem lactose', 'Quero a lasanha sem queijo', 'Pode fazer sem xuxu?',
   // A triagem junta as últimas falas: a frase do dia a dia não esconde o ingrediente dito antes ou depois dela.
-  ['Ainda sem resposta?', 'Pode ser sem cebola?'], ['Pode ser sem cebola?', 'Ainda sem resposta?'], 'Sem pressa, mas sem cebola', 'Estou sem tempo. Quero sem pimenta',
-  // Palavras que ficam fora da lista de propósito: numa frase de verdade, a comida vem logo depois.
-  'Pode ser sem grana padano?', 'Ela fica sem conseguir comer camarão', 'Sem contar que não posso com camarão', 'Veio camarão sem avisar',
+  ['Ainda sem resposta?', 'Pode ser sem xuxu?'], ['Pode ser sem xuxu?', 'Ainda sem resposta?'], 'Sem pressa, mas sem xuxu', 'Estou sem tempo. Quero sem xuxu',
+  // Nem o que foi dito na mesma frase, sem "sem".
+  'Fiquei sem entender se a massa leva ovo', 'Perguntei se vai pimenta e fiquei sem resposta', 'Fiquei sem entender por que veio camarão, pedi pra tirar',
+  'Sem considerar que não posso com camarão',
+  ...['cebola', 'pimentão', 'coentro', 'azeitona', 'salsinha', 'cheiro verde'].map((item) => [`Tem ${item} na lasanha?`, 'Ainda sem resposta?']),
+  // Palavras que ficam fora da lista de propósito: numa frase de verdade, a comida vem junto.
+  'Pode ser sem grana padano?', 'Ela fica sem conseguir comer bolo', 'Sem contar que passo mal com queijo', 'Veio queijo sem avisar',
+  'Dá pra tirar o queijo sem custo?', 'Tirar o queijo fica sem taxa?', 'Quero sem sinal de queijo, por favor', 'Ainda sem confirmação se vai queijo',
 ], true), [], 'apagaram um ingrediente')
+
+// O que a cliente disse antes continua valendo quando ela cobra, mesmo fora das três últimas falas e mesmo já respondido.
+const camarao = 'Sem camarão: confira os ingredientes'
+const ANTES = [
+  ['Sou alérgica a camarão', { texto: camarao, tom: 'perigo', sobe: true }],
+  ['Sou celíaca', { texto: 'Sem glúten: confira os ingredientes', tom: 'perigo', sobe: true }],
+  ['Não posso com camarão', { texto: camarao, tom: 'aviso', sobe: false }],
+  ['Minha filha não pode ovo', { texto: 'Sem ovo: confira os ingredientes', tom: 'aviso', sobe: false }],
+  ['Tira o camarão por favor', { tom: 'aviso', sobe: false }],
+  ['Pode ser sem xuxu?', { tom: 'aviso', sobe: false }],
+  ['A lasanha leva cogumelo?', { tom: 'aviso', sobe: false }],
+]
+for (const [fala, esperado] of ANTES) {
+  for (const cobranca of DA_ISSUE) {
+    for (const meio of [[], ['Queria uma lasanha', 'É pra hoje'], ['> Vou ver e já respondo'], ['> Vou ver', 'Queria uma lasanha', '> Certo', 'É pra hoje']]) {
+      const falas = [fala, ...meio, cobranca]
+      const visto = aviso(falas)
+      assert.ok(visto, `a cobrança apagou a restrição: ${falas.join(' / ')}`)
+      assert.deepEqual({ ...visto, ...(esperado.texto ? {} : { texto: undefined }) }, { texto: undefined, ...esperado }, falas.join(' / '))
+    }
+  }
+}
+// O pedido passado não conta: a conversa foi reaberta depois dele (#1600).
+assert.deepEqual(DA_ISSUE.filter((cobranca) => aviso(['Sou alérgica a camarão', '> Anotado', '---', cobranca])), [], 'a conversa anterior acendeu')
 
 console.log('prova-4161-frase-com-sem: ok')

@@ -34,24 +34,28 @@ const PADRAO_COMPOSICAO = /\b(leva|contem|contém|possui|é feito|e feito|vai co
 // não fecha em lista (mesmo motivo do parágrafo acima), mas conectivo e
 // substantivo abstrato do "sem" descompromissado fecham: essa lista é curta e
 // aberta a novo item, não uma tentativa de cobrir todo ingrediente do mundo.
-// #4161: não entram as que esconderiam restrição de verdade: grana ("sem grana padano"), conseguir ("fica sem conseguir comer camarão"),
-// contar ("sem contar que não posso com camarão"), avisar ("veio camarão sem avisar"), nem o que se come ou bebe, como sal, água e álcool.
 const PALAVRAS_SEM_SEM_RESTRICAO = new Set([
-  'pressa', 'problema', 'problemas', 'duvida', 'duvidas', 'falta', 'crise', 'chance',
+  'pressa', 'problema', 'problemas', 'duvida', 'falta', 'crise', 'chance',
   'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer',
-  'resposta', 'respostas', 'retorno', 'novidade', 'novidades', 'noticia', 'noticias', 'previsao', 'confirmacao', 'registro', 'registros',
-  'entender', 'considerar', 'dinheiro', 'tempo', 'carro', 'celular', 'bateria', 'internet', 'sinal', 'wifi', 'wi', // "wi" é o que sobra de "wi-fi"
-  'frete', 'taxa', 'custo', 'desconto', 'prejuizo', 'prejuizos', 'atraso', 'demora', 'stress', 'estresse', 'drama',
+])
+// #4161: "Ainda sem resposta?" não fala de comida, e acendia o aviso. Estas só deixam de acender em quem ainda não citou ingrediente nem restrição
+// na conversa aberta (ver falouDeIngrediente): a cobrança de quem disse "não posso com camarão" quatro falas antes segue com o aviso.
+// Não entram as que costumam vir com a comida: grana ("sem grana padano"), conseguir ("sem conseguir comer camarão"), contar, avisar ("veio camarão
+// sem avisar"), custo e taxa ("tirar a cebola sem custo?"), sinal ("sem sinal de camarão"), confirmação, nem sal, água e álcool.
+const PALAVRAS_DO_DIA_A_DIA = new Set([
+  'resposta', 'respostas', 'retorno', 'novidade', 'novidades', 'noticia', 'noticias', 'previsao', 'registro', 'registros', 'duvidas',
+  'entender', 'considerar', 'dinheiro', 'tempo', 'carro', 'celular', 'bateria', 'internet', 'wifi', 'wi', // "wi" é o que sobra de "wi-fi"
+  'frete', 'desconto', 'prejuizo', 'prejuizos', 'atraso', 'demora', 'stress', 'estresse', 'talher', 'talheres', 'sacola', 'sacolas',
 ])
 // Todos os "sem X" da fala: ela junta as últimas mensagens, e "Ainda sem resposta?" não pode esconder o "Pode ser sem cebola?" que veio depois.
-const PADRAO_SEM_ALGO = /\bsem\s+(\w+)/g
+const palavrasDoSem = (texto) => [...texto.matchAll(/\bsem\s+(\w+)/g)].map(([, palavra]) => palavra)
 // #1613: "meu neto não pode comer ovo", "ela não come carne": restrição dita
 // pelo verbo, sem alergia nem "sem X". Texto já vem normalizado (sem acento).
 const PADRAO_NAO_PODE_COMER = /\bnao\s+(pode|posso|podem|podemos|consigo|consegue)\s+(comer|beber|tomar|ingerir|consumir)\b|\bnao\s+(come|como|comem|consome|consumo|tolera|tolero)\b/
 const pareceComposicao = (texto) => {
   if (PADRAO_COMPOSICAO.test(texto)) return true
   if (PADRAO_NAO_PODE_COMER.test(texto)) return true
-  return [...texto.matchAll(PADRAO_SEM_ALGO)].some(([, palavra]) => !PALAVRAS_SEM_SEM_RESTRICAO.has(palavra))
+  return palavrasDoSem(texto).some((palavra) => !PALAVRAS_SEM_SEM_RESTRICAO.has(palavra) && !PALAVRAS_DO_DIA_A_DIA.has(palavra))
 }
 
 // RN-38: reclamação de pedido entregue nunca é restrição alimentar, mesmo
@@ -141,6 +145,10 @@ const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+
   + '|' + PODE + VERBO + LISTA_DEPOIS + '|' + PODE + LISTA + '|' + COME + LISTA + '|' + PAREI + LISTA
   + '|\\b(celiac)\\w*', 'g')
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
+// #4161: o que a cliente cita quando fala de ingrediente. Alho, bacon, queijo e tomate ficam fora: são nome de prato da casa.
+const INGREDIENTE_CITADO = new RegExp(`\\b(?:${ITENS}|cebolas?|pimentas?|pimentao|coentro|azeitonas?|salsinha|cheiro\\s+verde)\\b`)
+const falouDeIngrediente = (texto) => pareceComposicao(texto) || INGREDIENTE_CITADO.test(texto)
+  || PISTAS.some(([intencao, pistas]) => intencao === INTENCOES.RESTRICAO && pistas.some((p) => texto.includes(normalizar(p))))
 const NOME_SOLTO = new RegExp(NOME, 'g')
 // Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem
 // subir); falso positivo seria regressão. Por isso o vermelho exige a declaração de alergia da cliente (alergia,
@@ -395,7 +403,8 @@ export function pedidoParaDona(conversa) {
 // por ter passado do corte: o seletor de janela precisa dar a mesma
 // resposta. Sem medida nenhuma a casa não promete vaga.
 
-export function classificarIntencao(conversa) {
+// `abertas` são as falas da conversa aberta, quando `conversa` traz só um pedaço dela (as ainda sem resposta).
+export function classificarIntencao(conversa, abertas = conversa.mensagens) {
   const ultima = ultimaDoCliente(conversa)
   if (!ultima) return { intencao: INTENCOES.OUTRO, trecho: null, reclamacaoDeProduto: false }
   const texto = falaRecenteDoCliente(conversa)
@@ -412,7 +421,12 @@ export function classificarIntencao(conversa) {
   // furam esta checagem primeiro.
   // #3436 (revisões 5 a 8 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
   // também é restrição; verbo nenhum decide sozinho.
-  if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
+  // #4161: a frase do dia a dia ("ainda sem resposta?") só conta em quem já falou de ingrediente.
+  const cobraPorIngrediente = () => palavrasDoSem(texto).some((palavra) => PALAVRAS_DO_DIA_A_DIA.has(palavra))
+    && falouDeIngrediente(textoDoCliente({ mensagens: abertas }))
+  if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto) || cobraPorIngrediente()) {
+    return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
+  }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
   // #1613: restrição (por pista) antes do pedido especial: "sou celíaca, posso
   // retirar aí?" tem dois assuntos, e o que fere a cliente é o alimento.
@@ -435,8 +449,8 @@ export function classificarIntencao(conversa) {
 const PISTAS_DE_PAGAMENTO_FEITO = ['paguei', 'comprovante', 'mandei o pix', 'fiz o pix', 'transferi']
 const INTENCOES_SOBRE_O_PEDIDO = [INTENCOES.ACOMPANHAR.chave, INTENCOES.PERGUNTA_ENTREGA.chave]
 
-export function sinalDoCliente(conversa) {
-  const leitura = classificarIntencao(conversa)
+export function sinalDoCliente(conversa, abertas = conversa.mensagens) {
+  const leitura = classificarIntencao(conversa, abertas)
   const { intencao, reclamacaoDeProduto } = leitura
   const texto = falaRecenteDoCliente(conversa)
   // `classificarIntencao` já olhou: só vem preenchido quando nem reclamação
