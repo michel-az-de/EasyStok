@@ -82,11 +82,14 @@ await confere('seletor acha por texto e ignora acento', () => {
   assert.equal(itens[0].id, 'r2')
 })
 
-await confere('termo da barra: só "/" no começo do campo, sem espaço', () => {
+await confere('termo da barra: "/" no começo do campo e um token só', () => {
   assert.equal(respostas.termoDaBarra('/'), '')
   assert.equal(respostas.termoDaBarra('/ent'), 'ent')
   assert.equal(respostas.termoDaBarra('oi /ent'), null)
   assert.equal(respostas.termoDaBarra('/ent rega'), null)
+  // #4165: o espaço e a linha nova do fim são da digitação, não do termo. Com eles virando mensagem, o "/pix " saía para o cliente.
+  assert.deepEqual(['/ent ', '/ent  ', '/ent\n', '/ '].map(respostas.termoDaBarra), ['ent', 'ent', 'ent', ''])
+  assert.deepEqual(['/ent rega ', '/ent\nrega', ' /ent', '/ ent'].map(respostas.termoDaBarra), [null, null, null, null])
   assert.equal(respostas.termoDaBarra(''), null)
 })
 

@@ -226,8 +226,8 @@ export function agruparRespostasDoSeletor(itens) {
   return { agrupado: grupos.some((g) => g.chave !== null), grupos }
 }
 
-// "/" no começo do campo e um token sem espaço: o resto é o termo da busca.
-export const termoDaBarra = (rascunho) => /^\/(\S*)$/.exec(rascunho ?? '')?.[1] ?? null
+// "/" no começo do campo e um token só: o resto é o termo da busca. Espaço ou linha nova no fim não fazem dele mensagem (#4165).
+export const termoDaBarra = (rascunho) => /^\/(\S*)\s*$/.exec(rascunho ?? '')?.[1] ?? null
 
 // Setas do seletor: dão a volta nas pontas, lista vazia fica em zero.
 export const moverDestaque = (indice, delta, total) => (total > 0 ? (indice + delta + total) % total : 0)

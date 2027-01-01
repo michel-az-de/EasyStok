@@ -134,6 +134,12 @@ await conferir('(1) Ficha > Novo pedido: formulário e menu respondem, e a Ficha
   await busca.click({ timeout: 2500 })
   await a.page.keyboard.type('lasanha')
   assert.equal(await busca.inputValue(), 'lasanha', 'digitação não chegou no formulário')
+  // #4166: a Ficha escondida atrás da página não é uma janela por cima: o clique no formulário fecha a explicação aberta no topo.
+  await a.page.getByRole('button', { name: 'Como ler o estágio e o gasto' }).click({ timeout: 2500 })
+  const explicacao = a.page.getByText('Estágio é quantas vezes a pessoa comprou.')
+  await explicacao.waitFor()
+  await busca.click({ timeout: 2500 })
+  await explicacao.waitFor({ state: 'detached', timeout: 2500 })
   await form.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first().click({ timeout: 2500 })
   const link = a.menuLink()
   const destino = await link.getAttribute('href')

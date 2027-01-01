@@ -100,7 +100,7 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
   )
 
   return (
-    <Popover rotulo="Mensagens" papel="group" aoFechar={fechar} semAutoFoco portal saindo={saindo}>
+    <Popover rotulo="Mensagens" papel="group" aoFechar={fechar} tambemDentro="[data-cuida-da-lista]" semAutoFoco portal saindo={saindo}>
       <div className={css.seletor}>
         {editando !== null && emEdicao ? (
           <FormResposta

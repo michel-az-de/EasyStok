@@ -497,14 +497,14 @@ try {
           await f.getByText('Sair sem salvar?').waitFor(T)
         })
       }
-      // #4163: o seletor de emoji abre com o "Sair sem salvar?" na tela; escolher pelo teclado não leva o formulário junto.
+      // #4163: escolher o emoji pelo teclado não leva o formulário junto. #4166: abrir o emoji não é sair, e a pergunta não nasce atrás dele.
       await cenario(`r3-pela-barra-emoji-pelo-teclado-nao-apaga-formulario-sujo-${tela}`, async () => {
         const p = await abrir(tela)
         const f = await sujar(p, abrirPelaBarra)
         await p.getByRole('button', { name: 'Emoji', exact: true }).click()
-        await f.getByText('Sair sem salvar?').waitFor(T)
         const busca = p.getByRole('searchbox', { name: 'Buscar emoji' })
         await busca.fill('massa')
+        assert.equal(await f.getByText('Sair sem salvar?').count(), 0, 'a pergunta nasceu atrás do emoji')
         await busca.press('Enter')
         assert.match(await p.getByLabel('Mensagem para o cliente', { exact: true }).inputValue(), /\p{Extended_Pictographic}/u, 'o emoji não entrou no campo')
         assert.equal(await painel(p).count(), 1, 'o emoji fechou o painel com formulário sujo')

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useRef } from 'react'
+import { useCallback, useEffect, useId, useState, useRef } from 'react'
 import { Botao } from './Botao'
 import { CampoArea, CampoTexto } from './Campo'
 import { SelosDeVariaveis } from './SelosDeVariaveis'
@@ -50,7 +50,8 @@ export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias
   }
   useEffect(() => { if (sair) aoCancelar() }, [sair, aoCancelar])
   const campoEmEdicao = useRef(null)
-  const continuar = () => { setDescartando(false); campoEmEdicao.current?.focus() }
+  const voltarAoCampo = useCallback(() => campoEmEdicao.current?.focus(), [])
+  const continuar = () => { setDescartando(false); voltarAoCampo() }
   // Sem painel que ouça o Esc (aba de respostas), o formulário ouve.
   const aoTeclar = (evento) => {
     if (evento.key !== 'Escape' || salvando) return
@@ -59,11 +60,12 @@ export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias
     else aoCancelar()
   }
 
-  // O painel do chat precisa saber se há algo digitado para não fechar por Esc ou clique fora (#3208).
+  // O painel do chat precisa saber se há algo digitado, para não fechar por Esc ou clique fora (#3208), e como voltar ao formulário
+  // (#4166). Sem `voltarAoCampo`, o formulário saiu da tela.
   useEffect(() => {
-    aoMudarAlterado?.(alterado)
+    aoMudarAlterado?.(alterado, voltarAoCampo)
     return () => aoMudarAlterado?.(false)
-  }, [alterado, aoMudarAlterado])
+  }, [alterado, aoMudarAlterado, voltarAoCampo])
 
   function salvar(evento) {
     evento.preventDefault()
@@ -74,7 +76,7 @@ export function FormResposta({ inicial, aoSalvar, aoCancelar, regras, categorias
   }
 
   return (
-    <form className={`${css.form} ${className}`} onSubmit={salvar} onKeyDown={pedidoDescarte === undefined ? aoTeclar : undefined}
+    <form data-por-salvar={alterado || undefined} className={`${css.form} ${className}`} onSubmit={salvar} onKeyDown={pedidoDescarte === undefined ? aoTeclar : undefined}
       onFocus={(e) => { if (e.target.matches('input, textarea')) campoEmEdicao.current = e.target }}>
       <div className={css.campos}>
       <div className={css.duas}>
