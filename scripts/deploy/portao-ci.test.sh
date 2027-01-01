@@ -58,11 +58,15 @@ case "$*" in
   *) sed "s#/tmp/easystok-deploy.lock#$W/trava#" | HOME="$W/casa" sh -c "$*" ;;
 esac
 DUBLE
+  # scp: FAKE_SCP_MASTER=<sha> = o master anda durante o envio; FAKE_SCP_ASSETS = depois dele, o servidor recusa a
+  # copia dos assets.
   cat > "$W/bin/scp" <<'DUBLE'
 #!/usr/bin/env bash
 echo scp >> "$W/chamadas"
 [ -z "${FAKE_SCP_FALHA:-}" ] || exit 1
 [ -z "${FAKE_SCP_SINAL:-}" ] || kill -"$FAKE_SCP_SINAL" "$PPID"
+[ -z "${FAKE_SCP_MASTER:-}" ] || git --git-dir="$W/origin.git" update-ref refs/heads/master "$FAKE_SCP_MASTER"
+[ -z "${FAKE_SCP_ASSETS:-}" ] || { rm -r "$DESTINO/assets"; : > "$DESTINO/assets"; }
 while [[ "$1" == -* ]]; do shift; done
 cp -r "${@:1:$#-1}" "${!##*:}"
 DUBLE
@@ -83,12 +87,10 @@ use Fcntl ':flock';
 open(my $trava, '>&=', $ARGV[-1]) or die "flock: $!";
 exit(flock($trava, LOCK_EX | ($ARGV[0] eq '-n' ? LOCK_NB : 0)) ? 0 : 1);
 DUBLE
-  # npm: FAKE_MONTAGEM=<sha>: o master anda durante a montagem do console.
   cat > "$W/bin/npm" <<'DUBLE'
 #!/usr/bin/env bash
 echo npm >> "$W/chamadas"
 [ "$1" = run ] || exit 0
-[ -z "${FAKE_MONTAGEM:-}" ] || git --git-dir="$W/origin.git" update-ref refs/heads/master "$FAKE_MONTAGEM"
 mkdir -p dist/assets
 echo "<meta name=\"easystok-console-sha\" content=\"$CONSOLE_SHA\">" > dist/index.html
 echo 'google/config api/atendimento/conversas' > dist/assets/index-x.js
@@ -275,8 +277,11 @@ emergencia_console() {
   confere "console: duas publicacoes juntas: a segunda diz por que" "outro deploy em andamento" "$(cat "$W/outra")"
   exec 8> "$W/trava"; PATH="$W/bin:$PATH" flock 8; r="$(roda X= --)"; exec 8>&-
   confere "console: durante um deploy da API: exit 3" "^rc=3$" "$r"; intacta "durante um deploy da API"
-  r="$(roda "FAKE_MONTAGEM=$C" --)"; confere "console: master andou na montagem: exit 7" "^rc=7$" "$r"; intacta "master andou na montagem"
+  r="$(roda "FAKE_SCP_MASTER=$C" --)"; confere "console: master andou antes da troca: exit 7" "^rc=7$" "$r"; intacta "master andou antes da troca"
   ponta K
+  r="$(roda "FAKE_SCP_MASTER=$C" "URGENTE_CONFIRMA=${K:0:8}" -- --urgente --motivo teste)"; publica "--urgente com o master andando"
+  ponta K
+  r="$(roda FAKE_SCP_ASSETS=1 --)"; confere "console: assets que nao copiam: exit 1" "^rc=1$" "$r"; velho "assets que nao copiam"
   r="$(roda FAKE_SCP_FALHA=1 --)"; confere "console: copia que falha: exit 1" "^rc=1$" "$r"
   confere "console: copia que falha: fica no historico" "Z	console	${K:0:8}	rc=1	" "$r"
   for s in HUP:129 INT:130 TERM:143; do

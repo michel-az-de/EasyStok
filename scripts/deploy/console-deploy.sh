@@ -30,7 +30,7 @@
 #
 # Saidas: 0 publicado e conferido | 1 falha | 2 uso ou SHA esperado invalido | 3 outro deploy em
 # andamento, do Console ou da API | 7 SHA divergente, copia antiga do script ou master que andou
-# na espera ou na montagem | 8 --urgente sem confirmacao | 9 SHA servido diferente do publicado
+# antes da troca | 8 --urgente sem confirmacao | 9 SHA servido diferente do publicado
 # | 10 recusado pelo portao de CI.
 #
 # Variaveis: VPS_HOST (hostinger), DESTINO (/opt/stacks/shared/docs/easystok-console),
@@ -102,10 +102,6 @@ if [ "$SO_MONTAR" = 1 ]; then
   exit 0
 fi
 
-# A montagem demora: se o master andou nela, publicar poria a versao antiga por cima da nova.
-busca_master
-master_andou "$SHA"
-
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 NOVO="$DESTINO/.novo-$TS-$$"   # so desta publicacao (#4208) e no mesmo disco, para a troca ser um mv
 MODO=console; [ "$URGENTE" = 0 ] || MODO=console-urgente
@@ -120,12 +116,14 @@ trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM   # sem isto a in
 trap registra EXIT
 VPS_HOST="$VPS_HOST" bash "$REPO/scripts/deploy/console-cache.sh"
 scp -rq "$DIST" "$VPS_HOST:$NOVO"
-# Uma troca por vez, na trava do vps-deploy.sh (#4208); montagem e envio, que demoram, ficam fora dela.
+# Montar e enviar demora: se o master andou nesse tempo, a troca poria a versao antiga por cima da nova.
+if [ "$URGENTE" = 0 ]; then busca_master; master_andou "$SHA"; fi
+# Uma troca por vez, na trava do vps-deploy.sh (#4208). Montagem e envio ficam fora dela.
 ssh -o BatchMode=yes "$VPS_HOST" bash -s -- "$DESTINO" "$NOVO" "$TS" <<'REMOTE'
 set -euo pipefail
 destino="$1"; novo="$2"; ts="$3"
 exec 9>/tmp/easystok-deploy.lock
-flock -n 9 || { echo "ERRO: outro deploy em andamento (trava /tmp/easystok-deploy.lock); o Console no ar nao mudou. Rode de novo quando ele terminar." >&2; exit 3; }
+flock -n 9 || { echo "ERRO: outro deploy em andamento (trava /tmp/easystok-deploy.lock); esta publicacao nao trocou a pagina. Rode de novo quando ele terminar." >&2; exit 3; }
 cp "$destino/index.html" "$destino/index.html.antes-$ts"
 if [ -f "$destino/versao.json" ]; then cp "$destino/versao.json" "$destino/versao.json.antes-$ts"; fi
 # assets/ sobe antes do index.html e nunca é apagado: a aba aberta na versão anterior
