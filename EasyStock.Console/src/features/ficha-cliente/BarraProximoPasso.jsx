@@ -22,6 +22,7 @@ import { entregadorResolvido } from '../../dominio/viagem'
 import { numeroParaEntregador, opcoesDoDespacho } from '../../dominio/despacho'
 import { useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcaoDisponivel } from '../../aplicacao/useAcaoDisponivel'
+import { contarPagamento, usePagamentosQueEntraram } from '../../aplicacao/usePagamentosQueEntraram'
 import { BaixaAMao } from './BlocoCobranca'
 import { EscolhaDeMeio } from './EscolhaDeMeio'
 import { acaoDoPix } from './acaoDoPix'
@@ -80,7 +81,12 @@ export function BarraProximoPasso({
     setCancelarVisto(pedidoDeCancelar)
     if (pedidoDeCancelar) { setMotivoCancelar(''); setErroCancelar(null); setConfirmando('cancelar') }
   }
-  const [abrindoBaixa, setAbrindoBaixa] = useState(false)
+  // #4173: o formulário vale enquanto nenhum outro pagamento entra no pedido. Entrou um, ele sai: confirmado, registraria o mesmo dinheiro de novo.
+  const entraram = usePagamentosQueEntraram(pedido.pedidoId)
+  const [aberturaDaBaixa, setAberturaDaBaixa] = useState(null) // quantos já tinham entrado quando o formulário abriu
+  const abrindoBaixa = aberturaDaBaixa === entraram
+  const fechadaPorOutro = aberturaDaBaixa !== null && !abrindoBaixa
+  const setAbrindoBaixa = (abrir) => setAberturaDaBaixa(abrir ? entraram : null)
   const [pedindoMeio, setPedindoMeio] = useState(false)
   // #1875: o meio tocado na pergunta só fica marcado; criar o pedido e cobrar é o botão de confirmação.
   const [meioNaBarra, setMeioNaBarra] = useState(null)
@@ -161,6 +167,7 @@ export function BarraProximoPasso({
   const executar = (fazer, espera = null) => {
     if (emVoo) return
     setErroAcao(null)
+    if (fechadaPorOutro) setAberturaDaBaixa(null)
     const marcoNaHora = marco
     return executarUmaVez(fazer, {
       aoOcupar: () => { setMarcoEmVoo(marcoNaHora); setEsperaEmVoo(espera) },
@@ -495,7 +502,7 @@ export function BarraProximoPasso({
     setMarcoEmVoo(marco)
     try {
       const resultado = await aoConfirmarPagamento(...pagamento)
-      if (!resultado?.erro) setAbrindoBaixa(false)
+      if (!resultado?.erro) { setAbrindoBaixa(false); contarPagamento(pedido.pedidoId) }
       return resultado
     } finally { setMarcoEmVoo(null) }
   }
@@ -549,6 +556,13 @@ export function BarraProximoPasso({
         <Icone nome={emVoo ? 'relogio' : 'check'} tamanho={16} />
         {emVoo ? textoDaEspera : 'Etapa atualizada.'}
       </output>}
+
+      {fechadaPorOutro && saldoApi(pedido) > 0 && (
+        <output className={css.retornoEtapa}>
+          <Icone nome="alerta" tamanho={16} />
+          O formulário fechou porque entrou um pagamento neste pedido. Confira o saldo antes de registrar outro.
+        </output>
+      )}
 
       {confirmando === null && !abrindoBaixa && (
         <div className={css.linhaAcao} aria-busy={emVoo}>

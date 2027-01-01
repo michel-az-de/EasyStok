@@ -11,6 +11,7 @@ import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos
 import { useAcaoDisponivel } from '../../aplicacao/useAcaoDisponivel'
 import { useEmissao } from '../../aplicacao/useEmissao'
 import { useMetodosPagamento } from '../../aplicacao/useMetodosPagamento'
+import { contarPagamento } from '../../aplicacao/usePagamentosQueEntraram'
 import {
   AVISO_BAIXA_COM_LINK, MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, aguardaSinalManual, baixaEsperaAprovacao, baixaCancelaCobrancaOnline, metodoDaCobranca,
   nomeDoMeio, podeAlterarMeio, situacaoDaCobranca, trocasDeFormaNoEasyStok, valorSugeridoParaBaixa, metodoDaBaixaValido,
@@ -500,7 +501,7 @@ function Cobranca({
               const resultado = await confirmarPagamento(conversaId, ...pagamento)
               aoDizer(resultado?.erro ? { recusa: true, texto: resultado.erro, falta: (resultado.comoEstava ?? pedido).aReceberApi }
                 : resultado?.aviso ? { texto: resultado.aviso, falta: resultado.falta } : null)
-              if (!resultado?.erro) setRecebendo(false)
+              if (!resultado?.erro) { setRecebendo(false); contarPagamento(pedido.pedidoId) }
               return resultado
             }} />
         )}

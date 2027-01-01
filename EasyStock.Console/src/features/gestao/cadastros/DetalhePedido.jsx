@@ -4,6 +4,7 @@ import { impressaoDoPedido } from '../../../aplicacao/impressos'
 import { obterPedido, pagamentoDoDetalheEntrou, registrarPagamentoDoDetalhe } from '../../../aplicacao/pedidosCadastro'
 import { saldoMudou } from '../../../aplicacao/pagamentoDoPedido'
 import { useMetodosPagamento } from '../../../aplicacao/useMetodosPagamento'
+import { contarPagamento } from '../../../aplicacao/usePagamentosQueEntraram'
 import { useAviso } from '../../../componentes/Aviso'
 import { Botao } from '../../../componentes/Botao'
 import { CampoSelecao } from '../../../componentes/Campo'
@@ -93,7 +94,7 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
     atualizar(lido)
     aoMudar?.()
     if (entrou(lido)) {
-      tentativa.darPorRegistrado()
+      tentativa.darPorRegistrado(); contarPagamento(pedido.id)
       anotar(null); receber(false); confirmarNaTela({ texto: 'Pagamento registrado.', tom: 'sucesso' })
       return
     }
@@ -126,7 +127,7 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
       </dl>
 
       {saldo.botao && <section className={css.receber} aria-label="Receber pagamento">
-        {recebendo ? <ReceberNoDetalhe pedido={pedido} enviando={enviando} enviar={enviar} sugerido={saldo.botao.valor ?? saldo.falta} temConversa={Boolean(abrirConversa)} aoVoltar={() => { voltou.current = true; if (!emDuvida) anotar(null); receber(false) }} aoRegistrar={async () => { receber(false); confirmarNaTela({ texto: 'Pagamento registrado.', tom: 'sucesso' }); await reler() }} aoEnviar={() => anotar(null)} aoConferir={conferir} aoLerAntes={lerAntesDeRegistrar}
+        {recebendo ? <ReceberNoDetalhe pedido={pedido} enviando={enviando} enviar={enviar} sugerido={saldo.botao.valor ?? saldo.falta} temConversa={Boolean(abrirConversa)} aoVoltar={() => { voltou.current = true; if (!emDuvida) anotar(null); receber(false) }} aoRegistrar={async () => { contarPagamento(pedido.id); receber(false); confirmarNaTela({ texto: 'Pagamento registrado.', tom: 'sucesso' }); await reler() }} aoEnviar={() => anotar(null)} aoConferir={conferir} aoLerAntes={lerAntesDeRegistrar}
           quadro={quadroDaConferencia} travado={emDuvida} lendo={Boolean(conferencia?.lendo)} />
           : <Botao ref={botaoReceber} variante={saldo.botao.ligado ? 'primario' : 'secundario'} icone="circle-check" disabled={!saldo.botao.ligado || emDuvida} motivo={motivo ?? (emDuvida ? CONFIRA_ANTES : undefined)} onClick={() => { anotar(null); receber(true) }}>Registrar pagamento</Botao>}
       </section>}
