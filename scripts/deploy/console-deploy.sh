@@ -28,9 +28,10 @@
 #                                                 # emergencia: pula o portao de CI; pede
 #                                                 # para digitar o sha (ou URGENTE_CONFIRMA=<sha8>)
 #
-# Saidas: 0 publicado e conferido | 1 falha | 2 uso ou SHA esperado invalido | 7 SHA divergente,
-# copia antiga do script ou master que andou na espera | 8 --urgente sem confirmacao
-# | 9 SHA servido diferente do publicado | 10 recusado pelo portao de CI.
+# Saidas: 0 publicado e conferido | 1 falha | 2 uso ou SHA esperado invalido | 3 outro deploy em
+# andamento, do Console ou da API | 7 SHA divergente, copia antiga do script ou master que andou
+# antes da troca | 8 --urgente sem confirmacao | 9 SHA servido diferente do publicado
+# | 10 recusado pelo portao de CI.
 #
 # Variaveis: VPS_HOST (hostinger), DESTINO (/opt/stacks/shared/docs/easystok-console),
 # URL_CONSOLE (https://app.easystok.online), URL_VERSAO_API (https://api.easystok.online/health/version),
@@ -102,32 +103,34 @@ if [ "$SO_MONTAR" = 1 ]; then
 fi
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
+NOVO="$DESTINO/.novo-$TS-$$"   # so desta publicacao (#4208) e no mesmo disco, para a troca ser um mv
 MODO=console; [ "$URGENTE" = 0 ] || MODO=console-urgente
 registra() { # as seis colunas do vps-deploy.sh; o texto vai pelo stdin do ssh, sem passar pelo shell de la
   local rc=$?
   printf '%s\t%s\t%s\trc=%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MODO" "${SHA:0:8}" "$rc" "$(quem_publica)" "$MOTIVO" \
-    | ssh -o BatchMode=yes "$VPS_HOST" 'cat >> "$HOME/build/deploy-history.log"' \
+    | ssh -o BatchMode=yes "$VPS_HOST" "rm -rf '$NOVO'; cat >> \"\$HOME/build/deploy-history.log\"" \
     || echo "AVISO: esta publicacao (rc=$rc) nao ficou no historico de deploy." >&2
   rm -rf "$TMP"
 }
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM   # sem isto a interrupcao iria ao historico como rc=0
 trap registra EXIT
 VPS_HOST="$VPS_HOST" bash "$REPO/scripts/deploy/console-cache.sh"
-ssh -o BatchMode=yes "$VPS_HOST" "set -e; cp $DESTINO/index.html $DESTINO/index.html.antes-$TS; if [ -f $DESTINO/versao.json ]; then cp $DESTINO/versao.json $DESTINO/versao.json.antes-$TS; fi"
-# O manifesto muda por último: uma aba só anuncia uma versão já publicada.
+scp -rq "$DIST" "$VPS_HOST:$NOVO"
+# Montar e enviar demora: se o master andou nesse tempo, a troca poria a versao antiga por cima da nova.
+if [ "$URGENTE" = 0 ]; then busca_master; master_andou "$SHA"; fi
+# Uma troca por vez, na trava do vps-deploy.sh (#4208). Montagem e envio ficam fora dela.
+ssh -o BatchMode=yes "$VPS_HOST" bash -s -- "$DESTINO" "$NOVO" "$TS" <<'REMOTE'
+set -euo pipefail
+destino="$1"; novo="$2"; ts="$3"
+exec 9>/tmp/easystok-deploy.lock
+flock -n 9 || { echo "ERRO: outro deploy em andamento (trava /tmp/easystok-deploy.lock); esta publicacao nao trocou a pagina. Rode de novo quando ele terminar." >&2; exit 3; }
+cp "$destino/index.html" "$destino/index.html.antes-$ts"
+if [ -f "$destino/versao.json" ]; then cp "$destino/versao.json" "$destino/versao.json.antes-$ts"; fi
 # assets/ sobe antes do index.html e nunca é apagado: a aba aberta na versão anterior
 # ainda acha os pedaços que carrega sob demanda (#2254).
-ARQUIVOS=()
-for arquivo in "$DIST"/*; do
-  case "$arquivo" in */index.html|*/versao.json) ;; *) ARQUIVOS+=("$arquivo");; esac
-done
-scp -rq "${ARQUIVOS[@]}" "$VPS_HOST:$DESTINO/"
-scp -q "$DIST/index.html" "$VPS_HOST:$DESTINO/index.html.novo-$SHA"
-scp -q "$DIST/versao.json" "$VPS_HOST:$DESTINO/versao.json.novo-$SHA"
-ssh -o BatchMode=yes "$VPS_HOST" bash -s -- "$DESTINO" "$SHA" "$TS" <<'REMOTE'
-set -euo pipefail
-destino="$1"; sha="$2"; ts="$3"
-if ! { mv "$destino/index.html.novo-$sha" "$destino/index.html" && mv "$destino/versao.json.novo-$sha" "$destino/versao.json"; }; then
+find "$novo" -mindepth 1 -maxdepth 1 ! -name index.html ! -name versao.json -exec cp -r -t "$destino" {} +
+# O manifesto muda por último: uma aba só anuncia uma versão já publicada.
+if ! { mv "$novo/index.html" "$destino/index.html" && mv "$novo/versao.json" "$destino/versao.json"; }; then
   cp "$destino/index.html.antes-$ts" "$destino/index.html"
   if [ -f "$destino/versao.json.antes-$ts" ]; then cp "$destino/versao.json.antes-$ts" "$destino/versao.json"; fi
   echo 'ERRO: troca incompleta; versão anterior restaurada.' >&2
