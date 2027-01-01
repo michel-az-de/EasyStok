@@ -34,19 +34,24 @@ const PADRAO_COMPOSICAO = /\b(leva|contem|contém|possui|é feito|e feito|vai co
 // não fecha em lista (mesmo motivo do parágrafo acima), mas conectivo e
 // substantivo abstrato do "sem" descompromissado fecham: essa lista é curta e
 // aberta a novo item, não uma tentativa de cobrir todo ingrediente do mundo.
+// #4161: não entram as que esconderiam restrição de verdade: grana ("sem grana padano"), conseguir ("fica sem conseguir comer camarão"),
+// contar ("sem contar que não posso com camarão"), avisar ("veio camarão sem avisar"), nem o que se come ou bebe, como sal, água e álcool.
 const PALAVRAS_SEM_SEM_RESTRICAO = new Set([
-  'pressa', 'problema', 'problemas', 'duvida', 'falta', 'crise', 'chance',
+  'pressa', 'problema', 'problemas', 'duvida', 'duvidas', 'falta', 'crise', 'chance',
   'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer',
+  'resposta', 'respostas', 'retorno', 'novidade', 'novidades', 'noticia', 'noticias', 'previsao', 'confirmacao', 'registro', 'registros',
+  'entender', 'considerar', 'dinheiro', 'tempo', 'carro', 'celular', 'bateria', 'internet', 'sinal', 'wifi', 'wi', // "wi" é o que sobra de "wi-fi"
+  'frete', 'taxa', 'custo', 'desconto', 'prejuizo', 'prejuizos', 'atraso', 'demora', 'stress', 'estresse', 'drama',
 ])
-const PADRAO_SEM_ALGO = /\bsem\s+(\w+)/
+// Todos os "sem X" da fala: ela junta as últimas mensagens, e "Ainda sem resposta?" não pode esconder o "Pode ser sem cebola?" que veio depois.
+const PADRAO_SEM_ALGO = /\bsem\s+(\w+)/g
 // #1613: "meu neto não pode comer ovo", "ela não come carne": restrição dita
 // pelo verbo, sem alergia nem "sem X". Texto já vem normalizado (sem acento).
 const PADRAO_NAO_PODE_COMER = /\bnao\s+(pode|posso|podem|podemos|consigo|consegue)\s+(comer|beber|tomar|ingerir|consumir)\b|\bnao\s+(come|como|comem|consome|consumo|tolera|tolero)\b/
 const pareceComposicao = (texto) => {
   if (PADRAO_COMPOSICAO.test(texto)) return true
   if (PADRAO_NAO_PODE_COMER.test(texto)) return true
-  const semAlgo = texto.match(PADRAO_SEM_ALGO)
-  return Boolean(semAlgo) && !PALAVRAS_SEM_SEM_RESTRICAO.has(semAlgo[1])
+  return [...texto.matchAll(PADRAO_SEM_ALGO)].some(([, palavra]) => !PALAVRAS_SEM_SEM_RESTRICAO.has(palavra))
 }
 
 // RN-38: reclamação de pedido entregue nunca é restrição alimentar, mesmo
