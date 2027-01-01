@@ -65,7 +65,7 @@ const LIMITE_MOTIVO_CANCELAR = 500
 // listava os seis passos soltos) e da barra antiga somados.
 export function BarraProximoPasso({
   pedido, conversaId, nomeCliente, agora, emDesfazer, simulacao = null, bloqueado = false, prerequisito = null, foraDaJanela = false, aoAvancar, aoDesfazer,
-  alvoDoPrerequisito = null, aoIrParaMotivo = null, pedidoDeCancelar = 0, pedidoDeAcao = null,
+  alvoDoPrerequisito = null, aoIrParaMotivo = null, pedidoDeCancelar = 0, pedidoDeAcao = null, pagosPelaJanela = 0,
   aoGerarPix, aoPedirMeio, aoReenviarPix, aoConfirmarPagamento, aoAceitarDivergencia, aoCobrarDiferenca,
   aoVoltarEtapa, aoCancelarPedido, aoMarcarEstorno, aoEncerrarAtendimento, aoDesfazerPagamento, aoAprovarPedido,
 }) {
@@ -80,7 +80,11 @@ export function BarraProximoPasso({
     setCancelarVisto(pedidoDeCancelar)
     if (pedidoDeCancelar) { setMotivoCancelar(''); setErroCancelar(null); setConfirmando('cancelar') }
   }
-  const [abrindoBaixa, setAbrindoBaixa] = useState(false)
+  // #4173: o formulário vale enquanto nenhum pagamento entra pela janela. Entrou um, ele sai: confirmado, registraria o mesmo dinheiro de novo.
+  const [baixa, setBaixa] = useState(null)
+  const abrindoBaixa = baixa !== null && baixa.pagos === pagosPelaJanela
+  const fechadaPelaJanela = baixa !== null && !abrindoBaixa && baixa.pedidoId === pedido.pedidoId
+  const setAbrindoBaixa = (abrir) => setBaixa(abrir ? { pagos: pagosPelaJanela, pedidoId: pedido.pedidoId } : null)
   const [pedindoMeio, setPedindoMeio] = useState(false)
   // #1875: o meio tocado na pergunta só fica marcado; criar o pedido e cobrar é o botão de confirmação.
   const [meioNaBarra, setMeioNaBarra] = useState(null)
@@ -549,6 +553,13 @@ export function BarraProximoPasso({
         <Icone nome={emVoo ? 'relogio' : 'check'} tamanho={16} />
         {emVoo ? textoDaEspera : 'Etapa atualizada.'}
       </output>}
+
+      {fechadaPelaJanela && confirmando === null && saldoApi(pedido) > 0 && (
+        <output className={css.retornoEtapa}>
+          <Icone nome="alerta" tamanho={16} />
+          Entrou um pagamento neste pedido. Confira o saldo antes de registrar outro.
+        </output>
+      )}
 
       {confirmando === null && !abrindoBaixa && (
         <div className={css.linhaAcao} aria-busy={emVoo}>

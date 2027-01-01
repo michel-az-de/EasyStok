@@ -337,7 +337,7 @@ export function BlocoCobranca(props) {
 
 function Cobranca({
   pedido, agora, editavel, nomeCliente, conversaId, aoGerar, aoReenviar, aoMarcarComprovante,
-  aoAceitarDivergencia, aoAbrirCardapio, aoCancelarPedido, aoEncerrarAtendimento, aoAlterarMeio, aoDizer,
+  aoAceitarDivergencia, aoAbrirCardapio, aoCancelarPedido, aoEncerrarAtendimento, aoAlterarMeio, aoDizer, aoRegistrar,
 }) {
   const { cardapio } = useCatalogo()
   const { fidelidade, fonteApi } = useAtendimento()
@@ -500,7 +500,7 @@ function Cobranca({
               const resultado = await confirmarPagamento(conversaId, ...pagamento)
               aoDizer(resultado?.erro ? { recusa: true, texto: resultado.erro, falta: (resultado.comoEstava ?? pedido).aReceberApi }
                 : resultado?.aviso ? { texto: resultado.aviso, falta: resultado.falta } : null)
-              if (!resultado?.erro) setRecebendo(false)
+              if (!resultado?.erro) { setRecebendo(false); aoRegistrar?.() }
               return resultado
             }} />
         )}
