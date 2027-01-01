@@ -21,11 +21,14 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
   // A busca aberta pelo botão vale só para a conversa em que abriu; o destaque, só
   // para o termo em que foi escolhido (termo novo volta ao primeiro da lista).
   const [aberturaPeloBotao, setAberturaPeloBotao] = useState(null)
-  // Formulário do painel com algo digitado (#3208): `travar(true)` faz `fechar` recusar (devolve false) e pedir o
+  // Formulário do painel com algo digitado (#3208): `travar(voltar)` faz `fechar` recusar (devolve false) e pedir o
   // "Descartar?" ao formulário (`pedidoDescarte`). Ref, não estado: o valor vale já no gesto seguinte (o Esc chega antes de o
   // Popover reassinar o `fechar` novo). Trocar de conversa remonta o Composer (key), então o rascunho do form não sobrevive a isso.
-  const travada = useRef(false)
-  const travar = useCallback((v) => { travada.current = v }, [])
+  // #4166: `voltar` leva o foco ao campo em edição. O estado segura o painel: com o formulário por salvar ele fica na tela,
+  // mesmo que o campo da mensagem deixe de ser uma busca.
+  const travada = useRef(null)
+  const [porSalvar, setPorSalvar] = useState(false)
+  const travar = useCallback((voltar) => { travada.current = voltar || null; setPorSalvar(Boolean(voltar)) }, [])
   const [pedidoDescarte, setPedidoDescarte] = useState(0)
   const busca = aberturaPeloBotao?.conversaId === conversa?.id ? aberturaPeloBotao.texto : null
   const setBusca = (texto) => setAberturaPeloBotao(texto === null ? null : { conversaId: conversa?.id, texto })
@@ -34,7 +37,7 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
   // "Mensagens": a "/" nunca sai como mensagem.
   const [recolhida, setRecolhida] = useState(false)
   const mostrar = () => setRecolhida(false)
-  const aberto = (pelaBarra && !recolhida) || busca !== null
+  const aberto = (pelaBarra && !recolhida) || busca !== null || porSalvar
   const termo = termoBarra ?? busca ?? ''
   const [escolha, setEscolha] = useState({ termo: '', indice: 0 })
   const destaque = escolha.termo === termo ? escolha.indice : 0
@@ -80,7 +83,8 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
   }
 
   function aoTeclar(evento, aoInserido) {
-    if (!aberto || evento.isComposing || evento.nativeEvent?.isComposing || evento.keyCode === 229
+    // Com o formulário por salvar a lista não está na tela, e a tecla é do campo.
+    if (!aberto || travada.current || evento.isComposing || evento.nativeEvent?.isComposing || evento.keyCode === 229
       || evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return false
     if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
       evento.preventDefault()
@@ -114,7 +118,8 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
     recolher,
     mostrar,
     travar,
-    porSalvar: () => travada.current,
+    porSalvar,
+    voltarAoFormulario: () => { travada.current?.(); return Boolean(travada.current) },
     pedidoDescarte,
     inserir,
     aoTeclar,

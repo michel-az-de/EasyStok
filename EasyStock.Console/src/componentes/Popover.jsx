@@ -11,9 +11,7 @@ const SELETOR_FOCAVEIS = ['button:not(:disabled)', 'a[href]', 'input:not(:disabl
   .map((no) => `${no}:not([tabindex="-1"])`).join(', ')
 const DISPOSICAO = { linha: css.linha, faixa: css.faixa }
 const janelaDe = (no) => no?.closest('dialog[open]') ?? null
-const noGatilho = (origemRef, alvo) => Boolean(origemRef.current?.matches('button') && origemRef.current.contains(alvo))
-// #4166: as camadas abertas, na ordem em que abriram. Com duas na tela (a lista de mensagens e o emoji), o Esc é da última, e o toque
-// nela ou no botão que a abriu não é "fora" da que está por baixo.
+// #4166: as camadas abertas, na ordem em que abriram. Com duas na tela (a lista de mensagens e o emoji), o Esc é só da última.
 const camadas = []
 const itensHabilitados = (caixa) => [...(caixa?.querySelectorAll(SELETOR_ITENS) ?? [])]
   .filter((item) => !item.disabled && item.getAttribute('aria-disabled') !== 'true')
@@ -51,9 +49,12 @@ const itensHabilitados = (caixa) => [...(caixa?.querySelectorAll(SELETOR_ITENS) 
 // um menu da Ficha permanece na camada modal e não fica no fundo inerte. O
 // CSS de .popover continua o mesmo (bottom/top: 100% relativo ao wrapper
 // plantado), então quem não passa `portal` renderiza exatamente como antes.
+//
+// `tambemDentro` (#4166): seletor dos botões de fora da caixa que cuidam desta camada no próprio clique, ou que abrem outra por cima
+// dela. O toque neles não é "fora" desta, e com outra camada por cima o toque fora fecha só a de cima, como o Esc.
 export function Popover({
   rotulo, grupos, aoEscolher, aoFechar, posicao = 'acima', children, semAutoFoco = false, portal = false, papel = 'menu', folha = false,
-  alinhamento = 'direita', largura: larguraPedida = 360, remedir, saindo = false,
+  alinhamento = 'direita', largura: larguraPedida = 360, remedir, saindo = false, tambemDentro,
 }) {
   const aEsquerda = alinhamento === 'esquerda'
   const caixaRef = useRef(null)
@@ -64,17 +65,17 @@ export function Popover({
   // #4003: `saindo` é a cópia que o dono mantém por 150 ms para rodar `sumir` (useSaida): inerte, sem Esc nem clique fora.
   useEffect(() => {
     if (saindo) return undefined
-    const camada = { caixaRef, origemRef }
-    camadas.push(camada)
-    return () => { camadas.splice(camadas.indexOf(camada), 1) }
+    camadas.push(caixaRef)
+    return () => { camadas.splice(camadas.indexOf(caixaRef), 1) }
   }, [saindo])
   useEscape(true, (evento) => {
     if (saindo || evento.isComposing || evento.keyCode === 229) return
-    // Uma janela aberta sobre este menu recebe seu próprio Escape nativo.
+    // Uma janela aberta sobre este menu recebe seu próprio Escape nativo, mesmo com o foco solto no body.
+    if (janelaPorCima(caixaRef.current)) return
     const janelaDoMenu = janelaDe(caixaRef.current)
     const janelaDoFoco = janelaDe(document.activeElement)
     if (janelaDoMenu !== janelaDoFoco) return
-    if (camadas.findLast((camada) => janelaDe(camada.caixaRef.current) === janelaDoFoco)?.caixaRef !== caixaRef) return
+    if (camadas.findLast((camada) => janelaDe(camada.current) === janelaDoFoco) !== caixaRef) return
     evento.preventDefault()
     evento.stopImmediatePropagation()
     // `aoFechar` devolver false = o painel recusou fechar (formulário com algo digitado): o foco fica onde está.
@@ -171,16 +172,18 @@ export function Popover({
   useEffect(() => {
     if (saindo) return undefined
     const aoClicarFora = (evento) => {
-      // O próprio gatilho alterna aberto/fechado no click, depois deste pointerdown.
-      if (noGatilho(origemRef, evento.target)) return
+      // O próprio gatilho alterna aberto/fechado no click, depois deste pointerdown. É o botão que tinha o foco; o Safari não dá foco
+      // ao botão tocado, e lá é o botão expandido ao lado da camada.
+      const botao = evento.target.closest?.('button')
+      if (botao && (botao === origemRef.current
+        || (botao.getAttribute('aria-expanded') === 'true' && (marcadorRef.current ?? caixaRef.current)?.parentElement?.contains(botao)))) return
       if (janelaPorCima(caixaRef.current)) return
-      const porCima = camadas.slice(camadas.findIndex((camada) => camada.caixaRef === caixaRef) + 1)
-      if (porCima.some((camada) => camada.caixaRef.current?.contains(evento.target) || noGatilho(camada.origemRef, evento.target))) return
+      if (tambemDentro && (camadas.at(-1) !== caixaRef || evento.target.closest?.(tambemDentro))) return
       if (!caixaRef.current?.contains(evento.target)) aoFechar()
     }
     document.addEventListener('pointerdown', aoClicarFora)
     return () => document.removeEventListener('pointerdown', aoClicarFora)
-  }, [aoFechar, saindo])
+  }, [aoFechar, saindo, tambemDentro])
 
   const corpo = (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Papel explícito varia entre menu de ações e grupo com busca/listbox.

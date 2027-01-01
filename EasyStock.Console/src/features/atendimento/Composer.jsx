@@ -75,6 +75,10 @@ export function Composer({
   const sugestoesNoCampo = visivel && barra.aberto && barra.pelaBarra && barra.itens.length > 0
   // #4003: o seletor de respostas fica montado 150 ms depois de fechar, para a cópia que sai rodar `sumir`.
   const respostas = useSaida(visivel && barra.aberto)
+  // `data-cuida-da-lista`: para a lista aberta, o toque nestes botões não é "fora". "Mensagens", a nota e o áudio fecham ou perguntam no
+  // clique, e contar o toque também pedia duas vezes num gesto só: descartava (#4071). O emoji e o "+" abrem por cima; com uma resposta por
+  // salvar isso não é sair dela, e a pergunta nascia escondida atrás deles (#4166).
+  const abrePorCima = barra.porSalvar || undefined
   function abrirNotaInterna() {
     // Recolhe as respostas sem apagar um rascunho iniciado por "/".
     if (barra.recolher() === false) return
@@ -106,16 +110,19 @@ export function Composer({
   }
   function inserirEmoji(emoji) {
     const campo = textareaDoCampo()
-    // Com a lista da "/" aberta o emoji segue a busca, sem o espaço do fim: trocar o campo fecharia o painel com um formulário por salvar.
+    // Com a lista da "/" aberta o emoji segue a busca: depois do espaço do fim, a "/" viraria mensagem para o cliente.
     const atual = !barra.aberto ? textoDoRascunho(lerTexto()) : barra.pelaBarra ? lerTexto().trimEnd() : lerTexto()
     const { texto, cursor } = inserirNoCursor(atual, campo?.selectionStart, campo?.selectionEnd, emoji)
     aoMudarRascunho(texto)
     requestAnimationFrame(() => textareaDoCampo()?.setSelectionRange(cursor, cursor))
   }
-  // #4166: com uma resposta por salvar o foco não vai ao campo, onde o Enter a trocaria pela primeira mensagem da lista.
+  // #4166: com uma resposta por salvar, o foco volta a ela já (`false`: o Popover deixa o foco onde está). Um quadro depois, fecharia a
+  // pergunta aberta pelo clique que também fechou o emoji.
   function fecharEmoji() {
     setEmojiAberto(false)
-    if (!barra.porSalvar()) requestAnimationFrame(() => textareaDoCampo()?.focus())
+    if (barra.voltarAoFormulario()) return false
+    requestAnimationFrame(() => textareaDoCampo()?.focus())
+    return true
   }
   // #4070: escreve no campo com o cursor no fim; nunca envia. Com texto já escrito, entra depois dele.
   function escreverNoCampo(novo) {
@@ -428,6 +435,7 @@ export function Composer({
                 <BotaoIcone
                   rotulo="Emoji" dica="Emoji no texto (busca por :nome)" icone="smile"
                   aria-haspopup="dialog" aria-expanded={emojiAberto}
+                  data-cuida-da-lista={abrePorCima}
                   disabled={!podeEscrever} onClick={() => (emojiAberto ? fecharEmoji() : setEmojiAberto(true))}
                 />
                 {emoji.montado && <SeletorDeEmoji aoEscolher={inserirEmoji} aoFechar={fecharEmoji} saindo={emoji.saindo} />}
@@ -439,6 +447,7 @@ export function Composer({
               <EscolhaDeArquivo ref={arquivoRef} soImagem={fonteApi} aoEscolher={aoEscolherArquivo} />
               <MenuDeAcoes
                 rotulo="Anexar ou programar" dica="Anexar, programar ou perguntar" icone="mais" alinhamento="esquerda"
+                data-cuida-da-lista={abrePorCima}
                 itens={[
                   acoes.anexar && {
                     chave: 'anexar', rotulo: 'Anexar foto ou arquivo', icone: 'anexo', desabilitado: !podeEscrever || !podeAnexar,
@@ -473,6 +482,7 @@ export function Composer({
                 aria-expanded={podeEscrever ? barra.aberto : modeloAberto}
                 aria-controls={podeEscrever && barra.aberto && barra.itens.length > 0 ? idListaRespostas : undefined}
                 aria-label="Mensagens" className={css.botaoRespostas}
+                data-cuida-da-lista
                 onClick={podeEscrever ? (barra.aberto ? barra.fechar : abrirRespostas) : (modeloAberto ? aoFecharModelos : aoAbrirModelos)}
               >
                 <Icone nome="conversa" /><span className={css.rotuloBotao}>Mensagens</span>
@@ -480,9 +490,7 @@ export function Composer({
               <Tooltip texto={notaEmRascunho ? 'Retomar a nota desta conversa. Só a equipe vê.' : 'Anotar para a equipe sem sair da conversa'}>
                 <Botao
                   aria-label={notaEmRascunho ? 'Retomar nota interna' : 'Nota interna'} className={css.botaoNota}
-                  // #4071: um gesto pede o descarte uma vez só; o clique fora somado ao fechar() descartava o formulário.
-                  // #4163: sem a lista aberta o toque segue, senão o menu do "+" fica aberto ao lado da nota.
-                  onPointerDown={(evento) => { if (barra.aberto) evento.stopPropagation() }}
+                  data-cuida-da-lista
                   onClick={abrirNotaInterna}
                 >
                   <Icone nome="nota" /><span className={css.rotuloBotao}>{notaEmRascunho ? 'Retomar nota' : 'Nota'}</span>
@@ -490,7 +498,8 @@ export function Composer({
               </Tooltip>
               <BotaoIcone
                 rotulo="Gravar áudio" dica={semAudio ?? 'Gravar áudio'} icone="mic" className={css.gravar}
-                disabled={!podeEscrever || Boolean(semAudio)} onClick={() => gravador.iniciar()}
+                disabled={!podeEscrever || Boolean(semAudio)}
+                data-cuida-da-lista onClick={() => { if (barra.fechar()) gravador.iniciar() }}
               />
               <Tooltip texto={variavelSobrando ?? (excedeLimite ? limite.texto : temTexto || anexo ? (enviaAssumindo ? 'Enviar e assumir a conversa' : 'Enviar mensagem') : 'Escreva a mensagem para enviar')}
                 atalho={temTexto || anexo ? 'Enter' : undefined}>

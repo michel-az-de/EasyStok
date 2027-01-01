@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 // #3392 (WCAG 2.1.4): guarda única dos atalhos de uma tecla (A, J, K e "/"), tirada do `A` da BarraModo (#3374).
 // Só vale sem modificador, sem repetição, fora de campo de texto, menu, janela e popover, e com o interruptor ligado.
+// Com uma resposta por salvar na tela também não vale: trocar de conversa a perderia (#4166).
 // Exceção: a "/" pode vir com Shift, porque alguns teclados só a fazem assim.
 const CHAVE = 'easystok.atalhosDeUmaTecla.v1'
 let daVisita = true
@@ -42,7 +43,7 @@ export function atalhoLivre(e) {
   if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.defaultPrevented || e.isComposing || e.keyCode === 229) return false
   if (e.shiftKey && e.key !== '/') return false
   if (e.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role=group][popover], [role=dialog], [role=menu], [role=listbox], [role=combobox], dialog')) return false
-  return !dialogoModalAberto()
+  return !dialogoModalAberto() && !document.querySelector('[data-por-salvar]')
 }
 
 // Só o diálogo modal tranca a página; a Gaveta da Ficha no tablet é um <dialog> não modal e J, K e "/" seguem com ela aberta.

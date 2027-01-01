@@ -59,7 +59,11 @@ export function PerguntaNoRodape({ titulo, detalhe, className, voltar, confirmar
 // #3518: janelas abertas, na ordem da pilha do navegador (cada uma entra ao chamar showModal()). Depois
 // de uma reabertura um único Esc pode chegar a várias: só a do topo reage, e as de cima voltam para cima.
 const abertas = []
-export const janelaPorCima = (elemento) => abertas.length > 0 && !abertas.at(-1).contains(elemento)
+// A janela rebaixada (a Ficha escondida atrás da página do Novo pedido) segue em `abertas` e não está por cima de nada.
+export const janelaPorCima = (elemento) => {
+  const topo = abertas.findLast((janela) => janela.matches(':modal'))
+  return Boolean(topo) && !topo.contains(elemento)
+}
 // #4136: o elemento está na tela, sem outra janela por cima?
 export const estaNaFrente = (elemento) => elemento?.getClientRects().length > 0 && !janelaPorCima(elemento)
 // #3537 F11: o último foco dentro de cada janela, para quem a esconde e reabre (a página do Novo pedido sobre a Ficha).
