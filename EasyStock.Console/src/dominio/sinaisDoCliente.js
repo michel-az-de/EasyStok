@@ -3,7 +3,7 @@
 
 import { soFalaDoDiaADia } from './falaDoDiaADia.js'
 import { pedidoEncerrado } from './pedido.js'
-import { disseNao, falaDeRestricao, ingredientesRecusados, porExtenso, queixaDoPedido, respostaDeRestricao } from './falaDeRestricao.js'
+import { disseNao, falaDeRestricao, ingredientesRecusados, porExtenso, queixaDoPedido, respostaDepoisDaAlergia, respostaDeRestricao } from './falaDeRestricao.js'
 
 export const INTENCOES = {
   PEDIR_CARDAPIO: { chave: 'pedir-cardapio', rotulo: 'Quer ver o cardápio' },
@@ -118,20 +118,25 @@ export function respostasALoja(mensagens) {
   const respostas = new Map()
   // Uma pergunta por conversa: a do WhatsApp segue de pé enquanto a cliente escreve também pelo site.
   const perguntas = new Map()
+  const ditas = new Map()
   for (const mensagem of mensagens) {
     if (!mensagem.texto || (mensagem.dir !== 'in' && mensagem.dir !== 'out')) continue
     const { conversaId, dir } = mensagem
     if (dir === 'out') {
       const aberta = perguntas.get(conversaId)
       if (aberta && !aberta.respondida) aberta.loja.push(mensagem)
-      else perguntas.set(conversaId, { loja: [mensagem], antes: null, respondida: false })
+      else perguntas.set(conversaId, { loja: [mensagem], antes: null, respondida: false, dita: ditas.get(conversaId) ?? '' })
       continue
     }
     const pergunta = perguntas.get(conversaId)
+    const fala = normalizar(mensagem.texto)
+    ditas.set(conversaId, fala)
     if (!pergunta) continue
     pergunta.respondida = true
-    const fala = normalizar(mensagem.texto)
-    const resposta = respostaDeRestricao(pergunta.loja.map((m) => normalizar(m.texto)).join('\n'), fala, pergunta.antes)
+    const loja = pergunta.loja.map((m) => normalizar(m.texto)).join('\n')
+    const resposta = respostaDeRestricao(loja, fala, pergunta.antes) ?? (pergunta.dita && !pergunta.antes ? respostaDepoisDaAlergia(loja, fala, pergunta.dita) : null)
+    // "Sim, camarão" vale como a frase inteira para a pergunta seguinte ("mais alguém?").
+    if (resposta?.vale === 'pessoa') ditas.set(conversaId, 'tenho alergia')
     if (resposta) respostas.set(mensagem, { ...resposta, loja: pergunta.loja })
     if (resposta) pergunta.antes = 'sim'
     else if (!SO_CUMPRIMENTO.test(fala)) pergunta.antes = disseNao(fala) ? 'nao' : pergunta.antes ?? 'outra'

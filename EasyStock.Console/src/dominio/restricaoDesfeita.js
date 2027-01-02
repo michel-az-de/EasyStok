@@ -1,7 +1,7 @@
 // #4219: quando a cliente diz que a restrição acabou, ou que nunca houve. Só frase fechada desfaz, e só a da mesma pessoa ("sem cebola" volta com "pode pôr cebola"); o resto fica,
 // porque aviso a menos é risco à saúde. Não desfazem: "não tenho mais não" (a loja perguntou se havia outra), "não tenho alergia a isso",
 // "ele não tem alergia" quando a alérgica é a filha, "já posso comer?", "foi engano" (o Pix), "mentira!" (o preço).
-import { ALERGIA, INGREDIENTE, PARENTE, alergiaAcabou, falaDeRestricao, liberou, naoTemAlergia, oracoesDe, perguntaDeAlergia, perguntaSeAinda, respondeQueLibera, voltouAtras } from './falaDeRestricao.js'
+import { ALERGIA, INGREDIENTE, PARENTE, alergiaAcabou, alergiaPassou, falaDeRestricao, liberou, naoTemAlergia, oracoesDe, perguntaDeAlergia, perguntaSeAinda, respondeQueLibera, soDeclara, voltouAtras } from './falaDeRestricao.js'
 import { RISO, rotulosDaLista } from './sinaisDoCliente.js'
 
 const MEDICO = '(?:medic[oa]|dra?|doutora?|pediatra|nutri\\w*|alergista|gastro\\w*)'
@@ -56,6 +56,11 @@ function tirar(ditas, oracao, { quem = deQuem(oracao), nomes = nomesDe(oracao) }
     return semOsNomes(dita, nomes)
   })
 }
+// Tira só das que `cabe` aceita; as outras ficam onde estavam.
+function tirarDas(ditas, cabe, oracao, opcoes) {
+  const restam = tirar(ditas.filter(cabe), oracao, opcoes)
+  return ditas.flatMap((dita) => (cabe(dita) ? restam.filter((outra) => outra.mensagem === dita.mensagem) : [dita]))
+}
 
 // Logo depois da declaração, na fala seguinte ou no fim da mesma, a frase curta basta: "mentira kkk", "já passou".
 const RECHEIO = new RegExp(`\\b(?:${RISO}|a|o|e|eu|era|foi|to|tou|tava|estava|estou|mas|ah|opa|ja|isso|el[ae]|hoje|agora|viu|gente|moca|so|tudo|ate|gracas|deus|porem|um|susto)\\b`, 'g')
@@ -64,17 +69,18 @@ const BRINCADEIRA = /^(?:(?:mentira+|mentirinha|brincadeir\w*|brinks|brincando|b
 const PASSOU = /^(?:passou|sumiu|curou|sarou|sarei|curei)?$/
 const eBrincadeira = (oracao) => !oracao.includes('?') && BRINCADEIRA.test(semRecheio(oracao))
 const eJaPassou = (oracoes) => oracoes.every((oracao) => !oracao.includes('?') && PASSOU.test(semRecheio(oracao))) && oracoes.some((oracao) => semRecheio(oracao) !== '')
-// "Comi camarão e me deu alergia, mas já passou": passou a crise. "Tenho alergia" + "já passou": acabou a alergia.
-const REACAO = /\b(?:deu|dei|tive|teve|tivemos|fiquei|ficou|passei|passou|comi|comeu|senti|sentiu|atacou|passando|inch\w+|empol\w+|vomit\w+|vermelh\w+|cocando|coceiras?)\b/
-export const eEstado = (fala) => tiposDe(fala).length > 0 && !REACAO.test(fala)
 const E_SERIO = /\b(?:verdade|serio|alergi\w*|mal)\b/
+// A declaração sem mais nada ("camarão me faz mal"): é dela que a brincadeira fala. Em "não esquece senão eu brigo kkk", a brincadeira é a briga.
+export const soDizIsso = (fala) => soDeclara(fala) || (oracoesDe(fala).length === 1 && fala.match(/\w+/g).length <= 6)
 export function desfeitaNaMesmaFala(fala) {
   const oracoes = oracoesDe(fala)
-  return oracoes.length === 2 && (eBrincadeira(oracoes[1]) || (eEstado(oracoes[0]) && eJaPassou(oracoes.slice(1))))
+  return oracoes.length === 2 && ((soDizIsso(oracoes[0]) && eBrincadeira(oracoes[1])) || (soDeclara(oracoes[0]) && eJaPassou(oracoes.slice(1))))
 }
 const liberaTambem = (oracao) => !oracao.includes('?') && (/^(?:desculp\w*|perdao)?$/.test(semRecheio(oracao)) || voltouAtras(oracao) || respondeQueLibera(oracao))
 // "Era brincadeira" e "tô brincando" são do que ela mesma disse; só "mentira!" e "é brincadeira viu" também são espanto.
 const DE_SI = /\b(?:era|foi|to|tou|estou|tava|estava)\s+(?:\w+\s+){0,2}?(?:mentir|brinca|brinks|zoa|zua|zoe|zue)\w*|\bbrinquei\b/
+// "Tô brincando, não manda camarão": segue sem camarão.
+const RECUSA = new RegExp(`\\b(?:n+|nao|nem|sem)\\b.*${INGREDIENTE}`)
 // "Mentira!" depois de "Fica R$ 200" é do preço; depois de "Anotado!", é da alergia.
 const SO_ANOTOU = /^\W*(?:(?:anot\w+|ok\w*|certo|certinho|pode|deixar|combinad\w*|beleza|blz|entend\w+|perfeito|tudo|bem|ta|bom|obrigad\w+|por|pela|informar|avis\w+|vou|ja|a|o|aqui|cozinha|equipe)(?:\W+|$))+$/
 
@@ -93,6 +99,8 @@ function perguntaDaLoja(loja) {
   const ultima = frases.at(-1) ?? ''
   return SO_AINDA.test(ultima) ? `${frases.at(-2) ?? ''} ${ultima}` : ultima
 }
+const A_NADA = /^\W*(?:\w+\W+){0,6}alergi\w*\s+a\s+nada\W*$/
+const SE_CORRIGE = /\b(?:mentir|brinca|brinks|brinquei|zoa|zua|zoe|zue|engan|errei|errad|confund|descobri|soube|exame|teste)|[cs]eliac|\baplv\b/
 // Com isto em outra oração, a frase não é tão fechada assim: "não tenho mais alergia, só passo mal".
 const RESSALVA = /\b(?:mal|pior\w*|ainda|cuidado|evit\w+|so|somente|apenas|menos|exceto|tirando|sera|ne|certo)\b/
 
@@ -103,8 +111,8 @@ export function desfazer(ditas, { fala, loja, ultima }) {
   if (ditas.length === 0) return ditas
   const oracoes = oracoesDe(fala)
   // "É brincadeira viu, tudo leva queijo" e "mentira, vocês entregam aqui?" são espanto: com ele, só cabe o que também libera.
-  const brincou = (!loja || SO_ANOTOU.test(loja)) && oracoes.some(eBrincadeira) && !E_SERIO.test(fala) && oracoes.every((oracao) => eBrincadeira(oracao) || liberaTambem(oracao) || (DE_SI.test(fala) && falaDeRestricao(oracao) === null))
-  if (ultima && (brincou || (!loja && ultima.estado && eJaPassou(oracoes)))) return ditas.filter((dita) => dita !== ultima)
+  const brincou = ultima?.sozinha && (!loja || SO_ANOTOU.test(loja)) && oracoes.some(eBrincadeira) && !E_SERIO.test(fala) && oracoes.every((oracao) => eBrincadeira(oracao) || liberaTambem(oracao) || (DE_SI.test(fala) && falaDeRestricao(oracao) === null && !RECUSA.test(oracao)))
+  if (brincou || (ultima?.estado && !loja && eJaPassou(oracoes))) return ditas.filter((dita) => dita !== ultima)
 
   const voltam = oracoes.filter(voltouAtras).flatMap(nomesDe)
   if (voltam.length > 0 && !DE_OUTRO.test(loja) && oracoes.every((oracao) => voltouAtras(oracao) || falaDeRestricao(oracao) === null)) {
@@ -116,21 +124,21 @@ export function desfazer(ditas, { fala, loja, ultima }) {
   if (perguntaSeAinda(pergunta) && oracoes.some(diQueNao) && oracoes.every((oracao) => !oracao.includes('?') && (diQueNao(oracao) || ACOMPANHA.test(oracao) || respondeQueLibera(oracao)))) {
     const dela = pergunta.replace(/\b(?:voce|vc)\b/g, 'eu').replace(/\bsua\b/g, 'minha').replace(/\bseu\b/g, 'meu')
     // "Ainda tem alergia?" é com quem está na conversa.
-    return tirar(ditas, dela, { quem: deQuem(dela) === 'alguem' ? null : deQuem(dela) })
+    // "Já passou" pode ser a crise: só acaba com a alergia dita sem mais nada.
+    return tirarDas(ditas, (dita) => dita.estado || !oracoes.some((oracao) => /\b(?:passou|sumiu|acabou|sarou|curou)\b/.test(oracao)), dela, { quem: deQuem(dela) === 'alguem' ? null : deQuem(dela) })
   }
 
-  // "E a ovo, tem alergia?" + "não tenho alergia": a resposta é sobre o ovo. Sem ingrediente na pergunta, não se sabe: o que foi dito fica.
+  // "E a ovo, tem alergia?" + "não tenho alergia": a resposta é sobre o ovo. Sem ingrediente na pergunta nem na resposta, não se sabe a quê ("a sobremesa
+  // pode, não tenho alergia"): o que foi dito fica, a não ser que ela mesma se corrija.
   const perguntou = (loja.match(/[^.!?\n]+[?]/g) ?? []).findLast(perguntaDeAlergia)
-  const desfaz = (oracao) => !oracao.includes('?') && !oracoes.some((outra) => outra !== oracao && RESSALVA.test(outra)) && !/\b(?:isso|ne|sera|certo)\b/.test(oracao)
+  const desfaz = (oracao) => !oracao.includes('?') && !oracoes.some((outra) => outra !== oracao && RESSALVA.test(outra)) && !/\bne\b/.test(oracao)
     && (alergiaAcabou(oracao) || liberou(oracao)
-      || (naoTemAlergia(oracao) && deQuem(oracao) === 'eu' && !/\b(?:mais|nenhum\w*|outr[ao]s?)\b/.test(oracao)))
+      || (naoTemAlergia(oracao) && !/\b(?:mais|outr[ao]s?)\b/.test(oracao)))
   return oracoes.filter(desfaz).reduce((ficam, oracao) => {
     const acabou = alergiaAcabou(oracao) || liberou(oracao)
     const nomes = nomesDe(oracao).length > 0 || !perguntou ? nomesDe(oracao) : nomesDe(perguntou)
-    if (perguntou && nomes.length === 0 && (!acabou || /\b(?:mais|outr[ao]s?|alem)\b/.test(perguntou))) return ficam
+    if (nomes.length === 0 && (acabou ? /\b(?:mais|outr[ao]s?|alem)\b/.test(perguntou) : perguntou || !(SE_CORRIGE.test(fala) || (A_NADA.test(fala) && !loja.includes('?'))))) return ficam
     // "Alergia a ovo", sem dizer de quem, não sai com "eu não tenho alergia": pode ser da filha.
-    const fora = acabou ? [] : ficam.filter((dita) => dita.quem !== 'eu')
-    const restam = tirar(ficam.filter((dita) => !fora.includes(dita)), oracao, { nomes })
-    return ficam.flatMap((dita) => (fora.includes(dita) ? [dita] : restam.filter((outra) => outra.mensagem === dita.mensagem)))
+    return tirarDas(ficam, (dita) => (acabou ? dita.estado || !alergiaPassou(oracao) : dita.quem === 'eu'), oracao, { nomes })
   }, ditas)
 }
