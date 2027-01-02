@@ -3,7 +3,7 @@
 
 import { soFalaDoDiaADia } from './falaDoDiaADia.js'
 import { pedidoEncerrado } from './pedido.js'
-import { disseNao, falaDeRestricao, ingredientesRecusados, perguntaDeAlergia, porExtenso, queixaDoPedido, respostaDepoisDaAlergia, respostaDeRestricao, VAI_VER } from './falaDeRestricao.js'
+import { disseNao, falaDeRestricao, ingredientesRecusados, perguntaDeAlergia, porExtenso, queixaDoPedido, respostaCorrigida, respostaDepoisDaAlergia, respostaDeRestricao, VAI_VER } from './falaDeRestricao.js'
 
 export const INTENCOES = {
   PEDIR_CARDAPIO: { chave: 'pedir-cardapio', rotulo: 'Quer ver o cardápio' },
@@ -126,7 +126,7 @@ export function respostasALoja(mensagens) {
     if (dir === 'out') {
       const aberta = perguntas.get(conversaId)
       if (aberta && (!aberta.respondida || (!aberta.antes && !mensagem.texto.includes('?')))) aberta.loja.push(mensagem)
-      else perguntas.set(conversaId, { loja: [mensagem], antes: null, respondida: false, dita: ditas.get(conversaId) ?? '' })
+      else perguntas.set(conversaId, { loja: [mensagem], antes: null, respondida: false, dita: ditas.get(conversaId) ?? '', negada: mensagem.texto.includes('?') ? null : aberta?.negada })
       continue
     }
     const pergunta = perguntas.get(conversaId)
@@ -134,13 +134,18 @@ export function respostasALoja(mensagens) {
     ditas.set(conversaId, fala)
     if (!pergunta) continue
     pergunta.respondida = true
-    const loja = pergunta.loja.map((m) => normalizar(m.texto)).join('\n')
-    const resposta = respostaDeRestricao(loja, fala, pergunta.antes) ?? (pergunta.dita && !pergunta.antes ? respostaDepoisDaAlergia(loja, fala, pergunta.dita) : null)
+    const escrita = (daLoja) => daLoja.map((m) => normalizar(m.texto)).join('\n')
+    const loja = escrita(pergunta.loja)
+    const daPergunta = respostaDeRestricao(loja, fala, pergunta.antes) ?? (pergunta.dita && !pergunta.antes ? respostaDepoisDaAlergia(loja, fala, pergunta.dita) : null)
+    // "Alguém tem alergia?" + "não" + "ok!" + "lembrei, minha sogra tem, a camarão".
+    const corrigida = daPergunta || !pergunta.negada ? null : respostaCorrigida(escrita(pergunta.negada), fala)
+    const resposta = daPergunta ?? corrigida
     // "Sim, camarão" e "uma pessoa" valem como a frase inteira para a pergunta seguinte ("mais alguém?", "a quê?").
     if (resposta?.vale === 'pessoa' || (resposta && perguntaDeAlergia(loja))) ditas.set(conversaId, ['tenho alergia', ...resposta.nomes].join(' a '))
-    if (resposta) respostas.set(mensagem, { ...resposta, loja: pergunta.loja })
+    if (resposta) respostas.set(mensagem, { ...resposta, loja: corrigida ? pergunta.negada : pergunta.loja })
     if (resposta) pergunta.antes = 'sim'
     else if (!SO_CUMPRIMENTO.test(fala) && !VAI_VER.test(fala)) pergunta.antes = disseNao(fala) ? 'nao' : pergunta.antes ?? 'outra'
+    if (pergunta.antes === 'nao') pergunta.negada = pergunta.loja
   }
   return respostas
 }

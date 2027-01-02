@@ -16,6 +16,7 @@ const ler = (texto) => porExtenso(normalizar(texto))
 const EM_ABERTO = new RegExp(`(?!\\b(?:[cs]eliac|aplv))${ALERGIA}(?:\\s+(?:a|ao|aos|as|de|com))?\\W*$`)
 const AH = '(?:(?:si+m+|ah+|opa|ops|ai|alias|esqueci|faltou)\\W+)'
 const LEMBROU = new RegExp(`^\\W*${AH}+`)
+const E_A = new RegExp(`^\\W*${AH}*(?:e|tambem)\\s+(?:a|ao|aos|as)\\s+${LISTA}(?:\\s+tambem)?\\W*$`)
 const CONTINUA = new RegExp(`^\\W*${AH}*(?:e|tambem)\\s|\\btambem\\W*$`)
 // "Castanha também não", "já que está anotando, amendoim também", "nem lactose, esqueci de falar".
 const OUTRO_ITEM = new RegExp(`(?:^|[,:])\\W*(?:(?:e|evit\\w+)\\s+)*(${LISTA}\\s+tambem)(?:\\s+nao(?:\\s+(?:pos\\w+|pod\\w+|com\\w+|da))?)?\\W*$|^\\W*(?:e\\s+)?nem\\s+(${LISTA})(?:\\W+(?:esqueci|faltou)\\b.*)?\\W*$`)
@@ -51,7 +52,8 @@ function falaSeguinte(falas, i, cabem = 4) {
   const fala = outroItem(ler(falas[j].texto))
   // "Mais alguma coisa?" + "e amendoim" soma, e "a de frango?" + "leite". "Pode ter ovo?" + "sim, e leite" é do prato.
   const maisUm = soma(fala) && rotulosDaLista(fala).length > 0
-  const separa = (pergunta) => !maisUm || NAO_E_SABOR.test(pergunta) || (perguntaDoPrato(pergunta) && !NAO_E_SABOR.test(fala))
+  // "Pode ter ovo?" + "e a leite": o "a" é da alergia.
+  const separa = (pergunta) => !(E_A.test(fala) && NAO_E_SABOR.test(fala)) && (!maisUm || NAO_E_SABOR.test(pergunta) || (perguntaDoPrato(pergunta) && !NAO_E_SABOR.test(fala)))
   if (perguntas.some((pergunta) => pergunta !== item && !PERGUNTA_QUAL.test(pergunta) && separa(pergunta))) return { texto: '', vindas: [] }
   // "A camarão?" + "sim", "também", "sim, e a leite".
   const resto = item && SIM.test(fala) ? fala.replace(SIM, '') : null
@@ -85,6 +87,9 @@ function lerDita(mensagem, fala, forte, resposta, depois) {
 
 // "É alergia?" é do que ela acabou de escrever; "alguém tem alergia?", não.
 const E_ALERGIA = /(?:^|[.!?\n])(?![^.!?\n]*\b(?:algu\w+|tem|voces?|vcs?|mais|outr\w+|qual|que)\b)[^.!?\n]*\b(?:alergi|intoler)\w*[^.!?\n]*[?]/
+// "É", "sim, é alergia mesmo", "ela não é alérgica". Já "é, e sou diabética" e "sim, e a pinoli também" dizem mais.
+const TODA_ALERGIA = new RegExp(ALERGIA, 'g')
+const soConfirma = (fala) => !/\be\s+(?:a|ao|aos|as|de|com)\s+\w{3,}|\btambem\b/.test(fala) && falaDeRestricao(fala.replace(TODA_ALERGIA, ' ')) === null
 // O que continua valendo, da mais antiga para a mais nova. `daVez`: as falas da conversa aberta desde a última reabertura.
 function restricoesDitas(mensagens, daVez) {
   const falas = mensagens.filter((m) => m.texto && (m.dir === 'in' || m.dir === 'out'))
@@ -112,8 +117,9 @@ function restricoesDitas(mensagens, daVez) {
     const fala = ultima?.estado ? completar(escrita, loja) : escrita
     const valiam = ditas
     // "Não" + "ops, tenho sim": volta o que ela tinha tirado.
-    ditas = antes.length > 0 && desdiz(fala, loja) ? [...new Set([...antes, ...ditas])] : desfazer(ditas, { fala, loja, ultima, trecho })
-    if (ditas.length < valiam.length) antes = valiam
+    const volta = antes.length > 0 && desdiz(fala, loja)
+    ditas = volta ? [...antes, ...ditas.filter((dita) => !antes.some((outra) => outra.mensagem === dita.mensagem))] : desfazer(ditas, { fala, loja, ultima, trecho })
+    if (!volta && (ditas.length < valiam.length || ditas.some((dita, i) => dita !== valiam[i]))) antes = valiam
     const resposta = respostas.get(mensagem)
     const vale = desfeitaNaMesmaFala(fala) ? [] : [falaDeRestricao(fala), resposta?.vale]
     const forte = vale.includes('pessoa')
@@ -123,7 +129,7 @@ function restricoesDitas(mensagens, daVez) {
     // "Tenho alergia a camarão" + "É alergia mesmo?" + "é" não diz nada de novo.
     const perguntas = perguntasDe(loja)
     const eAlergia = perguntas.some((pergunta) => E_ALERGIA.test(pergunta) && citados(pergunta).length === 0)
-    if (dita?.forte && dita.nomes.length === 0 && ultima?.forte && ultima.nomes.length > 0 && eAlergia) dita = null
+    if (dita?.forte && dita.nomes.length === 0 && ultima?.forte && ultima.nomes.length > 0 && eAlergia && soConfirma(fala)) dita = null
     // "Quero sem ovo" + "É alergia?" + "é"; "tem camarão na torta?" + "tenho alergia": o nome veio antes.
     if (dita?.forte && citou && (dita.nomes.length === 0 || (resposta && eAlergia))) {
       dita = { ...dita, nomes: [...new Set([...citados(ler(citou)).map(nomeDe), ...dita.nomes])], antes: citou, citar: true, certo: false, generica: false }
