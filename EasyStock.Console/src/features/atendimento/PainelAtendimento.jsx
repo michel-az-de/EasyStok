@@ -250,6 +250,8 @@ function PainelDaConversa({
   // Com o Assumir a faixa fica: na coluna de 750 px (1440 com o cliente aberto) selo e botão empurravam a linha
   // da janela para baixo. Sem ação nem frase, a faixa era só a pílula: essa sobe.
   const motivoDaBarraAtual = motivoDaBarra(motivoDaFila, motivo, pausado)
+  const outroMotivo = motivoDaFila?.chave === 'restricao'
+    ? motivoDaBarra(motivoDePrecisar(selecionada, agora, pausado, aberta, janelas, horarioDaLoja, true), motivo, pausado) : null
   const esperaDoCabecalho = esperaNoCabecalho(esperaAtrasada(selecionada, agora, pausado, horarioDaLoja)?.espera, motivoDaBarraAtual)
   const cardapioNoCabecalho = desktop && Boolean(acoesTela.enviarCardapio)
   // #4070: o número nunca aparece sozinho; a origem é dita por extenso, e o caminho só quando há mais de um canal.
@@ -278,6 +280,7 @@ function PainelDaConversa({
         podeReabrir={podeReabrir}
         agora={agora}
         motivo={motivoDaBarraAtual}
+        outroMotivo={outroMotivo}
         acoes={acoesTela}
         aoAssumir={aoAssumirDaBarra}
         assumirSemRepetir={assumirSemRepetir}

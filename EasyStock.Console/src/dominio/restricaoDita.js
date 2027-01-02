@@ -1,125 +1,114 @@
 // #4219: a restrição que a cliente já disse, para a faixa da conversa. A fila lê as três últimas falas; a faixa não esquece:
-//  - a alergia declarada ("tenho alergia a camarão", "minha filha é celíaca") é da pessoa: em outra conversa, ou depois de
-//    concluída e reaberta, volta com o dia em que foi dita, sem prazo (decisão do dono, 01/01/2027);
-//  - o que se evita neste pedido ("sem ovo", "aqui a gente não come glúten") vale até a conversa ser concluída;
+//  - a da pessoa ("tenho alergia a camarão", "camarão me faz mal") volta em outra conversa, ou depois de concluída e reaberta, com o
+//    dia em que foi dita e sem prazo (decisão do dono, 01/01/2027);
+//  - a do pedido ("sem ovo", "aqui a gente não come glúten") vale até a conversa ser concluída;
 //  - a pergunta de ingrediente ("tem lactose?") segue com a fila e chega aqui por `motivo`.
 // Na dúvida o aviso fica: aviso a mais incomoda, aviso a menos é risco à saúde.
 import { avisoDeRestricao, falasDesdeReabertura, foraDeAlcance } from './atencao.js'
+import { INGREDIENTE, falaDeRestricao, ingredientesRecusados, porExtenso } from './falaDeRestricao.js'
 import { dataHora, diaMes, diasDeCalendarioEntre } from './formato.js'
-import { LISTA, RISO, falaDeRestricao, itensDaRestricao, nomeDosItens, normalizar, restricaoForte, rotulosDaLista } from './sinaisDoCliente.js'
+import { deQuem, desfazer, desfeitaNaMesmaFala, nomeDe, semRecheio } from './restricaoDesfeita.js'
+import { itensDaRestricao, listaDeItens, normalizar, respostasALoja, rotulosDaLista } from './sinaisDoCliente.js'
 
-const SAUDE = '(?:alergi|intoler|celiac)\\w*'
-const FALA_DE_SAUDE = new RegExp(SAUDE)
-// "Tenho alergia de fila" usa a palavra sem falar de comida.
-const DE_FILA = new RegExp(`\\b${SAUDE}\\s+(?:a|ao|de|com)\\s+(?:fila|demora|espera|atras\\w*|gente|trabalho|segunda|acordar|academia|mentira)\\b`)
-
-// De quem é: "eu não tenho alergia" não desfaz a da filha, nem o contrário.
-const OUTRA_PESSOA = /\b(?:el[ea]s?|(?:meus?|minhas?)\s+(?!alergi|intoler)\w+)\b/
-const MINHA = '\\bminhas?\\s+(?:alergi|intoler)'
-const DECLARO = new RegExp(`\\b(?:tenho|temos|sou|somos|estou|to|tou)\\s+(?:\\w+\\s+)?${SAUDE}|${MINHA}|^\\W*${SAUDE}`)
-const NEGO = new RegExp(`\\b(?:tenho|temos|sou|somos|posso|podemos|voltei)\\b|${MINHA}`)
-
-// Logo depois da declaração, a frase curta desfaz ("mentira", "já passou"). Solta, dias depois, ela é de outro assunto.
-const RECHEIO = new RegExp(`\\b(?:${RISO}|e|era|foi|to|tou|estou|ta|mas|ah|opa|ja|isso|ela|ele|hoje|agora|viu|gente|moca)\\b`, 'g')
-const BRINCOU = /^(?:mentira+|brincadeir\w*|brinks|brincando|zoando|zuando|zoeira|zuera|so que nao|sqn|engano|me enganei|falei errado)$/
-const PASSOU = /^(?:passou|sarou|sarei|curou|curei|superou|superei|melhorou|(?:nao|n) (?:tenho|tem|sou) mais(?: nao)?)$/
-// A qualquer tempo, só a que nomeia a alergia ou o ingrediente, e nunca em pergunta.
-const A_QUE = `(?:\\s+(?:a|ao|aos|as|de|com)\\s+(?:${LISTA}|(\\w+)))?`
-const CONSUMIR = '(?:comer|beber|tomar)'
-const DESMENTE = [
-  `\\b(?:nao|n)\\s+(?:tenho|temos|tem|sou|somos|e)\\s+(?:(?:mais|nenhuma)\\s+)*${SAUDE}${A_QUE}`,
-  `\\b${SAUDE}${A_QUE}\\s+(?:ja\\s+)?(?:passou|sumiu|acabou|curou|sarou)\\b`,
-  `^(?!.*\\b(?:nao|n|nem|nunca)\\b).*\\b(?:(?:ja|agora)\\s+(?:posso|podemos|pode)\\s+(?:${CONSUMIR}\\s+)?|liberou\\s+|voltei\\s+a\\s+${CONSUMIR}\\s+)${LISTA}`,
-].map((padrao) => new RegExp(padrao))
-
-function desfazer(ditas, oracao) {
-  const achado = oracao.includes('?') ? null : DESMENTE.map((padrao) => padrao.exec(oracao)).find(Boolean)
-  if (!achado) return ditas
-  const [trecho, lista, palavra] = achado
-  const itens = lista ? rotulosDaLista(lista) : trecho.includes('celiac') ? ['glúten'] : []
-  const outroNome = /^(?:nada|isso|nenhum\w*)$/.test(palavra ?? 'nada') ? null : palavra
-  const ate = oracao.slice(0, achado.index + trecho.length)
-  const quem = NEGO.test(ate) ? 'ela' : OUTRA_PESSOA.test(ate) || /\b(?:tem|e)\b/.test(trecho) ? 'outra' : null
-  return ditas.flatMap((dita) => {
-    if (outroNome) return dita.itens.length === 0 && dita.fala.includes(outroNome) ? [] : [dita]
-    if (itens.length === 0) return dita.quem && (!quem || dita.quem === quem) ? [] : [dita]
-    if (quem && dita.quem && dita.quem !== quem) return [dita]
-    const sobram = dita.itens.filter((item) => !itens.includes(item))
-    return sobram.length === dita.itens.length ? [dita] : sobram.length > 0 ? [{ ...dita, itens: sobram }] : []
-  })
+// Os nomes do que ela evita. `citar`: eles não dizem tudo, e a faixa mostra a frase dela.
+const TEM_INGREDIENTE = new RegExp(`\\b${INGREDIENTE}`)
+const COMECA_COM_INGREDIENTE = new RegExp(`^${INGREDIENTE}`)
+const A_QUE = /\b(?:alergi[ac]\w*|intoleran\w*|restric\w*)\s*(?:(?:\w+\s+)?(?:a|ao|aos|as|de|com)\s+|:\s*)([^.!?;\n]+)/
+const CELIACA = /\b(?:celiac\w*|aplv\b)/
+const LIGA = /\s*,\s*(?:(?:e|ou|nem|tambem)\s+)?|\s+(?:e|ou|nem)\s+(?:nem\s+)?/
+const ARTIGO = /^(?:(?:a|o|as|os|ao|aos|de|do|da|com|qualquer|todo|toda|tambem|principalmente)\s+)+/
+const CORTESIA = /^(?:ta|viu|ne|ok|obrigad|brigad|moc|amor|querid|por favor|pf|sim|nao|gente|hoje|amanha|agora|hein|beleza|isso|nada|el[ea]|eu|cert|vlw|valeu|bo[am]|grat|muit|q|que|\w+[aei]r)\b/
+function nomesDe(fala, itens) {
+  const lista = A_QUE.exec(fala)?.[1]
+  // "O médico proibiu queijo": sem a lista logo depois da palavra de saúde, a frase dela diz melhor. "Sou celíaca" já diz tudo.
+  if (!lista) {
+    const soCeliaca = itens.length > 0 && !TEM_INGREDIENTE.test(fala) && CELIACA.test(fala) && !falaDeRestricao(fala.replace(CELIACA, ' '))
+    return { nomes: [...new Set([...itens, ...ingredientesRecusados(fala).map(nomeDe)])], citar: !soCeliaca }
+  }
+  const nomes = []
+  const partes = lista.split(LIGA).map((parte) => parte.trim().replace(ARTIGO, ''))
+  let sobra = ''
+  while (partes.length > 0) {
+    const parte = partes.shift()
+    const nome = COMECA_COM_INGREDIENTE.exec(parte)?.[0] ?? (/^\w+(?:\s\w+)?$/.test(parte) && !CORTESIA.test(parte) ? parte : '')
+    if (nome) nomes.push(nomeDe(nome))
+    if (!nome || nome.length < parte.length) { sobra = [parte.slice(nome.length), ...partes].join(' '); break }
+  }
+  return { nomes: [...new Set([...itens, ...nomes])], citar: nomes.length === 0 || TEM_INGREDIENTE.test(sobra) || nomes.some((nome) => rotulosDaLista(normalizar(nome)).length === 0) }
 }
 
-// O item pode vir na fala seguinte ("sou alérgica a" + "camarão", ou "é a camarão" depois do "a quê?" da loja).
-const EM_ABERTO = new RegExp(`\\b${SAUDE}(?:\\s+(?:a|ao|aos|as|de|com))?\\W*$`)
-const SO_ITENS = new RegExp(`^\\W*(?:(?:e|eh|so|principalmente)\\s+)*${LISTA}[^\\w?]*$`)
-function lerDita(mensagem, fala, seguinte, forte) {
-  const itens = itensDaRestricao({ mensagens: [mensagem] })
-  const continua = itens.length === 0 && seguinte && EM_ABERTO.test(fala) ? SO_ITENS.exec(normalizar(seguinte.texto)) : null
-  const oracao = fala.split(/[.!?;,\n]+/).find((parte) => FALA_DE_SAUDE.test(parte)) ?? fala
-  return {
-    mensagem, fala, forte, quem: OUTRA_PESSOA.test(oracao) ? 'outra' : DECLARO.test(oracao) ? 'ela' : null,
-    itens: continua ? rotulosDaLista(continua[1]) : itens,
-  }
+// O nome pode vir na fala seguinte ("sou alérgica a" + "camarão", ou "é a camarão" depois do "a quê?" da loja).
+const EM_ABERTO = /\b(?:alergi[ac]|intoleran)\w*(?:\s+(?:a|ao|aos|as|de|com))?\W*$/
+const SO_ITENS = new RegExp(`^\\W*(?:(?:e|eh|a|ao|so|principalmente)\\s+)*${INGREDIENTE}[^?]{0,40}$`)
+function lerDita(mensagem, fala, forte, resposta, seguinte) {
+  const emAberto = EM_ABERTO.test(fala) && seguinte ? normalizar(seguinte.texto) : ''
+  const inteira = SO_ITENS.test(emAberto) ? `${fala.replace(/(?:\s+(?:a|ao|aos|as|de|com))?\W*$/, '')} a ${emAberto.replace(/^\W*(?:(?:e|eh|a|ao|so)\s+)*/, '')}` : fala
+  const loja = resposta?.loja ?? []
+  const itens = itensDaRestricao({ mensagens: [...loja, { ...mensagem, texto: inteira }] })
+  return { mensagem, fala: inteira, forte, pergunta: loja.at(-1)?.texto ?? '', quem: deQuem(inteira), itens, ...nomesDe(inteira, itens) }
 }
 
 // O que continua valendo, da mais antiga para a mais nova. `daVez`: as falas da conversa aberta desde a última reabertura.
 function restricoesDitas(mensagens, daVez) {
   const falas = mensagens.filter((m) => m.texto && (m.dir === 'in' || m.dir === 'out'))
+  const respostas = respostasALoja(falas)
   let ditas = []
   let ultima = null
   let loja = ''
   falas.forEach((mensagem, i) => {
-    const fala = normalizar(mensagem.texto)
+    const fala = porExtenso(normalizar(mensagem.texto))
     // "Já passou" em outra conversa não responde à alergia dita nesta.
     if (mensagem.conversaId !== falas[i - 1]?.conversaId) { ultima = null; loja = '' }
-    if (mensagem.dir === 'out') { loja += `${fala} `; return }
-    const curta = (fala.replace(RECHEIO, ' ').match(/\w+/g) ?? []).join(' ')
-    if (BRINCOU.test(curta) || (PASSOU.test(curta) && (!loja || FALA_DE_SAUDE.test(loja)))) ditas = ditas.filter((dita) => dita !== ultima)
-    // "Não tenho alergia, é intolerância a camarão" nega o nome, não o risco.
-    else if (!falaDeRestricao(fala)) ditas = fala.split(/(?<=[.!?;,\n])/).reduce(desfazer, ditas)
-    const forte = restricaoForte({ mensagens: [mensagem] })
-    const vale = (forte || (daVez.has(mensagem) && falaDeRestricao(fala))) && !DE_FILA.test(fala)
-    const dita = vale ? lerDita(mensagem, fala, falas.slice(i + 1).find((m) => m.dir === 'in'), forte) : null
-    if (dita) ditas.push(dita)
+    if (mensagem.dir === 'out') { loja += `${fala}\n`; return }
+    const { ditas: restam, resto } = desfazer(ditas, { fala, loja, ultima })
+    const resposta = resto ? respostas.get(mensagem) : null
+    const vale = desfeitaNaMesmaFala(resto) ? null : [falaDeRestricao(resto), resposta?.vale]
+    const forte = vale?.includes('pessoa')
+    const dita = forte || (daVez.has(mensagem) && vale?.includes('pedido'))
+      ? lerDita(mensagem, resto, forte, resposta, falas.slice(i + 1).find((m) => m.dir === 'in')) : null
+    ditas = dita ? [...restam, dita] : restam
     // Só risada não separa a declaração do "mentira" que vem depois.
-    if (curta) { ultima = dita; loja = '' }
+    if (semRecheio(fala)) { ultima = dita; loja = '' }
   })
   return ditas
 }
 
+// A frase inteira que diz a restrição; comprida demais, começa na oração que a diz. "Sim" só faz sentido com a pergunta da loja.
 const TAMANHO_DO_TRECHO = 90
-function trechoDito({ texto }) {
-  const partes = texto.split(/[.!?;,\n]+/).map((parte) => parte.trim()).filter(Boolean)
-  const trecho = partes.find((parte) => restricaoForte({ mensagens: [{ dir: 'in', texto: parte }] })) ?? texto.trim()
-  return trecho.length > TAMANHO_DO_TRECHO ? `${trecho.slice(0, TAMANHO_DO_TRECHO - 1).trimEnd()}…` : trecho
+const dizAlgo = (parte) => falaDeRestricao(normalizar(parte))
+const cortar = (trecho) => (trecho.length > TAMANHO_DO_TRECHO ? `${trecho.slice(0, TAMANHO_DO_TRECHO - 1).trimEnd()}…` : trecho)
+function trechoDito({ mensagem: { texto }, pergunta }) {
+  const frases = (texto.match(/[^.!?;\n]+[!?]*/g) ?? []).map((parte) => parte.trim()).filter(Boolean)
+  const frase = frases.find(dizAlgo)
+  if (!frase) return cortar(pergunta ? `${pergunta.trim()} ${texto.trim()}` : texto.trim())
+  if (frase.length <= TAMANHO_DO_TRECHO) return frase
+  const inicio = frase.split(/(?<=,)\s*/).findIndex(dizAlgo)
+  return cortar(inicio > 0 ? frase.split(/(?<=,)\s*/).slice(inicio).join(' ') : frase)
 }
-const comoFoiDito = ({ mensagem }) => `“${trechoDito(mensagem)}” (${dataHora(Date.parse(mensagem.em))})`
+const comoFoiDito = (dita) => `“${dita.pergunta && !dizAlgo(dita.mensagem.texto) ? `${dita.pergunta.trim()} ` : ''}${dita.mensagem.texto.trim()}” (${dataHora(Date.parse(dita.mensagem.em))})`
 
-// Uma linha por dia com os itens que ainda não apareceram; alergia fora da lista de itens ("a corante") sai com a frase da
-// cliente, uma vez só. O ano entra quando o dia já se repetiria.
-const NOMEIA = new RegExp(`${SAUDE}\\s+(?:a|ao|aos|as|de|com)\\s+(\\w+)`)
+// Uma linha por dia com os nomes que ainda não apareceram; o que os nomes não dizem por inteiro sai com a frase dela, uma vez só. O ano
+// entra quando o dia já se repetiria.
 const DIAS_SEM_ANO = 300
 function linhasDeAntes(ditas, jaNaTela, hoje) {
   const linhas = new Map()
   for (const dita of ditas) {
     const em = Date.parse(dita.mensagem.em)
     const dia = diasDeCalendarioEntre(em, hoje) > DIAS_SEM_ANO ? dataHora(em).slice(0, 10) : diaMes(dita.mensagem.em)
-    const frase = dita.itens.length === 0 ? trechoDito(dita.mensagem) : ''
-    const itens = (frase ? [NOMEIA.exec(dita.fala)?.[1] ?? SAUDE] : dita.itens).filter((nome) => !jaNaTela.has(nome))
-    if (itens.length === 0) continue
-    itens.forEach((nome) => jaNaTela.add(nome))
-    const linha = linhas.get(dia + frase) ?? { dia, frase, itens: [], detalhe: comoFoiDito(dita) }
-    linha.itens.push(...itens)
+    const nomes = (dita.nomes.length > 0 ? dita.nomes : [`sem nome, ${dita.quem}`]).filter((nome) => !jaNaTela.has(nome))
+    if (nomes.length === 0) continue
+    nomes.forEach((nome) => jaNaTela.add(nome))
+    const frase = dita.citar ? trechoDito(dita) : ''
+    const linha = linhas.get(dia + frase) ?? { dia, frase, nomes: [], detalhe: comoFoiDito(dita) }
+    linha.nomes.push(...nomes)
     linhas.set(dia + frase, linha)
   }
-  return [...linhas.values()].map(({ dia, frase, itens, detalhe }) => ({
-    texto: frase ? `Dito em ${dia}: “${frase}”. Confira os ingredientes` : `Sem ${nomeDosItens(itens)} (dito em ${dia}): confira os ingredientes`,
+  return [...linhas.values()].map(({ dia, frase, nomes, detalhe }) => ({
+    texto: frase ? `Dito em ${dia}: “${frase}”. Confira os ingredientes` : `Sem ${listaDeItens(nomes)} (dito em ${dia}): confira os ingredientes`,
     detalhe,
   }))
 }
 
-// Com mais de dois itens a faixa só dá o nome dos dois primeiros: a alergia declarada, depois "não pode" e por fim "sem ovo".
-const ordemDoNome = ({ forte, fala }) => (forte ? 0 : /\bsem\b/.test(fala) ? 2 : 1)
 // Passa por todas as falas: a tela guarda o resultado até elas mudarem. `anteriores` são as das outras conversas da pessoa e as
 // mais antigas desta, com `conversaId` (useFalasAnteriores).
 export function lerRestricoes(conversa, anteriores = []) {
@@ -131,11 +120,12 @@ export function lerRestricoes(conversa, anteriores = []) {
   const daVez = new Set(falasDesdeReabertura({ mensagens: todas.filter((m) => m.conversaId === conversa.id) }))
   const ditas = restricoesDitas(todas, daVez)
   const agora = ditas.filter((dita) => daVez.has(dita.mensagem))
-  const ditos = [...new Set([...agora].sort((a, b) => ordemDoNome(a) - ordemDoNome(b)).flatMap((dita) => dita.itens))]
-  // Sem item nas falas firmes, vale a leitura da fila: a faixa não diz menos do que ela.
+  // A alergia declarada vem primeiro.
+  const ditos = [...new Set([...agora].sort((a, b) => Number(b.forte) - Number(a.forte)).flatMap((dita) => dita.itens))]
+  // Sem nome nas falas firmes, vale a leitura da fila: a faixa não diz menos do que ela.
   const itens = ditos.length > 0 ? ditos : itensDaRestricao({ mensagens: [...daVez] })
-  // Com item na linha de hoje, a alergia fora da lista ganha a própria linha.
-  const semNome = itens.length > 0 ? agora.filter((dita) => dita.itens.length === 0 && NOMEIA.test(dita.fala)) : []
+  // Com nome na linha de hoje, o que ela não cobre ganha a própria linha.
+  const semNome = itens.length > 0 ? agora.filter((dita) => dita.citar) : []
   return { agora, itens, antes: [...ditas.filter((dita) => !daVez.has(dita.mensagem)), ...semNome].reverse(), hoje: Date.parse(todas.at(-1)?.em) }
 }
 
@@ -144,18 +134,18 @@ export function linhasDeRestricao(leitura, motivo) {
   if (!leitura) return []
   const { agora, antes, hoje, itens } = leitura
   const daFila = motivo?.chave === 'restricao' ? motivo : null
-  const atual = agora.length > 0 ? { detalhe: comoFoiDito(agora.at(-1)), ...avisoDeRestricao(nomeDosItens(itens)) } : daFila
+  const atual = agora.length > 0 ? { ...avisoDeRestricao(listaDeItens(itens)), detalhe: [...agora].reverse().map(comoFoiDito).join('\n') } : daFila
   return [...(atual ? [{ texto: atual.texto, detalhe: atual.detalhe }] : []),
     ...linhasDeAntes(antes, new Set(atual ? itens : []), hoje)]
 }
 
-// Mesma pessoa: o mesmo contato no mesmo canal (também em revisão ou com outro cadastro) ou o mesmo cadastro. As mais novas
-// primeiro; a própria conversa entra quando a tela não carregou o começo dela.
-const CONVERSAS_LIDAS = 20
+// Mesma pessoa: o mesmo contato no mesmo canal ou o mesmo cadastro. Número que trocou de dono tem outro cadastro confirmado: as
+// conversas do dono antigo não contam, como no servidor. As mais novas primeiro; a própria conversa entra quando a tela não carregou
+// o começo dela.
 export function conversasDaPessoa(conversa, conversas = []) {
   if (!conversa || foraDeAlcance(conversa)) return []
-  const outras = conversas.filter((c) => c.id !== conversa.id && ((conversa.contato && c.contato === conversa.contato && c.canal === conversa.canal)
-    || (conversa.clienteId && c.clienteId === conversa.clienteId)))
-    .sort((a, b) => Date.parse(b.ultimaEm) - Date.parse(a.ultimaEm)).slice(0, CONVERSAS_LIDAS)
+  const mesmoContato = (c) => conversa.contato && c.contato === conversa.contato && c.canal === conversa.canal
+  const outras = conversas.filter((c) => c.id !== conversa.id && (conversa.clienteId && c.clienteId ? c.clienteId === conversa.clienteId : mesmoContato(c)))
+    .sort((a, b) => Date.parse(b.ultimaEm) - Date.parse(a.ultimaEm))
   return conversa.temAnteriores ? [conversa, ...outras] : outras
 }

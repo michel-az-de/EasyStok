@@ -108,7 +108,7 @@ item('a dica da linha traz a frase da cliente com a hora', async ({ abrir }) => 
   await abrirConversa(pagina, 'hoje')
   await mostra(pagina, [DITA])
   await faixa(pagina).hover()
-  await pagina.getByText('“Tenho alergia a camarão” (22/12/2026, 20:00)').first().waitFor()
+  await pagina.getByText('“Oi! Tenho alergia a camarão. Pode tirar?” (22/12/2026, 20:00)').first().waitFor()
 })
 
 item('lê cada conversa da pessoa uma vez, pelo contato ou pelo cadastro, e não lê a de outra pessoa', async ({ abrir }) => {
@@ -158,7 +158,7 @@ item('conversa longa: a alergia do começo é lida para trás, na encerrada e na
   await abrirConversa(pagina, 'hoje')
   await mostra(pagina, ['Sem ovo: confira os ingredientes', DITA])
   assert.deepEqual(leituras(pedidos, 'natal').map((p) => Boolean(p.busca.get('antesDe'))), [false, true])
-  assert.equal(await pagina.getByText('Tenho alergia a ovo').count(), 0, 'o fio continua com as últimas 100')
+  assert.equal(await pagina.getByText('Tenho alergia a ovo', { exact: true }).count(), 0, 'o fio continua com as últimas 100')
 })
 
 item('leitura que falha tenta de novo em um minuto, sem aviso de erro na tela', async ({ abrir }) => {

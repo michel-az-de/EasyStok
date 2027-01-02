@@ -38,11 +38,15 @@ function RestricaoDita({ conversa, anteriores, motivo }) {
 //
 // #3234 (C5): `noCabecalho` é o selo no cabeçalho (desktop, só a pílula e o Assumir). O Assumir em andamento
 // vem do painel (`assumirSemRepetir`), porque a barra remonta ao mudar de lugar.
-export function BarraModo({ conversa, anteriores, vencida = false, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, assumirSemRepetir, parte = 'controle' }) {
+export function BarraModo({ conversa, anteriores, vencida = false, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, outroMotivo = null, acoes, aoAssumir, assumirSemRepetir, parte = 'controle' }) {
   const [confirmando, setConfirmando] = useState(null)
   const proprio = useAssumirSemRepetir()
   const { assumindo, assumir: assumirUmaVez } = assumirSemRepetir ?? proprio
-  const { resumo, faixa, linha, mostrarLinha } = apresentacaoDoModo(conversa, pausado, bloqueada, { podeReabrir, agora, motivo })
+  // #4219: a restrição tem a própria linha na faixa; embaixo dela vai o que a conversa pede além disso. A espera o cabeçalho já diz.
+  const restricao = motivo?.chave === 'restricao'
+  const alemDaRestricao = outroMotivo?.chave === 'esperando' ? null : outroMotivo
+  const motivoDaLinha = restricao && parte === 'aviso' ? alemDaRestricao : motivo
+  const { resumo, faixa, linha, mostrarLinha } = apresentacaoDoModo(conversa, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaLinha })
   // #3374 (C10): `A` assume pelo mesmo botão (o clique cobre o "Assumir?" de conversa de colega). Só com o foco fora de campo,
   // menu e janela, sem modificador: no campo de mensagem o A continua sendo letra. A dica vai no botão.
   const botaoAssumir = useRef(null)
@@ -67,14 +71,12 @@ export function BarraModo({ conversa, anteriores, vencida = false, pausado, bloq
 
   // #4070: a faixa saiu. No cabeçalho ficam quem está atendendo e o Assumir; embaixo, só o que precisa de atenção
   // (a restrição alimentar é segurança) sem passagem, que agora é uma linha dentro da conversa.
-  const restricao = motivo?.chave === 'restricao'
   if (parte === 'aviso') {
-    // #4219: a restrição fica em cima do aviso de hoje e não toma o lugar dele. Na fila humana há passagem e ela ainda assim
-    // aparece: vem de `motivo`, que o resumo não usa nesse modo.
+    // Na fila humana há passagem e a restrição ainda assim aparece: vem de `motivo`, que o resumo não usa nesse modo.
     return (
       <>
         <RestricaoDita conversa={conversa} anteriores={anteriores} motivo={motivo} />
-        {!restricao && !faixa && mostrarLinha && resumo.precisa && (
+        {!faixa && mostrarLinha && resumo.precisa && (
           <LinhaDeAviso frase={linha} dica={linha === resumo.linha && resumo.detalhe} />
         )}
       </>

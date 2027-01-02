@@ -1,0 +1,87 @@
+/* eslint-disable no-console */
+// Prova da #4219: a frase com que a cliente diz que não pode, ou não quer, um ingrediente acende o aviso de restrição na fila e na
+// conversa; a do dia a dia não. Até aqui passavam sem aviso a recusa ("não posso com camarão"), o sintoma ("camarão me faz mal"), a
+// ordem médica ("o médico proibiu queijo"), outras escritas de "sem" ("s/ cebola") e o "sim" à pergunta da loja. O que acontece
+// depois que o aviso acende é da prova-4219-alergia-ja-dita.
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { assert, caso, fim } from './prova-2944-base.mjs'
+
+registerHooks({
+  resolve(spec, contexto, proximo) {
+    if (spec.startsWith('.') && !/\.[a-z]+$/i.test(spec)) { try { return proximo(spec + '.js', contexto) } catch { /* já veio com a extensão */ } }
+    return proximo(spec, contexto)
+  },
+  load(url, contexto, proximo) {
+    if (url.endsWith('.json')) return { format: 'module', source: 'export default ' + readFileSync(new URL(url), 'utf8'), shortCircuit: true }
+    return proximo(url, contexto)
+  },
+})
+const { motivoDePrecisar } = await import('../src/dominio/atencao.js')
+
+const AGORA = Date.parse('2027-01-05T15:00:00-03:00')
+// Uma mensagem por minuto; "> " é a loja.
+const motivo = (...falas) => motivoDePrecisar({
+  id: 'c', estado: 'Aberto', responsavel: null, passagem: null, cliente: { tags: [], notas: [] }, pedido: null,
+  mensagens: falas.map((texto, i) => ({
+    id: `m${i}`, dir: texto.startsWith('> ') ? 'out' : 'in', texto: texto.replace(/^> /, ''), em: new Date(AGORA - (falas.length - i) * 60_000).toISOString(),
+  })),
+}, AGORA, false)
+const acende = (...falas) => motivo(...falas)?.chave === 'restricao'
+// Sozinha e depois do cumprimento.
+const sempreAcende = (fala) => acende(fala) && acende('Oi, bom dia', fala)
+const nuncaAcende = (fala) => !acende(fala) && !acende('Oi, bom dia', fala)
+
+const ACENDEM = {
+  'a recusa': ['Não posso com camarão', 'Não posso mais comer queijo', 'Não posso nada de leite', 'Amendoim não posso', 'Se tiver soja minha filha não pode',
+    'Não como porco', 'Meu marido não tolera leite', 'ñ posso c/ camarão', 'Camarão e lula, nada disso', 'Gergelim fora, por favor', 'Cortei o leite', 'Nada de pimenta'],
+  'a ordem médica': ['O médico proibiu queijo', 'Minha nutri cortou o açúcar', 'Me proibiram de comer fritura', 'A pediatra mandou evitar ovo'],
+  'o sintoma e a doença': ['Passo mal com queijo', 'Camarão me faz mal', 'Amêndoa me dá falta de ar', 'Leite me dá dor de barriga', 'Fui parar no hospital por causa de amendoim',
+    'Fico toda empolada com camarão', 'Queijo não me cai bem', 'Sou sensível a glúten', 'Fritura faz mal pra minha mãe', 'Tenho gastrite', 'Minha pressão é alta'],
+  'o "sem" de outro jeito': ['Sem nenhum camarão', 'Sem nenhuma cebola, por favor', 'Sem esse queijo por cima', 'Sem mais pimenta', 'sem-cebola', 's/ cebola', 'sem *cebola*',
+    'Sem pressa, mas sem xuxu', 'zero lactose'],
+}
+for (const [tipo, frases] of Object.entries(ACENDEM)) {
+  await caso(`acende: ${tipo}`, () => assert.deepEqual(frases.filter((fala) => !sempreAcende(fala)), []))
+}
+
+await caso('as frases do dia a dia seguem sem acender', () => {
+  const frases = ['Ainda sem resposta?', 'Sem pressa', 'Sem pressa nenhuma', 'Estou sem troco', 'Sem problema nenhum', 'Fiquei sem internet', 'Rua das Flores, s/n', 'Casa s/ número',
+    'Não posso com essa demora', 'Não posso hoje, só amanhã', 'Não posso receber agora', 'Não veio nada de camarão', 'Quero a de camarão', 'Minha médica adorou a torta',
+    'Pode entregar no hospital?', 'Passei mal de tanto rir', 'Não consigo pagar pelo link', 'Adorei o tempero']
+  assert.deepEqual(frases.filter((fala) => !nuncaAcende(fala)), [])
+})
+
+await caso('a resposta curta vale com a pergunta da loja', () => {
+  const ALGUEM = '> Alguém tem alergia ou restrição a algum alimento?'
+  const sim = [['> Quer sem cebola?', 'Sim'], ['> Quer sem cebola?', 'Pode ser'], [ALGUEM, 'Sim'], [ALGUEM, 'Minha filha'], [ALGUEM, 'Camarão'], [ALGUEM, 'Oi', 'Só camarão'],
+    ['> Tem algo que eu deva tirar?', 'A cebola'], ['> Vai com pimenta?', 'Não'], ['> Vai com pimenta?', 'Melhor não'], ['> Com cebola?', 'Sem, por favor'], ['> Ele pode comer glúten?', 'Não pode']]
+  assert.deepEqual(sim.filter((falas) => !acende(...falas)), [])
+  const nao = [['> Quer sem cebola?', 'Não'], [ALGUEM, 'Não'], ['> Alguém tem alergia a camarão ou leite?', 'Não'], ['> Alguém tem problema com glúten?', 'Não, pode mandar'],
+    ['> Vai com pimenta?', 'Sim'], ['> Vai com pimenta?', 'Sem problema'], ['> Quer bebida?', 'Não'],
+    ['> Quer sobremesa?', 'Sim'], [ALGUEM, 'Não', '> Mais alguma coisa?', 'Sim']]
+  assert.deepEqual(nao.filter((falas) => acende(...falas)), [])
+})
+
+await caso('o aviso diz o ingrediente quando a frase não deixa dúvida', () => {
+  for (const [fala, item] of [['Camarão me faz mal', 'camarão'], ['Não posso com camarão', 'camarão'], ['Passo mal com leite', 'leite'], ['Meu filho tem APLV', 'leite'], ['Sem nenhum camarão', 'camarão']]) {
+    assert.equal(motivo(fala).texto, `Sem ${item}: confira os ingredientes`, fala)
+  }
+  assert.equal(motivo('> Alguém tem alergia a camarão?', 'Sim').texto, 'Sem camarão: confira os ingredientes')
+  // Fora da lista fechada, ou com um pedido na mesma frase, o aviso geral: o ingrediente errado seria pior.
+  for (const fala of ['O médico proibiu queijo', 'Quero a de camarão, queijo me faz mal', 'Passo mal com camarão e queijo']) {
+    assert.equal(motivo(fala).texto, 'Restrição alimentar, confira os ingredientes antes de responder', fala)
+  }
+})
+
+await caso('vermelho segue só para a alergia declarada; as frases novas entram no tom das de hoje', () => {
+  const tom = motivo('Pode ser sem ovo?').tom
+  assert.notEqual(motivo('Tenho alergia a camarão').tom, tom)
+  for (const fala of ['Camarão me faz mal', 'O médico proibiu queijo', 's/ cebola', 'Tenho gastrite']) assert.equal(motivo(fala).tom, tom, fala)
+})
+
+await caso('quem passou mal com o pedido entregue reclama: o aviso é de problema no pedido', () => {
+  for (const fala of ['Passei mal com o camarão de vocês ontem', 'Passamos mal com o camarão que pedi']) assert.equal(motivo(fala).chave, 'devolucao', fala)
+})
+
+fim()

@@ -288,7 +288,7 @@ for (const w of [1280, 1440]) {
   fixas.push([aviso !== null && aviso.aVista, `restrição ${w}: o aviso não está à vista acima da conversa: ${JSON.stringify(aviso)}`])
   fixas.push([aviso !== null && /lactose/i.test(aviso.texto), `restrição ${w}: o aviso não diz o item a evitar: ${JSON.stringify(aviso)}`])
   fixas.push([aviso !== null && !aviso.cortado, `restrição ${w}: o aviso do cabeçalho está cortado (scrollHeight > clientHeight): ${JSON.stringify(aviso)}`])
-  fixas.push([aviso !== null && /ingredientes antes de responder/.test(aviso.dica), `restrição ${w}: o motivo inteiro saiu da dica: ${aviso?.dica}`])
+  fixas.push([aviso !== null && /não pode lactose de jeito nenhum\.” \(\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}\)/.test(aviso.dica), `restrição ${w}: a dica não traz a frase da cliente com a hora (#4219): ${aviso?.dica}`])
   await p.close()
 }
 
