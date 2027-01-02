@@ -3,7 +3,7 @@
 
 import { soFalaDoDiaADia } from './falaDoDiaADia.js'
 import { pedidoEncerrado } from './pedido.js'
-import { disseNao, falaDeRestricao, ingredientesRecusados, porExtenso, queixaDoPedido, respostaDepoisDaAlergia, respostaDeRestricao } from './falaDeRestricao.js'
+import { disseNao, falaDeRestricao, ingredientesRecusados, perguntaDeAlergia, porExtenso, queixaDoPedido, respostaDepoisDaAlergia, respostaDeRestricao, VAI_VER } from './falaDeRestricao.js'
 
 export const INTENCOES = {
   PEDIR_CARDAPIO: { chave: 'pedir-cardapio', rotulo: 'Quer ver o cardápio' },
@@ -39,9 +39,10 @@ const PADRAO_COMPOSICAO = /\b(leva|contem|contém|possui|é feito|e feito|vai co
 const PALAVRAS_SEM_SEM_RESTRICAO = new Set([
   'pressa', 'problema', 'problemas', 'duvida', 'falta', 'crise', 'chance',
   'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer', 'estresse', 'stress', 'correria', 'compromisso',
-  'internet', 'sinal', 'voces', 'voce', 'vcs', 'vc',
+  'internet', 'sinal',
 ])
-const PADRAO_SEM_ALGO = /\bsem\s+(\w+)/g
+// "Fica sem graça sem vocês" não é recusa.
+const PADRAO_SEM_ALGO = /(?<!\bsem\s+graca\s+)\bsem\s+(\w+)/g
 // #1613: "meu neto não pode comer ovo", "ela não come carne": restrição dita
 // pelo verbo, sem alergia nem "sem X". Texto já vem normalizado (sem acento).
 const PADRAO_NAO_PODE_COMER = /\bnao\s+(pode|posso|podem|podemos|consigo|consegue)\s+(comer|beber|tomar|ingerir|consumir)\b|\bnao\s+(come|como|comem|consome|consumo|tolera|tolero)\b/
@@ -112,7 +113,7 @@ const ultimasDoCliente = (conversa, quantas = 3) => conversa.mensagens.filter((m
 const falaRecenteDoCliente = (conversa, quantas) => ultimasDoCliente(conversa, quantas).map((m) => normalizar(m.texto)).join(' ')
 
 // #4219: o que cada fala responde à loja sobre alergia ou ingrediente ("Alguém tem alergia?" + "oi" + "minha filha, camarão"). A pergunta
-// vale até a loja escrever de novo; `antes` é o que a cliente já respondeu a ela.
+// vale até a loja escrever de novo (o "ok" não encerra a que ela ainda não respondeu); `antes` é o que a cliente já respondeu a ela.
 const SO_CUMPRIMENTO = /^\W*(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite|h+u*m+|entao)\W*)*$/
 export function respostasALoja(mensagens) {
   const respostas = new Map()
@@ -124,7 +125,7 @@ export function respostasALoja(mensagens) {
     const { conversaId, dir } = mensagem
     if (dir === 'out') {
       const aberta = perguntas.get(conversaId)
-      if (aberta && !aberta.respondida) aberta.loja.push(mensagem)
+      if (aberta && (!aberta.respondida || (!aberta.antes && !mensagem.texto.includes('?')))) aberta.loja.push(mensagem)
       else perguntas.set(conversaId, { loja: [mensagem], antes: null, respondida: false, dita: ditas.get(conversaId) ?? '' })
       continue
     }
@@ -135,11 +136,11 @@ export function respostasALoja(mensagens) {
     pergunta.respondida = true
     const loja = pergunta.loja.map((m) => normalizar(m.texto)).join('\n')
     const resposta = respostaDeRestricao(loja, fala, pergunta.antes) ?? (pergunta.dita && !pergunta.antes ? respostaDepoisDaAlergia(loja, fala, pergunta.dita) : null)
-    // "Sim, camarão" vale como a frase inteira para a pergunta seguinte ("mais alguém?").
-    if (resposta?.vale === 'pessoa') ditas.set(conversaId, 'tenho alergia')
+    // "Sim, camarão" e "uma pessoa" valem como a frase inteira para a pergunta seguinte ("mais alguém?", "a quê?").
+    if (resposta?.vale === 'pessoa' || (resposta && perguntaDeAlergia(loja))) ditas.set(conversaId, ['tenho alergia', ...resposta.nomes].join(' a '))
     if (resposta) respostas.set(mensagem, { ...resposta, loja: pergunta.loja })
     if (resposta) pergunta.antes = 'sim'
-    else if (!SO_CUMPRIMENTO.test(fala)) pergunta.antes = disseNao(fala) ? 'nao' : pergunta.antes ?? 'outra'
+    else if (!SO_CUMPRIMENTO.test(fala) && !VAI_VER.test(fala)) pergunta.antes = disseNao(fala) ? 'nao' : pergunta.antes ?? 'outra'
   }
   return respostas
 }

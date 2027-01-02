@@ -20,7 +20,7 @@ const EXATOS = 'abacate|acai|acelga|acerola|acucar|aipim|alface|alho|aliche|amei
   + '|nata|niquel|noz|nozes|oleo|oregano|ostra|ovo|palmito|parmesao|passas|peixe|pepino|pera(?!\\s+(?:ai|la)\\b)|peru|pessego|pesto|picles|pimenta|pimentao|pinhao|pistache|pitaya|polvo|porco|quiabo|quinoa|ricota|rucula|sal|salame|salmao|salsa|salsinha|sardinha'
   + '|siri|sodio|soja|tamara|tangerina|tapioca|tempero|tilapia|tofu|tomate|tomilho|trigo|uva|vagem|vinagre|vinho'
 const RADICAIS = 'abacax|abobor|abobrinh|acafr|alcaparr|alcool|amendo|aspartam|azeiton|bacalhau|berinjel|beterrab|brocol|cafein|calabres|camar[ao]|castanh|catupir|cebol|cenour'
-  + '|champi[gn]|cheddar|cheiro verde|cogumel|conservant|corant|crustace|embutid|espinafr|farinha|frutos do mar|gergeli|glutamat|glute[nm]|gorgonzol|grao de bico|laticini'
+  + '|champi[gn]|cheddar|cheiro verde|cogumel|conservant|corant|crustace|embutid|espinafr|farinha|frutos? do mar|gergeli|glutamat|glute[nm]|gorgonzol|grao de bico|laticini'
   + '|linguic|maionese|manjeric|margarin|marisc|mostard|mu[csz]+arel|presunt|provolon|queij|repolh|requeij|salsich|shimej|shitak|shoyu|sulfit|tartrazin'
 export const INGREDIENTE = `\\b(?:(?:${EXATOS})(?:s|es)?\\b|(?:${RADICAIS})\\w*)`
 // Entre o gatilho e o ingrediente: "sem nenhum camarão", "não posso nada de leite". "Sem o de camarão" é o prato que faltou.
@@ -29,7 +29,7 @@ const TEM_INGREDIENTE = new RegExp(INGREDIENTE)
 // "Vai querer o nhoque de frango?" + "não": o que ela não quer é o prato.
 const PRATO = '(?:tortas?|marmitas?|caldos?|molhos?|nhoques?|lasanhas?|risotos?|moranga|escondidinhos?|empad\\w+|bobo|e?strogonof\\w*|panquecas?|quiches?|saladas?|sopas?|massas?|pratos?|combos?|kits?|porc(?:ao|oes)|recheios?|sabor(?:es)?|coxinhas?|bolinh[ao]s?|canjas?|salgad\\w+|past(?:el|eis)|pizzas?|croquetes?|esfih\\w+|quibes?|lanches?|sanduiches?)'
 const CADA_INGREDIENTE = new RegExp(INGREDIENTE, 'g')
-const SEM = new RegExp(`\\b(?:sem|zero)${ATE_O_INGREDIENTE}`)
+const SEM = new RegExp(`\\b(?:sem|zero|livre\\s+de)${ATE_O_INGREDIENTE}`)
 // "A coxinha veio sem catupiry" é reclamação e "vem com molho ou sem molho?" é dúvida: seguem só na regra solta.
 const PEDE_SEM = new RegExp(`(?<!\\b(?:veio|vieram|chegou|chegaram|recebi|recebemos|(?:entreg|mand)aram)\\s+(?:\\w+\\s+){0,2}?)(?<!\\b(?:est|t)avam?\\s+(?!sem\\s+comer\\b))(?<!\\bou\\s+(?=[^?]*[?](?!.*\\bsem\\b)))${SEM.source}`)
 
@@ -60,7 +60,7 @@ const NAO_QUER = new RegExp([
   `\\b(?:evit(?:o|a|ar|amos|ando)|cortei|parei\\s+(?:de|com)|odei(?:o|a|am)|detest(?:o|a|am)|tirando|(?<!\\b(?:veio|vieram|cheg\\w+|entreg(?:ou|aram)|receb\\w+|troux\\w+)\\s+)(?:tudo|qualquer\\s+\\w+|tod[oa]s?)\\s+menos|nao\\s+(?:quero|queria|quer)\\s+(?:nada\\s+)?com)${ATE_O_INGREDIENTE}`,
   `(?<!\\b(?:tem|sobrou|veio|falta|faltou)\\s)\\bnada${ATE_O_INGREDIENTE}`,
   // "Camarão eu não como". "Camarão eu não como muito" e "hoje" não recusam.
-  `${INGREDIENTE}\\s+(?:(?:eu|aqui|em\\s+casa|a\\s+gente|el[ea])\\s+)*nao\\s+(?:com[eo]|comemos|consum[oe]|suport[oa]|(?<!\\b${PRATO}\\s+(?:de|do|da|com)\\s.*)gost[oa])(?:${TA}|\\W+obrigad\\w*)*\\W*$`,
+  `${INGREDIENTE}\\s+(?:(?:eu|aqui|em\\s+casa|a\\s+gente|el[ea])\\s+)*nao\\s+(?:com[eo]|comemos|consum[oe]|suport[oa]|(?<!\\b${PRATO}\\s+(?:de|do|da|com)\\s[^,.;!?\\n]*)gost[oa])(?:${TA}|\\W+obrigad\\w*)*\\W*$`,
   // "Gergelim fora", "lactose zero", "porco não", "amendoim e castanha, nada disso".
   `${INGREDIENTE}(?:\\s+(?:fora(?!\\s+d[aeo]\\s+(?:geladeira|freezer|horario|area|estoque|validade|casa|prazo|cardapio))|zero)\\b|\\s+nao(?:(?!.*[?])|${TA}+)\\W*$|.*\\bnada\\s+d(?:isso|ess[ea]s)\\b)`,
   // "Tira a cebola", "não esquece de tirar a cebola", "não coloca cebola", "não gosto de azeitona". "Não gosto da de frango" e "tira de queijo e coloca
@@ -77,7 +77,7 @@ const NAO_QUER = new RegExp([
 const FAZ_MAL_A_ELA = new RegExp([
   `\\b${PODE}${ATE_O_INGREDIENTE}`,
   // "Amendoim não posso", "se tiver soja minha filha não pode".
-  `${INGREDIENTE}\\s+(?:(?:el[ea]s?|eu|a\\s+gente|(?:a\\s+|o\\s+)?(?:meu|minha)\\s+\\w+)\\s+)?nao\\s+(?:posso|pode|podem|podemos)\\b(?!\\s+\\w+[aei]r\\b)(?!\\s+(?:hoje|amanha|agora|sabado|domingo|segunda|terca|quarta|quinta|sexta)\\b)`,
+  `${INGREDIENTE}\\s+(?:tambem\\s+)?(?:(?:el[ea]s?|eu|a\\s+gente|(?:a\\s+|o\\s+)?(?:meu|minha)\\s+\\w+)\\s+)?(?:tambem\\s+)?nao\\s+(?:posso|pode|podem|podemos)\\b(?!\\s+\\w+[aei]r\\b)(?!\\s+(?:hoje|amanha|agora|sabado|domingo|segunda|terca|quarta|quinta|sexta)\\b)`,
   `\\bnao\\s+(?:tolero|tolera|digiro|digere)${ATE_O_INGREDIENTE}`,
   `\\bproibi(?:d[oa]s?|ram|u)\\s+(?:de\\s+)?${COMER}\\b`,
   `\\bpass(?:o|a|am|amos|ar)\\s+${MUITO}mal\\b(?!\\s+d[eo]\\s)(?!\\s+com\\s+(?:(?:o|a|os|as)\\s+)?${NAO_E_COMIDA})`,
@@ -90,19 +90,20 @@ const FAZ_MAL_A_ELA = new RegExp([
 // Só com um ingrediente na mesma fala: "minha médica adorou" e "entrega no hospital" não falam de comida. "O médico liberou a carne" é o contrário.
 const MEDICO = '(?:orde(?:m|ns)|recomendac\\w+|orientac\\w+|indicac\\w+|prescric\\w+)\\s+(?:d[oa]\\s+)?(?:medic[oa]s?|nutri\\w*|gastro\\w*)|(?:o|a|meu|minha|um|uma|d[oa]|pel[oa])\\s+(?:medic[oa]|dra?|doto|doutora?|nutri\\w*|pediatra|gastro(?!nom)\\w*|cardio\\w*|endocrin\\w*|dermat\\w*|ginec\\w*|alergist\\w*)(?!(?:\\s+(?!(?:so|nao|nem|ainda)\\b)\\w+){0,3}\\s+liber(?:ou|aram)\\b(?!.*\\b(?:so|somente|apenas|menos|sem)\\b))'
 // O que só conta com o ingrediente fora do nome do prato: "minha médica amou a torta de frango", "a reação dele com a lasanha de queijo".
-const DE_LONGE = `${MEDICO}|reac(?:ao|oes)|me\\s+mat(?:a|am|ou)(?!\\s+de\\b)|(?:fui|vou|parei|paro|foi|vai|leva|(?<=${INGREDIENTE}\\s+(?:\\w+\\s+)?)me\\s+mand\\w+)\\s+(?:parar\\s+)?(?:pr[oa]|n[oa]|ao)\\s+(?:hospital(?!\\s+(?:das|sant[ao]|sao)\\b)|ps\\b|pronto|upa\\b|emergencia)`
+const DE_LONGE = `${MEDICO}|reac(?:ao|oes)|(?:e|eh|da)\\s+(?:caso\\s+de\\s+(?:upa|hospital)|upa)\\b|me\\s+mat(?:a|am|ou)(?!\\s+de\\b)|t(?:ive|eve)\\s+(?:que|de)\\s+ir\\s+(?:pr[oa]|n[oa]|ao)\\s+(?:medico|hospital|ps|pronto|upa|emergencia)\\b|(?:fui|vou|parei|paro|foi|vai|lev(?:a|ou|aram)|me\\s+mand(?:aram|ou)|(?<=${INGREDIENTE}\\s+(?:\\w+\\s+)?)me\\s+mand\\w+)\\s+(?:parar\\s+)?(?:pr[oa]|n[oa]|ao)\\s+(?:hospital(?!\\s+(?:das|sant[ao]|sao)\\b(?!.*\\b(?:causa|culpa|depois|quando|pq|porque|com(?:i|er|eu))\\b))|ps\\b|pronto|upa\\b|emergencia)`
 const ME_DEU = 'me\\s+d(?:a|ao|eu)\\s+(?:(?:uma?|muit[oa]|tant[oa]|ate|sempre)\\s+)*'
 // "Fico mal com camarão", "fica doente se comer ovo", "quando como queijo fico ruim". "Fica ruim com queijo?" é do prato.
-const FICA_MAL = `fi(?:c[oa]|quei|cou)\\s+${MUITO}(?:mal|ruim|doente)`
-const QUANDO_COME = '(?:se|quando|(?:vez(?:es)?|sempre|depois|dia)\\s+que)\\s+(?:(?:eu|el[ea])\\s+)?com(?:o|er?|i|eu)\\s+'
-const DEU_RUIM = `${ME_DEU}(?:ruim|problemas?|negocio(?!\\s+(?:de|bom)\\b)|(?<=\\bum\\s+)troco(?!\\s+(?:p|pra|para|de|em|errad\\w|a\\s+m\\w+)\\b))\\b`
+const FICA_MAL = `(?:fi(?:c[oa]|quei|cou)|[ms]e\\s+sent(?:i|e|iu)|me\\s+sinto)\\s+${MUITO}(?:mal|ruim|doente)`
+const FICOU_MAL = `(?:${FICA_MAL}(?<!ruim)|fi(?:co|quei)\\s+${MUITO}ruim)`
+const QUANDO_COME = '(?:se|quando|(?:vez(?:es)?|sempre|depois|dia|hoje|ontem|assim|logo)\\s+que)\\s+(?:(?:eu|el[ea])\\s+)?com(?:o|er?|i|eu)\\s+'
+const DEU_RUIM = `${ME_DEU}(?:ruim|problemas?|negocio(?!\\s+(?:de|bom)\\b)|(?<=\\bum\\s+|${INGREDIENTE}\\s+me\\s+d(?:a|ao|eu)\\s+)troco(?!\\s+(?:p|pra|para|de|em|errad\\w|a\\s+m\\w+)\\b))\\b`
 // "Meu forno me deu problema, como esquento a lasanha de frango?"
 const DE_USAR = 'banco|forno|fogao|fogareiro|microondas|geladeira|freezer'
 const DA_LOJA = '(?:entreg\\w*|pag\\w+|pedi\\w*|motoboy|enderec\\w*|sistema|site|app|aplicativo|link|pix|cart(?:ao|oes)|boleto|troco|comanda|retirad\\w*|busc\\w+|peg\\w+|quer\\w*|compr\\w+|receb\\w+|cheg\\w+|abri\\w*|ir|sair|casa|carro|moto|forno|freezer|geladeira|microondas|internet|celular|telefone)\\b'
-const SINTOMA = `proibi(?!tiv)\\w*(?!\\s+(?:de\\s+\\w+r\\b|estacion|entr|parar|ser\\b))|vet(?:ou|ad\\w*)|enxaqueca|palpitac\\w*|taquicardi\\w*|falta de ar|sem ar`
-  + '|coceira|coc(?:ando|ar|ei|ou)\\b|me\\s+deix(?:a|ou)\\s+(?:\\w+\\s+){0,2}?(?:vermelh|empol(?!g)|inchad|mal\\b|ruim|enjoad|doente|estufad)\\w*|(?:boca|lingua|garganta|pele|corpo|rosto|pescoco)\\s+(?:\\w+\\s+)?(?:coc(?:a|ou)|ard(?:e|eu)|queima|formiga)\\b|aftas?|asma|irritac\\w*|rinite|labios?|inch(?:o|ou|ei|a|am|ad\\w*|ac\\w*)|estuf\\w*|empachad\\w*'
-  + '|(?:em)?pipoca(?:d\\w+|ndo)|empol(?!g)\\w*|empipoc\\w*|placas?|boca formig\\w*|(?:fico|fiquei|(?:el[ea]|filh[oa]|pele|rosto|corpo|pescoco|cara|bracos?|boca)\\s+(?:\\w+\\s+){0,2}?fic(?:a|ou))\\s+(?:\\w+\\s+){0,2}?vermelh\\w*|fic(?:a|ou)\\s+(?:\\w+\\s+)?vermelh\\w+\\s+(?:quando|se|com|de|depois|toda)|nem\\s+(?:cheirar|encostar)|quase\\s+morr\\w*(?!\\s+de\\b)'
-  + `|pass(?:ei|ou)\\s+mal|${FAZ_MAL}|(?:(?:${FICA_MAL}(?<!ruim)|fi(?:co|quei)\\s+${MUITO}ruim)\\s+com\\s+|${FICA_MAL}\\s+${QUANDO_COME})(?:[oa]s?\\s+)?${INGREDIENTE}|${QUANDO_COME}(?:\\w+\\s+){1,4}?${FICA_MAL}\\b`
+const SINTOMA = `ige\\b|(?:boca|lingua|garganta)\\s+(?:\\w+\\s+){0,2}?dormente|proibi(?!tiv)\\w*(?!\\s+(?:de\\s+\\w+r\\b|estacion|entr|parar|ser\\b))|vet(?:ou|ad\\w*)|enxaqueca|palpitac\\w*|taquicardi\\w*|falta de ar|sem ar`
+  + '|coceira|coc(?:ando|ar|ei|ou)\\b|me\\s+deix(?:a|ou)\\s+(?:\\w+\\s+){0,2}?(?:vermelh|empol(?!g)|inchad|mal\\b|ruim|enjoad|doente|estufad)\\w*|(?:boca|lingua|garganta|pele|corpo|rosto|pescoco)\\s+(?:\\w+\\s+)?(?:coc(?:a|ou)|ard(?:e|eu)|queima|formiga)\\b|aftas?|asma|irritac\\w*|rinite|labios?|inch(?:o|ou|ei|ar?|am|ad\\w*|ac\\w*)|estuf\\w*|empachad\\w*'
+  + '|(?:em)?pipoca(?:d\\w+|ndo)|empol(?!g)\\w*|empipo(?:c|qu)\\w*|placas?|boca formig\\w*|(?:fico|fiquei|(?:el[ea]|filh[oa]|pele|rosto|corpo|pescoco|cara|bracos?|boca)\\s+(?:\\w+\\s+){0,2}?fic(?:a|ou))\\s+(?:\\w+\\s+){0,2}?vermelh\\w*|fic(?:a|ou)\\s+(?:\\w+\\s+)?vermelh\\w+\\s+(?:quando|se|com|de|depois|toda)|nem\\s+(?:cheirar|encostar)|quase\\s+morr\\w*(?!\\s+de\\b)'
+  + `|pass(?:ei|ou)\\s+mal|${FAZ_MAL}|(?:${FICOU_MAL}\\s+com\\s+|${FICA_MAL}\\s+${QUANDO_COME})(?:[oa]s?\\s+)?${INGREDIENTE}|${QUANDO_COME}(?:\\w+\\s+){1,4}?${FICA_MAL}\\b|com(?:i|eu)\\b[^.!?\\n]*\\W${FICOU_MAL}`
   + '|mat(?:a|am|ou)\\s+(?:(?:a|o)\\s+)?(?:meus?|minhas?|el[ea])(?!\\s+(?:fome|vontade|saudade|sede))'
   + `|me\\s+(?!destroi\\w*\\s+a\\s+dieta)(?:adoece|ataca|estufa|incha|coca|destroi|queima|arrebenta|derruba)\\w*|(?:me\\s+)?fech(?:a|ou)\\s+(?:(?:a|o|minha|meu)\\s+)*(?:garganta|glote|peito|traqueia|tod[oa])\\b|${ME_DEU}(?:gastura|piriri|caganeira|reverterio|reac\\w+|queima\\w*|bolinhas?(?!\\s+d[eo]\\b)|mal\\s+estar|ansia|agonia|fraqueza)|(?:se|quando)\\s+(?:(?:eu|el[ea])\\s+)?(?:com[eo]r?|prov\\w+|encost\\w+|tom[aeo]r?|beb[eo]r?)\\b.*\\bmorr[eo]\\b(?!\\s+d[eo]\\b)`
   // "O site me deu problema, quero 2 de frango" não é da comida: aqui ela vem colada.
@@ -126,7 +127,7 @@ const sintoma = (fala) => COM_INGREDIENTE.test(fala) && (comeu(fala) || FOI_O_PR
 const DE_LONGE_COM_INGREDIENTE = new RegExp(`\\b(?:${DE_LONGE})\\b`)
 // O mal-estar também é de quem está doente hoje: "to com dor de garganta, tem caldo de frango?" é pedido, não restrição. Ligado ao que se
 // comeu ("fiquei de cama depois do camarão"), conta mesmo assim.
-const MAL_ESTAR = /\b(?:soro|azia|colicas?|diarrei\w*|gases|enjoos?|nausea\w*|vomit\w*|tontura|dor(?:es)?\s+(?:de|no|na)|garganta|estomago|intestino|barriga(?!\s+cheia)|banheiro|(?<!\bsem\s+)crises?|rins?|(?:do|no|ao|meu|problemas?\s+de)\s+figado|figado\s+(?:\w+\s+)?(?:ruim|gord\w+|inchad\w+|inflamad\w+|doente)|remedio|choque|de cama)\b/
+const MAL_ESTAR = /\b(?:soro|azia|colicas?|diarrei\w*|gases|enjoos?|nausea\w*|vomit\w*|tontura|mal\s+estar|dor(?:es)?\s+(?:de|no|na)|garganta|estomago|intestino|barriga(?!\s+cheia)|banheiro|(?<!\bsem\s+)crises?|rins?|(?:do|no|ao|meu|problemas?\s+de)\s+figado|figado\s+(?:\w+\s+)?(?:ruim|gord\w+|inchad\w+|inflamad\w+|doente)|remedio|choque|de cama)\b/
 const DO_QUE_COMEU = new RegExp(`\\b(?:com(?:o|a|i|e|er|ia|eu|endo)|beb(?:o|a|i|e|er|eu|endo)|prov(?:o|ei|ou)|tom(?:o|ei|ou))\\s+(?:\\w+\\s+){0,3}?${INGREDIENTE}`
   + `|${INGREDIENTE}\\s+(?:\\w+\\s+){0,2}?(?:me|lhe|causa|provoca|ataca|inch(?:a|ou)|fech(?:a|ou)|empol(?!g)\\w+)\\b|\\b(?:causa|depois)\\s+d[eoa]s?\\s+(?:\\w+\\s+){0,3}?${INGREDIENTE}`)
 const comeu = (fala) => DO_QUE_COMEU.test(fala) || TEM_INGREDIENTE.test(fala.replace(PRATO_DE, ' '))
@@ -142,7 +143,7 @@ const naoPodeSolto = (fala) => fala.split(/[.!?;\n]/).some((oracao) => NAO_PODE_
 // A alergia declarada: a palavra de saúde basta. Só não conta a oração que, INTEIRA, diz que não tem, que passou ou que é de outra coisa
 // (remédio, pó, gato). São formas fechadas: com uma palavra a mais ("sou alérgica não coloca camarão") ela conta.
 const DE_COMIDA = `(?:\\s+alimentar\\w*|(?=(?:\\s+(?:aqui|em|na|no|casa|familia|la)){1,4}\\s*:\\s*${INGREDIENTE})|(?=\\s*(?::|\\s(?:a|ao|aos|as|de|com)\\s)\\s*${INGREDIENTE}))`
-export const ALERGIA = `\\b(?:(?:hiper|super)?al+(?:er?|r)[gj]i(?!st)\\w*|intoleran\\w*|[cs]eliac\\w*|aplv\\b|anafila\\w*|restric(?:ao|oes)${DE_COMIDA})`
+export const ALERGIA = `\\b(?:(?:hiper|super)?al+(?:er?|r)[gj]i(?!st)\\w*|alegri?c[ao]s?\\b|intoler(?:an|ac|en)\\w*|[cs]eliac\\w*|aplv\\b|anafila\\w*|restric(?:ao|oes)${DE_COMIDA}|(?<=\\b(?:tenho|temos)\\s+(?:\\w+\\s+)?)restric(?:ao|oes)(?!\\s+(?:d[aeo]s?|n[oa]s?|pra|para|com)\\b))`
 const TEM_ALERGIA = new RegExp(ALERGIA)
 // "Passei mal com o camarão de vocês" é do pedido entregue (reclamação). Só essa oração: o resto da fala continua dizendo a restrição.
 const PASSOU_MAL = /\bpass(?:ei|ou|amos|aram) mal\s+(?:(?!(?:e\s+(?![oa]s?\b)|mas|quer(?:ia|o))\b)\w+\s+){0,8}?(?:de ?(?:voces|vcs)|dai(?!\s+(?:eu\s+)?(?:nao|nunca|parei|evit\w+|fui|fiquei)\b)|que (?:eu )?(?:pedi|comprei))\b/
@@ -218,6 +219,8 @@ const EXCECAO = new RegExp([
 // As orações da fala, cada uma com a pontuação dela.
 export const oracoesDe = (fala) => (fala.match(/[^.!?;,\n]+[.!?;,\n]*/g) ?? [])
   .flatMap((frase) => frase.split(/\b(?:porque|pois|mas|porem|so que)\b/)).filter((oracao) => /\w/.test(oracao))
+// As perguntas do texto, uma por uma. Procurar já pelo "?" volta a cada letra do texto que não tem nenhum.
+export const perguntasDe = (texto) => (texto.match(/[^.!?\n]+[.!?]?/g) ?? []).filter((frase) => frase.endsWith('?'))
 export const naoTemAlergia = (oracao) => NAO_TEM.test(oracao)
 const negaAlergia = (oracao) => NAO_TEM.test(oracao) || alergiaAcabou(oracao)
 
@@ -279,7 +282,7 @@ export function ingredientesRecusados(fala) {
 // Para a faixa escrever "Sem camarão" no lugar da frase dela, os nomes têm de dizer TUDO: "alergia a camarão e dipirona", "sou alérgica a
 // camarão e meu filho a kiwi" e "ovo me faz mal" saem com a frase. Só as formas fechadas daqui dão certeza.
 const nomesEm = (texto) => [...(texto.match(CADA_INGREDIENTE) ?? []), ...(/[cs]eliac/.test(texto) ? ['gluten'] : []), ...(/\baplv\b/.test(texto) ? ['leite'] : [])]
-export const SO_O_ITEM = new RegExp(`^\\W*(?:(?:e|eh|so|somente|apenas|principalmente|tambem|sou|tenho|agora|a|ao|as|aos|de)\\s+)*(${LISTA})${FIM}`)
+export const SO_O_ITEM = new RegExp(`^(?!.*\\b[oa]s?\\s+de\\s)\\W*(?:(?:e|eh|so|somente|apenas|principalmente|tambem|sou|tenho|agora|a|ao|as|aos|de)\\s+)*(${LISTA})${FIM}`)
 const DIZ_TUDO = new RegExp(`(?:${ALERGIA}(?:\\s+(?:alimentar\\w*|forte|grave|sever[ao]|seri[ao]))*\\s*:?\\s*(?:(?:e|eh|so|a|ao|aos|as|de|com)\\s+)*(?:proteinas?\\s+d[oa]s?\\s+)?`
   + `|\\b(?:sem|zero)\\s+(?:nada\\s+de\\s+)?|\\bnao\\s+(?:pod\\w+|poss\\w+|com[eo]\\w*|consom\\w+|toler\\w+)\\s+(?:${COMER}\\s+)?(?:nada\\s+)?(?:(?:de|com)\\s+)?)`
   + `(${LISTA})\\b(?!\\s+(?:(?:e|ou|nem|mais|com|alem)\\b|tambem\\s+\\w))`)
@@ -313,7 +316,7 @@ export function nomesDaRestricao(fala, respondendo = false) {
       emAberto = true
       if (!SO_DIZ_QUE_TEM.test(oracao)) { certo = false; generica = false }
     } else if (diz !== 'nega' && (citaIngrediente(oracao) || (continua && podeSerItem(oracao)) || (declara.length > 0 && TEM_MAIS.test(oracao)))) certo = false
-    if (lista || item) nomes.push(...nomesEm((lista ?? item)[1]))
+    if (lista || item) nomes.push(...nomesEm((lista ?? item)[0]))
     if (restringe || item) declara.push(oracao)
     continua = restringe || item !== null || (respondendo && diz !== 'nega')
   }
@@ -324,14 +327,15 @@ export function nomesDaRestricao(fala, respondendo = false) {
 //  tem?   "Alguém tem alergia?", "algo que faz mal?", "problema com camarão?": evita quem diz "sim", "minha filha", "camarão";
 //  tiro?  "Quer sem cebola?", "tem algo que eu deva tirar?": "sim", "pode", "cebola";
 //  ponho? "Vai com pimenta?", "pode comer glúten?", "tudo bem ter leite?": "não", "melhor evitar", "ele não pode".
-const DE_ALERGIA = /\b(?:alergi|intoler|celiac|diabet|aplv|restri[cs](?!\w*\s+(?:de|no|na|pra|para)\s+(?:horario|entrega|acesso|endereco|data|dia)))/
+// "Algo que não possa?" e "tem algum alimento que vocês não podem comer?" perguntam o mesmo.
+const DE_ALERGIA = /\b(?:alergi|intoler|celiac|diabet|aplv|restri[cs](?!\w*\s+(?:de|no|na|pra|para)\s+(?:horario|entrega|acesso|endereco|data|dia))|(?:algo|algum\w*(?!\s+(?:dia|data|hora|horario))|coisa|comida|alimento|ingrediente)\b[^.!?\n]*\bnao\s+(?:pod\w+|poss\w+)(?:\s+comer)?\s*[?])/
 const TEM = new RegExp(`\\bnao\\s+(?:come|comem|(?:pode|podem)(?:\\s+${COMER}|\\s*[?]|(?:\\s+com)?${ATE_O_INGREDIENTE}))`
   + `|\\bproibid|\\bevit(?:a|ar|am)\\b(?!\\s+(?:\\w+\\s+){0,2}?(?:filas?|atras\\w*|demora|espera|trocas?|confus\\w*|erros?|problemas?|taxa|frete)\\b)|\\b(?:faz|fazem|passam?)\\s+mal\\b|(?<!\\b(?:tivemos|tive|houve)\\s+(?:um\\s+)?)\\bproblemas?\\s+(?:\\w+\\s+){0,5}?${INGREDIENTE}|\\b${INGREDIENTE}.*\\bproblema\\b`)
 // "Hoje estamos sem camarão" é falta do prato, e "vai retirar o frango hoje?" é a retirada na loja.
 const TIRO = new RegExp(`(?<!\\b(?:estamos|ficamos|estou|esta|ta|tamos|to)\\s+(?:hoje\\s+)?)\\b(?:sem|fora)${ATE_O_INGREDIENTE}|${INGREDIENTE}\\s+fora\\b|^(?!.*\\bretir\\w+.*\\b(?:hoje|amanha|agora|aqui|loja|balcao|pessoalmente|horas?|\\d+\\s*h)\\b)(?=.*\\b(?:(?:re)?tir(?:o|a|ar|e|amos)|incomoda|atrapalha)\\b)(?=.*\\b(?:${INGREDIENTE}|algum\\w*|algo\\b))`)
 // "Quer o molho separado?" + "não": ela quer o molho, junto.
 const COMO_VEM = new RegExp(`${INGREDIENTE}\\s+(?:(?:vai|vem|fica|bem|mais)\\s+)*(?:separad|a\\s+parte|extra|a\\s+mais|quente|fri[oa]|congelad|gelad|assad|pront|inteir|fatiad|picad|ralad)`)
-const PONHO = new RegExp(`\\b(?:coloc\\w+|ponho|por|bot[ao]r?|us(?:o|ar|amos)|com|ter|tem|tiver|leva|vai|quer|aceita|come|comem|comer|pode|podem)\\s+(?:(?:um|uma|pouco|pouquinho|o|a|os|as|de|com|ter|ser|no|na|muit[oa])\\s+){0,4}${INGREDIENTE}|(?<!\\bde\\s+)${INGREDIENTE}\\W+(?:(?:el[ea]s?|voces?|vcs?)\\s+)?podem?\\s*[?]`)
+const PONHO = new RegExp(`\\b(?:coloc\\w+|ponho|por|bot[ao]r?|us(?:o|ar|amos)|com|ter|tem|tiver|leva|vai|quer|aceita|come|comem|comer|pode|podem|v?ir|mand\\w+)\\s+(?:(?:um|uma|pouco|pouquinho|o|a|os|as|de|com|ter|ser|no|na|muit[oa])\\s+){0,4}${INGREDIENTE}|(?<!\\bde\\s+)${INGREDIENTE}\\W+(?:(?:(?:el[ea]s?|voces?|vcs?)\\s+)?podem?\\s*[?]|(?:(?:ja|esta|ta)\\s+)*liberad)`)
 // "Com queijo ou requeijão?", "troco por mussarela?", "você pediu com queijo, certo?": o "não" é da escolha, não do ingrediente.
 const DE_ESCOLHA = /\b(?:troc\w+|mais|pediu|confirm\w+|certo|interesse|prefer\w+|kits?|combos?|vinho|cervejas?|refri\w*|(?<!\bcome\w*\s(?:\w+\s){0,3})ou)\b/
 export const TEM_PRATO = new RegExp(`\\b${PRATO}\\b`)
@@ -357,23 +361,50 @@ const FICA_COM = /\bcom\b(?!\s+certeza)|\b(?:deix[ae](?!\s+(?:de\s+)?fora)|norma
 const soIngrediente = (fala) => fala.split(/[.!;,\n]+/).some((oracao) => citaIngrediente(oracao) && !TEM_PRATO.test(oracao))
 
 // "Sim", "tenho", "eu", "camarão", "minha filha de 3 anos". "Tenho uma dúvida" e "minha filha adora" são de outro assunto.
-const AFIRMA = new RegExp(`^\\W*(?:(?:eu|aqui|a gente|em casa|tod[oa]s|infelizmente|pior que)\\s+)*(?:(?:infelizmente|claro|bastante|muit[oa])(?=\\W*$|\\s+(?:que\\s+)?sim\\b)|(?:problema\\s+)?si+[mn]+|s+|aham|uhum|isso|com\\s+certeza|temos|tenh[ou](?!\\s+(?:(?:uma?|outra)\\s+)?(?:que|de|interesse|duvida|pergunta))`
+const AFIRMA = new RegExp(`^\\W*(?:(?:eu|aqui|a gente|em casa|tod[oa]s|infelizmente|pior que|tambem)\\s+)*(?:(?:infelizmente|claro|bastante|muit[oa]|tambem)(?=\\W*$|\\s+(?:que\\s+)?sim\\b)|(?:problema\\s+)?si+[mn]+|s+|aham|uhum|isso|com\\s+certeza|temos|tenh[ou](?!\\s+(?:(?:uma?|outra)\\s+)?(?:que|de|interesse|duvida|pergunta))`
   + `|sou(?=\\W*$|\\s+(?:sim|(?:a|ao|aos|as)\\s+${INGREDIENTE})\\b)|tem(?=\\W*$|\\s+(?:sim|uma?|a)\\b))\\b`)
 const SO_EU = /^\W*(?:(?:so|sou|sim|e)\s+)*eu(?:\s+(?:sim|tenho|sou|tambem|mesm[oa]|e\b.*))?\W*$/
 const DE_ALGUEM = new RegExp(`\\b(?:el[ea]s?|${PARENTE}\\w*)\\b`)
 const OUTRO_ASSUNTO = /^\W*(?:(?:e|eh|vai\s+ser|sera|p|pra|para|pr[oa]s?|um|uma|o|a|no|na|do|da)\s+)*(?:aniversarios?|festa|almoco|jantar|natal|ceia|evento|casamento|batizad\w+|churrasco|presente|surpresa)\b|\b(?:casa|rua|avenida|av|apto|apartamento|bloco|portaria)\s+(?:d[aoe]s?\b|\d)|\b(?:com[eo]\w*|ador\w+|gost\w+|quer\w*|am[ao]|busc\w+|peg\w+|pag\w+|pass\w+|cheg\w+|receb\w+|mor[ao]\w*|lig\w+|fal\w+|pedi\w*)\b/
 // "Alergia não, intolerância", "alergia não, mas passo mal": é o que ela tem.
 const ALERGIA_NAO = new RegExp(`^\\W*${ALERGIA}\\s+(?:n|nao)\\W*$`)
-const IDADE = /\b(?:de|com|tem)\s+\d+(?:\s+(?:an\w+|mes(?:es)?)\b|\W*$)/g
-function confirmaAlergia(dita, antes) {
+// "É", "exato", "é grave": à pergunta de alergia, é sim.
+const E_SIM = /^\W*(?:(?:e|eh|isso|pior\s+que|bem|muito|bastante)\s+)*(?:e|eh|exat\w+|positivo|corret\w+|certo|verdade|grave|seri[ao]|serissim\w+|demais|de\s+verdade)(?:\s+(?:sim|isso|mesmo|viu|moca|k+))*\W*$/
+// "Ninguém tem alergia, né?" + "é": aí o sim é não.
+const NEGADA = /\b(?:sem|ninguem|nenhum\w*|nao\s+tem)\b/
+// "Acho que sim", "lá em casa tem", "claro que tenho".
+const ACABA_EM_SIM = /\b(?:si+[mn]+|tem|tenho|temos)(?:\s+(?:viu|ne|k+|rs+))*\W*$/
+// "Alguém tem alergia?" + "nada de camarão", "leite não dá".
+const RECUSA_O_ITEM = new RegExp(`^\\W*(?:(?:nada|nenhum\\w*)\\s+(?:de\\s+|com\\s+)?${INGREDIENTE}|${INGREDIENTE}\\s+(?:n|nao)\\b(?!\\s+(?:tenh\\w*|tem|faz|sei|precis\\w*)\\b))`)
+// "Vou ver aqui", "deixa eu perguntar", "já te falo": a resposta ainda vem, e o "ok" da loja no meio não encerra a pergunta.
+export const VAI_VER = /\b(?:vou|deixa?|deixe)\s+(?:(?:eu|so|te|aqui)\s+)*(?:ver|perguntar|confirmar|checar|verificar|consultar)\b|\b(?:pera\w*|(?:um|so\s+um)\s+(?:moment\w+|minut\w+|segund\w+|instant\w+)|ja\s+(?:te\s+)?(?:falo|digo|aviso|respondo|confirmo))\b/
+// O que responde outra coisa. "Uma pessoa", "a mais nova", "às vezes" não estão aqui (`respostaIncerta`).
+const MUDOU_DE_ASSUNTO = /\b(?:ok\w*|oi+|ola|bom|boa|dia|obrigad\w*|obg\w*|brigad\w*|valeu|vlw|blz|beleza|show|otim\w+|perfeit\w+|combinad\w+|fechad\w+|certinho|pix|cartao|dinheiro|troco|debito|credito|endereco|numero|cep|entreg\w*|retir\w*|amanha|hoje|agora|horas?|h|sabado|domingo|\w+\s+feira|(?:na|pra)\s+(?:segunda|terca|quarta|quinta|sexta)|aniversario|isso|tudo|liberad\w*|tranquil\w*|livres?|sem|zero|zerad\w+|negativ\w+|nunca(?!\s+com[ei]\b)|jamais|nope|normal|imagina|gracas|deus|ame[mn]|tchau|bei?j\w*|ate|apto|portaria|porteiro|viagem|comprovante|nome|grandes?|medi[ao]s?|pequen[ao]s?|talher\w*|fome|boletos?|precos?|valor|quanto|cardapio|menu|fotos?|desculp\w*|calma|pera\w*|moment\w*|minut\w*|confirm\w+|pronto|segue|aqui\s+esta|feliz)\b/
+const IDADE = /\b(?:(?:de|com|tem)\s+)?\d+\s+(?:an\w+|mes(?:es)?)\b|\b(?:de|com|tem)\s+\d+\W*$/g
+const QUANTOS = /\b(?:uma?|dois|duas|tres|quatro|\d+)(?=\W*$|\s+(?:pessoas?|criancas?|convidad\w+|d[aoe]s\s|pouc\w+|pouquinh\w+|mont\w+|filh\w+))/g
+const RISADA = /\b(?:k{2,}|rs+|(?:ha|he){2,}\w*)\b/g
+function confirmaAlergia(dita, antes, pergunta) {
   let negou = antes === 'nao'
-  return oracoesDe(dita.replace(IDADE, ' ')).some((oracao, i, oracoes) => {
+  const eSim = !NEGADA.test(pergunta)
+  return (eSim && /👍/u.test(dita)) || oracoesDe(dita.replace(IDADE, ' ')).some((oracao, i, oracoes) => {
     if (EXCECAO.test(oracao)) return true
-    if (NEGOU.test(oracao)) { negou = true; return false }
+    if (NEGOU.test(oracao)) {
+      negou = true
+      return RECUSA_O_ITEM.test(oracao) && !TEM_INGREDIENTE.test(pergunta)
+    }
     if (negou) return antes !== 'nao' && (SO_O_ITEM.test(oracao) || FAZ_MAL_A_ELA.test(oracao) || (TEM_ALERGIA.test(oracao) && ALERGIA_NAO.test(oracoes[i - 1] ?? '')))
-    return AFIRMA.test(oracao) || SO_EU.test(oracao) || soIngrediente(oracao)
+    return AFIRMA.test(oracao) || (eSim && E_SIM.test(oracao)) || SO_EU.test(oracao) || soIngrediente(oracao) || (ACABA_EM_SIM.test(oracao) && !PEDE.test(oracao))
       || (DE_ALGUEM.test(oracao) && !OUTRO_ASSUNTO.test(oracao) && !PEDE.test(oracao.replace(/\buma?\s+(?=\w)/g, '')))
   })
+}
+// "Alguém tem alergia?" + "uma pessoa", "às vezes", "nunca comi": nem sim nem não. Na dúvida entra a frase, só nesta conversa, ou sem prazo se
+// ela diz um ingrediente.
+function respostaIncerta(pergunta, dita) {
+  const semRiso = dita.replace(RISADA, ' ').replace(IDADE, ' ')
+  const resto = semRiso.replace(QUANTOS, ' ').replace(/\bnao\s+sei\b/, ' ')
+  const mudou = [NEGOU, PEDE, OUTRO_ASSUNTO, MUDOU_DE_ASSUNTO, VAI_VER, TEM_PRATO].some((padrao) => padrao.test(resto))
+  if (mudou || !/[a-z]/.test(semRiso) || (NEGADA.test(pergunta) && E_SIM.test(dita))) return null
+  return { vale: TEM_INGREDIENTE.test(resto) ? 'pessoa' : 'pedido', nomes: [], certo: false }
 }
 const NAO_SO = /\b(?:principal\w*|especial\w*|sobretudo|inclusive|tambem|mais|dois|duas|ambos|tod[oa]s)\b/
 // Os nomes são os dela; só com "sim", ou sem nenhum, valem também os da pergunta. O que ela nega ou pede fica de fora. `certo` como em
@@ -394,8 +425,10 @@ function nomesDaResposta(pergunta, dita) {
 
 const SO_O_SABOR = new RegExp(`^\\W*(?:(?:(?:a\\s+)?(?:de|do|da)|o|com|quero|vou\\s+querer|pode\\s+ser|vai\\s+ser|uma?|dois|duas|\\d+|e)\\W+)*${INGREDIENTE}(?:\\W+(?:(?:e|de|com|outr[oa]|uma?)\\W+)*${INGREDIENTE})*\\W*$`)
 const QUAL_SABOR = /\b(?:sabor\w*|recheio|vai\s+querer|(?:qual|quais|o\s+que)\s+(?:\w+\s+){0,2}?(?:quer\w*|prefer\w*))\b(?!.*\b(?:evit|tir|retir)\w*)/
-// Estes nunca são sabor: "lactose", ali, responde à alergia.
-const NAO_E_SABOR = /\b(?:lactose|gluten|leite|ovos?|trigo|soja|amendoim|corantes?|conservantes?)\b/
+// Estes nunca são sabor: "lactose", ali, responde à alergia. "Doce de leite", "leite ninho" e "alho e óleo" são.
+export const NAO_E_SABOR = /(?<!\b(?:doces?|pudim|pao|paes|bolos?)\s+de\s+)\b(?:lactose|gluten|leite(?!\s+(?:ninho|condensado|moca|de\s+coco)\b)|ovos?|trigo|soja|amendoi\w*|castanh\w*|noz(?:es)?|amendoas?|avela\w*|gergelim|mostarda|pimenta\w*|cebol\w*|alho(?!\s+e\s+oleo\b)|coentro|glutamato|corantes?|conservantes?)\b/
+// "Qual sabor?", "vai querer a de frango?": a resposta é do prato.
+export const perguntaDoPrato = (frase) => QUAL_SABOR.test(frase) || TEM_PRATO.test(frase) || TEM_INGREDIENTE.test(frase)
 // O que a fala responde à loja: `vale` como em `falaDeRestricao`, os nomes e se são `certo`s. `loja`: tudo o que ela escreveu desde a fala anterior da
 // cliente. `antes`: o que a cliente já respondeu a isso ('sim', 'nao', 'outra' coisa); aí só a pergunta de alergia segue de pé.
 export function respostaDeRestricao(loja, fala, antes = null) {
@@ -408,12 +441,14 @@ export function respostaDeRestricao(loja, fala, antes = null) {
   const escolheu = ultima && QUAL_SABOR.test(ultima) && !DE_ALERGIA.test(ultima) && SO_O_SABOR.test(dita) && !NAO_E_SABOR.test(dita)
   const deAlergia = escolheu ? undefined : perguntas.findLast((p) => DE_ALERGIA.test(p))
   const doQueFazMal = deAlergia ?? perguntas.findLast((p) => TEM.test(p))
-  if (doQueFazMal && (naoPode || confirmaAlergia(dita, antes))) {
+  if (doQueFazMal && (naoPode || confirmaAlergia(dita, antes, doQueFazMal))) {
     // "Tem alergia? Posso confirmar o pedido?" + "sim": na dúvida acende, mas só nesta conversa.
     const respondeAEla = soIngrediente(dita) || deAlergia === ultima
-    const daPessoa = deAlergia && respondeAEla && (antes !== 'outra' || /\b(?:tenho|temos|sou)\b/.test(dita) || DE_ALGUEM.test(dita))
+    const daPessoa = deAlergia && respondeAEla && (antes !== 'outra' || /\b(?:tenho|temos|sou|tem\s+(?:sim|uma?|[oa]))\b/.test(dita) || DE_ALGUEM.test(dita))
     return { vale: daPessoa ? 'pessoa' : 'pedido', ...nomesDaResposta(deAlergia?.slice(deAlergia.search(DE_ALERGIA)) ?? doQueFazMal, dita) }
   }
+  const incerta = !antes && deAlergia && deAlergia === ultima ? respostaIncerta(deAlergia, dita) : null
+  if (incerta) return incerta
   if (antes || FICA_COM.test(dita)) return null
   // "Leva leite?", "Leva sim, creme de leite", "ah, então não posso".
   const contou = naoPodeSolto(dita) ? perguntas.find((p) => !p.includes('?') && LEVA.test(p)) : null
@@ -431,16 +466,28 @@ export function respostaDeRestricao(loja, fala, antes = null) {
 // Logo depois da alergia dita, "alguém mais?", "mais alguma?" e "só camarão?" ainda perguntam dela. "Mais alguma coisa?" e "só isso?" são do pedido.
 const AINDA_DELA = new RegExp(`^\\W*(?:(?:ok|certo|anotad\\w+|entendi|ta|bom|beleza|blz|ah|perfeito|obrigad\\w*|combinado)\\W+)*(?=.*\\b(?:alguem|algum\\w?|outr[ao]|so|somente|apenas)\\b)(?:\\b(?:tem|ha|seria|sao|e|eh|alguem|algum\\w?|mais|outr[ao]|so|somente|apenas|pessoa|a|ao|as|aos|de|com|da|na|familia|casa|ou|voces?|vcs?|el[ea]|mesmo|ne|entao|em\\s+geral)\\b\\W*|${INGREDIENTE}\\W*)+$`)
 const E_VOCE = /^\W*e\s+(?:voces?|vcs?)\W*$/
+// "A quê?", "qual ingrediente?"; "quem?", "quem tem?".
+export const PERGUNTA_QUAL = /^\W*(?:(?:e|certo|ok|entendi|anotado|voce|vc|el[ea]|tem|eh|sua|seu|alergi\w*|intoleran\w*)\W+)*(?:(?:a|ao|de|do|com)\s+)?(?:que|q|oque|qua(?:l|is))(?:[\s,]+(?:e|eh|seria|sao|seriam|a|o|as|os|sua|essa|alergias?|intolerancias?|restric(?:ao|oes)|ingredientes?|alimentos?|itens|item|comidas?|exatamente|mesmo|especificamente|por|favor|amor|querid[ao]))*\W*$/
+const QUEM_TEM = /^\W*(?:e\s+)?quem(?:[\s,]+(?:e|eh|seria|tem|sao|ai|el[ea]|sua|seu|amor))*\W*$/
 // `dita`: o que ela falou antes da pergunta. Só soma a resposta que diz quem ou o quê. "Só arroz ou arroz e feijão?" não é da alergia a camarão.
 export function respostaDepoisDaAlergia(loja, fala, dita) {
-  const ditos = nomesEm(porExtenso(dita))
-  const eDela = (frase) => (AINDA_DELA.test(frase) && (!TEM_INGREDIENTE.test(frase) || nomesEm(frase).some((nome) => ditos.includes(nome))))
-    || (E_VOCE.test(frase) && !PEDE.test(dita))
-  const pergunta = porExtenso(loja).replace(/[^.!?\n]+[?]/g, (frase) => (eDela(frase) ? frase.replace('?', ' com alergia?') : frase))
+  const comeco = (texto) => nomesEm(porExtenso(texto)).map((nome) => nome.slice(0, 3))
+  const ditos = comeco(dita)
+  const eDela = (frase) => (AINDA_DELA.test(frase) && (!TEM_INGREDIENTE.test(frase) || comeco(frase).some((nome) => ditos.includes(nome))))
+    || (E_VOCE.test(frase) && !PEDE.test(dita)) || PERGUNTA_QUAL.test(frase) || QUEM_TEM.test(frase)
+  const pergunta = porExtenso(loja).replace(/[^.!?\n]+[.!?]?/g, (frase) => (frase.endsWith('?') && eDela(frase) ? frase.replace('?', ' com alergia?') : frase))
   if (pergunta === porExtenso(loja) || falaDeRestricao(dita) !== 'pessoa' || !(TEM_INGREDIENTE.test(fala) || DE_ALGUEM.test(fala))) return null
   return respostaDeRestricao(pergunta, fala)
 }
 export const disseNao = (fala) => NEGOU.test(porExtenso(fala))
+// "Leite e derivados", "ah, esqueci do leite", "tomate também", logo depois da alergia dita: na dúvida, entra a frase. Pedido, pergunta e "com leite"
+// não. `semNome`: ela disse só "tenho alergia", e qualquer ingrediente que venha serve.
+const NAO_LEMBRA = /\bcom\b(?!\s+certeza)|\b(?:com[oe]|tom[oa]|beb[oe])\b/
+const NEGA_ALGO = /\bn(?:ao)?\b(?!\s+esque)/
+const TAMBEM = /\btambem\b/
+const cabeNaAlergia = (fora, fala, semNome) => NAO_E_SABOR.test(fora) || ((semNome || /^\W*e\b/.test(fala) || TAMBEM.test(fala)) && TEM_INGREDIENTE.test(fora))
+export const podeSerOutraAlergia = (fala, semNome) => cabeNaAlergia(fala.replace(PRATO_DE, ' '), fala, semNome) && !oracoesDe(fala).some(negaAlergia)
+  && (TAMBEM.test(fala) || !NEGA_ALGO.test(fala)) && ![PEDE, OUTRO_ASSUNTO, NAO_LEMBRA, COMO_VEM].some((padrao) => padrao.test(fala.replace(/\bum\s+pouco\b|[\s,]+(?:ta|viu|ok|ne|certo)\s*[?]\s*$/g, '')))
 
 // "Você ainda tem alergia a camarão?", "vi aqui que você tem alergia a camarão, certo?": só a resposta a elas desliga o aviso de outro dia
 // (`restricaoDesfeita`). "Tem mais alguma?" e "é só camarão?" não entram.

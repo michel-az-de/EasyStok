@@ -234,7 +234,7 @@ await caso('o que não desmente: risada, passado e "não" de outro assunto', () 
     assert.deepEqual(faixa(['Oi'], { anteriores: antes(falas) }), [CAMARAO_22], falas.join(' / '))
   }
   for (const depois of ['A alergia passou não', 'Ainda não sarei da alergia']) {
-    assert.deepEqual(voltou('Tenho alergia a camarão', depois), [DITO(depois), CAMARAO_22], depois)
+    assert.deepEqual(voltou('Tenho alergia a camarão', depois), [CAMARAO_22, DITO(depois)], depois)
   }
   assert.deepEqual(faixa(['Oi'], { anteriores: antes(['Minha filha tem alergia a camarão', 'Eu não tenho alergia']) }), [CAMARAO_22])
   assert.deepEqual(faixa(['Oi'], { anteriores: antes(['Tenho alergia a camarão e leite', 'Não tenho mais alergia a leite']) }), [CAMARAO_22])
@@ -283,7 +283,7 @@ await caso('frase parecida com a que desmente não apaga, e a de outra pessoa ta
     ['Tenho alergia a camarão, mentira kkk'], ['Tenho alergia a camarão, já passou'], ['Camarão me faz mal. Brincadeira!']]) {
     assert.deepEqual(voltou(...falas), [], falas.join(' / '))
   }
-  assert.deepEqual(voltou('Tenho alergia a camarão', 'Voltei a comer camarão e passei mal de novo'), [DITO('Voltei a comer camarão e passei mal de novo'), CAMARAO_22])
+  assert.deepEqual(voltou('Tenho alergia a camarão', 'Voltei a comer camarão e passei mal de novo'), [CAMARAO_22, DITO('Voltei a comer camarão e passei mal de novo')])
 })
 
 await caso('"não" e "era" perto da palavra não calam a alergia', () => {
@@ -592,7 +592,7 @@ nada :: > Mais queijo? | não
 nada :: > Vai com pimenta? | não entendi
 nada :: > Alguém tem alergia? | é na casa da minha mãe || oi
 nada :: > Quer o ravioli de queijo? | não
-camar :: > Algum problema com camarão? | problema sim
+camar :: > Algum problema com camarão? | problema sim moça
 nada :: > Vai retirar a torta de frango amanhã? | não, tira a minha dúvida
 camar :: > Alguém tem restrição? | tudo menos camarão
 joao :: > Alguém tem alergia? | quem tem é o João || oi
@@ -858,11 +858,11 @@ nada :: não coloca o molho, pode vir separado
 cebola :: me entrega tudo menos a cebola`,
   'o "sim" com outra palavra, e a pergunta dupla da loja': `
 camar :: > Você tem alergia a camarão? | infelizmente sim || oi
-camar :: > Você tem alergia a camarão? | infelizmente tenho || oi
+camar :: > Você é alérgica a camarão? | infelizmente sou || oi
 nada :: > Você tem alergia a camarão? | muito obrigada || oi
 camar :: > Você tem alergia a camarão? | com certeza || oi
 camar :: > Você tem alergia a camarão? | pior que tenho || oi
-camar :: > Você tem alergia a camarão? | a Ju tem || oi
+camar :: > Você tem alergia a camarão? | eu não, a Ju tem || oi
 infelizmente :: > Você tem alergia? | infelizmente || oi
 nada :: > Você tem alergia a camarão? | claro que não || oi
 camarão e leite :: > Você tem alergia a camarão e leite? | sim, principalmente camarão || oi
@@ -955,28 +955,28 @@ amendoim :: tenho alergia a camarão | não tenho alergia a camarão, quis dizer
 meu marido :: não tenho alergia a camarão, e sim meu marido | …
 camar + amendoim :: tenho alergia a camarão | > Anotado, sem camarão! | não, é amendoim, não camarão | …
 = Sem camarão :: tenho alergia a camarão | > Anotado, sem camarão! | não, é frango | …
-camar + amendoim :: tenho alergia a camarão | era brincadeira, é a amendoim || oi
-camar + leite :: tenho alergia a camarão | errei, é leite || oi
+= Sem amendoim e camarão :: tenho alergia a camarão | era brincadeira, é a amendoim || oi
+= Sem leite e camarão :: tenho alergia a camarão | errei, é leite || oi
 = Sem camarão (dito :: tenho alergia a camarão, quero 2 de frango | > Só isso? | guaraná e queijo coalho || oi
 Sem camarão e ovo :: tenho alergia a camarão | > Anotado! Mais alguma coisa? | e ovo || oi
 Sem camarão e ovo :: tenho alergia a camarão | > Anotado! Mais alguma coisa? | sim, e a ovo || oi
 Sem camarão e ovo :: tenho alergia a camarão | > Anotado! Mais alguma coisa? | sim, a ovo também || oi
-= Sem camarão (dito :: tenho alergia a camarão | > Anotado! Mais alguma coisa? | frango também || oi
+Sem camarão (dito + “frango também” :: tenho alergia a camarão | > Anotado! Mais alguma coisa? | frango também || oi
 = Sem leite (dito :: minha filha tem alergia a leite | a outra com camarão || oi
 = Sem leite (dito :: quero uma de frango pra minha filha, ela tem alergia a leite | > E você? | camarão || oi
-= Sem camarão (dito :: tenho alergia a camarão | > É pra quem? | e minha filha leite || oi
+Sem camarão (dito + e minha filha leite :: tenho alergia a camarão | > É pra quem? | e minha filha leite || oi
 = Sem leite (dito :: tenho alergia a leite | > Era a torta de camarão? | não, é ovo || oi
 Sem camarão e leite :: > Alguém tem alergia? | tenho | > A quê? | camarão | e leite || oi
 Sem camarão, leite e ovo :: tenho alergia a camarão | e a leite | e a ovo || oi
 Sem camarão e amendoim :: tenho alergia a camarão | > Anotado! Mais alguma coisa? | amendoim tbm || oi
-= Sem camarão (dito :: quero a torta de queijo, tenho alergia a camarão | > Anotado! Mais alguma coisa? | ovo também || oi
+= Sem camarão e ovo (dito :: quero a torta de queijo, tenho alergia a camarão | > Anotado! Mais alguma coisa? | ovo também || oi
 frutos do mar + camar :: tenho alergia a camarão | > Só camarão ou frutos do mar em geral? | frutos do mar em geral || oi
 Sem leite e camarão :: tenho alergia a camarão | e minha filha leite || oi
 Sem ovo e leite :: minha filha tem alergia a leite | a outra a ovo || oi
 Sem camarão e leite :: minha filha tem alergia a leite | > E você? | camarão || oi
 minha filha q tem :: > Tem alguma alergia? | eu não, minha filha q tem || oi
 leite :: meu filho superou a alergia a leite, minha filha ainda tem || oi
-= Sem leite :: quero a de frango, sou alérgica a leite | > Anotado! Mais alguma? | sim, a de camarão | …
+Sem leite: + a de camarão :: quero a de frango, sou alérgica a leite | > Anotado! Mais alguma? | sim, a de camarão | …
 = Sem camarão :: quero a marmita de frango, sou alérgica a camarão | > Certo! Só arroz ou arroz e feijão? | só arroz | …`,
   'a faixa diz todo nome que a fila diz': `
 cebola + Sem lactose :: Da última vez veio sem lactose e deu super certo. Quero igual, só tira a cebola
@@ -985,6 +985,201 @@ molho + Sem glúten :: vem com glúten ou sem glúten? | > Tem glúten | entendi
 camar + cebola :: Camarão eu não como, obrigada. Quero a de frango sem cebola | …
 Sem camarão (dito + cebola :: tenho alergia a camarão || tem leite de soja? sem cebola
 Sem glúten e lactose :: não como glúten, lactose pode`,
+  'o ingrediente dito em mensagem curta, depois da alergia, soma': `
+= Sem leite e camarão (dito :: > Tem alguma alergia? | camarão | > Só camarão? | não, leite também || oi
+= Sem glúten e camarão (dito :: > Oi! Alguma restrição alimentar? | sim, camarão | > Somente camarão? | glúten também || oi
+= Sem camarão e leite (dito :: tenho alergia | > A camarão? | sim, e a leite || oi
+= Sem amendoim e castanha (dito :: tenho alergia a castanhas | > Só castanha? | amendoim || oi
+= Sem camarão e amendoim (dito :: sou alérgica a camarão | amendoim || oi
+= Sem camarão e amendoim (dito :: sou alérgica a camarão | *amendoim || oi
+= Sem camarão e ovo (dito :: tenho alergia a camarão | > E a ovo? | também || oi
+= Sem camarão e ovo (dito :: > Tem alguma alergia? | camarão | > Mais alguma coisa? | e ovo || oi
+= Sem camarão e leite (dito :: > Tem alguma alergia? | camarão | > E a leite? | sim || oi
+= Sem camarão e leite (dito :: > Tem alguma alergia? | camarão | > Leite também? | tenho sim || oi
+= Sem camarão e leite (dito :: > Tem alguma alergia? | camarão | > A leite também? | com certeza || oi
+= Sem lactose e glúten (dito :: sou celíaca e lactose também || oi
+= Sem ovo e leite (dito :: meu bebe tem aplv e ovo || oi
+= Sem glúten (dito :: sou celíaca | > Temos de frango e de carne sem glúten | carne || oi
+= Sem leite (dito :: tenho alergia | e a leite || oi
+= Sem leite (dito :: tenho alergia | > A quê? | leite também || oi
+Sem camarão + “leite e derivados” :: sou alérgica a camarão | > Anotado! | leite e derivados || oi
+Sem camarão + “ah, esqueci do leite” :: sou alérgica a camarão | > Anotado! | ah, esqueci do leite || oi
+Sem camarão + “um pouco de leite também” :: sou alérgica a camarão | > Anotado! | um pouco de leite também || oi
+Sem camarão + “leite, ovo” :: sou alérgica a camarão | > Anotado! | leite, ovo || oi
+Sem camarão + “e meu marido carne” :: sou alérgica a camarão | e meu marido carne || oi
+Restrição alimentar + Sem camarão (dito :: tenho alergia a camarão || leite
+Sem camarão (dito + “leite também, tá?” :: tenho alergia a camarão | quero 2 | leite também, tá? || oi
+= “tenho alergia: pinoli” :: tenho alergia | pinoli || oi
+Sem camarão (dito + “não esquece do leite” :: tenho alergia a camarão | não esquece do leite || oi
+Sem camarão (dito + “com certeza leite também” :: tenho alergia a camarão | com certeza leite também || oi
+Sem leite (dito + “ah, e ovo” :: tenho alergia a leite | quero 2 | > Só leite? | ah, e ovo || oi
+Sem camarão (dito + “leite também não” :: tenho alergia a camarão | quero a torta | leite também não || oi
+= Sem camarão e leite (dito :: tenho alergia a camarão | > Vai querer a de frango? | leite || oi
+= “meu marido é alérgico e passa mal. camarão também”. Confira :: meu marido é alérgico e passa mal | quero 2 | camarão também || oi
+Sem camarão (dito + “leite também” :: tenho alergia a camarão | quero 2 | > Qual sabor? | leite também || oi`,
+  'o que ela pede depois da alergia não soma': `
+= Sem camarão (dito :: sou alérgica a camarão | > Ok! Vai querer a de frango? | sim, e a de carne também || oi
+= Sem camarão (dito :: sou alérgica a camarão | > Ok! Pode ter ovo? | sim, e leite também || oi
+= Sem camarão (dito :: sou alérgica a camarão | > E ovo, pode? | ovo pode sim || oi
+= Sem camarão (dito :: sou alérgica a camarão | > Ok, anotado! | a massa leva ovo? || oi
+= Sem camarão (dito :: sou alérgica a camarão | > Com cebola? | quero, com cebola || oi
+= Sem camarão (dito :: sou alérgica a camarão | > Ok! Mais alguma coisa? | um pão de alho || oi
+= Sem camarão (dito :: sou alérgica a camarão | > Ok! Mais alguma coisa? | doce de leite || oi
+= Sem camarão (dito :: sou alérgica a camarão | > Ok! Mais alguma coisa? | leite ninho || oi
+= Sem camarão (dito :: sou alérgica a camarão | > Ok! Mais alguma coisa? | macarrão alho e óleo || oi
+= Sem camarão (dito :: sou alérgica a camarão | > Ok! | cebola à parte || oi
+= Dito em 22/12: “tenho alergia” :: tenho alergia | quero a de frango || oi
+= Dito em 22/12: “tenho alergia” :: tenho alergia | > Ok! Mais alguma coisa? | 2 de queijo || oi
+= Dito em 22/12: “tenho alergia” :: > Vai querer a de frango? | tenho alergia || oi
+= Sem camarão (dito :: tenho alergia a camarão | > Vai querer? | carne também || oi
+= Sem camarão (dito :: tenho alergia a camarão | a leite não || oi
+= Sem camarão (dito :: tenho alergia a camarão | ela toma leite || oi
+= Sem camarão (dito :: tenho alergia a camarão | pedi ovo também || oi
+= Sem camarão (dito :: tenho alergia a camarão | o café com leite || oi
+= Sem camarão (dito :: tenho alergia a camarão | > A de frango? | carne também || oi
+= Sem camarão (dito :: tenho alergia a camarão | também não tenho alergia a leite || oi
+= Sem camarão (dito :: tenho alergia a camarão | oi | quero 2 | pix | apto 12 | leite também || oi`,
+  'a alergia dita sem o nome leva o ingrediente que veio antes ou depois': `
+= “quero sem ovo. Alergia? é” :: quero sem ovo | > Alergia? | é || oi
+= “tem camarão na torta? tenho alergia” :: tem camarão na torta? | > Tem sim | tenho alergia || oi
+= “Quer com camarão? não, tenho alergia” :: > Quer com camarão? | não, tenho alergia || oi
+= camarão :: camarão | > Alergia? | é || oi
+= Queijo à parte? :: > Queijo à parte? | nem à parte, alergia || oi
+= Sem camarão (dito :: tenho alergia a camarão | > É alergia mesmo? | é || oi
+= “tenho alergia grave. camarão” :: tenho alergia grave | camarão || oi
+= camarão :: tenho uma alergia alimentar | a camarão || oi
+= canela :: tenho alergia || oi | > Oi! A quê mesmo? | canela
+= Sem camarão (dito :: tenho uma restrição | > Qual? | camarão || oi
+= Dito em 22/12: “tenho uma restrição” :: tenho uma restrição || oi
+nada :: tenho restrição de horário || oi
+nada :: sem camarão por favor | > É alergia? | não, só não gosto || oi
+= “tenho alergia” :: quero sem cebola || tenho alergia | oi
+= “tenho alergia” :: gosto de camarão | tenho alergia || oi
+= Sem ovo (dito :: quero sem ovo | > É alergia a ovo? | sim || oi
+= “quero sem ovo. É alergia? sim, e a leite” :: quero sem ovo | > É alergia? | sim, e a leite || oi
+= “quero sem cebola. Queijo à parte? tenho alergia” :: quero sem cebola | > Queijo à parte? | tenho alergia || oi
+= Sem camarão (dito :: quero sem cebola | > Alguém tem alergia? | sim, camarão || oi`,
+  'a resposta que não é um "não" à pergunta de alergia acende': `
+= Sem soja (dito :: > Algo que não possa? | soja || oi
+= “Alguém tem alergia? uma pessoa” :: > Alguém tem alergia? | uma pessoa
+nada :: > Alguém tem alergia? | uma pessoa || oi
+= Sem leite (dito :: > Alguém tem alergia? | uma pessoa | leite || oi
+= Sem leite (dito :: > Alguém tem alergia? | uma pessoa | > A quê? | leite || oi
+= Sem leite (dito :: > Alguém tem alergia? | uma pessoa | > Quem? | minha irmã, a leite || oi
+= Sem leite (dito :: > Alguém tem alergia? | sim, mas leve | > A quê? | leite || oi
+= Sem leite (dito :: > Alguém tem alergia? | vou ver aqui | > Ok! | tem sim, leite || oi
+= “Alguém tem alergia? tem sim, a Bia, leite” :: > Alguém tem alergia? | vou ver aqui | tem sim, a Bia, leite || oi
+= “Alguém tem alergia? um pouco de leite” :: > Alguém tem alergia? | um pouco de leite || oi
+= “nada de camarão” :: > Alguém tem alergia? | nada de camarão || oi
+leite :: > Alguém tem alergia? | leite não dá || oi
+= “Alguém tem alergia? 👍” :: > Alguém tem alergia? | 👍
+nada :: > Alguém tem alergia? | deixa eu perguntar | não
+nada :: > Alguém tem alergia? | vou ver aqui | > Ok! | ninguém
+nada :: > Alguém tem alergia? | não | > Ótimo! Qual sabor? | camarão
+nada :: > Alguém tem alergia? | zero
+nada :: > Alguém tem alergia? | não, obrigada
+nada :: > Alguém tem alergia? | Ok
+nada :: > Alguém tem alergia? | pix
+nada :: > Alguém tem alergia? | pra sábado
+nada :: > Sem alergias, certo? | certo
+nada :: > Ninguém tem alergia, né? | é
+nada :: > Sem alergias, certo? | 👍
+= Sem camarão (dito :: > Alguém tem alergia a camarão? | acho que sim || oi
+nada :: > Alguém tem alergia? | bom
+= “Camarão tá liberado? não” :: > Camarão tá liberado? | não
+nada :: > Alguém tem alergia? | kkkk
+= “Posso mandar camarão? não” :: > Posso mandar camarão? | não
+nada :: > Alguém tem alergia? | natal
+= “Alguém tem alergia? não sei” :: > Alguém tem alergia? | não sei
+nada :: > Alguém tem alergia? | lasanha
+nada :: > Alguém tem alergia? | tudo bem
+nada :: > Alguém tem alergia? | pode ser
+nada :: > Nenhuma alergia, certo? | certo
+nada :: > Não tem alergia, certo? | certo
+nada :: > Alguém tem alergia? | nunca tive
+= “Alguém tem alergia? nunca comi” :: > Alguém tem alergia? | nunca comi
+nada :: > Tem algum dia que não pode? | quarta
+= Sem camarão (dito :: > Tem alergia a camarão? | é moça || oi
+= Restrição alimentar :: > Alguém tem alergia? | leite não tenho
+nada :: > Alguém tem alergia? | quero a que tem
+nada :: > Alguém tem alergia? | meu aniversário
+= Sem camarão (dito :: > Tem alergia a camarão? | é grave || oi
+= Sem camarão (dito :: > Tem alergia a camarão? | seríssima || oi
+= Sem camarão (dito :: > Você tem alergia a camarão? | também || oi
+nada :: > Tem alergia a leite? | nada de leite || oi
+= Sem camarão (dito :: > Você tem alergia a camarão, certo? | exato || oi
+= Sem camarão (dito :: > Alguém tem alergia a camarão? | lá em casa tem || oi
+= Sem camarão (dito :: > Alguém tem alergia a camarão? | claro que tenho || oi
+nada :: > Alguém tem alergia? E quantas pessoas são? | umas vinte
+= Sem camarão (dito :: > Tem alguma coisa que vocês não podem comer? | camarão || oi
+= Sem camarão (dito :: > Alguém tem alergia? | um momento | > ok | sim, camarão || oi
+= Sem camarão (dito :: > Alguém tem alergia? | já te falo | > ok | sim, camarão || oi
+= “Alguém tem alergia? tem sim” :: > Alguém tem alergia? | quantas pessoas servem? | tem sim || oi
+nada :: > Alguém tem alergia? | vou ver aqui | > Vai querer refri? | sim
+= Sem camarão (dito :: > Alguém tem alergia? | uma pessoa | > A quê, por favor? | camarão || oi
+nada :: > Alguém tem alergia? | quero 2 de frango | > Anotado! | sim, pode mandar
+= “Alergia a ovo? alergia mesmo” :: > Alergia a ovo? | alergia mesmo || oi`,
+  'a reação grave e a alergia escrita com erro': `
+camarão :: fui parar no hospital por causa do camarão || oi
+camarão :: camarão me levou pra upa || oi
+camarão :: parei no hospital das clínicas por causa do camarão || oi
+camarão :: fiquei mal hoje que comi camarão || oi
+camarão :: senti mal estar depois do camarão || oi
+camarão :: comi camarão e tive que ir no médico || oi
+camarão :: assim que como camarão fico mal || oi
+camarão :: camarão me dá troço || oi
+lactose :: tenho intoleracia a lactose || oi
+camar :: sou alegrica a camarao || oi
+fruto do mar :: tenho alergia a fruto do mar || oi
+= “comi camarão e me senti mal” :: comi camarão e me senti mal
+= “logo que como camarão me sinto mal” :: logo que como camarão me sinto mal || oi
+= “camarão me faz inchar” :: camarão me faz inchar
+= “tem que ser livre de glúten” :: tem que ser livre de glúten
+= “camarão é upa na certa” :: camarão é upa na certa || oi
+= “minha mãe vetou camarão” :: minha mãe vetou camarão || oi
+= “comi camarão e empipoquei toda” :: comi camarão e empipoquei toda
+= “leite também eu não posso” :: leite também eu não posso || oi
+= “meu ige pra camarão é alto” :: meu ige pra camarão é alto || oi
+= “camarão deixa minha boca dormente” :: camarão deixa minha boca dormente || oi
+= “comi o camarão, me mandou pra upa” :: comi o camarão, me mandou pra upa || oi
+= “quero a torta de frango, azeitona eu não gosto” :: quero a torta de frango, azeitona eu não gosto
+= Sem lactose: :: quero a torta zero lactose | quero 2 de frango | rua das flores 10 | pix`,
+  'o "sem" separado do verbo, e o "sem" que é de outra coisa': `
+Restrição alimentar :: tem camarão no risoto? | quero sem | vcs conseguem?
+Restrição alimentar :: a torta tem ovo? | queria sem | vc faz?
+Restrição alimentar :: queria sem vc colocar cebola
+nada :: Fica sem graça sem vocês kkk`,
+  'o que ela volta atrás acende de novo, e o "acho" não apaga': `
+Sem leite (dito :: tenho alergia a leite | acho que não tenho mais alergia a leite || oi
+Sem leite (dito :: tenho alergia a leite | acho q não tenho mais alergia a leite || oi
+Sem leite (dito :: tenho alergia a leite | acho que já posso tomar leite || oi
+= Sem camarão (dito :: tenho alergia a camarão || > Você ainda tem alergia a camarão? | não | tenho sim, a camarão
+Sem camarão :: tenho alergia a camarão || > Você ainda tem alergia a camarão? | não | ops, tenho sim
+Sem camarão :: tenho alergia a camarão || > Você ainda tem alergia a camarão? | não | sim
+Sem camarão :: tenho alergia a camarão || > Você ainda tem alergia a camarão? | não | opa, sim
+Sem camarão :: tenho alergia a camarão || > Você ainda tem alergia a camarão? | não | > Não tem mais? | tenho
+nada :: tenho alergia a camarão || > Você ainda tem alergia a camarão? | não | > Ótimo! Quer fazer o pedido? | sim
+nada :: tenho alergia a camarão || > Você ainda tem alergia a camarão? | não | > Ótimo! Tem troco? | tenho
+nada :: tenho alergia a camarão || > Você ainda tem alergia a camarão? | não | > Certeza? | sim
+Sem camarão (dito :: tenho alergia a camarão | não tenho mais alergia a camarão, mentira kkk || oi
+Sem camarão (dito :: tenho alergia a camarão | não tenho mais alergia a camarão | mentira kkk || oi
+cogumelo :: alergia a cogumelo | era brincadeira | brincadeira nada, é sério || oi
+nada :: tenho alergia a camarão | era brincadeira, não tenho alergia a camarão || oi
+leite :: minha filha tem alergia a leite | > E o seu filho? | ele tinha | não tem mais alergia a leite || oi
+“Pode vir camarão então? não” :: > Pode vir camarão então? | não
+nada :: tenho alergia a camarão | não tenho mais alergia a camarão || sim
+nada :: tenho alergia a camarão | brincadeira, não tenho alergia a camarão || oi
+= Sem camarão (dito :: tenho alergia a camarão | era brincadeira | brincadeira nada, tenho || oi
+= Sem camarão (dito :: tenho alergia a camarão | não tenho mais alergia a camarão | é sério || oi
+nada :: tenho alergia a camarão | não tenho alergia a camarão, era brincadeira || oi
+nada :: tenho alergia a camarão | não tenho alergia a camarão | era brincadeira || oi
+= Sem camarão (dito :: tenho alergia a camarão | não tenho mais alergia a camarão | tenho ainda || oi
+= Sem camarão (dito :: tenho alergia a camarão | não tenho mais alergia a camarão | ainda tenho || oi
+= Sem camarão (dito :: tenho alergia a camarão | não tenho mais alergia a camarão | > Ok! | mentira, tenho || oi
+nada :: tenho alergia a camarão | não tenho mais alergia a camarão | > Fica R$ 200 | brincadeira! || oi
+nada :: tenho alergia a camarão | não tenho mais alergia a camarão | > Ok! Já tem o endereço? | não tenho ainda || oi
+nada :: alguém aqui tem alergia a leite | > E o seu filho? || não tem mais alergia a leite | quero 2 de frango | rua das flores 10 | pix
+Sem camarão (dito :: tenho alergia a camarão | não tenho mais alergia a camarão | > Ok! | quero 2 | ops, tenho sim || oi`,
   'o que só parece sintoma ou recusa não acende, e o sintoma com o nome do prato acende': `
 nada :: você me deu troco errado, a torta de frango era 50 | …
 nada :: o banco me deu problema, mando o valor da torta de frango já já | …
@@ -1005,9 +1200,19 @@ camar :: a torta de camarão inchou a boca da minha filha || oi
 camar :: pastel de camarão incha minha boca || oi
 me deu um troço :: me deu um troço quando comi camarão || oi
 camar :: toda vez que como camarão fico mal || oi
-amendoim :: amendoim já me mandou pro hospital || oi`,
+amendoim :: amendoim já me mandou pro hospital || oi
+nada :: comi o queijo e ficou ruim
+nada :: esse camarão me deu um negócio bom
+nada :: o motoboy do camarão me deu um troco errado`,
 }
 for (const [assunto, tabela] of Object.entries(DIALOGOS)) await caso(`diálogos: ${assunto}`, () => assert.deepEqual(erram(tabela), []))
+
+await caso('a dica da faixa traz a frase inteira: o que ela disse antes e a pergunta da loja', async () => {
+  const { lerRestricoes, linhasDeRestricao } = await import('../src/dominio/restricaoDita.js')
+  const aberta = conversa(['Quero sem ovo', '> É alergia?', 'É'])
+  const linhas = linhasDeRestricao(lerRestricoes(aberta, [], AGORA), motivoDePrecisar(aberta, AGORA, false), AGORA)
+  assert.deepEqual(linhas.map((linha) => linha.detalhe), ['“Quero sem ovo” (05/01/2027, 14:58)', '“Quero sem ovo. É alergia? É” (05/01/2027, 15:00)'])
+})
 
 await caso('as frases do dia a dia seguem sem acender (#4161)', () => {
   for (const fala of ['Ainda sem resposta?', 'Sem pressa', 'Estou sem troco', 'Oi, bom dia', 'Quanto fica o frete?']) {

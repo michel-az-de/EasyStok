@@ -13,7 +13,7 @@ const MEDICO = '(?:medic[oa]|dra?|doutora?|pediatra|nutri\\w*|alergista|gastro\\
 // tem") | null (não diz).
 const O_PARENTE = new RegExp(`\\b(?:minhas?|meus?|noss[oa]s?|uma?|[oa])\\s+((?:outr[oa]s?\\s+)?${PARENTE}\\w*(?:\\s+mais\\s+(?:nov|velh)[oa]|\\s+cacula)?)`)
 const PELO_NOME = new RegExp(`\\b[oa]\\s+(?!${ALERGIA}|${MEDICO}\\b)(\\w{3,})\\s+(?:(?:que|tambem|ja|so)\\s+)?(?:e|eh|tem|nao|passa|fica)\\b`)
-// "A alergia dela passou", "a alergia da Julia passou".
+// "A alergia a camarão dela passou" é a da filha.
 const ALERGIA_DELA = new RegExp(`${ALERGIA}\\s+(?:a|ao|aos|as)\\s+${INGREDIENTE}\\s+d(el[ae])\\b`)
 const EU = /\b(?:eu|tenho|sou|estou|to|tou|posso|voltei|sarei|curei|superei|fiquei|me|mim|minha\s+(?:alergi|intoler|restri)\w*)\b/
 export function deQuem(oracao) {
@@ -98,14 +98,22 @@ function perguntaDaLoja(loja) {
 }
 // "Uma sem cebola" + "E a outra?" + "pode pôr cebola": é do outro prato. "E você?" + "pode mandar com camarão": é de outra pessoa.
 const DE_OUTRO = /\be\s+(?:(?:(?:n|pr|d)?[oa]s?\s+)?(?:seus?|suas?|outr[oa]s?|del[ea]s?|d[oa]s?\s+\w+)|(?:(?:pra|para)\s+)?(?:voces?|vcs?))\b[^?]*\?/
-// A oração inteira nega a alergia ao ingrediente que ela diz. "Leite de coco" não é leite, e "mais alergia a camarão, né" não afirma.
+// A oração inteira nega a alergia ao ingrediente que ela diz. "Leite de coco" não é leite, e "mais alergia a camarão, né" e "acho que não tenho mais" não afirmam.
 const DE_OUTRO_TIPO = new RegExp(`${INGREDIENTE}\\s+(?:de|do|da|sem|com)\\b`)
-const nega = (oracao) => nomesDe(oracao).length > 0 && !/[?]|\bne\b/.test(oracao) && !DE_OUTRO_TIPO.test(oracao)
+const nega = (oracao) => nomesDe(oracao).length > 0 && !/[?]|\b(?:ne|ach[eo]i?)\b/.test(oracao) && !DE_OUTRO_TIPO.test(oracao)
   && (alergiaAcabou(oracao) || liberou(oracao) || naoTemAlergia(oracao))
 const SAUDACAO = /^\W*(?:(?:oi+|ola|opa|bom|boa|dia|tarde|noite|tudo|bem|moca|gente)(?:\W+|$))*$/
 
+// "Ops, tenho sim", "mentira, tenho", "ainda tenho": a fala anterior não valia. "Sim" e "tenho" sozinhos, só se a loja não perguntou outra coisa no meio.
+const DESDIZ = /\b(?:tenho|tem|sou|continuo)\s+(?:sim|ainda)\b|\b(?:sim|ainda|verdade|dizer|ops|opa|errei|mentira|brincadeira|brincando)\W+(?:(?:eu|ela|ele)\s+)?(?:tenho|tem|sou|continuo)\b|\bbrincadeira\s+nada\b|\b(?:e|eh|falando)\s+seri[oa]\b/
+const SO_SIM = /^\W*(?:(?:nao|opa|ops|errei|desculp\w*|na\s+verdade|quer\s+dizer|digo|mentira|alias|ah|pera\w*|espera)\W+)*(?:sim+|tenho|tem|sou)\W*$/
+const AINDA = /\b(?:nao\s+(?:tem|e|eh|sente)\b.*\bmais|ainda|alergi\w*)\b.*[?]/
+const ERA = /\b(?:era|foi)\b/
+export const desdiz = (fala, loja) => (DESDIZ.test(fala) && !/\bnao\b/.test(fala)) || (SO_SIM.test(fala) && (!loja || AINDA.test(loja))) || (!loja && eBrincadeira(fala) && !ERA.test(fala))
+
 // Devolve as que continuam valendo. `ultima`: a dita da fala anterior da cliente nesta conversa. `loja`: o que a loja escreveu desde então.
-export function desfazer(ditas, { fala, loja, ultima }) {
+// `trecho`: a última coisa que a loja escreveu, que vale para todas as respostas até ela escrever de novo.
+export function desfazer(ditas, { fala, loja, ultima, trecho }) {
   if (ditas.length === 0) return ditas
   if ((ultima?.sozinha && (!loja || SO_ANOTOU.test(loja)) && eBrincadeira(fala)) || (ultima?.estado && !loja && eJaPassou(fala))) return ditas.filter((dita) => dita !== ultima)
 
@@ -126,13 +134,14 @@ export function desfazer(ditas, { fala, loja, ultima }) {
 
   const negadas = oracoes.filter(nega)
   const nomes = negadas.flatMap(nomesDe)
-  const soAcompanha = (oracao) => ACOMPANHA.test(oracao) || SAUDACAO.test(oracao) || semRecheio(oracao) === '' || eBrincadeira(oracao)
+  // "Era brincadeira, não tenho" desmente a alergia; "não tenho mais, mentira" desmente o "não tenho".
+  const soAcompanha = (oracao, i) => ACOMPANHA.test(oracao) || SAUDACAO.test(oracao) || semRecheio(oracao) === '' || (eBrincadeira(oracao) && (ERA.test(oracao) || oracoes.slice(i).some(nega)))
     || (respondeQueLibera(oracao) && nomesDe(oracao).every((nome) => nomes.includes(nome)))
   // "Não tenho alergia a camarão, na verdade é a amendoim": com mais alguma coisa na mensagem, fica tudo, e a faixa mostra as duas frases.
-  if (!oracoes.every((oracao) => nega(oracao) || soAcompanha(oracao))) return ditas
+  if (!oracoes.every((oracao, i) => nega(oracao) || soAcompanha(oracao, i))) return ditas
   return negadas.reduce((ficam, oracao) => {
     // "E o irmão?" + "não tem alergia a leite": sem dizer quem, a resposta é de quem a loja perguntou.
-    if (loja.includes('?') && [null, 'alguem', 'ela', 'ele'].includes(deQuem(oracao))) return ficam
+    if (trecho.includes('?') && [null, 'alguem', 'ela', 'ele'].includes(deQuem(oracao))) return ficam
     // "Alergia a ovo", sem dizer de quem, não sai com "eu não tenho alergia a ovo": pode ser da filha.
     return tirarDas(ficam, (dita) => (alergiaAcabou(oracao) || liberou(oracao) ? dita.estado || !alergiaPassou(oracao) : dita.quem === 'eu'), oracao)
   }, ditas)
