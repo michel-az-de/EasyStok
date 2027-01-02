@@ -3,7 +3,7 @@
 
 import { soFalaDoDiaADia } from './falaDoDiaADia.js'
 import { pedidoEncerrado } from './pedido.js'
-import { PASSOU_MAL_COM_O_PEDIDO, falaDeRestricao, ingredientesRecusados, porExtenso, respostaDeRestricao } from './falaDeRestricao.js'
+import { disseNao, falaDeRestricao, ingredientesRecusados, passouMalComOPedido, porExtenso, respostaDeRestricao } from './falaDeRestricao.js'
 
 export const INTENCOES = {
   PEDIR_CARDAPIO: { chave: 'pedir-cardapio', rotulo: 'Quer ver o cardápio' },
@@ -38,7 +38,8 @@ const PADRAO_COMPOSICAO = /\b(leva|contem|contém|possui|é feito|e feito|vai co
 // aberta a novo item, não uma tentativa de cobrir todo ingrediente do mundo.
 const PALAVRAS_SEM_SEM_RESTRICAO = new Set([
   'pressa', 'problema', 'problemas', 'duvida', 'falta', 'crise', 'chance',
-  'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer',
+  'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer', 'estresse', 'stress', 'correria', 'compromisso',
+  'internet', 'sinal', 'voces', 'voce', 'vcs', 'vc',
 ])
 const PADRAO_SEM_ALGO = /\bsem\s+(\w+)/g
 // #1613: "meu neto não pode comer ovo", "ela não come carne": restrição dita
@@ -93,9 +94,8 @@ const PISTAS_RECLAMACAO_DE_PRODUTO = [
   // quero a de sempre" é cortesia, e a hora de chegada já pega o atraso.
   'chegou tarde', 'chegou atrasad', 'atrasou',
 ]
-const RECLAMACAO_POR_PADRAO = [/\bchegou (as )?\d{1,2}h/, PASSOU_MAL_COM_O_PEDIDO]
 const pareceReclamacaoDeProduto = (texto) => PISTAS_RECLAMACAO_DE_PRODUTO.some((p) => texto.includes(p))
-  || RECLAMACAO_POR_PADRAO.some((r) => r.test(texto))
+  || /\bchegou (as )?\d{1,2}h/.test(texto) || passouMalComOPedido(texto)
 
 const ultimaDoCliente = (conversa) => [...conversa.mensagens].reverse().find((m) => m.dir === 'in')
 
@@ -112,23 +112,26 @@ const ultimasDoCliente = (conversa, quantas = 3) => conversa.mensagens.filter((m
 const falaRecenteDoCliente = (conversa, quantas) => ultimasDoCliente(conversa, quantas).map((m) => normalizar(m.texto)).join(' ')
 
 // #4219: o que cada fala responde à loja sobre alergia ou ingrediente ("Alguém tem alergia?" + "oi" + "minha filha, camarão"). A pergunta
-// vale até a cliente mudar de assunto ou a loja escrever de novo.
+// vale até a loja escrever de novo; `antes` é o que a cliente já respondeu a ela.
 const SO_CUMPRIMENTO = /^\W*(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite|h+u*m+|entao)\W*)*$/
 export function respostasALoja(mensagens) {
   const respostas = new Map()
   let loja = []
+  let antes = null
   let anterior = null
   for (const mensagem of mensagens) {
     if (!mensagem.texto || (mensagem.dir !== 'in' && mensagem.dir !== 'out')) continue
-    if (anterior?.conversaId !== mensagem.conversaId) loja = []
-    if (mensagem.dir === 'in' && loja.length > 0) {
+    if (anterior?.conversaId !== mensagem.conversaId || (mensagem.dir === 'out' && anterior?.dir === 'in')) {
+      loja = []
+      antes = null
+    }
+    if (mensagem.dir === 'out') loja.push(mensagem)
+    else if (loja.length > 0) {
       const fala = normalizar(mensagem.texto)
-      const vale = respostaDeRestricao(loja.map((m) => normalizar(m.texto)).join('\n'), fala)
-      if (vale) respostas.set(mensagem, { vale, loja })
-      else if (!SO_CUMPRIMENTO.test(fala)) loja = []
-    } else if (mensagem.dir === 'out') {
-      if (anterior?.dir === 'out') loja.push(mensagem)
-      else loja = [mensagem]
+      const resposta = respostaDeRestricao(loja.map((m) => normalizar(m.texto)).join('\n'), fala, antes)
+      if (resposta) respostas.set(mensagem, { ...resposta, loja })
+      if (resposta) antes = 'sim'
+      else if (!SO_CUMPRIMENTO.test(fala)) antes = disseNao(fala) ? 'nao' : antes ?? 'outra'
     }
     anterior = mensagem
   }
@@ -294,10 +297,7 @@ export const rotulosDaLista = (lista) => (lista.match(NOME_SOLTO) ?? []).map(rot
 function nomesSoltos({ mensagens = [] }) {
   const respostas = respostasALoja(mensagens)
   return mensagens.filter((m) => m.dir === 'in').flatMap((m) => {
-    const fala = normalizar(m.texto)
-    const loja = respostas.get(m)?.loja
-    if (loja) return fala.match(NOME_SOLTO) ?? normalizar(loja.map(({ texto }) => texto).join(' ')).match(NOME_SOLTO) ?? []
-    const nomes = ingredientesRecusados(fala)
+    const nomes = respostas.get(m)?.nomes ?? ingredientesRecusados(normalizar(m.texto))
     return nomes.every((nome) => nome.match(NOME_SOLTO)) ? nomes : []
   })
 }

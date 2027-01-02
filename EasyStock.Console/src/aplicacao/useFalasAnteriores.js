@@ -13,8 +13,8 @@ async function falasDaConversa(id, sinal) {
   const falas = []
   let antesDe = null
   for (let i = 0; i < LEITURAS_POR_CONVERSA; i += 1) {
-    const lidas = (await listarMensagens(id, { limite: POR_LEITURA, antesDe, sinal })) ?? []
-    falas.push(...lidas.map((m) => ({ ...mensagemDaApi(m, id), conversaId: id })))
+    const lidas = (await listarMensagens(id, { limite: POR_LEITURA, antesDe, sinal, prazoComCancelamento: true })) ?? []
+    falas.unshift(...lidas.map((m) => ({ ...mensagemDaApi(m, id), conversaId: id })))
     if (lidas.length < POR_LEITURA) break
     antesDe = lidas[0].enviadaEm
   }
@@ -25,8 +25,11 @@ export function useFalasAnteriores(conversa, conversas, ativo) {
   const [falas, setFalas] = useState([])
   const lidas = useRef(new Set())
   const daPessoa = ativo ? conversasDaPessoa(conversa, conversas) : []
-  // Muda quando outra conversa da pessoa muda; a mensagem nova desta conversa já está na tela.
-  const chave = daPessoa.map((c) => (c.id === conversa.id ? c.id : `${c.id} ${c.ultimaEm}`)).join('|')
+  // Muda quando outra conversa da pessoa muda. A mensagem nova desta já está na tela, que guarda as últimas: quando a primeira delas
+  // é mais nova que a última lida aqui, o que ficou no meio sairia da faixa, e a conversa é lida de novo.
+  const lidaAte = falas.filter((m) => m.conversaId === conversa?.id).at(-1)?.em
+  const saltou = lidaAte && Date.parse(conversa.mensagens?.[0]?.em) > Date.parse(lidaAte)
+  const chave = daPessoa.map((c) => (c.id === conversa.id ? `${c.id}${saltou ? ` ${lidaAte}` : ''}` : `${c.id} ${c.ultimaEm}`)).join('|')
   useEffect(() => {
     if (!chave) return undefined
     const controle = new AbortController()
@@ -39,7 +42,8 @@ export function useFalasAnteriores(conversa, conversas, ativo) {
         try {
           const novas = await falasDaConversa(id, controle.signal)
           lidas.current.add(item)
-          setFalas((atuais) => [...atuais.filter((m) => m.conversaId !== id), ...novas])
+          const ids = new Set(novas.map((m) => m.id))
+          setFalas((atuais) => [...atuais.filter((m) => !ids.has(m.id)), ...novas])
         } catch {
           if (controle.signal.aborted) return
           falhou = true

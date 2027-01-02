@@ -161,6 +161,66 @@ item('conversa longa: a alergia do começo é lida para trás, na encerrada e na
   assert.equal(await pagina.getByText('Tenho alergia a ovo', { exact: true }).count(), 0, 'o fio continua com as últimas 100')
 })
 
+const LONGA = (n, sobre = '') => Array.from({ length: n }, (_, i) => (i % 2 ? `> resposta da loja ${i}${sobre}` : `fala da cliente ${i}${sobre}`))
+item('alergia dita com a conversa já longa continua depois de mais cem mensagens', async ({ abrir }) => {
+  const hoje = conversa('hoje', LONGA(120), { ate: AGORA - 5 * 3600000 })
+  const { pagina, pedidos } = await tela(abrir, [hoje])
+  const inteiras = () => leituras(pedidos, 'hoje').filter((p) => p.busca.get('limite') === '200' && !p.busca.get('antesDe')).length
+  const chega = (id, textos, em) => {
+    hoje.mensagens.push(...falas(id, textos, em))
+    Object.assign(hoje.resumo, { ultimaMensagemEm: instante(em), ultimaMensagemEntradaEm: instante(em) })
+  }
+  await abrirConversa(pagina, 'hoje')
+  await ate(() => inteiras() === 1, 'leitura da própria conversa')
+  chega('dita', ['Tenho alergia a camarão'], AGORA - 4 * 3600000)
+  await mostra(pagina, ['Sem camarão: confira os ingredientes'])
+  assert.equal(inteiras(), 1, 'a mensagem nova já está na tela, não pede leitura')
+  chega('depois', LONGA(100, ' de depois'), AGORA - 3600000)
+  await pagina.getByText('resposta da loja 99 de depois', { exact: true }).last().waitFor()
+  await ate(() => inteiras() === 2, 'a conversa lida de novo')
+  await pagina.waitForTimeout(700)
+  assert.deepEqual(await linhas(pagina), ['Sem camarão: confira os ingredientes'])
+  assert.equal(inteiras(), 2, 'lida de novo uma vez só')
+})
+
+item('duas alergias fora da lista, ditas em dias diferentes, aparecem as duas', async ({ abrir }) => {
+  const { pagina } = await tela(abrir, [conversa('hoje', [HOJE]), encerrada('a', ['Framboesa me dá alergia']), encerrada('b', ['Amora me dá alergia'], { ate: NATAL - 10 * 86400000 })])
+  await abrirConversa(pagina, 'hoje')
+  await mostra(pagina, ['Dito em 22/12: “Framboesa me dá alergia”. Confira os ingredientes', 'Dito em 12/12: “Amora me dá alergia”. Confira os ingredientes'])
+})
+
+for (const tamanho of [LONGE, CELULAR]) {
+  item(`${tamanho.largura}: a última mensagem continua à vista quando a faixa chega`, async ({ abrir }) => {
+    let soltar
+    const presa = new Promise((resolve) => { soltar = resolve })
+    const { pagina } = await tela(abrir, [conversa('hoje', [...LONGA(40), HOJE]), encerrada('natal', ['Tenho alergia a camarão'])],
+      { tamanho, antes: async (id) => { if (id === 'natal') await presa; return null } })
+    const fora = () => pagina.getByText(HOJE, { exact: true }).last().evaluate((no) => {
+      let area = no.parentElement
+      while (!(/auto|scroll/.test(getComputedStyle(area).overflowY) && area.scrollHeight > area.clientHeight + 1)) area = area.parentElement
+      return Math.round(area.scrollHeight - area.scrollTop - area.clientHeight)
+    })
+    await abrirConversa(pagina, 'hoje')
+    await ate(async () => (await fora()) <= 2, 'a conversa abre no fim')
+    soltar()
+    await mostra(pagina, [DITA])
+    await ate(async () => (await fora()) <= 2, 'a conversa segue no fim com a faixa')
+  })
+}
+
+item('leitura sem resposta estoura o prazo e é repetida', async ({ abrir }) => {
+  let primeira = true
+  const { pagina, pedidos } = await tela(abrir, [conversa('hoje', [HOJE]), encerrada('natal', ['Tenho alergia a camarão'])],
+    { antes: (id) => { if (id === 'natal' && primeira) { primeira = false; return new Promise(() => {}) } return null } })
+  // O relógio da prova não move o prazo da chamada: os 20 s viram 2 até a leitura presa sair.
+  await pagina.evaluate(() => { window.prazo = AbortSignal.timeout; AbortSignal.timeout = (ms) => window.prazo.call(AbortSignal, ms === 20000 ? 2000 : ms) })
+  await abrirConversa(pagina, 'hoje')
+  await ate(() => leituras(pedidos, 'natal').length === 1, 'primeira leitura')
+  await pagina.evaluate(() => { AbortSignal.timeout = window.prazo })
+  await ate(async () => { await pagina.waitForTimeout(900); await pagina.clock.fastForward(61000); return leituras(pedidos, 'natal').length === 2 }, 'a leitura presa é repetida')
+  await mostra(pagina, [DITA])
+})
+
 item('leitura que falha tenta de novo em um minuto, sem aviso de erro na tela', async ({ abrir }) => {
   let falhas = 1
   const { pagina, pedidos } = await tela(abrir, [conversa('hoje', [HOJE]), encerrada('natal', ['Tenho alergia a camarão'])],

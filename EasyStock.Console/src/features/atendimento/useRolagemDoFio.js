@@ -53,7 +53,11 @@ export function useRolagemDoFio(fimRef, {
     const gestos = ['wheel', 'touchstart', 'pointerdown', 'keydown']
     area.addEventListener('scroll', medir, { passive: true })
     for (const gesto of gestos) area.addEventListener(gesto, soltar, { passive: true })
+    // #4219: a faixa de aviso que chega encolhe a área sem rolar nada, e a última mensagem ficava embaixo. Quem estava no fim continua nele.
+    const tamanho = new ResizeObserver(() => { if (noFim.current) fimRef.current?.scrollIntoView({ block: 'end' }) })
+    tamanho.observe(area)
     return () => {
+      tamanho.disconnect()
       area.removeEventListener('scroll', medir)
       for (const gesto of gestos) area.removeEventListener(gesto, soltar)
     }

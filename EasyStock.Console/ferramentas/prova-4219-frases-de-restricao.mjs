@@ -35,11 +35,14 @@ const nuncaAcende = (fala) => !acende(fala) && !acende('Oi, bom dia', fala)
 const ACENDEM = {
   'a recusa': ['Não posso com camarão', 'Não posso mais comer queijo', 'Não posso nada de leite', 'Amendoim não posso', 'Se tiver soja minha filha não pode',
     'Não como porco', 'Meu marido não tolera leite', 'ñ posso c/ camarão', 'Camarão e lula, nada disso', 'Gergelim fora, por favor', 'Cortei o leite', 'Nada de pimenta'],
-  'a ordem médica': ['O médico proibiu queijo', 'Minha nutri cortou o açúcar', 'Me proibiram de comer fritura', 'A pediatra mandou evitar ovo'],
+  'a ordem médica': ['O médico proibiu queijo', 'Minha nutri cortou o açúcar', 'Me proibiram de comer fritura', 'A pediatra mandou evitar ovo',
+    'Meu endócrino liberou doce só com xilitol'],
   'o sintoma e a doença': ['Passo mal com queijo', 'Camarão me faz mal', 'Amêndoa me dá falta de ar', 'Leite me dá dor de barriga', 'Fui parar no hospital por causa de amendoim',
-    'Fico toda empolada com camarão', 'Queijo não me cai bem', 'Sou sensível a glúten', 'Fritura faz mal pra minha mãe', 'Tenho gastrite', 'Minha pressão é alta'],
+    'Fico toda empolada com camarão', 'Queijo não me cai bem', 'Sou sensível a glúten', 'Fritura faz mal pra minha mãe', 'Tenho gastrite', 'Minha pressão é alta', 'Camarão não me faz bem', 'Não me dou bem com camarão',
+    'Se eu comer camarão eu morro', 'Não posso nem chegar perto de camarão'],
+  'a alergia escrita de outro jeito': ['Tenho alegia a camarão', 'Restrição alimentar: camarão', 'Sou alérgica não coloca camarão', 'Não é intolerância, é alergia a leite'],
   'o "sem" de outro jeito': ['Sem nenhum camarão', 'Sem nenhuma cebola, por favor', 'Sem esse queijo por cima', 'Sem mais pimenta', 'sem-cebola', 's/ cebola', 'sem *cebola*',
-    'Sem pressa, mas sem xuxu', 'zero lactose'],
+    'Sem pressa, mas sem xuxu', 'Sem pressa, mas sem jabuticaba', 'zero lactose'],
 }
 for (const [tipo, frases] of Object.entries(ACENDEM)) {
   await caso(`acende: ${tipo}`, () => assert.deepEqual(frases.filter((fala) => !sempreAcende(fala)), []))
@@ -48,18 +51,21 @@ for (const [tipo, frases] of Object.entries(ACENDEM)) {
 await caso('as frases do dia a dia seguem sem acender', () => {
   const frases = ['Ainda sem resposta?', 'Sem pressa', 'Sem pressa nenhuma', 'Estou sem troco', 'Sem problema nenhum', 'Fiquei sem internet', 'Rua das Flores, s/n', 'Casa s/ número',
     'Não posso com essa demora', 'Não posso hoje, só amanhã', 'Não posso receber agora', 'Não veio nada de camarão', 'Quero a de camarão', 'Minha médica adorou a torta',
-    'Pode entregar no hospital?', 'Passei mal de tanto rir', 'Não consigo pagar pelo link', 'Adorei o tempero']
+    'Pode entregar no hospital?', 'Passei mal de tanto rir', 'Não consigo pagar pelo link', 'Adorei o tempero', 'O médico dela liberou a carne', 'Não posso sair com essa chuva', 'Não posso, estou no trabalho']
   assert.deepEqual(frases.filter((fala) => !nuncaAcende(fala)), [])
 })
 
 await caso('a resposta curta vale com a pergunta da loja', () => {
   const ALGUEM = '> Alguém tem alergia ou restrição a algum alimento?'
   const sim = [['> Quer sem cebola?', 'Sim'], ['> Quer sem cebola?', 'Pode ser'], [ALGUEM, 'Sim'], [ALGUEM, 'Minha filha'], [ALGUEM, 'Camarão'], [ALGUEM, 'Oi', 'Só camarão'],
-    ['> Tem algo que eu deva tirar?', 'A cebola'], ['> Vai com pimenta?', 'Não'], ['> Vai com pimenta?', 'Melhor não'], ['> Com cebola?', 'Sem, por favor'], ['> Ele pode comer glúten?', 'Não pode']]
+    ['> Tem algo que eu deva tirar?', 'A cebola'], ['> Vai com pimenta?', 'Não'], ['> Vai com pimenta?', 'Melhor não'], ['> Com cebola?', 'Sem, por favor'], ['> Ele pode comer glúten?', 'Não pode'],
+    ['> O molho leva amendoim, algum problema?', 'Problema sim'], ['> Posso usar caldo com glutamato?', 'Melhor evitar'],
+    ['> Pode ser com caldo de camarão?', 'Melhor evitar'], ['> Ele quer o nhoque de camarão?', 'Ele não pode']]
   assert.deepEqual(sim.filter((falas) => !acende(...falas)), [])
   const nao = [['> Quer sem cebola?', 'Não'], [ALGUEM, 'Não'], ['> Alguém tem alergia a camarão ou leite?', 'Não'], ['> Alguém tem problema com glúten?', 'Não, pode mandar'],
     ['> Vai com pimenta?', 'Sim'], ['> Vai com pimenta?', 'Sem problema'], ['> Quer bebida?', 'Não'],
-    ['> Quer sobremesa?', 'Sim'], [ALGUEM, 'Não', '> Mais alguma coisa?', 'Sim']]
+    ['> Quer sobremesa?', 'Sim'], [ALGUEM, 'Não', '> Mais alguma coisa?', 'Sim'], [ALGUEM, 'Não, tem camarão?'], [ALGUEM, 'Não, é pra minha mãe'],
+    ['> Você quer o nhoque de camarão?', 'Não'], ['> Pode receber a torta de frango às 19h?', 'Não posso']]
   assert.deepEqual(nao.filter((falas) => acende(...falas)), [])
 })
 
@@ -82,6 +88,7 @@ await caso('vermelho segue só para a alergia declarada; as frases novas entram 
 
 await caso('quem passou mal com o pedido entregue reclama: o aviso é de problema no pedido', () => {
   for (const fala of ['Passei mal com o camarão de vocês ontem', 'Passamos mal com o camarão que pedi']) assert.equal(motivo(fala).chave, 'devolucao', fala)
+  assert.ok(acende('Passei mal com o camarão que comprei, tenho alergia'))
 })
 
 fim()

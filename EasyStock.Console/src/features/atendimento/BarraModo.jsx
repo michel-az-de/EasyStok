@@ -21,9 +21,9 @@ function LinhaDeAviso({ frase, dica, restricao = false }) {
 }
 
 // #4219: lê todas as falas da pessoa, então só refaz a conta quando elas mudam, e não a cada tecla.
-function RestricaoDita({ conversa, anteriores, motivo }) {
+function RestricaoDita({ conversa, anteriores, motivo, agora }) {
   const leitura = useMemo(() => lerRestricoes(conversa, anteriores), [conversa, anteriores])
-  return linhasDeRestricao(leitura, motivo).map(({ texto, detalhe }) => <LinhaDeAviso key={texto} frase={texto} dica={detalhe} restricao />)
+  return linhasDeRestricao(leitura, motivo, agora ?? undefined).map(({ texto, detalhe }) => <LinhaDeAviso key={texto} frase={texto} dica={detalhe} restricao />)
 }
 
 // Quem responde esta conversa: o estado e, quando cabe, o Assumir. Uma linha, um lugar só, no topo
@@ -75,7 +75,7 @@ export function BarraModo({ conversa, anteriores, vencida = false, pausado, bloq
     // Na fila humana há passagem e a restrição ainda assim aparece: vem de `motivo`, que o resumo não usa nesse modo.
     return (
       <>
-        <RestricaoDita conversa={conversa} anteriores={anteriores} motivo={motivo} />
+        <RestricaoDita conversa={conversa} anteriores={anteriores} agora={agora} motivo={motivo} />
         {!faixa && mostrarLinha && resumo.precisa && (
           <LinhaDeAviso frase={linha} dica={linha === resumo.linha && resumo.detalhe} />
         )}
