@@ -362,6 +362,277 @@ await caso('conversa concluída ou de cadastro bloqueado segue sem faixa', () =>
   assert.deepEqual(faixa(['Tenho alergia a camarão'], { anteriores, extra: { bloqueio: { motivo: 'teste' } } }), [])
 })
 
+// Terceira revisão da PR 4222. Em cada linha, o que a faixa tem de dizer ("nada", ou um trecho dela) e a conversa: "|" separa as mensagens, "||" a
+// conversa de 22/12 da de hoje, "> " é a loja e "…" são três mensagens de outro assunto.
+const semAcento = (texto) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const erram = (tabela) => tabela.trim().split('\n').filter((linha) => {
+  const [quer, dialogo] = linha.split(' :: ')
+  const [hoje, antigas] = dialogo.replace('…', '| quero 2 nhoques | qual o valor? | pode ser pra hoje').split(' || ').map((parte) => parte.split(' | ')).reverse()
+  const linhas = semAcento(faixa(hoje, { anteriores: antigas ? antes(antigas) : [] }).filter((aviso) => aviso.includes('ingredientes')).join(' / '))
+  return quer === 'nada' ? linhas !== '' : quer.split(' + ').some((trecho) => !linhas.includes(semAcento(trecho)))
+})
+const DIALOGOS = {
+  'de quem é a alergia, e o que o "não" e o "já passou" desfazem': `
+diab :: sou diabética | > Tem alguma alergia? | não tenho alergia || oi
+lactose :: tenho intolerância a lactose | > E alergia, tem? | não tenho alergia não || oi
+camar :: sou alérgica a camarão | > E a ovo, tem alergia? | não tenho alergia não || oi
+camar :: sou alérgica a camarão | > E a ovo, tem alergia? | a ovo não tenho alergia || oi
+camar :: camarão me faz mal | não tenho alergia a camarão, só passo mal || oi
+camar :: camarão me faz mal | mas não tenho alergia || oi
+camar :: sou alérgica a camarão e intolerante a lactose | não tenho mais intolerância || oi
+lactose :: sou alérgica a camarão e intolerante a lactose | não tenho mais alergia || oi
+gluten :: sou celíaca | > Tem alergia? | não tenho alergia || oi
+nada :: Tenho alergia a camarão | não tenho alergia, foi engano meu || oi
+nada :: Tenho alergia a camarão | > Anotado! | não tenho alergia a camarão não, era teste || oi
+nada :: Tenho alergia a camarão | > Você tem alergia a camarão mesmo? | não tenho alergia || oi
+nada :: tenho intolerância a lactose | não tenho mais intolerância a lactose || oi
+camar :: camarão me faz mal | agora posso comer camarão || oi
+ovo :: alergia a ovo | > É você que tem alergia? | não, eu não tenho alergia, é minha filha || oi
+ovo :: alergia a ovo | eu não tenho alergia || oi
+nada :: alergia a ovo | não tenho mais alergia a ovo || oi
+nada :: alergia a ovo | já passou || oi
+camar :: sou alérgica a camarão | minha irmã também era, mas a alergia dela passou || oi
+camar :: sou alérgica a camarão | a alergia da Julia passou || oi
+camar :: sou alérgica a camarão | a alergia do meu irmão sumiu || oi
+nada :: minha filha é alérgica a ovo | a alergia dela passou || oi
+nada :: sou alérgica a camarão | a minha alergia passou || oi
+camar :: semana passada comi camarão e me deu alergia, mas já passou || oi
+camar :: comi camarão ontem e fiquei toda empolada | mas já passou || oi
+camar :: passei mal comendo camarão | já passou || oi
+camar :: tive alergia a camarão | já passou || oi
+camar :: tive alergia a camarão || oi
+nada :: tive alergia a leite quando era bebê || oi
+nada :: tinha alergia a leite || oi
+nada :: Tenho alergia a camarão | já passou || oi
+nada :: Tenho alergia a camarão, mentira kkk || oi
+lactose :: alergia não, intolerância a lactose || oi
+lactose :: não tenho alergia, intolerância a lactose || oi
+nada :: não tenho alergia, intolerância, nada || oi
+nada :: não tenho alergia nem intolerância a nada || oi
+nada :: não tenho alergia, nem intolerância a lactose || oi
+ovo :: eu não tenho alergia mas o Pedro tem a ovo || oi
+ovo :: > Alguém tem alergia? | eu não, mas a Julia tem a ovo || oi
+camar :: > Alguém tem alergia? | minha nora que tem a camarão || oi
+eu :: > Alguém tem alergia? | ninguém, só eu || oi
+eu :: aqui ninguém tem alergia, só eu || oi
+filha :: > Você tem alergia? | eu não, é minha filha || oi
+nada :: > Alguém tem alergia? | eu não, e minha filha também não || oi
+nada :: não tenho alergia, e minha filha também não || oi
+nada :: não tenho alergia, a entrega é hoje? || oi
+nada :: não tenho alergia, a loja tem estacionamento? || oi
+nada :: > Alguém tem alergia? | não, ninguém | a Julia tem uma dúvida || oi`,
+  'quando os nomes não dizem tudo, a faixa traz a frase dela': `
+vem do mar :: sou alérgica a camarão, tudo que vem do mar
+frutose :: sou intolerante a lactose, meu marido a frutose
+frutose :: intolerância a lactose e frutose
+caseina :: sou alérgica a caseína
+tudo :: tenho alergia a camarão, tudo que tem casca
+lula :: tenho alergia a camarão, lula e essas coisas
+Sem camarao :: Tenho alergia a camarão, tudo bem?
+Sem camarao :: Tenho alergia a camarão, quero uma lasanha
+amendoim :: oi tudo bem então eu queria ver com vocês sobre a encomenda do sábado que vai ser o aniversário do meu pai e a gente vai receber umas vinte pessoas aqui em casa e eu queria saber se dá pra fazer aquela lasanha grande que vocês fizeram no natal porque todo mundo gostou e também avisar que eu tenho alergia a amendoim e meu irmão a castanha
+amendoim :: então moça é o seguinte a gente vai fazer uma festa aqui em casa no sábado com umas trinta pessoas da família toda e eu queria encomendar umas lasanhas e uns nhoques e uns molhos também mas preciso que não tenha nada de castanha nem nada parecido porque meu sobrinho pequeno se comer amendoim ele passa muito mal e vai parar no hospital`,
+  'recusa, sintoma e doença, e o que só parece': `
+Sem camarão :: não poso com camarão || oi
+caseína :: não posso com caseína || oi
+frutose :: não posso com frutose || oi
+do mar :: tenho alergia a camarão, do mar não como || oi
+níquel :: não posso com níquel || oi
+tartrazina :: tartrazina me dá coceira || oi
+não como mais :: passei mal com camarão uma vez daí não como mais || oi
+nada :: comi a lasanha de queijo e fiquei de barriga cheia
+nada :: comi o fígado acebolado de vocês ontem, adorei
+nada :: tô de cama hoje, quero frango assado
+nada :: tô com dor de garganta, quero nhoque com queijo
+nada :: eu não tenho alergia a camarão não …
+casca :: tenho alergia a camarão, nada que tenha casca || oi
+pinoli :: tenho alergia a camarão, meu marido não come pinoli || oi
+lactose :: passei mal com a lasanha que pedi, tem lactose?
+camar :: Já passei mal com camarão. O molho de vocês leva?
+camar :: Passei mal com camarão uma vez, daí não como mais
+amendoim :: Minha filha já passou mal com amendoim. Os doces que comprei têm amendoim?
+camar :: Passei mal com camarão uma vez | Quero a marmita que pedi sexta
+leite :: passei mal com a torta que pedi, não tolero leite
+vegetariana :: passei mal com a torta que pedi, sou vegetariana
+nada :: Passei mal com o camarão de vocês ontem || oi
+gluten :: sou celiaca | é brincadeira viu, não posso comer nada || oi
+nada :: Tenho alergia a camarão | era brincadeira, não tenho alergia não || oi
+leite :: minha filha não se dá bem com leite || oi
+castanha :: minha boca coça com castanha || oi
+leite :: leite n me faz bem || oi
+lactose :: to de dieta sem lactose por ordem médica || oi
+camar :: minha filha teve alergia com camarão || oi
+nada :: me dá três tortas de frango || oi
+nada :: me dá mais uma de frango || oi
+nada :: camarão me dá água na boca || oi
+camar :: camarão me dá gastura || oi
+camar :: camarão me dá um troço || oi
+nada :: sem crise, pode ser a de queijo || oi
+nada :: to gripada e com dor de garganta, tem caldo de frango? || oi
+nada :: to com dor de garganta queria um caldo de frango || oi
+leite :: leite me dá dor de barriga || oi
+queijo :: toda vez que como queijo fico com dor de cabeça || oi
+camar :: comi camarão, fiquei toda empolada || oi
+nada :: sou celiaca | refiz os exames e não sou celiaca || oi
+nada :: sou celiaca | descobri que não sou celiaca || oi
+cebola :: tira a cebola por favor
+cebola :: não coloca cebola
+azeitona :: não gosto de azeitona
+nada :: vou retirar a torta de frango às 18h
+nada :: não gosto de esperar, quero a de frango
+lactose :: tem lactose? pq eu passo mal
+camar :: tem camarão? tenho alergia || oi
+nada :: não sou vegetariana || oi
+funghi :: tenho alergia a dipirona, e tambem a funghi || oi
+mar :: sou alérgica a camarão, fruto do mar em geral || oi
+marido :: tenho alergia a camarão, meu marido nao pode nada do mar || oi
+nada :: assim eu passo mal kkkk que foto linda
+nada :: essa lasanha de queijo me mata kkkk
+camar :: camarão me mata kkkk || oi
+nada :: eu não tenho alergia a camarão não || oi
+frutose :: tenho intolerância a frutose || oi
+niquel :: tenho alergia a níquel || oi
+tartrazina :: sou alérgica a tartrazina || oi
+nora :: minha nora é alérgica, o genro também || oi
+cebola :: tira a cebola, por favor …
+cebola :: não coloca cebola …
+azeitona :: não gosto de azeitona …
+nada :: não gosto da de frango
+nada :: não precisa tirar a cebola
+nada :: esqueci de tirar o frango do freezer
+nada :: que horas vou retirar o nhoque de camarão?
+nada :: retira o frango hoje às 18h
+coentro :: ninguém aqui come coentro …
+coentro :: odeio coentro …
+camar :: como de tudo menos camarão …
+cebola :: não quero com cebola …
+porco :: porco não …
+nada :: tem de frango não?
+camar :: não me dou com camarão || oi
+amendoim :: amendoim é veneno pra mim || oi
+nada :: minha médica amou a torta de frango
+nada :: a reação dele com a lasanha de queijo foi ótima
+camar :: fui parar no hospital depois do camarão || oi
+nada :: to de barriga cheia, a lasanha de queijo tava ótima
+gordura :: tenho problema no fígado, não posso gordura || oi
+morango :: morango me deixa toda vermelha || oi
+castanha :: castanha fecha a minha garganta || oi
+kiwi :: kiwi me dá coceira || oi
+camar :: sou alrgica a camarão || oi
+leite :: restrição aqui em casa: leite || oi
+nada :: restrição de horário: só de noite
+cancer :: minha mãe trata câncer || oi
+imunossuprimida :: sou imunossuprimida || oi
+leite :: a aniversariante não pode leite || oi
+nada :: não posso com cartão, só pix
+nada :: tivemos um problema com a torta de queijo
+camar :: tenho problema com camarão || oi
+leite :: sou intolerante ao leite, poso com requeijão? || oi
+lactose :: tenho entolerancia a lactose || oi
+camar :: minha prima tem alergia a camarão, então tudo menos camarão || oi
+camar :: tenho alergia a camarão, amor || oi
+ovo :: tem ovo? tenho alergia || oi
+camar :: então moça é o seguinte a gente vai fazer uma festa aqui em casa no sábado com umas trinta pessoas da família toda e eu queria encomendar umas lasanhas e uns nhoques e uns escondidinhos só que a minha filha tem alergia a camarão || oi
+Sem ovo e camarao :: tenho alergia a ovo e camarão || oi`,
+  'a resposta à pergunta da loja': `
+genro :: > Alguém tem alergia? | meu genro || oi
+aniversariante :: > Alguém tem alergia? | a aniversariante || oi
+nada :: > Alguém tem alergia? | só o pix || oi
+nada :: > Alguém tem alergia? | só o pix
+nada :: > Vai retirar o camarão hoje? | sim
+nada :: > Quer um bolo de chocolate? | não
+nada :: > Quer suco de laranja? | não
+nada :: > Quer pizza de queijo? | não
+nada :: > Vai com queijo? | não, quero com requeijão
+nada :: > Quer com camarão? | não, me vê o de carne
+nada :: > Tivemos um problema com a torta de queijo, tudo bem? | sim
+nada :: > Tivemos um problema com o queijo, pode ser amanhã? | sim
+Sem ovo :: > Alergia a glúten, leite ou ovo? | sim, ovo || oi
+nada :: > Com ou sem queijo? | com
+Sem leite :: tenho alergia | > Qual seria? | leite || oi
+Sem leite :: tenho alergia | > Certo! Qual é a alergia? | a leite || oi
+Sem leite :: tenho alergia | > A que ingrediente? | leite || oi
+pinoli :: tenho alergia | > Qual seria? | pinoli || oi
+nada :: > Quer de queijo ou de frango? | não, quero de carne
+nada :: > Hoje estamos sem camarão | sem problema
+nada :: > Estamos sem frango hoje, tudo bem? | sim
+nada :: > Vai retirar a torta de frango hoje? | sim
+nada :: > Quer o molho separado? | não
+nada :: > O de camarão acabou, pode ser o de frango? | não
+nada :: > Quer evitar fila e pagar agora o nhoque de camarão? | sim
+nada :: > Alguma alergia ou restrição? | é aniversário da minha mãe || oi
+cebola :: > Posso tirar a cebola? | sim
+cebola :: > Quer que eu tire a cebola da torta de frango? | sim
+pimenta :: > Vai com pimenta? | não
+Sem cebola :: > Com ou sem cebola? | sem
+camar + leite :: > Você tem alergia a camarão? | sim, e a leite
+ovo :: > Você ou alguém da casa tem alergia? | ovo | > É você? | não, eu não tenho alergia, é meu marido
+camar :: sou alergica | > a camarão? | sim …
+ovo :: > Você tem alguma alergia? | tenho sim | > A quê? | ovo …
+pinoli :: > Você tem alguma alergia? | tenho sim | > A quê? | pinoli …
+leite :: > Você tem alergia a leite? | alergia não, intolerância || oi
+camar :: > Tem alergia a camarão? | alergia não, mas passo mal || oi
+nada :: > Tem alergia a camarão? | não, sem alergia || oi
+nada :: > Tem alergia a camarão? | não, nem intolerância || oi
+vegan :: > Alguma restrição alimentar? | somos veganos || oi
+nada :: > Quer com queijo ou requeijão? | não
+nada :: > Você pediu de frango com queijo, certo? | não, pedi de carne
+bacon :: > Posso mandar com bacon ou prefere sem? | sem por favor
+nada :: > Pra quantas pessoas? Alguém tem alergia? | pra sábado, aniversário da minha filha
+nina :: > Alguém tem alergia? | ninguem aqui tem alergia, so a Nina a ovo || oi
+creme :: esse molho leva leite? | > Leva sim, creme de leite | ah então não posso …
+nada :: > Troco o queijo por requeijão? | não
+nada :: > Mais queijo? | não
+nada :: > Vai com pimenta? | não entendi
+nada :: > Alguém tem alergia? | é na casa da minha mãe || oi
+nada :: > Quer o ravioli de queijo? | não
+camar :: > Algum problema com camarão? | problema sim
+nada :: > Vai retirar a torta de frango amanhã? | não, tira a minha dúvida
+camar :: > Alguém tem restrição? | tudo menos camarão
+joao :: > Alguém tem alergia? | quem tem é o João || oi
+nada :: > Alguém tem alergia? | só o pix mesmo || oi
+Sem camarao :: > Você tem alergia a quê exatamente? | camarão || oi
+Sem camarao :: > Você tem alergia? Alguém da casa? | sim, camarão | não tenho alergia, é meu marido || oi
+“Quer que eu tire a cebola :: > Quer que eu tire a cebola da torta de frango? | sim
+Sem ovo: :: > Você tem alergia a glúten, leite ou ovo? | sim, ovo`,
+  'a loja confere se ainda tem, e "pode pôr"': `
+Sem camarão (dito :: sou alérgica a camarão || > Tem mais alguma alergia? | não tenho mais alergia
+Sem camarão (dito :: tenho alergia a camarão || sem alergias …
+nada :: tenho alergia a camarão | não tenho mais aquela alergia || oi
+Sem camarão :: tenho alergia a camarão | pode por camarão || oi
+Sem leite :: sou intolerante a leite | não tenho alergia a leite || oi
+nada :: sou alergica a camarão || > Ana, você ainda tem alergia a camarão? | não
+nada :: sou alergica a camarão || > A alergia a camarão continua? | não
+nada :: sou alergica a camarão || > Você ainda tem alergia a camarão? | tenho não
+nada :: sou alergica a camarão || > Vi aqui que vc tem alergia a camarão, certo? | não, não tenho
+nada :: sou alergica a camarão || > Você tem alergia a camarão, certo? | não tenho mais
+nada :: sou alergica a camarão || > Vi que você tem alergia a camarão, ainda tem? | não
+nada :: sou alergica a camarão || > Da última vez você disse que tem alergia a camarão. Ainda tem? | não tenho mais
+nada :: sou alergica a camarão || > Você ainda tem aquela alergia a camarão? | não tenho mais
+nada :: sou alergica a camarão || > Você ainda tem alergia a camarão? | não, pode mandar com camarão
+nada :: sou alergica a camarão || > Ainda tem alergia? | melhorei, como de tudo agora
+nada :: tenho alergia a camarão || > Ainda tem a alergia? | graças a Deus não
+nada :: sou alergica a camarão || > Você ainda tem alergia a camarão? Só pra confirmar | não tenho mais
+nada :: sou alergica a camarão || > Ainda tem alergia a camarão, Ana? | não
+nada :: sem cebola | pensando bem pode por cebola …
+cebola :: sem cebola | pode por cebola? …
+camar :: tenho alergia a camarão | pode por camarão
+camar :: sou alergica a camarão || > Ainda tem alergia? | melhorei
+camar :: sou alergica a camarão || > Ainda tem alergia? | pode mandar
+camar :: sou alergica a camarão || > Você tem mais alguma alergia além do camarão? | não
+camar :: sou alergica a camarão || > Você tem alergia só a camarão, certo? | não
+camar :: minha filha tem alergia a camarão || > Vi aqui que você tem alergia a camarão, certo? | não
+camar :: sou alergica a camarão || > Vi que você tem alergia a camarão, ainda tem? | sim
+camar :: sou alergica a camarão || > Vi que você tem alergia a camarão, ainda tem? | não sei
+nada :: sou alérgica a camarão || > Ainda tem alergia? | não tenho mais, graças a Deus
+camar :: sou alérgica a camarão || > Ainda tem alergia? | graças a Deus
+camar :: sou alérgica a camarão || > Ainda tem alergia? | não tenho mais? | oi
+cebola :: sem cebola e sem alho | pode por alho sim …
+camar :: sem camarão por causa da alergia da minha filha | pode por camarão …
+cebola :: sem cebola | ainda não pode por cebola …`,
+}
+for (const [assunto, tabela] of Object.entries(DIALOGOS)) await caso(`diálogos: ${assunto}`, () => assert.deepEqual(erram(tabela), []))
+
 await caso('as frases do dia a dia seguem sem acender (#4161)', () => {
   for (const fala of ['Ainda sem resposta?', 'Sem pressa', 'Estou sem troco', 'Oi, bom dia', 'Quanto fica o frete?']) {
     assert.deepEqual(faixa([fala]).filter((l) => l.startsWith('!')), [], fala)

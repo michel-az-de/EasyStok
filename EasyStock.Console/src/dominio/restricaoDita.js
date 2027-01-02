@@ -5,9 +5,9 @@
 //  - a pergunta de ingrediente ("tem lactose?") segue com a fila e chega aqui por `motivo`.
 // Na dúvida o aviso fica: aviso a mais incomoda, aviso a menos é risco à saúde.
 import { avisoDeRestricao, falasDesdeReabertura, foraDeAlcance } from './atencao.js'
-import { ALERGIA, SO_O_ITEM, citaIngrediente, falaDeRestricao, nomesDaRestricao, porExtenso } from './falaDeRestricao.js'
+import { ALERGIA, INGREDIENTE, SO_O_ITEM, citaIngrediente, falaDeRestricao, nomesDaRestricao, ondeDiz, podeSerItem, porExtenso } from './falaDeRestricao.js'
 import { dataHora, diaMes, diasDeCalendarioEntre } from './formato.js'
-import { deQuem, desfazer, desfeitaNaMesmaFala, nomeDe, semRecheio } from './restricaoDesfeita.js'
+import { deQuem, desfazer, desfeitaNaMesmaFala, eEstado, nomeDe, semRecheio, tiposDe } from './restricaoDesfeita.js'
 import { listaDeItens, normalizar, respostasALoja, rotulosDaLista } from './sinaisDoCliente.js'
 
 const ler = (texto) => porExtenso(normalizar(texto))
@@ -16,23 +16,36 @@ const ler = (texto) => porExtenso(normalizar(texto))
 const EM_ABERTO = new RegExp(`${ALERGIA}(?:\\s+(?:a|ao|aos|as|de|com))?\\W*$`)
 const CONTINUA = /^\W*(?:e|tambem)\s/
 // A loja no meio não separa, a não ser que tenha perguntado outra coisa ("Qual sabor?" + "camarão").
-const PERGUNTA_QUAL = /^\W*(?:e\s+)?(?:(?:a|de|do)\s+(?:que|q)|qua(?:l|is)(?:\s+(?:e\s+)?(?:a\s+)?(?:alergia|ingrediente))?)\W*$/
+const PERGUNTA_QUAL = /^\W*(?:(?:e|certo|ok|entendi|anotado|voce|vc|el[ea]|tem|eh|sua|seu|alergi\w*|intoleran\w*)\W+)*(?:(?:a|ao|de|do|com)\s+)?(?:que|q|oque|qua(?:l|is))(?:\s+(?:e|eh|seria|sao|seriam|a|o|as|os|sua|essa|alergias?|intolerancias?|restric(?:ao|oes)|ingredientes?|alimentos?|itens|item|comidas?|exatamente|mesmo|especificamente|por|favor|amor|querid[ao]))*\W*$/
+const SO_SIM = /^\W*(?:(?:si+m+|s|isso|aham|uhum|exato|mesmo)(?:\W+|$))+$/
 function falaSeguinte(falas, i) {
   const j = falas.findIndex((m, k) => k > i && m.dir === 'in')
-  const separa = (m) => m.conversaId !== falas[i].conversaId || (m.dir === 'out' && m.texto.includes('?') && !PERGUNTA_QUAL.test(ler(m.texto)))
-  return j < 0 || falas.slice(i + 1, j + 1).some(separa) ? '' : ler(falas[j].texto)
+  const entre = falas.slice(i + 1, j + 1)
+  const perguntas = entre.flatMap((m) => (m.dir === 'out' ? ler(m.texto).match(/[^.!?\n]+[?]/g) ?? [] : []))
+  // "Sou alérgica", "a camarão?", "sim".
+  const item = perguntas.findLast((pergunta) => SO_O_ITEM.test(pergunta))
+  if (j < 0 || entre.some((m) => m.conversaId !== falas[i].conversaId) || perguntas.some((pergunta) => pergunta !== item && !PERGUNTA_QUAL.test(pergunta))) return ''
+  return item && SO_SIM.test(ler(falas[j].texto)) ? item : falas[j].texto
 }
 // `citar`: a faixa mostra a frase dela, porque os nomes não dizem tudo ou são de ingrediente que a fila não conhece.
-function lerDita(mensagem, fala, forte, resposta, seguinte) {
-  const segue = SO_O_ITEM.test(seguinte) && (EM_ABERTO.test(fala) || (CONTINUA.test(seguinte) && nomesDaRestricao(fala).certo))
-  const lida = nomesDaRestricao(segue ? `${fala.replace(/\W*$/, '')} ${seguinte.replace(EM_ABERTO.test(fala) ? /^\W*(?:(?:e|eh|so)\s+)*/ : /^\W*/, '')}` : fala)
+function lerDita(mensagem, fala, forte, resposta, depois) {
+  const seguinte = ler(depois)
+  const aberta = EM_ABERTO.test(fala)
+  // "Alguém tem alergia?", "sim", "a quê?", "ovo".
+  const semNome = !aberta && resposta?.nomes.length === 0
+  const segue = SO_O_ITEM.test(seguinte) && (aberta || semNome || (CONTINUA.test(seguinte) && nomesDaRestricao(fala).certo))
+  const inteira = segue && !semNome ? `${fala.replace(/\W*$/, '')} ${seguinte.replace(aberta ? /^\W*(?:(?:e|eh|so)\s+)*/ : /^\W*/, '')}` : fala
+  const lida = semNome && segue ? nomesDaRestricao(seguinte, true) : nomesDaRestricao(inteira)
   const daResposta = resposta?.nomes ?? []
   const nomes = [...new Set([...daResposta, ...lida.nomes].map(nomeDe))]
   const certo = daResposta.length > 0 ? resposta.certo : lida.certo
   const citar = !certo || nomes.some((nome) => rotulosDaLista(normalizar(nome)).length === 0)
   const pergunta = resposta ? ler(resposta.loja.map((m) => m.texto).join('\n')) : ''
-  const quem = deQuem(lida.declara || fala) ?? (resposta ? (/\b(?:voce|vc|sua|seu)\b/.test(pergunta) ? 'eu' : 'alguem') : null)
-  return { mensagem, forte, nomes, citar, quem, certo, generica: lida.generica && !resposta, declara: lida.declara, loja: resposta?.loja ?? null }
+  const quem = deQuem(lida.declara || fala) ?? (resposta ? (/\b(?:voce|vc|sua|seu)\b/.test(pergunta) && !/\b(?:alguem|casa|familia|voces|vcs|crianc\w*)\b/.test(pergunta) ? 'eu' : 'alguem') : null)
+  // "Tenho alergia" + "pinoli": a palavra que a fila não conhece entra na frase.
+  const item = !segue && (aberta || semNome) && podeSerItem(seguinte) ? limpo(depois) : null
+  return { mensagem, forte, nomes, citar, quem, certo, item, generica: lida.generica && !resposta && !item, loja: resposta?.loja ?? null,
+    tipos: tiposDe(`${lida.declara || fala} ${pergunta}`), estado: eEstado(fala) }
 }
 
 // O que continua valendo, da mais antiga para a mais nova. `daVez`: as falas da conversa aberta desde a última reabertura.
@@ -62,17 +75,28 @@ function restricoesDitas(mensagens, daVez) {
 // As frases dela que dizem a restrição, inteiras: o que vem entre uma e outra pode mudar o sentido. "Sim" só faz sentido com a pergunta.
 const diz = (parte) => falaDeRestricao(normalizar(parte)) !== null
 const limpo = (texto) => texto.replace(/\s+/g, ' ').replace(/[\s.,;]+$/, '').trim()
+const cita = new RegExp(INGREDIENTE)
 const perguntaDa = (loja) => loja.map((m) => m.texto).join('\n').match(/[^.!?\n]+[?]/g)?.at(-1) ?? loja.at(-1).texto
 function trechoDito({ mensagem: { texto }, loja }) {
   const frases = texto.match(/[^.!?;\n]+[.!?;\n]*/g) ?? []
-  const primeira = frases.findIndex(diz)
+  const comeca = frases.findIndex(diz)
+  // "Tem camarão? Tenho alergia": sem a primeira frase, não se sabe a quê.
+  const antes = frases.slice(comeca).some((frase) => cita.test(ler(frase))) ? -1 : frases.findLastIndex((frase, i) => i < comeca && cita.test(ler(frase)))
+  const primeira = antes < 0 ? comeca : antes
   if (primeira < 0) return limpo(loja ? `${perguntaDa(loja)} ${texto}` : texto)
   const trecho = frases.slice(primeira, frases.findLastIndex((frase) => diz(frase) || citaIngrediente(ler(frase))) + 1).join('')
   if (trecho.length <= 90) return limpo(trecho)
   const oracoes = trecho.split(/(?<=,)/)
   return limpo(oracoes.slice(Math.max(0, oracoes.findIndex(diz))).join(''))
 }
-const cortar = (trecho) => (trecho.length > 200 ? `${trecho.slice(0, 199).trimEnd()}…` : trecho)
+// A frase comprida é cortada em volta do que diz a restrição: "…a minha sobrinha que é alérgica a amendoim e queria ver…".
+function cortar(trecho) {
+  if (trecho.length <= 200) return trecho
+  const onde = ondeDiz(normalizar(trecho))
+  const comeco = onde > 120 ? trecho.indexOf(' ', onde - 60) + 1 : 0
+  const fim = comeco + 198
+  return `${comeco > 0 ? '…' : ''}${trecho.slice(comeco, fim).trimEnd()}${fim < trecho.length ? '…' : ''}`
+}
 const comoFoiDito = (dita) => `“${dita.loja && !diz(dita.mensagem.texto) ? `${limpo(perguntaDa(dita.loja))} ` : ''}${dita.mensagem.texto.trim()}” (${dataHora(Date.parse(dita.mensagem.em))})`
 
 // Passa por todas as falas: a tela guarda o resultado até elas mudarem. `anteriores` são as das outras conversas da pessoa e as
@@ -119,7 +143,7 @@ export function linhasDeRestricao(leitura, motivo, agora = Date.now()) {
     if (linha.itens.length > 0) linhas.set(`${tipo} ${dia}`, linha)
   }
   const citar = (dita) => {
-    const trecho = cortar(trechoDito(dita))
+    const trecho = cortar(dita.item ? `${trechoDito(dita)}: ${dita.item}` : trechoDito(dita))
     // "Tenho alergia a corante" e "aviso que sou alérgica a corante", da mesma pessoa, são uma só.
     if (!sobra(dita) && novos([`frase ${ler(trecho).replace(DECLARA, 'alergia')}`]).length > 0) juntar('frase', dita, [`“${trecho}”`])
   }
@@ -132,12 +156,13 @@ export function linhasDeRestricao(leitura, motivo, agora = Date.now()) {
   }
   deAntes.forEach((dita) => (dita.citar ? citar(dita) : juntar('antes', dita, novos(dita.nomes))))
   return [...linhas.values()].map(({ tipo, dia, itens, ditas, texto, detalhe }) => (tipo
-    ? { texto: TEXTO_DA_LINHA[tipo](listaDeItens(itens), dia), detalhe: ditas.map(comoFoiDito).join('\n') } : { texto, detalhe }))
+    ? { texto: TEXTO_DA_LINHA[tipo](listaDeItens(itens), dia), detalhe: ditas.map(comoFoiDito).join('; ') } : { texto, detalhe }))
 }
 
 // Mesma pessoa: o mesmo contato no mesmo canal ou o mesmo cadastro. Número que trocou de dono tem outro cadastro confirmado: as
-// conversas do dono antigo não contam, como no servidor. As mais novas primeiro; a própria conversa entra quando a tela não carregou
-// o começo dela.
+// conversas do dono antigo não contam, como no servidor. Sem cadastro confirmado (em revisão, recusado ou desfeito) valem as do número,
+// também as do dono antigo: na dúvida o aviso aparece, com o dia. As mais novas primeiro; a própria conversa entra quando a tela não
+// carregou o começo dela.
 export function conversasDaPessoa(conversa, conversas = []) {
   if (!conversa || foraDeAlcance(conversa)) return []
   const mesmoContato = (c) => conversa.contato && c.contato === conversa.contato && c.canal === conversa.canal

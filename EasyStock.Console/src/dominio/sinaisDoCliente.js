@@ -3,7 +3,7 @@
 
 import { soFalaDoDiaADia } from './falaDoDiaADia.js'
 import { pedidoEncerrado } from './pedido.js'
-import { disseNao, falaDeRestricao, ingredientesRecusados, passouMalComOPedido, porExtenso, respostaDeRestricao } from './falaDeRestricao.js'
+import { disseNao, falaDeRestricao, ingredientesRecusados, porExtenso, queixaDoPedido, respostaDeRestricao } from './falaDeRestricao.js'
 
 export const INTENCOES = {
   PEDIR_CARDAPIO: { chave: 'pedir-cardapio', rotulo: 'Quer ver o cardápio' },
@@ -95,7 +95,7 @@ const PISTAS_RECLAMACAO_DE_PRODUTO = [
   'chegou tarde', 'chegou atrasad', 'atrasou',
 ]
 const pareceReclamacaoDeProduto = (texto) => PISTAS_RECLAMACAO_DE_PRODUTO.some((p) => texto.includes(p))
-  || /\bchegou (as )?\d{1,2}h/.test(texto) || passouMalComOPedido(texto)
+  || /\bchegou (as )?\d{1,2}h/.test(texto)
 
 const ultimaDoCliente = (conversa) => [...conversa.mensagens].reverse().find((m) => m.dir === 'in')
 
@@ -116,24 +116,25 @@ const falaRecenteDoCliente = (conversa, quantas) => ultimasDoCliente(conversa, q
 const SO_CUMPRIMENTO = /^\W*(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite|h+u*m+|entao)\W*)*$/
 export function respostasALoja(mensagens) {
   const respostas = new Map()
-  let loja = []
-  let antes = null
-  let anterior = null
+  // Uma pergunta por conversa: a do WhatsApp segue de pé enquanto a cliente escreve também pelo site.
+  const perguntas = new Map()
   for (const mensagem of mensagens) {
     if (!mensagem.texto || (mensagem.dir !== 'in' && mensagem.dir !== 'out')) continue
-    if (anterior?.conversaId !== mensagem.conversaId || (mensagem.dir === 'out' && anterior?.dir === 'in')) {
-      loja = []
-      antes = null
+    const { conversaId, dir } = mensagem
+    if (dir === 'out') {
+      const aberta = perguntas.get(conversaId)
+      if (aberta && !aberta.respondida) aberta.loja.push(mensagem)
+      else perguntas.set(conversaId, { loja: [mensagem], antes: null, respondida: false })
+      continue
     }
-    if (mensagem.dir === 'out') loja.push(mensagem)
-    else if (loja.length > 0) {
-      const fala = normalizar(mensagem.texto)
-      const resposta = respostaDeRestricao(loja.map((m) => normalizar(m.texto)).join('\n'), fala, antes)
-      if (resposta) respostas.set(mensagem, { ...resposta, loja })
-      if (resposta) antes = 'sim'
-      else if (!SO_CUMPRIMENTO.test(fala)) antes = disseNao(fala) ? 'nao' : antes ?? 'outra'
-    }
-    anterior = mensagem
+    const pergunta = perguntas.get(conversaId)
+    if (!pergunta) continue
+    pergunta.respondida = true
+    const fala = normalizar(mensagem.texto)
+    const resposta = respostaDeRestricao(pergunta.loja.map((m) => normalizar(m.texto)).join('\n'), fala, pergunta.antes)
+    if (resposta) respostas.set(mensagem, { ...resposta, loja: pergunta.loja })
+    if (resposta) pergunta.antes = 'sim'
+    else if (!SO_CUMPRIMENTO.test(fala)) pergunta.antes = disseNao(fala) ? 'nao' : pergunta.antes ?? 'outra'
   }
   return respostas
 }
@@ -301,14 +302,14 @@ function nomesSoltos({ mensagens = [] }) {
     return nomes.every((nome) => nome.match(NOME_SOLTO)) ? nomes : []
   })
 }
-export function itensDaRestricao(conversa) {
+function itensDaRestricao(conversa) {
   // Todas as falas do cliente recebidas (o chamador já corta na reabertura): "alérgica a camarão" lá atrás ainda vale.
   const texto = porExtenso(textoDoCliente(conversa))
   const ditos = [PADRAO_FORTE, PADRAO_FRACO].map((padrao) => nomesDitos(texto, padrao)).find((nomes) => nomes.length > 0)
   return [...new Set((ditos ?? nomesSoltos(conversa)).map(rotuloDoItem))]
 }
 // Até 2 itens inteiros: a parte essencial da barra ("Sem camarão e amendoim") cabe numa linha (#3386).
-export const nomeDosItens = (rotulos) => (rotulos.length <= 2 ? rotulos.join(' e ')
+const nomeDosItens = (rotulos) => (rotulos.length <= 2 ? rotulos.join(' e ')
   : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`)
 export const itemDaRestricao = (conversa) => nomeDosItens(itensDaRestricao(conversa)) || null
 // Todos, sem resumir: "camarão, leite e ovo" (a faixa da conversa tem lugar).
@@ -471,6 +472,9 @@ export function classificarIntencao(conversa, todas = conversa.mensagens) {
   if (achada?.[0] === INTENCOES.RESTRICAO) {
     return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   }
+  // #4219: "passei mal com a torta que pedi" é reclamação, lida fala a fala e só quando ela não disse nada do que não pode comer.
+  const queixa = mensagemComPista(conversa, queixaDoPedido)
+  if (queixa) return { intencao: INTENCOES.ELOGIO_OU_QUEIXA, trecho: queixa.texto, reclamacaoDeProduto: true }
   const pedido = pedidoParaDona(conversa)
   if (pedido) {
     return {
