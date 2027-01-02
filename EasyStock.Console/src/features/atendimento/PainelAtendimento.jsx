@@ -8,6 +8,7 @@ import { MenuDeAcoes } from '../../componentes/MenuDeAcoes'
 import { Vazio } from '../../componentes/Vazio'
 import { useAviso } from '../../componentes/Aviso'
 import { ultimaMensagemEDoCliente } from '../../dominio/rascunhoDaAssistente'
+import { useFalasAnteriores } from '../../aplicacao/useFalasAnteriores'
 import { useRascunhoDaAssistente } from '../../aplicacao/useRascunhoDaAssistente'
 import { CartaoRascunhoDaAssistente } from './CartaoRascunhoDaAssistente'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
@@ -98,6 +99,7 @@ function PainelDaConversa({
     conversaId: selecionada?.id, ultimaMensagemId: selecionada?.mensagens?.at(-1)?.id,
     ultimaDoCliente: ultimaMensagemEDoCliente(selecionada?.mensagens), ativo: fonteApi && visivel,
   })
+  const falasAnteriores = useFalasAnteriores(selecionada, conversas, fonteApi && visivel)
 
   // #2005 (console-09): só o modo API tem a ação; na demonstração o fio já é inteiro.
   const anterioresIds = useRef(new Set())
@@ -269,6 +271,7 @@ function PainelDaConversa({
       <BarraModo
         parte={parte}
         conversa={selecionada}
+        anteriores={falasAnteriores}
         vencida={vencida}
         pausado={pausado}
         bloqueada={bloqueada}

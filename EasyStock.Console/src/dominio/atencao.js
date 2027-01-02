@@ -341,7 +341,7 @@ export function avisoDeRestricao(item, forte = true) {
 // sem palavra de saúde (revisão da PR #3448). O risco se lê desde a reabertura, como o tom: a alérgica já
 // respondida que pergunta "o risoto leva?" sobe de novo.
 // #3374 (r2): a restrição vale para o pedido depois da resposta; fica com a conversa aberta, lida desde a última reabertura (#1600).
-const falasDesdeReabertura = (conversa) => {
+export const falasDesdeReabertura = (conversa) => {
   const todas = conversa.mensagens ?? []
   return todas.slice(todas.findLastIndex((m) => m.reabertura) + 1).filter((m) => m.texto)
 }

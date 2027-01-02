@@ -1,12 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { atalhoLivre } from '../../aplicacao/atalhoDeTecla'
 import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
 import { Tooltip } from '../../componentes/Tooltip'
+import { lerRestricoes, linhasDeRestricao } from '../../dominio/restricaoDita'
 import { apresentacaoDoModo, quemAtende } from '../../dominio/resumoDoModo'
 import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import css from './atendimento.module.css'
+
+// #4026: sem informação além da frase à vista, a dica só abre com o texto cortado.
+function LinhaDeAviso({ frase, dica, restricao = false }) {
+  return (
+    <Tooltip texto={dica || frase} soSeCortado={!dica}>
+      <p className={restricao ? `${css.avisoDaConversa} ${css.avisoDeRisco}` : css.avisoDaConversa} data-aviso-conversa>
+        {restricao && <Icone nome="alerta" tamanho={16} />} {frase}
+      </p>
+    </Tooltip>
+  )
+}
+
+// #4219: lê todas as falas da pessoa, então só refaz a conta quando elas mudam, e não a cada tecla.
+function RestricaoDita({ conversa, anteriores, motivo }) {
+  const leitura = useMemo(() => lerRestricoes(conversa, anteriores), [conversa, anteriores])
+  return linhasDeRestricao(leitura, motivo).map(({ texto, detalhe }) => <LinhaDeAviso key={texto} frase={texto} dica={detalhe} restricao />)
+}
 
 // Quem responde esta conversa: o estado e, quando cabe, o Assumir. Uma linha, um lugar só, no topo
 // da conversa (RN-04, D4). O que cada estado oferece vem de `acoesDaConversa`; Devolver e Concluir
@@ -20,7 +38,7 @@ import css from './atendimento.module.css'
 //
 // #3234 (C5): `noCabecalho` é o selo no cabeçalho (desktop, só a pílula e o Assumir). O Assumir em andamento
 // vem do painel (`assumirSemRepetir`), porque a barra remonta ao mudar de lugar.
-export function BarraModo({ conversa, vencida = false, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, assumirSemRepetir, parte = 'controle' }) {
+export function BarraModo({ conversa, anteriores, vencida = false, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, assumirSemRepetir, parte = 'controle' }) {
   const [confirmando, setConfirmando] = useState(null)
   const proprio = useAssumirSemRepetir()
   const { assumindo, assumir: assumirUmaVez } = assumirSemRepetir ?? proprio
@@ -51,17 +69,15 @@ export function BarraModo({ conversa, vencida = false, pausado, bloqueada = fals
   // (a restrição alimentar é segurança) sem passagem, que agora é uma linha dentro da conversa.
   const restricao = motivo?.chave === 'restricao'
   if (parte === 'aviso') {
-    // Na fila humana há passagem e a restrição ainda assim aparece: vem de `motivo`, que o resumo não usa nesse modo.
-    if (!restricao && (faixa || !mostrarLinha || !resumo.precisa)) return null
-    const frase = restricao ? motivo.texto : linha
-    // #4026: sem informação além da frase à vista, a dica só abre com o texto cortado.
-    const dica = restricao ? motivo.detalhe : linha === resumo.linha && resumo.detalhe
+    // #4219: a restrição fica em cima do aviso de hoje e não toma o lugar dele. Na fila humana há passagem e ela ainda assim
+    // aparece: vem de `motivo`, que o resumo não usa nesse modo.
     return (
-      <Tooltip texto={dica || frase} soSeCortado={!dica}>
-        <p className={restricao ? `${css.avisoDaConversa} ${css.avisoDeRisco}` : css.avisoDaConversa} data-aviso-conversa>
-          {restricao && <Icone nome="alerta" tamanho={16} />} {frase}
-        </p>
-      </Tooltip>
+      <>
+        <RestricaoDita conversa={conversa} anteriores={anteriores} motivo={motivo} />
+        {!restricao && !faixa && mostrarLinha && resumo.precisa && (
+          <LinhaDeAviso frase={linha} dica={linha === resumo.linha && resumo.detalhe} />
+        )}
+      </>
     )
   }
 

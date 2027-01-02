@@ -19,7 +19,7 @@ export const INTENCOES = {
   OUTRO: { chave: 'outro', rotulo: 'Assunto fora do roteiro' },
 }
 
-const normalizar = (texto) => texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+export const normalizar = (texto) => texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 // Decisão do dono, 22/09/2026: composição ou restrição vai sempre para a dona.
 // Lista de palavra por ingrediente não fecha (sempre falta uma),
@@ -126,7 +126,7 @@ const NOME = `(?:${ITENS}|carne)\\b`
 const ARTIGO = '(?:(?:o|a|os|as|de|do|da|dos|das)\\s+)?'
 // Revisão da PR #3448: ", nem" e "e nem" também ligam ("não pode glúten, nem lactose").
 const SEPARADOR = '(?:\\s*,\\s*(?:(?:e|ou|nem)\\s+)?|\\s+(?:e|ou|nem)\\s+(?:nem\\s+)?)'
-const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
+export const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
 // O item pode vir na fala seguinte ao gatilho ("sou alérgica a" + "camarão"); a lista, não (revisão da PR #3448).
 const LISTA_DEPOIS = '(?:\\.\\s+)?' + LISTA
 const PODE = '\\bnao\\s+(?:pode|posso|podem|podemos|consigo|consegue)\\s+'
@@ -211,7 +211,7 @@ const CURA_DITA = 'ja\\s+passou|passou\\s+(?:a|da)|saiu\\s+da|curou|curad\\w*|sa
 // Risada do WhatsApp: "kk", "kkkj", "rs", "haha", "ahaha", "ksksks", "sksksk", "kakaka", "huehue", "huahua",
 // "ashuashu" (e o emoji, ver restricaoForte). Um quantificador por classe e alternativas que começam por letras
 // diferentes: "k{2,}[kj]*" era quadrático numa fila de "k" (revisão 18).
-const RISO = 'k[kj]+|rs|a?(?:ha|he|hi|hu|rs|ks|sk|ka){2,}[hks]?|(?:hue){2,}|[ashu]{6,}'
+export const RISO = 'k[kj]+|rs|a?(?:ha|he|hi|hu|rs|ks|sk|ka){2,}[hks]?|(?:hue){2,}|[ashu]{6,}'
 // Revisões 18 e 19: desmentido, gíria e passado, na mesma oração ou depois ("é mentira", "tô brincando", "brinks",
 // "só que não", "quer dizer, era", "mas não é mais"). Falso negativo aceito: "sou celíaca, não é brincadeira" fica
 // âmbar, como no master.
@@ -263,15 +263,25 @@ const rotuloDoItem = (nome) => {
   const chave = Object.keys(ROTULO_DO_ITEM).find((k) => nome.startsWith(k))
   return chave ? ROTULO_DO_ITEM[chave] : nome.replace(/s$/, '')
 }
-export function itemDaRestricao(conversa) {
+export const rotulosDaLista = (lista) => (lista.match(NOME_SOLTO) ?? []).map(rotuloDoItem)
+export function itensDaRestricao(conversa) {
   // Todas as falas do cliente recebidas (o chamador já corta na reabertura): "alérgica a camarão" lá atrás ainda vale.
   const texto = textoDoCliente(conversa)
   const fortes = nomesDitos(texto, PADRAO_FORTE)
-  const rotulos = [...new Set((fortes.length > 0 ? fortes : nomesDitos(texto, PADRAO_FRACO)).map(rotuloDoItem))]
-  if (rotulos.length === 0) return null
-  // Até 2 itens inteiros: a parte essencial da barra ("Sem camarão e amendoim") cabe numa linha (#3386).
-  return rotulos.length <= 2 ? rotulos.join(' e ') : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`
+  return [...new Set((fortes.length > 0 ? fortes : nomesDitos(texto, PADRAO_FRACO)).map(rotuloDoItem))]
 }
+// Até 2 itens inteiros: a parte essencial da barra ("Sem camarão e amendoim") cabe numa linha (#3386).
+export const nomeDosItens = (rotulos) => (rotulos.length <= 2 ? rotulos.join(' e ')
+  : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`)
+export const itemDaRestricao = (conversa) => nomeDosItens(itensDaRestricao(conversa)) || null
+
+// #4219: a fala diz o que a pessoa evita, e não só pergunta do produto ("tem lactose?"). Mais larga que `falaDeclara`, porque aqui
+// o erro é aviso a mais: a palavra de saúde sem negação na oração, mesmo em pergunta ou de outra pessoa, "sem ovo" e "não come ovo".
+const SAUDE = /\b(?:alergi|intoler|celiac|aplv|anafila|diabet|gravid|gestant|amament)/
+const SAUDE_NEGADA = new RegExp(`\\b(?:${NEGA}|${PASSADO}|${CURA}|sem|zero)\\b`)
+const EVITA = new RegExp(`(?:${PODE}(?:${VERBO})?|${COME}|${PAREI}|\\b(?:sem|zero)\\s+)${LISTA}`)
+export const falaDeRestricao = (fala) => fala.split(/[.!?;,\n]+|\b(?:porque|pois|mas)\b/)
+  .some((oracao) => EVITA.test(oracao) || (SAUDE.test(oracao) && !SAUDE_NEGADA.test(oracao)))
 
 // Revisão da PR #3448: a cliente disse que é risco (alergia, intolerância, "restrição a X"). Pergunta de ingrediente
 // ("leva queijo?", "opção vegana?", "sem cebola") e verbo sozinho ("não pode comer glúten") são restrição para o

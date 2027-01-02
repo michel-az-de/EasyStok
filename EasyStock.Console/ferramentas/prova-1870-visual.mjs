@@ -159,7 +159,8 @@ confere('4  faixa de modo: estado inteiro, Assumir à vista e demais ações no 
   // e a frase inteira na dica.
   assert.match(barra, /className=\{restricao \? `\$\{css\.avisoDaConversa\} \$\{css\.avisoDeRisco\}` : css\.avisoDaConversa\}/)
   assert.match(barra, /<Tooltip texto=\{dica \|\| frase\} soSeCortado=\{!dica\}>/)
-  assert.match(barra, /if \(!restricao && \(faixa \|\| !mostrarLinha \|\| !resumo\.precisa\)\) return null/)
+  // #4219: a restrição tem a própria linha, em cima; o aviso de hoje sai como antes.
+  assert.match(barra, /<RestricaoDita [^>]*motivo=\{motivo\} \/>\s*\{!restricao && !faixa && mostrarLinha && resumo\.precisa && \(/)
   // #3234 (C5): a regra da frase mora em apresentacaoDoModo, que também decide o selo no cabeçalho.
   assert.match(fonte('dominio/resumoDoModo.js'), /const mostrarLinha = resumo\.chave === MODOS\.COM_VOCE \|\| Boolean\(resumo\.precisa\)/)
   assert.match(barra, /apresentacaoDoModo\(conversa, pausado, bloqueada/)
