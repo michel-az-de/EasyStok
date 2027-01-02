@@ -362,7 +362,7 @@ await caso('conversa concluída ou de cadastro bloqueado segue sem faixa', () =>
   assert.deepEqual(faixa(['Tenho alergia a camarão'], { anteriores, extra: { bloqueio: { motivo: 'teste' } } }), [])
 })
 
-// Terceira revisão da PR 4222. Em cada linha, o que a faixa tem de dizer ("nada", ou um trecho dela) e a conversa: "|" separa as mensagens, "||" a
+// Terceira e quarta revisões da PR 4222. Em cada linha, o que a faixa tem de dizer ("nada", ou um trecho dela) e a conversa: "|" separa as mensagens, "||" a
 // conversa de 22/12 da de hoje, "> " é a loja e "…" são três mensagens de outro assunto.
 const semAcento = (texto) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const erram = (tabela) => tabela.trim().split('\n').filter((linha) => {
@@ -629,7 +629,95 @@ camar :: sou alérgica a camarão || > Ainda tem alergia? | graças a Deus
 camar :: sou alérgica a camarão || > Ainda tem alergia? | não tenho mais? | oi
 cebola :: sem cebola e sem alho | pode por alho sim …
 camar :: sem camarão por causa da alergia da minha filha | pode por camarão …
-cebola :: sem cebola | ainda não pode por cebola …`,
+cebola :: sem cebola | ainda não pode por cebola …
+lactose :: quero a lasanha sem lactose | não pode vir com lactose …
+lactose :: quero a lasanha sem lactose | não pode mandar com lactose …
+lactose :: quero a lasanha sem lactose | ainda não pode ir com lactose …
+camar :: minha filha não come camarão | pode mandar a de camarão …
+minha filha :: o da minha filha sem queijo | > E o seu? | pode por queijo sim …
+cebola :: uma sem cebola | > E a outra? | pode por cebola …
+nada :: sem cebola | pode pôr cebola …
+nada :: sem cebola | pode deixar a cebola …
+nada :: sem cebola | pode vir com cebola sim …
+camar :: sou alérgica a camarão || > Vi que você tem alergia a camarão, ainda tem? | ainda não como de tudo
+camar :: sou alérgica a camarão || > Vi que você tem alergia a camarão, ainda tem? | Não, não pode mandar com camarão
+camar :: sou alérgica a camarão || > Vi que você tem alergia a camarão, ainda tem? | Pode mandar tudo
+nada :: sou alérgica a camarão || > Vi que você tem alergia a camarão, ainda tem? | não, pode mandar com camarão
+nada :: sou alérgica a camarão || > Vi que você tem alergia a camarão, ainda tem? | como de tudo agora`,
+  'a brincadeira, a alergia de outra pessoa e a conversa em volta': `
+camar :: tenho alergia a camarão | mentira, vcs são aqui do lado! || oi
+camar :: tenho alergia a camarão | > Anotado! | mentira, vcs entregam no morumbi? || oi
+lactose :: tenho intolerância a lactose | é brincadeira viu, tudo leva queijo || oi
+nada :: tenho alergia a camarão | era brincadeira || oi
+nada :: tenho alergia a camarão | Mentira kkk to brincando, quero 2 || oi
+camar :: tenho alergia a camarão | era brincadeira, agora falando sério || oi
+camar :: tenho alergia a camarão | mentira, não pode mandar com camarão || oi
+nada :: tenho alergia a camarão | mentira, pode mandar com camarão || oi
+nada :: tenho alergia a camarão | brincadeira! desculpa || oi
+camar :: sou alérgica a camarão | a alergia da Ju passou || oi
+“tenho alergia” :: tenho alergia | lasanha de frango || oi
+“sou alérgica” :: sou alérgica | moro no centro || oi
+comer :: não tenho alergia a glúten, mas não posso comer || oi`,
+  'o que parece comida que faz mal, e o sintoma com o nome do prato': `
+nada :: o site me deu problema, quero 2 de frango
+nada :: o cartão me deu problema, pode ser no pix? é a lasanha de queijo
+nada :: a de queijo, me deu ruim aqui no pix
+nada :: me deu ruim aqui, não vou conseguir buscar a torta de frango
+nada :: esse nhoque de queijo me deixou mal acostumada
+nada :: me dá um bolinho de queijo
+nada :: passei mal de tanto rir com a torta de frango
+nada :: fiquei vermelha de vergonha, esqueci de buscar a torta de frango
+nada :: faz mal se eu buscar mais tarde a de frango?
+nada :: não faz mal, pode ser a torta de frango mesmo
+nada :: qual a placa do motoboy da torta de frango?
+nada :: proibido estacionar aí, como pego a torta de frango?
+nada :: essa lasanha de queijo me destrói a dieta
+nada :: não me dou bem com o aplicativo, quero a torta de frango
+nada :: minha mãe teve reação de choro com a torta de frango
+nada :: ele teve uma reação tão boa com a lasanha de queijo
+nada :: a dra mandou evitar sair, pode entregar a torta de frango?
+nada :: fui pro hospital visitar minha mãe, quero a torta de frango
+nada :: minha médica amou a torta de frango
+camar :: não faz mal comer camarão? || oi
+camar :: camarão me deu problema no estômago || oi
+na pele :: camarão me dá problema na pele || oi
+toda vermelha :: comi camarão e fiquei toda vermelha || oi
+me deu azia :: me deu azia o molho de tomate || oi
+camar :: me deu um troço quando comi camarão || oi
+problema :: leite, queijo, tudo isso me dá problema || oi
+inchei :: comi camarão ontem e inchei toda || oi
+reação :: minha filha teve reação com a torta de amendoim || oi
+hospital :: fui parar no hospital com risoto de camarão || oi
+gastro :: minha gastro mandou cortar molho de tomate || oi
+queria saber :: já passei mal com camarão e queria saber se o nhoque de vocês leva || oi
+passei mal :: passei mal com camarão uma vez quero a lasanha de vcs || oi
+passei mal :: passei mal com o camarão de vocês e não posso mais comer || oi`,
+  'o que parece recusa': `
+nada :: tira uma de queijo por favor, vou querer só 2
+nada :: pode tirar uma de frango do pedido?
+nada :: veio tudo menos o molho
+nada :: chegou tudo menos o queijo ralado
+nada :: posso tirar o molho do pote e esquentar no microondas?
+nada :: não gosto de molho pronto, por isso compro o de vcs
+nada :: não coloca o molho na massa, manda separado
+nada :: ninguém gosta mais de queijo que eu kkk
+nada :: ninguém come tanto queijo quanto eu`,
+  'o "sim" com outra palavra, e a pergunta dupla da loja': `
+camar :: > Você tem alergia a camarão? | infelizmente sim || oi
+camar :: > Você tem alergia a camarão? | infelizmente tenho || oi
+nada :: > Você tem alergia a camarão? | muito obrigada || oi
+camar :: > Você tem alergia a camarão? | com certeza || oi
+camar :: > Você tem alergia a camarão? | pior que tenho || oi
+camar :: > Você tem alergia a camarão? | a Ju tem || oi
+infelizmente :: > Você tem alergia? | infelizmente || oi
+nada :: > Você tem alergia a camarão? | claro que não || oi
+camarão e leite :: > Você tem alergia a camarão e leite? | sim, principalmente camarão || oi
+nada :: > Alguma alergia ou restrição? | é pro aniversário da minha mãe || oi
+nada :: > Alguma alergia? E qual sabor? | frango || oi
+nada :: > Alguma alergia? E qual sabor? | 2 de frango e uma de queijo || oi
+meu filho :: > Alguma alergia? E qual sabor? | meu filho tem a camarão || oi
+camar :: > Alguma alergia? E qual sabor? | sim, camarão || oi
+camar :: > Alguma alergia? E qual sabor? | a camarão || oi`,
 }
 for (const [assunto, tabela] of Object.entries(DIALOGOS)) await caso(`diálogos: ${assunto}`, () => assert.deepEqual(erram(tabela), []))
 

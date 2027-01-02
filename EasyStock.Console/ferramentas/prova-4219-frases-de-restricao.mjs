@@ -54,7 +54,9 @@ await caso('as frases do dia a dia seguem sem acender', () => {
     'Não posso com essa demora', 'Não posso hoje, só amanhã', 'Não posso receber agora', 'Não veio nada de camarão', 'Quero a de camarão', 'Minha médica adorou a torta',
     'Pode entregar no hospital?', 'Passei mal de tanto rir', 'Não consigo pagar pelo link', 'Adorei o tempero', 'O médico dela liberou a carne', 'Não posso sair com essa chuva', 'Não posso, estou no trabalho',
     'Não posso com cartão, só pix', 'Minha médica amou a torta de frango', 'Essa lasanha de queijo me mata kkkk', 'Assim eu passo mal kkkk que foto linda', 'Tem de frango não?',
-    'A reação dele com a lasanha de queijo foi ótima', 'Tô de barriga cheia, a lasanha de queijo tava ótima']
+    'A reação dele com a lasanha de queijo foi ótima', 'Tô de barriga cheia, a lasanha de queijo tava ótima',
+    'O site me deu problema, quero 2 de frango', 'Passei mal de rir com a torta de frango', 'Faz mal se eu buscar mais tarde a de frango?', 'Não faz mal, pode ser a de frango mesmo',
+    'Tira uma de queijo, vou querer só 2', 'Veio tudo menos o molho', 'Esse nhoque de queijo me deixou mal acostumada', 'Me dá um bolinho de queijo']
   assert.deepEqual(frases.filter((fala) => !nuncaAcende(fala)), [])
 })
 

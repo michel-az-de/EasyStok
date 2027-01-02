@@ -1,4 +1,4 @@
-// #4219: quando a cliente diz que a restrição acabou, ou que nunca houve. Só frase fechada desfaz, e só a da mesma pessoa; o resto fica,
+// #4219: quando a cliente diz que a restrição acabou, ou que nunca houve. Só frase fechada desfaz, e só a da mesma pessoa ("sem cebola" volta com "pode pôr cebola"); o resto fica,
 // porque aviso a menos é risco à saúde. Não desfazem: "não tenho mais não" (a loja perguntou se havia outra), "não tenho alergia a isso",
 // "ele não tem alergia" quando a alérgica é a filha, "já posso comer?", "foi engano" (o Pix), "mentira!" (o preço).
 import { ALERGIA, INGREDIENTE, PARENTE, alergiaAcabou, falaDeRestricao, liberou, naoTemAlergia, oracoesDe, perguntaDeAlergia, perguntaSeAinda, respondeQueLibera, voltouAtras } from './falaDeRestricao.js'
@@ -11,7 +11,7 @@ const MEDICO = '(?:medic[oa]|dra?|doutora?|pediatra|nutri\\w*|alergista|gastro\\
 const O_PARENTE = new RegExp(`\\b(?:minhas?|meus?|noss[oa]s?|uma?|[oa])\\s+((?:outr[oa]s?\\s+)?${PARENTE}\\w*(?:\\s+mais\\s+(?:nov|velh)[oa]|\\s+cacula)?)`)
 const PELO_NOME = new RegExp(`\\b[oa]\\s+(?!${ALERGIA}|${MEDICO}\\b)(\\w{3,})\\s+(?:(?:que|tambem|ja|so)\\s+)?(?:e|eh|tem|nao|passa|fica)\\b`)
 // "A alergia dela passou", "a alergia da Julia passou".
-const ALERGIA_DE = new RegExp(`${ALERGIA}(?:\\s+(?:a|ao|aos|as)\\s+${INGREDIENTE})?\\s+d(?:(el[ae])|[oa]s?\\s+(?!${INGREDIENTE})(\\w{3,}))\\b`)
+const ALERGIA_DE = new RegExp(`${ALERGIA}(?:\\s+(?:a|ao|aos|as)\\s+${INGREDIENTE})?\\s+d(?:(el[ae])|[oa]s?\\s+(?!${INGREDIENTE}|eu\\b)(\\w{2,}))\\b`)
 const EU = /\b(?:eu|tenho|sou|estou|to|tou|posso|voltei|sarei|curei|superei|fiquei|me|mim|minha\s+(?:alergi|intoler|restri)\w*)\b/
 export function deQuem(oracao) {
   const parente = O_PARENTE.exec(oracao)?.[1]
@@ -72,6 +72,9 @@ export function desfeitaNaMesmaFala(fala) {
   const oracoes = oracoesDe(fala)
   return oracoes.length === 2 && (eBrincadeira(oracoes[1]) || (eEstado(oracoes[0]) && eJaPassou(oracoes.slice(1))))
 }
+const liberaTambem = (oracao) => !oracao.includes('?') && (/^(?:desculp\w*|perdao)?$/.test(semRecheio(oracao)) || voltouAtras(oracao) || respondeQueLibera(oracao))
+// "Era brincadeira" e "tô brincando" são do que ela mesma disse; só "mentira!" e "é brincadeira viu" também são espanto.
+const DE_SI = /\b(?:era|foi|to|tou|estou|tava|estava)\s+(?:\w+\s+){0,2}?(?:mentir|brinca|brinks|zoa|zua|zoe|zue)\w*|\bbrinquei\b/
 // "Mentira!" depois de "Fica R$ 200" é do preço; depois de "Anotado!", é da alergia.
 const SO_ANOTOU = /^\W*(?:(?:anot\w+|ok\w*|certo|certinho|pode|deixar|combinad\w*|beleza|blz|entend\w+|perfeito|tudo|bem|ta|bom|obrigad\w+|por|pela|informar|avis\w+|vou|ja|a|o|aqui|cozinha|equipe)(?:\W+|$))+$/
 
@@ -80,7 +83,7 @@ const RESPONDE_QUE_NAO = new RegExp('^\\W*(?:(?:gracas\\s+a\\s+deus|felizmente|a
   + `|(?:(?:o|a|meu|minha)\\s+)?${MEDICO}\\s+(?:ja\\s+)?liberou(?:\\s+mes\\s+passado)?|ja\\s+(?:foi\\s+)?liberad[oa])(?:\\s+(?:gracas\\s+a\\s+deus|amem|felizmente|obrigad\\w+|viu))*)\\W*$`)
 // Sozinhos não respondem: "graças a Deus", "melhorei", "pode pôr".
 const ACOMPANHA = /^\W*(?:gracas\s+a\s+deus|amem|felizmente|obrigad\w+|valeu|melhorei)\W*$/
-const COME_DE_TUDO = /\btudo\b/
+const COME_DE_TUDO = /\bcom(?:o|er)\s+(?:de\s+)?tudo\b/
 // "Da última vez você disse que tem alergia a camarão. Ainda tem?" e "… alergia a camarão? Só pra confirmar".
 const SO_AINDA = /^\W*(?:(?:voce|vc|e)\s+)*(?:ainda|continua)(?:\s+(?:tem|e|eh|esta|com|assim|alergic\w*))*\W*$/
 const SO_COMPLETA = /^(?:\W*\b(?:so|pra|para|por|favor|confirmar|anotar|saber|garantir|atualizar|aqui|no|o|cadastro|obrigad\w+)\b)+\W*$/
@@ -93,22 +96,24 @@ function perguntaDaLoja(loja) {
 // Com isto em outra oração, a frase não é tão fechada assim: "não tenho mais alergia, só passo mal".
 const RESSALVA = /\b(?:mal|pior\w*|ainda|cuidado|evit\w+|so|somente|apenas|menos|exceto|tirando|sera|ne|certo)\b/
 
+// "Uma sem cebola" + "E a outra?" + "pode pôr cebola": é do outro prato.
+const DE_OUTRO = /\be\s+(?:(?:n|pr|d)?[oa]s?\s+)?(?:seus?|suas?|outr[oa]s?|del[ea]s?|d[oa]s?\s+\w+|(?:pra|para)\s+(?:voces?|vcs?))\b[^?]*\?/
 // Devolve as que continuam valendo. `ultima`: a dita da fala anterior da cliente nesta conversa. `loja`: o que a loja escreveu desde então.
 export function desfazer(ditas, { fala, loja, ultima }) {
   if (ditas.length === 0) return ditas
   const oracoes = oracoesDe(fala)
-  // "É brincadeira viu, não posso comer nada" é espanto.
-  const brincou = (!loja || SO_ANOTOU.test(loja)) && oracoes.some(eBrincadeira) && !E_SERIO.test(fala) && oracoes.every((oracao) => falaDeRestricao(oracao) === null)
+  // "É brincadeira viu, tudo leva queijo" e "mentira, vocês entregam aqui?" são espanto: com ele, só cabe o que também libera.
+  const brincou = (!loja || SO_ANOTOU.test(loja)) && oracoes.some(eBrincadeira) && !E_SERIO.test(fala) && oracoes.every((oracao) => eBrincadeira(oracao) || liberaTambem(oracao) || (DE_SI.test(fala) && falaDeRestricao(oracao) === null))
   if (ultima && (brincou || (!loja && ultima.estado && eJaPassou(oracoes)))) return ditas.filter((dita) => dita !== ultima)
 
   const voltam = oracoes.filter(voltouAtras).flatMap(nomesDe)
-  if (voltam.length > 0 && oracoes.every((oracao) => voltouAtras(oracao) || falaDeRestricao(oracao) === null)) {
+  if (voltam.length > 0 && !DE_OUTRO.test(loja) && oracoes.every((oracao) => voltouAtras(oracao) || falaDeRestricao(oracao) === null)) {
     ditas = ditas.flatMap((dita) => (dita.forte ? [dita] : semOsNomes(dita, voltam)))
   }
 
   const pergunta = perguntaDaLoja(loja)
-  const diQueNao = (oracao) => RESPONDE_QUE_NAO.test(oracao) || (respondeQueLibera.test(oracao) && COME_DE_TUDO.test(oracao))
-  if (perguntaSeAinda(pergunta) && oracoes.some(diQueNao) && oracoes.every((oracao) => !oracao.includes('?') && (diQueNao(oracao) || ACOMPANHA.test(oracao) || respondeQueLibera.test(oracao)))) {
+  const diQueNao = (oracao) => RESPONDE_QUE_NAO.test(oracao) || (respondeQueLibera(oracao) && COME_DE_TUDO.test(oracao))
+  if (perguntaSeAinda(pergunta) && oracoes.some(diQueNao) && oracoes.every((oracao) => !oracao.includes('?') && (diQueNao(oracao) || ACOMPANHA.test(oracao) || respondeQueLibera(oracao)))) {
     const dela = pergunta.replace(/\b(?:voce|vc)\b/g, 'eu').replace(/\bsua\b/g, 'minha').replace(/\bseu\b/g, 'meu')
     // "Ainda tem alergia?" é com quem está na conversa.
     return tirar(ditas, dela, { quem: deQuem(dela) === 'alguem' ? null : deQuem(dela) })
