@@ -8,6 +8,7 @@ import { MenuDeAcoes } from '../../componentes/MenuDeAcoes'
 import { Vazio } from '../../componentes/Vazio'
 import { useAviso } from '../../componentes/Aviso'
 import { ultimaMensagemEDoCliente } from '../../dominio/rascunhoDaAssistente'
+import { useFalasAnteriores } from '../../aplicacao/useFalasAnteriores'
 import { useRascunhoDaAssistente } from '../../aplicacao/useRascunhoDaAssistente'
 import { CartaoRascunhoDaAssistente } from './CartaoRascunhoDaAssistente'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
@@ -98,6 +99,7 @@ function PainelDaConversa({
     conversaId: selecionada?.id, ultimaMensagemId: selecionada?.mensagens?.at(-1)?.id,
     ultimaDoCliente: ultimaMensagemEDoCliente(selecionada?.mensagens), ativo: fonteApi && visivel,
   })
+  const falasAnteriores = useFalasAnteriores(selecionada, conversas, fonteApi && visivel)
 
   // #2005 (console-09): só o modo API tem a ação; na demonstração o fio já é inteiro.
   const anterioresIds = useRef(new Set())
@@ -248,6 +250,8 @@ function PainelDaConversa({
   // Com o Assumir a faixa fica: na coluna de 750 px (1440 com o cliente aberto) selo e botão empurravam a linha
   // da janela para baixo. Sem ação nem frase, a faixa era só a pílula: essa sobe.
   const motivoDaBarraAtual = motivoDaBarra(motivoDaFila, motivo, pausado)
+  const outroMotivo = motivoDaFila?.chave === 'restricao'
+    ? motivoDaBarra(motivoDePrecisar(selecionada, agora, pausado, aberta, janelas, horarioDaLoja, true), motivo, pausado) : null
   const esperaDoCabecalho = esperaNoCabecalho(esperaAtrasada(selecionada, agora, pausado, horarioDaLoja)?.espera, motivoDaBarraAtual)
   const cardapioNoCabecalho = desktop && Boolean(acoesTela.enviarCardapio)
   // #4070: o número nunca aparece sozinho; a origem é dita por extenso, e o caminho só quando há mais de um canal.
@@ -269,12 +273,14 @@ function PainelDaConversa({
       <BarraModo
         parte={parte}
         conversa={selecionada}
+        anteriores={falasAnteriores}
         vencida={vencida}
         pausado={pausado}
         bloqueada={bloqueada}
         podeReabrir={podeReabrir}
         agora={agora}
         motivo={motivoDaBarraAtual}
+        outroMotivo={outroMotivo}
         acoes={acoesTela}
         aoAssumir={aoAssumirDaBarra}
         assumirSemRepetir={assumirSemRepetir}

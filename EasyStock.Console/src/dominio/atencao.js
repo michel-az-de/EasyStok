@@ -341,7 +341,7 @@ export function avisoDeRestricao(item, forte = true) {
 // sem palavra de saúde (revisão da PR #3448). O risco se lê desde a reabertura, como o tom: a alérgica já
 // respondida que pergunta "o risoto leva?" sobe de novo.
 // #3374 (r2): a restrição vale para o pedido depois da resposta; fica com a conversa aberta, lida desde a última reabertura (#1600).
-const falasDesdeReabertura = (conversa) => {
+export const falasDesdeReabertura = (conversa) => {
   const todas = conversa.mensagens ?? []
   return todas.slice(todas.findLastIndex((m) => m.reabertura) + 1).filter((m) => m.texto)
 }
@@ -351,15 +351,16 @@ export function restricaoSemResposta(conversa) {
     && restricaoForte({ mensagens: falasDesdeReabertura(conversa) })
 }
 
-export function sinalUrgente(conversa, agora) {
+// `semRestricao` (#4219): o que a conversa pede além da restrição, para a faixa mostrar os dois.
+export function sinalUrgente(conversa, agora, semRestricao = false) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
   const comTexto = falasDesdeReabertura(conversa)
-  const restricaoDita = comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }, conversa.mensagens).paraDona === 'restricao'
+  const restricaoDita = !semRestricao && comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }, conversa.mensagens).paraDona === 'restricao'
   const restricao = avisoDeRestricao(restricaoDita ? itemDaRestricao({ mensagens: comTexto }) : null,
     restricaoForte({ mensagens: comTexto }))
   if (pendentes.length === 0) return restricaoDita ? restricao : null
   const pedido = conversa.pedido
-  const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes }, conversa.mensagens)
+  const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes }, conversa.mensagens, semRestricao)
   const semPagamento = Boolean(pedido?.cobranca)
     && COBRANCA_SEM_PAGAMENTO.includes(situacaoDaCobranca(pedido.cobranca, agora).chave)
   if (paraDona === 'devolucao') {
@@ -423,7 +424,7 @@ function leituraDaPergunta(mensagem) {
 // manda primeiro: a passagem que ele gravou vence. A leitura de texto do navegador (`sinalUrgente`) só entra
 // depois, onde o servidor não escalou. A exceção é a restrição alimentar declarada e sem resposta (#3486): ela
 // vence a passagem, cujo motivo segue na faixa da conversa.
-export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) {
+export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null, semRestricao = false) {
   if (!conversa) return null
   if (foraDeAlcance(conversa)) return null
   // #3339 (R2F-03): o motivo genérico "Pergunta fora do roteiro" não vence um sinal específico
@@ -433,10 +434,10 @@ export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true,
     ? { chave: 'passagem', rotulo: 'Precisa de você', tom: 'aviso', texto: conversa.passagem.motivo ?? MOTIVO_PADRAO }
     : null
   if (passagem && passagem.texto !== MOTIVO_PERGUNTA_FORA_DO_ROTEIRO) {
-    return (restricaoSemResposta(conversa) && sinalUrgente(conversa, agora)) || passagem
+    return (!semRestricao && restricaoSemResposta(conversa) && sinalUrgente(conversa, agora)) || passagem
   }
   return ocorrenciaPendente(conversa)
-    ?? sinalUrgente(conversa, agora)
+    ?? sinalUrgente(conversa, agora, semRestricao)
     ?? valorDiferente(conversa, agora)
     ?? passagem
     ?? aguardandoAprovacao(conversa)

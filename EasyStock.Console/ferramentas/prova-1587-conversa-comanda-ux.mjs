@@ -310,11 +310,13 @@ await confere('D o fio usa a regra: nada de rolar a cada mensagem', () => {
   const hook = fonte('features/atendimento/useRolagemDoFio.js')
   assert.match(hook, /if \(deveRolarParaOFim\(anterior\.current, depois, noFim\.current\)\) \{\s*fimRef\.current\?\.scrollIntoView\(\{ block: 'end' \}\)/)
   // Os outros caminhos que rolam, e nenhum é "a cada mensagem": quem estava no fim e o painel escondido reaparece (#2185 F31),
-  // o painel que acabou de ficar visível (#2232 A5) e o toque de quem pediu "Novas mensagens".
+  // o painel que acabou de ficar visível (#2232 A5), a faixa de aviso que chega e encolhe a área (#4219) e o toque de quem pediu
+  // "Novas mensagens".
   assert.match(hook, /if \(visivel && noFim\.current\) fimRef\.current\?\.scrollIntoView\(\{ block: 'end' \}\)/)
   assert.match(hook, /if \(deveRolarAoFicarVisivel\(eraVisivel\.current, visivel\)\) \{\s*fimRef\.current\?\.scrollIntoView\(\{ block: 'end' \}\)/)
+  assert.match(hook, /new ResizeObserver\(\(\) => \{ if \(noFim\.current\) fimRef\.current\?\.scrollIntoView\(\{ block: 'end' \}\) \}\)/)
   assert.match(hook, /const irParaNovas = useCallback\(\(\) => \{\s*fimRef\.current\?\.scrollIntoView\(\{ block: 'end', behavior: [^}]*\}\)/)
-  assert.equal(hook.split('scrollIntoView').length - 1, 4, 'o hook rola em mais de quatro lugares')
+  assert.equal(hook.split('scrollIntoView').length - 1, 5, 'o hook rola em mais de cinco lugares')
   assert.match(hook, /area\.addEventListener\('scroll', medir, \{ passive: true \}\)/)
 })
 

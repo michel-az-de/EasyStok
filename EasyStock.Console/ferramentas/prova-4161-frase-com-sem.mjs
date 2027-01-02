@@ -79,8 +79,8 @@ const REABERTA = { direcao: 'Saida', autor: 'Sistema', status: 'Pendente', envia
 assert.ok(acende(['Sou alérgica a camarão', '> Recebemos sua mensagem. A equipe da loja responde por aqui.', COBRANCA]))
 acende(['Sou alérgica a camarão', REABERTA, COBRANCA])
 acende(['Sou alérgica a camarão', REABERTA, COBRANCA, '> Recebemos sua mensagem. A equipe da loja responde por aqui.'])
-// "Sem problema" esconde o segundo "sem" na leitura da conversa; a cobrança pendente é lida sozinha, e a pimenta de antes ainda conta.
-assert.ok(ler(['Vai pimenta?', 'Sem problema', '> Vou ver', 'Tô sem internet']).faixa)
+// Depois que a loja respondeu, a cobrança acende como sempre acendeu, mesmo com "Sem problema" antes.
+assert.ok(ler(['Vai pimenta?', 'Sem problema', '> Vou ver', COBRANCA]).faixa)
 
 // O que ninguém leu: foto com legenda antes de o arquivo baixar, ou que não será baixado; áudio, botão, documento, assunto de e-mail e mensagem vazia.
 for (const mensagem of [

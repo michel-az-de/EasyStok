@@ -669,7 +669,8 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
 .quemAtende { font-size: var(--t-micro); color: var(--tinta-2); white-space: nowrap; }
 .assumir { flex: none; }
 .avisoDaConversa { margin: var(--e-2) var(--e-4) 0; padding: var(--e-1) var(--e-3); text-align: center; font-size: var(--t-apoio); color: var(--tinta-2); border-radius: var(--r-2); }
-.avisoDeRisco { background: var(--erro-pastel); color: var(--erro); font-weight: 600; }
+/* #4219: o ícone na mesma linha da frase; com duas restrições, cada linha conta. */
+.avisoDeRisco { display: flex; align-items: center; justify-content: center; gap: var(--e-2); background: var(--erro-pastel); color: var(--erro); font-weight: 600; }
 .linhaDaPassagem { align-self: center; margin: var(--e-3) 0; font-size: var(--t-apoio); color: var(--tinta-2); text-align: center; }
 @media (max-width: 759px) { .quemAtende, .palavraDoAtendimento { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* #3437: cabeçalho estreito. Primeiro sai a palavra "Atendimento", e colega de nome comprido leva a reticência (a dica traz o

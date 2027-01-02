@@ -3,6 +3,7 @@
 
 import { soFalaDoDiaADia } from './falaDoDiaADia.js'
 import { pedidoEncerrado } from './pedido.js'
+import { disseNao, falaDeRestricao, ingredientesRecusados, perguntaDeAlergia, porExtenso, queixaDoPedido, respostaCorrigida, respostaDepoisDaAlergia, respostaDeRestricao, VAI_VER } from './falaDeRestricao.js'
 
 export const INTENCOES = {
   PEDIR_CARDAPIO: { chave: 'pedir-cardapio', rotulo: 'Quer ver o cardápio' },
@@ -19,7 +20,7 @@ export const INTENCOES = {
   OUTRO: { chave: 'outro', rotulo: 'Assunto fora do roteiro' },
 }
 
-const normalizar = (texto) => texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+export const normalizar = (texto) => texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 // Decisão do dono, 22/09/2026: composição ou restrição vai sempre para a dona.
 // Lista de palavra por ingrediente não fecha (sempre falta uma),
@@ -37,17 +38,19 @@ const PADRAO_COMPOSICAO = /\b(leva|contem|contém|possui|é feito|e feito|vai co
 // aberta a novo item, não uma tentativa de cobrir todo ingrediente do mundo.
 const PALAVRAS_SEM_SEM_RESTRICAO = new Set([
   'pressa', 'problema', 'problemas', 'duvida', 'falta', 'crise', 'chance',
-  'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer',
+  'graca', 'vergonha', 'nocao', 'essa', 'esse', 'nenhuma', 'nenhum', 'mais', 'troco', 'querer', 'estresse', 'stress', 'correria', 'compromisso',
+  'internet', 'sinal',
 ])
-const PADRAO_SEM_ALGO = /\bsem\s+(\w+)/
+// "Fica sem graça sem vocês" não é recusa.
+const PADRAO_SEM_ALGO = /(?<!\bsem\s+graca\s+)\bsem\s+(\w+)/g
 // #1613: "meu neto não pode comer ovo", "ela não come carne": restrição dita
 // pelo verbo, sem alergia nem "sem X". Texto já vem normalizado (sem acento).
 const PADRAO_NAO_PODE_COMER = /\bnao\s+(pode|posso|podem|podemos|consigo|consegue)\s+(comer|beber|tomar|ingerir|consumir)\b|\bnao\s+(come|como|comem|consome|consumo|tolera|tolero)\b/
 const pareceComposicao = (texto) => {
   if (PADRAO_COMPOSICAO.test(texto)) return true
   if (PADRAO_NAO_PODE_COMER.test(texto)) return true
-  const semAlgo = texto.match(PADRAO_SEM_ALGO)
-  return Boolean(semAlgo) && !PALAVRAS_SEM_SEM_RESTRICAO.has(semAlgo[1])
+  // #4219: cada "sem" da fala, não só o primeiro ("sem pressa, mas sem xuxu").
+  return [...porExtenso(texto).matchAll(PADRAO_SEM_ALGO)].some(([, palavra]) => !PALAVRAS_SEM_SEM_RESTRICAO.has(palavra))
 }
 
 // RN-38: reclamação de pedido entregue nunca é restrição alimentar, mesmo
@@ -92,9 +95,8 @@ const PISTAS_RECLAMACAO_DE_PRODUTO = [
   // quero a de sempre" é cortesia, e a hora de chegada já pega o atraso.
   'chegou tarde', 'chegou atrasad', 'atrasou',
 ]
-const RECLAMACAO_POR_PADRAO = [/\bchegou (as )?\d{1,2}h/]
 const pareceReclamacaoDeProduto = (texto) => PISTAS_RECLAMACAO_DE_PRODUTO.some((p) => texto.includes(p))
-  || RECLAMACAO_POR_PADRAO.some((r) => r.test(texto))
+  || /\bchegou (as )?\d{1,2}h/.test(texto)
 
 const ultimaDoCliente = (conversa) => [...conversa.mensagens].reverse().find((m) => m.dir === 'in')
 
@@ -106,14 +108,52 @@ const ultimaDoCliente = (conversa) => [...conversa.mensagens].reverse().find((m)
 const mensagemComPista = (conversa, teste, quantas = 3) => [...conversa.mensagens]
   .filter((m) => m.dir === 'in').slice(-quantas).find((m) => teste(normalizar(m.texto))) ?? null
 
+const ultimasDoCliente = (conversa, quantas = 3) => conversa.mensagens.filter((m) => m.dir === 'in').slice(-quantas)
 // As últimas falas do cliente, juntas: o item pedido pode estar duas mensagens atrás.
-const falaRecenteDoCliente = (conversa, quantas = 3) => conversa.mensagens
-  .filter((m) => m.dir === 'in').slice(-quantas).map((m) => normalizar(m.texto)).join(' ')
+const falaRecenteDoCliente = (conversa, quantas) => ultimasDoCliente(conversa, quantas).map((m) => normalizar(m.texto)).join(' ')
+
+// #4219: o que cada fala responde à loja sobre alergia ou ingrediente ("Alguém tem alergia?" + "oi" + "minha filha, camarão"). A pergunta
+// vale até a loja escrever de novo (o "ok" não encerra a que ela ainda não respondeu); `antes` é o que a cliente já respondeu a ela.
+const SO_CUMPRIMENTO = /^\W*(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite|h+u*m+|entao)\W*)*$/
+export function respostasALoja(mensagens) {
+  const respostas = new Map()
+  // Uma pergunta por conversa: a do WhatsApp segue de pé enquanto a cliente escreve também pelo site.
+  const perguntas = new Map()
+  const ditas = new Map()
+  for (const mensagem of mensagens) {
+    if (!mensagem.texto || (mensagem.dir !== 'in' && mensagem.dir !== 'out')) continue
+    const { conversaId, dir } = mensagem
+    if (dir === 'out') {
+      const aberta = perguntas.get(conversaId)
+      if (aberta && (!aberta.respondida || (!aberta.antes && !mensagem.texto.includes('?')))) aberta.loja.push(mensagem)
+      else perguntas.set(conversaId, { loja: [mensagem], antes: null, respondida: false, dita: ditas.get(conversaId) ?? '', negada: mensagem.texto.includes('?') ? null : aberta?.negada })
+      continue
+    }
+    const pergunta = perguntas.get(conversaId)
+    const fala = normalizar(mensagem.texto)
+    ditas.set(conversaId, fala)
+    if (!pergunta) continue
+    pergunta.respondida = true
+    const escrita = (daLoja) => daLoja.map((m) => normalizar(m.texto)).join('\n')
+    const loja = escrita(pergunta.loja)
+    const daPergunta = respostaDeRestricao(loja, fala, pergunta.antes) ?? (pergunta.dita && !pergunta.antes ? respostaDepoisDaAlergia(loja, fala, pergunta.dita) : null)
+    // "Alguém tem alergia?" + "não" + "ok!" + "lembrei, minha sogra tem, a camarão".
+    const corrigida = daPergunta || !pergunta.negada ? null : respostaCorrigida(escrita(pergunta.negada), fala)
+    const resposta = daPergunta ?? corrigida
+    // "Sim, camarão" e "uma pessoa" valem como a frase inteira para a pergunta seguinte ("mais alguém?", "a quê?").
+    if (resposta?.vale === 'pessoa' || (resposta && perguntaDeAlergia(loja))) ditas.set(conversaId, ['tenho alergia', ...resposta.nomes].join(' a '))
+    if (resposta) respostas.set(mensagem, { ...resposta, loja: corrigida ? pergunta.negada : pergunta.loja })
+    if (resposta) pergunta.antes = 'sim'
+    else if (!SO_CUMPRIMENTO.test(fala) && !VAI_VER.test(fala)) pergunta.antes = disseNao(fala) ? 'nao' : pergunta.antes ?? 'outra'
+    if (pergunta.antes === 'nao') pergunta.negada = pergunta.loja
+  }
+  return respostas
+}
 
 // #3381: o que evitar, dito pela cliente, para o aviso dizer "Sem lactose" em vez de só "Restrição alimentar". Sem item, null.
 const ROTULO_DO_ITEM = {
   gluten: 'glúten', celiac: 'glúten', laticinio: 'laticínio', crustace: 'crustáceo', camaro: 'camarão', camara: 'camarão',
-  castanha: 'castanha', noz: 'nozes', noze: 'nozes', frutos: 'frutos do mar', ovo: 'ovo', peixe: 'peixe',
+  castanha: 'castanha', noz: 'nozes', noze: 'nozes', frutos: 'frutos do mar', ovo: 'ovo', peixe: 'peixe', aplv: 'leite',
 }
 // Revisão da #3381: só itens de uma lista fechada (palavra livre depois de "não posso" virava "Sem abrir"). A alergia,
 // a intolerância e o "não pode" valem mais que um "sem X" de pergunta: "alérgica a camarão" e depois "suco sem leite?"
@@ -126,7 +166,7 @@ const NOME = `(?:${ITENS}|carne)\\b`
 const ARTIGO = '(?:(?:o|a|os|as|de|do|da|dos|das)\\s+)?'
 // Revisão da PR #3448: ", nem" e "e nem" também ligam ("não pode glúten, nem lactose").
 const SEPARADOR = '(?:\\s*,\\s*(?:(?:e|ou|nem)\\s+)?|\\s+(?:e|ou|nem)\\s+(?:nem\\s+)?)'
-const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
+export const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
 // O item pode vir na fala seguinte ao gatilho ("sou alérgica a" + "camarão"); a lista, não (revisão da PR #3448).
 const LISTA_DEPOIS = '(?:\\.\\s+)?' + LISTA
 const PODE = '\\bnao\\s+(?:pode|posso|podem|podemos|consigo|consegue)\\s+'
@@ -135,7 +175,7 @@ const COME = '\\bnao\\s+(?:come|como|comem|consome|consumo|tolera|tolero)\\s+'
 const PAREI = '\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+'
 const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA_DEPOIS
   + '|' + PODE + VERBO + LISTA_DEPOIS + '|' + PODE + LISTA + '|' + COME + LISTA + '|' + PAREI + LISTA
-  + '|\\b(celiac)\\w*', 'g')
+  + '|\\b(celiac|aplv)\\w*', 'g')
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 const NOME_SOLTO = new RegExp(NOME, 'g')
 // Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem
@@ -211,7 +251,7 @@ const CURA_DITA = 'ja\\s+passou|passou\\s+(?:a|da)|saiu\\s+da|curou|curad\\w*|sa
 // Risada do WhatsApp: "kk", "kkkj", "rs", "haha", "ahaha", "ksksks", "sksksk", "kakaka", "huehue", "huahua",
 // "ashuashu" (e o emoji, ver restricaoForte). Um quantificador por classe e alternativas que começam por letras
 // diferentes: "k{2,}[kj]*" era quadrático numa fila de "k" (revisão 18).
-const RISO = 'k[kj]+|rs|a?(?:ha|he|hi|hu|rs|ks|sk|ka){2,}[hks]?|(?:hue){2,}|[ashu]{6,}'
+export const RISO = 'k[kj]+|rs|a?(?:ha|he|hi|hu|rs|ks|sk|ka){2,}[hks]?|(?:hue){2,}|[ashu]{6,}'
 // Revisões 18 e 19: desmentido, gíria e passado, na mesma oração ou depois ("é mentira", "tô brincando", "brinks",
 // "só que não", "quer dizer, era", "mas não é mais"). Falso negativo aceito: "sou celíaca, não é brincadeira" fica
 // âmbar, como no master.
@@ -257,21 +297,34 @@ const textoDoCliente = (conversa) => falasDoCliente(conversa).join(' . ')
 // Cada nome achado, na ordem em que foi dito.
 const nomesDitos = (texto, padrao) => [...texto.matchAll(padrao)].flatMap((m) => {
   const lista = m.slice(1).find(Boolean)
-  return lista === 'celiac' ? [lista] : (lista.match(NOME_SOLTO) ?? [])
+  return /^(?:celiac|aplv)$/.test(lista) ? [lista] : (lista.match(NOME_SOLTO) ?? [])
 })
 const rotuloDoItem = (nome) => {
   const chave = Object.keys(ROTULO_DO_ITEM).find((k) => nome.startsWith(k))
   return chave ? ROTULO_DO_ITEM[chave] : nome.replace(/s$/, '')
 }
-export function itemDaRestricao(conversa) {
-  // Todas as falas do cliente recebidas (o chamador já corta na reabertura): "alérgica a camarão" lá atrás ainda vale.
-  const texto = textoDoCliente(conversa)
-  const fortes = nomesDitos(texto, PADRAO_FORTE)
-  const rotulos = [...new Set((fortes.length > 0 ? fortes : nomesDitos(texto, PADRAO_FRACO)).map(rotuloDoItem))]
-  if (rotulos.length === 0) return null
-  // Até 2 itens inteiros: a parte essencial da barra ("Sem camarão e amendoim") cabe numa linha (#3386).
-  return rotulos.length <= 2 ? rotulos.join(' e ') : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`
+export const rotulosDaLista = (lista) => (lista.match(NOME_SOLTO) ?? []).map(rotuloDoItem)
+// #4219: o nome que não vem depois de "alergia" nem de "sem": na resposta à loja, ou na pergunta dela quando a resposta é só "sim", e na
+// recusa ("camarão me faz mal"). Com um ingrediente fora da lista na frase, nenhum: "Sem camarão" esconderia o queijo.
+function nomesSoltos({ mensagens = [] }) {
+  const respostas = respostasALoja(mensagens)
+  return mensagens.filter((m) => m.dir === 'in').flatMap((m) => {
+    const nomes = respostas.get(m)?.nomes ?? ingredientesRecusados(normalizar(m.texto))
+    return nomes.every((nome) => nome.match(NOME_SOLTO)) ? nomes : []
+  })
 }
+function itensDaRestricao(conversa) {
+  // Todas as falas do cliente recebidas (o chamador já corta na reabertura): "alérgica a camarão" lá atrás ainda vale.
+  const texto = porExtenso(textoDoCliente(conversa))
+  const ditos = [PADRAO_FORTE, PADRAO_FRACO].map((padrao) => nomesDitos(texto, padrao)).find((nomes) => nomes.length > 0)
+  return [...new Set((ditos ?? nomesSoltos(conversa)).map(rotuloDoItem))]
+}
+// Até 2 itens inteiros: a parte essencial da barra ("Sem camarão e amendoim") cabe numa linha (#3386).
+const nomeDosItens = (rotulos) => (rotulos.length <= 2 ? rotulos.join(' e ')
+  : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`)
+export const itemDaRestricao = (conversa) => nomeDosItens(itensDaRestricao(conversa)) || null
+// Todos, sem resumir: "camarão, leite e ovo" (a faixa da conversa tem lugar).
+export const listaDeItens = (rotulos) => [rotulos.slice(0, -1).join(', '), rotulos.at(-1)].filter(Boolean).join(' e ')
 
 // Revisão da PR #3448: a cliente disse que é risco (alergia, intolerância, "restrição a X"). Pergunta de ingrediente
 // ("leva queijo?", "opção vegana?", "sem cebola") e verbo sozinho ("não pode comer glúten") são restrição para o
@@ -394,7 +447,7 @@ export function pedidoParaDona(conversa) {
 // #4161: a conversa inteira, da cliente, da loja e dos avisos do sistema, é só cumprimento e cobrança ("Ainda sem resposta?"). Foto, áudio, botão
 // e assunto de e-mail ninguém leu aqui, e mensagem antiga que a tela não carregou também não: com eles, ou com a conversa comprida, o aviso fica.
 const soFalasDoDiaADia = (conversa, todas) => todas.length <= 20 && !(conversa.temAnteriores && !conversa.anterioresEsgotadas)
-  && todas.every((m) => !m.tipoConteudo && !m.midia && !m.assunto && soFalaDoDiaADia(normalizar(m.texto ?? '')))
+  && todas.every((m) => !m.tipoConteudo && !m.midia && !m.assunto && soFalaDoDiaADia(porExtenso(normalizar(m.texto ?? ''))))
 
 // `todas` são as mensagens da conversa, quando `conversa` traz só um pedaço delas (as ainda sem resposta).
 export function classificarIntencao(conversa, todas = conversa.mensagens) {
@@ -414,7 +467,14 @@ export function classificarIntencao(conversa, todas = conversa.mensagens) {
   // furam esta checagem primeiro.
   // #3436 (revisões 5 a 8 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
   // também é restrição; verbo nenhum decide sozinho.
-  if ((pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) && !soFalasDoDiaADia(conversa, todas)) {
+  // #4219: fala a fala, o que ela recusa ("camarão me faz mal") e o que confirma à loja ("Quer sem cebola?" + "sim").
+  const evita = () => {
+    const ultimas = ultimasDoCliente(conversa)
+    // A pergunta da loja está logo antes: ler a conversa toda pesaria na fila.
+    const respostas = respostasALoja(todas.slice(Math.max(0, todas.indexOf(ultimas[0]) - 10)))
+    return ultimas.some((m) => respostas.has(m) || falaDeRestricao(normalizar(m.texto)))
+  }
+  if ((pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto) || evita()) && !soFalasDoDiaADia(conversa, todas)) {
     return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
@@ -423,6 +483,9 @@ export function classificarIntencao(conversa, todas = conversa.mensagens) {
   if (achada?.[0] === INTENCOES.RESTRICAO) {
     return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   }
+  // #4219: "passei mal com a torta que pedi" é reclamação, lida fala a fala e só quando ela não disse nada do que não pode comer.
+  const queixa = mensagemComPista(conversa, queixaDoPedido)
+  if (queixa) return { intencao: INTENCOES.ELOGIO_OU_QUEIXA, trecho: queixa.texto, reclamacaoDeProduto: true }
   const pedido = pedidoParaDona(conversa)
   if (pedido) {
     return {
@@ -439,16 +502,18 @@ export function classificarIntencao(conversa, todas = conversa.mensagens) {
 const PISTAS_DE_PAGAMENTO_FEITO = ['paguei', 'comprovante', 'mandei o pix', 'fiz o pix', 'transferi']
 const INTENCOES_SOBRE_O_PEDIDO = [INTENCOES.ACOMPANHAR.chave, INTENCOES.PERGUNTA_ENTREGA.chave]
 
-export function sinalDoCliente(conversa, todas = conversa.mensagens) {
+// `semRestricao`: o que ela pede além da restrição, que vem antes do pedido para a dona.
+export function sinalDoCliente(conversa, todas = conversa.mensagens, semRestricao = false) {
   const leitura = classificarIntencao(conversa, todas)
   const { intencao, reclamacaoDeProduto } = leitura
   const texto = falaRecenteDoCliente(conversa)
   // `classificarIntencao` já olhou: só vem preenchido quando nem reclamação
   // nem restrição ganharam, que é a mesma precedência daqui.
-  const pedido = leitura.pedidoParaDona ?? null
+  const restricao = intencao.chave === INTENCOES.RESTRICAO.chave
+  const pedido = leitura.pedidoParaDona ?? (restricao && semRestricao ? pedidoParaDona(conversa) : null)
   let paraDona = null
   if (reclamacaoDeProduto) paraDona = 'devolucao'
-  else if (intencao.chave === INTENCOES.RESTRICAO.chave) paraDona = 'restricao'
+  else if (restricao && !semRestricao) paraDona = 'restricao'
   else if (pedido) paraDona = 'pede-a-dona'
   return {
     paraDona,
