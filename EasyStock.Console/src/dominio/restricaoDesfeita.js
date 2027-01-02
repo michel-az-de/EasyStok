@@ -65,7 +65,7 @@ const PASSOU = /^(?:passou|sumiu|curou|sarou|sarei|curei)?$/
 const eBrincadeira = (oracao) => !oracao.includes('?') && BRINCADEIRA.test(semRecheio(oracao))
 const eJaPassou = (oracoes) => oracoes.every((oracao) => !oracao.includes('?') && PASSOU.test(semRecheio(oracao))) && oracoes.some((oracao) => semRecheio(oracao) !== '')
 // "Comi camarão e me deu alergia, mas já passou": passou a crise. "Tenho alergia" + "já passou": acabou a alergia.
-const REACAO = /\b(?:deu|dei|tive|teve|tivemos|fiquei|ficou|passei|passou|comi|comeu|senti|sentiu|atacou|inch\w+|empol\w+|vomit\w+)\b/
+const REACAO = /\b(?:deu|dei|tive|teve|tivemos|fiquei|ficou|passei|passou|comi|comeu|senti|sentiu|atacou|passando|inch\w+|empol\w+|vomit\w+|vermelh\w+|cocando|coceiras?)\b/
 export const eEstado = (fala) => tiposDe(fala).length > 0 && !REACAO.test(fala)
 const E_SERIO = /\b(?:verdade|serio|alergi\w*|mal)\b/
 export function desfeitaNaMesmaFala(fala) {

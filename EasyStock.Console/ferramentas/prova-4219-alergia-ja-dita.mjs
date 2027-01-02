@@ -399,6 +399,9 @@ nada :: sou alérgica a camarão | a minha alergia passou || oi
 camar :: semana passada comi camarão e me deu alergia, mas já passou || oi
 camar :: comi camarão ontem e fiquei toda empolada | mas já passou || oi
 camar :: passei mal comendo camarão | já passou || oi
+camar :: to com alergia a camarão, to toda vermelha | já passou || oi
+camar :: to com alergia a camarão, tá coçando tudo | já passou || oi
+camar :: alergia a camarão, to passando mal | já passou || oi
 camar :: tive alergia a camarão | já passou || oi
 camar :: tive alergia a camarão || oi
 nada :: tive alergia a leite quando era bebê || oi
